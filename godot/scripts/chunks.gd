@@ -271,6 +271,8 @@ func _build(k: String, ps: PackedScene) -> void:
 		DeadTree.plant(root, String(files.get(k, "")).get_file().get_basename())
 	loaded[k] = root
 	coarse[k].visible = false
+	# build 26: a doorway's old slab is cut out of the room; its door swings in its place
+	Doors.cut(root)
 	_tune(root)
 	if on_enter.is_valid():
 		on_enter.call(k)

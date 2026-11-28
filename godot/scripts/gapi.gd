@@ -127,6 +127,23 @@ func visited(k = "") -> bool: return Game.discovered.has(_s(k))
 func makeHostile(id = "") -> void:
 	if Game.main:
 		Game.main.make_hostile(_s(id))
+# build 26: where someone is now (for a quest's marker), or a story point (the saucer's pod, its tracks)
+func npcAt(id = ""):
+	var s := _s(id)
+	if Game.main:
+		for n in Game.main.npcs:
+			if is_instance_valid(n) and String(n.get("id")) == s:
+				return {"x": n.global_position.x, "z": n.global_position.z}
+	for d in Game.region.get("npcs", []):
+		if String(d.get("id", "")) == s:
+			return {"x": float(d.x), "z": float(d.z)}
+	return null
+func pointAt(id = ""):
+	var s := _s(id)
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) == s:
+			return {"x": float(p.x), "z": float(p.z)}
+	return null
 func nearestPool():
 	return Game.main.nearest_pool() if Game.main else null
 func nearestFungus():

@@ -51,6 +51,7 @@ var root: Node3D
 var space: PhysicsDirectSpaceState3D
 var rng := RandomNumberGenerator.new()
 var taken: Array = []        # Rect2 footprints already used (x, z)
+var tall: Array = []         # the ones of those that stand higher than a sideboard
 var keep_clear: Array = []   # Rect2 areas that must stay walkable
 var fy := -60.0
 var lights := 0
@@ -209,6 +210,8 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	for n in Game.region.get("npcs", []) + Game.W.get("npcs", []):
 		if rect.has_point(Vector2(float(n.x), float(n.z))):
 			keep_clear.append(Rect2(Vector2(float(n.x), float(n.z)) - Vector2(1.1, 1.1), Vector2(2.2, 2.2)))
+	# the old map's own pictures, posters and signs: flat on a wall, under the ceiling, off the corners (build 26)
+	_old_hung(parent.get_tree().current_scene if parent.get_tree() else parent)
 	# signs and posters on the walls stay readable: nothing stands in front of them
 	_find_signs(parent.get_tree().current_scene if parent.get_tree() else parent, floor_y)
 	if hangar:
@@ -232,9 +235,88 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	if wg.has("r0"):
 		rooms_checked += 1
 	_decor(K)
+	if OS.get_cmdline_user_args().has("--hungdbg"):
+		print("DECOR ", key, " ", why)
 	_ceiling(K)
 	why = {}
 	return root
+
+# (build 26) a picture, poster or sign of the old map's, hung half off a corner, over a doorway or up through the ceiling:
+# slid along its wall to the nearest place it hangs whole (or down, under the ceiling), or taken down if there's none
+static var hung_fixed := {}
+func _old_hung(top: Node) -> void:
+	if top == null or space == null:
+		return
+	for c in top.find_children("s_*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if not mi.is_inside_tree() or not mi.visible or mi.get_meta("hung_ok", false):
+			continue
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		var thin := minf(ab.size.x, ab.size.z)
+		var wide := maxf(ab.size.x, ab.size.z)
+		if OS.get_cmdline_user_args().has("--hungdbg") and rect.grow(0.4).has_point(Vector2(ab.get_center().x, ab.get_center().z)) and ab.position.y > fy + 0.5:
+			print("HUNG? ", mi.name, " ", ab)
+		if thin > 0.09 or wide < 0.2 or wide > 6.5 or ab.size.y < 0.15 or ab.size.y > 1.5 or ab.position.y < fy + 0.5 or ab.end.y > fy + 4.5:
+			continue
+		var r := Rect2(ab.position.x, ab.position.z, ab.size.x, ab.size.z)
+		if not rect.grow(0.4).intersects(r):
+			continue
+		mi.set_meta("hung_ok", true)
+		var ax := Vector3(1, 0, 0) if ab.size.x < ab.size.z else Vector3(0, 0, 1)
+		var t3 := Vector3(0, 0, 1) if ab.size.x < ab.size.z else Vector3(1, 0, 0)
+		var cc := ab.get_center()
+		# which way is the wall: the nearer hit behind it
+		var back := Vector3.ZERO
+		var bd := 9.0
+		for sg in [-1.0, 1.0]:
+			var hh := space.intersect_ray(PhysicsRayQueryParameters3D.create(cc, cc + ax * sg * 0.4, 1))
+			if not hh.is_empty() and (hh.position - cc).length() < bd:
+				bd = (hh.position - cc).length()
+				back = ax * sg
+		if back == Vector3.ZERO:
+			continue
+		var front := -back
+		var hw := wide * 0.5
+		var hh2 := ab.size.y * 0.5
+		var best = null
+		var moves: Array = [0.0]
+		for k in range(1, 13):
+			moves.append(k * 0.1)
+			moves.append(-k * 0.1)
+		# under the ceiling first
+		var dy := 0.0
+		var ceil_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(cc + front * 0.12 + Vector3.DOWN * hh2, cc + front * 0.12 + Vector3.UP * 4.0, 1))
+		if not ceil_hit.is_empty() and float(ceil_hit.position.y) < ab.end.y + 0.04:
+			dy = float(ceil_hit.position.y) - 0.06 - ab.end.y
+		if ab.position.y + dy < fy + 0.6:
+			dy = fy + 0.6 - ab.position.y
+		for mv in moves:
+			var c2: Vector3 = cc + t3 * float(mv) + Vector3.UP * dy
+			if _flat_behind(c2, front, t3, hw, hh2, thin):
+				best = c2
+				break
+		if best == null:
+			mi.visible = false
+			hung_fixed[str(mi.get_instance_id())] = "taken down"
+		elif (best as Vector3).distance_to(cc) > 0.01:
+			mi.global_position += (best as Vector3) - cc
+			hung_fixed[str(mi.get_instance_id())] = "moved %.2f m" % (best as Vector3).distance_to(cc)
+
+func _flat_behind(c: Vector3, front: Vector3, t3: Vector3, hw: float, hh: float, thin: float) -> bool:
+	var depth := -1.0
+	for u in [-hw, 0.0, hw]:
+		for v in [-hh, 0.0, hh]:
+			var o := c + t3 * float(u) * 0.97 + Vector3.UP * float(v) * 0.95 + front * 0.4
+			var hk := space.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - front * 0.9, 1))
+			if hk.is_empty() or (hk.normal as Vector3).dot(front) < 0.95:
+				return false
+			var d := (o - (hk.position as Vector3)).dot(front)
+			if depth < 0.0:
+				depth = d
+			elif absf(d - depth) > 0.03:
+				return false
+	# and its back not far off the wall either (0.4 out, its thickness, a few cm)
+	return depth < 0.4 + thin + 0.08
 
 var signs: Array = []   # Rect2 on the floor in front of each sign
 func _find_signs(top: Node, floor_y: float) -> void:
@@ -307,6 +389,9 @@ func _put(id: String, pos: Vector2, yaw: float, y: float, lit := false) -> Node3
 	n.global_position = Vector3(pos.x, y, pos.y)
 	n.rotation.y = yaw
 	taken.append(_footprint(id, pos, yaw, 0.0))
+	# what's tall enough to hide a picture behind it (build 26)
+	if y + Furniture.aabb(id).end.y > fy + 1.15:
+		tall.append(_footprint(id, pos, yaw, 0.0))
 	# a solid piece standing on the floor is something you'd have to walk round
 	if y < fy + 0.3 and bool(Furniture.CAT.get(id, ["", "", false])[2]):
 		var sq := absf(sin(yaw * 2.0)) > 0.2
@@ -476,7 +561,8 @@ func _walk0(doors: Array) -> void:
 			var wall := false
 			var mine: Array = []
 			for h in space.intersect_shape(q, 6):
-				if h.collider is CharacterBody3D or h.collider is RigidBody3D:
+				# nor are its doors (build 26), which swing out of the way
+				if h.collider is CharacterBody3D or h.collider is RigidBody3D or h.collider is AnimatableBody3D:
 					continue
 				var pk := _prop_key(h)
 				if pk == "":
@@ -614,23 +700,8 @@ func _drop_prop(h: Dictionary) -> bool:
 			if Vector2(cc.x - p.x, cc.z - p.z).length() < 0.45 and absf(cc.y - p.y) < 0.6 and ab.size.x < sz.x + 0.6 and ab.size.z < sz.z + 0.6 \
 					and ab.size.x > minf(sz.x, sz.z) * 0.5 and ab.size.y < sz.y + 0.6:
 				seen.append(mi)
-	if seen.is_empty() and sz.y > 1.5 and maxf(sz.x, sz.z) <= 1.3 and maxf(sz.x, sz.z) >= 0.7 and minf(sz.x, sz.z) <= 0.6:
-		# a shut door, part of the room's own model: it stays, but it opens now (you step through, like the town's
-		# other doors) instead of shutting a back room away for good
-		var id := "fd_%d_%d" % [roundi(p.x * 10.0), roundi(p.z * 10.0)]
-		if Game.main and Game.main.get("objects"):
-			var o := {"id": id, "x": p.x, "z": p.z, "y": fy, "lock": 0,
-				"col": {"x0": p.x - sz.x * 0.5, "x1": p.x + sz.x * 0.5, "z0": p.z - sz.z * 0.5, "z1": p.z + sz.z * 0.5}}
-			var known := false
-			for k in Game.main.objects.grid:
-				for o2 in Game.main.objects.grid[k]:
-					if String(o2.get("id", "")) == id:
-						known = true
-			if not known:
-				Game.main.objects._add("ldoor", o)
-			Game.opened["d_" + id] = true
-			dropped.append("door made usable@" + str(p.snapped(Vector3.ONE * 0.1)))
-		return false
+	# (build 26: a shut door that is part of the room's own model is a door that swings now, see Doors; the
+	# step-through "door made usable" is gone)
 	if seen.is_empty():
 		# no piece of its own to take away (it's part of the room's model): it stays as it is
 		return false
@@ -704,6 +775,18 @@ func _throats(free: PackedByteArray, r0: PackedByteArray) -> void:
 			elif walled_z[k] == 1 and run_z[k] <= lim and run_x[k] * GC >= 2.4:
 				throats.append(Rect2(c - Vector2(1.2, GC * 0.5 + 0.25), Vector2(2.4, GC + 0.5)))
 				n += 1
+	# (build 26) a door's swing, both ways, is kept clear: nothing stands where it opens
+	if Doors.inst:
+		for d in Doors.inst.doors:
+			var dc: Vector3 = d.c
+			if absf(dc.y - fy) > 1.5 or not rect.grow(1.5).has_point(Vector2(dc.x, dc.z)):
+				continue
+			var w: float = float(d.w) + 0.2
+			var a: Vector3 = d.a
+			var nn: Vector3 = d.n
+			var ext := Vector2(absf(a.x) * w + absf(nn.x) * (w * 2.0 + 0.2), absf(a.z) * w + absf(nn.z) * (w * 2.0 + 0.2))
+			throats.append(Rect2(Vector2(dc.x, dc.z) - ext * 0.5, ext))
+			n += 1
 	wg["throats"] = n
 
 func _in_room(k: int) -> bool:
@@ -853,10 +936,17 @@ func _tables(K: Dictionary) -> void:
 				_put(cid, cp, cy, fy)
 
 # ---------------------------------------------------------------- on the walls: pictures, clocks, a dartboard, lamps
+# (build 26: "see pictures clipping on walls ... make sure signs, paintings, pictures etc are not blocked or in the
+# wrong spot". A picture went up wherever one ray met a wall, so a frame could hang half off a corner, half over a
+# doorway or a door, or sink into the plaster. Now the whole of it is tried against the wall first: every corner of it
+# must find the same flat face at the same depth, nothing may stand in front of it, it keeps clear of doors, doorways,
+# signs, windows and the other things already hung, and it hangs with its back on the wall, at eye height.)
+var hung: Array = []      # [centre, tangent, half width] of what's on the walls already
+var wall_meshes: Array = []   # the old map's pieces near the walls (windows, shelves), found once a room
 func _decor(K: Dictionary) -> void:
 	var n := 2 + rng.randi() % 2
 	var tries := 0
-	while n > 0 and tries < 40:
+	while n > 0 and tries < 60:
 		tries += 1
 		var side := rng.randi() % 4
 		var p := Vector2.ZERO
@@ -866,34 +956,116 @@ func _decor(K: Dictionary) -> void:
 			1: p = Vector2(rect.end.x, rng.randf_range(rect.position.y + 1, rect.end.y - 1)); nrm = Vector2(-1, 0)
 			2: p = Vector2(rng.randf_range(rect.position.x + 1, rect.end.x - 1), rect.end.y); nrm = Vector2(0, -1)
 			_: p = Vector2(rect.position.x, rng.randf_range(rect.position.y + 1, rect.end.y - 1)); nrm = Vector2(1, 0)
-		var y := fy + rng.randf_range(1.55, 1.85)
-		# is there really a wall here (not a window or a doorway), and nothing tall in front of it?
-		var from := Vector3(p.x + nrm.x * 1.0, y, p.y + nrm.y * 1.0)
-		var to := Vector3(p.x - nrm.x * 0.6, y, p.y - nrm.y * 0.6)
-		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
-		if h.is_empty():
-			continue
-		var hp: Vector3 = h.position
-		if Vector2(hp.x, hp.z).distance_to(p) > 0.5 or absf(Vector2(h.normal.x, h.normal.z).dot(nrm)) < 0.8:
-			continue
-		var on_sign := false
-		for sg in signs:
-			if (sg as Rect2).grow(0.4).has_point(Vector2(hp.x, hp.z)):
-				on_sign = true
-		# not on the edge of a doorway (a mirror hung on the jamb sticks out into the way through)
-		for tr in throats:
-			if (tr as Rect2).grow(0.1).has_point(Vector2(hp.x, hp.z)):
-				on_sign = true
-		if on_sign:
-			continue
 		var id: String = K.decor[rng.randi() % K.decor.size()]
-		var c := Furniture.make(id, id == "industrial_wall_lamp" and lights < 3 and not no_lights)
-		if id == "industrial_wall_lamp":
+		var ab := Furniture.aabb(id)
+		var lamp := id == "industrial_wall_lamp"
+		var yc := fy + (1.95 if lamp else rng.randf_range(1.5, 1.7))
+		var spot := wall_spot(p, nrm, ab, yc)
+		if spot.is_empty():
+			continue
+		var c := Furniture.make(id, lamp and lights < 3 and not no_lights)
+		if lamp:
 			lights += 1
 		root.add_child(c)
-		c.global_position = hp + Vector3(nrm.x, 0, nrm.y) * 0.03
+		c.global_position = spot.pos
 		c.rotation.y = atan2(nrm.x, nrm.y)
+		if OS.get_cmdline_user_args().has("--hungdbg"):
+			print("HUNG ", id, " at ", c.global_position, " ab ", ab, " wall ", spot.hp)
 		n -= 1
+
+# where on the wall near p (facing nrm) a thing of this size hangs well, centred at height yc: {} if nowhere
+func wall_spot(p: Vector2, nrm: Vector2, ab: AABB, yc: float) -> Dictionary:
+	var hw := maxf(ab.size.x * 0.5, 0.12)
+	var hh := maxf(ab.size.y * 0.5, 0.12)
+	var tg := Vector2(-nrm.y, nrm.x)
+	var n3 := Vector3(nrm.x, 0, nrm.y)
+	var t3 := Vector3(tg.x, 0, tg.y)
+	var from := Vector3(p.x + nrm.x * 1.0, yc, p.y + nrm.y * 1.0)
+	var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - n3 * 1.6, 1))
+	if h.is_empty():
+		return _nod("no wall")
+	var hp: Vector3 = h.position
+	if Vector2(hp.x, hp.z).distance_to(p) > 0.5 or Vector2(h.normal.x, h.normal.z).dot(nrm) < 0.95:
+		return _nod("no wall")
+	var depth := (from - hp).dot(n3)
+	# every corner and edge of it on the same flat face (not off a corner, over a doorway, a door or a window)
+	for u in [-hw - 0.06, 0.0, hw + 0.06]:
+		for v in [-hh - 0.05, 0.0, hh + 0.05]:
+			var o := from + t3 * float(u) + Vector3.UP * float(v)
+			var hk := space.intersect_ray(PhysicsRayQueryParameters3D.create(o, o - n3 * 1.6, 1))
+			if hk.is_empty() or Vector2(hk.normal.x, hk.normal.z).dot(nrm) < 0.95 or absf((o - (hk.position as Vector3)).dot(n3) - depth) > 0.025:
+				return _nod("edge")
+	var g2 := Vector2(hp.x, hp.z)
+	var mine := Rect2(g2 - Vector2(hw, hw), Vector2(hw, hw) * 2.0)
+	for sg in signs:
+		if (sg as Rect2).grow(0.3).intersects(mine):
+			return _nod("sign")
+	for tr in throats:
+		if (tr as Rect2).grow(0.35).intersects(mine):
+			return _nod("doorway")
+	if Doors.inst:
+		for d in Doors.inst.doors:
+			var dc: Vector3 = d.c
+			if Vector2(dc.x, dc.z).distance_to(g2) < float(d.w) * 0.5 + hw + 0.35 and absf(dc.y - fy) < 1.5:
+				return _nod("door")
+	if Game.main and Game.main.get("objects"):
+		for k in Game.main.objects.grid:
+			for o in Game.main.objects.grid[k]:
+				if String(o.get("_k", "")) in ["ldoor", "door"] or String(o.get("id", "")) == "cellout":
+					if Vector2(float(o.x), float(o.z)).distance_to(g2) < hw + 1.4:
+						return _nod("door")
+	for hg in hung:
+		if (hg[0] as Vector3).distance_to(hp) < float(hg[2]) + hw + 0.35:
+			return _nod("crowded")
+	# nor in front of it any of the furniture just set out (a bookcase, a wardrobe: not all of it is solid)
+	var band := Rect2(g2, Vector2.ZERO).expand(g2 + tg * hw + nrm * 0.7).expand(g2 - tg * hw).expand(g2 - tg * hw + nrm * 0.7).expand(g2 + tg * hw)
+	# nor over anything of the old map's on that wall: a window, a shelf, a picture of its own
+	if wall_meshes.is_empty() and root.get_tree():
+		wall_meshes.append(AABB())
+		for mc in root.get_tree().current_scene.find_children("*", "MeshInstance3D", true, false):
+			var mm := mc as MeshInstance3D
+			if not mm.is_inside_tree() or not mm.visible or root.is_ancestor_of(mm) or mm.mesh == null:
+				continue
+			var mab: AABB = mm.global_transform * mm.get_aabb()
+			# (the room's shell is left out; a long strip of windows down one wall is not)
+			if (mab.size.x > 1.0 and mab.size.z > 1.0 and (mab.size.x > 4.0 or mab.size.z > 4.0)) or mab.size.y > 3.0 or mab.end.y < fy + 0.8 or mab.position.y > fy + 3.0:
+				continue
+			if not rect.grow(0.6).intersects(Rect2(mab.position.x, mab.position.z, mab.size.x, mab.size.z)):
+				continue
+			wall_meshes.append(mab)
+	var me := AABB(hp - t3.abs() * (hw + 0.05) + Vector3(0, -hh - 0.05, 0) - n3.abs() * 0.0, Vector3.ZERO)
+	me = me.expand(hp + t3.abs() * (hw + 0.05) + Vector3(0, hh + 0.05, 0)).expand(hp + n3 * 0.12)
+	for wm in wall_meshes:
+		if (wm as AABB).size != Vector3.ZERO and (wm as AABB).intersects(me):
+			return _nod("over something")
+	# (low pieces, a bench or a table, may stand under it)
+	for r in tall:
+		if (r as Rect2).intersects(band.grow(-0.02)):
+			return _nod("furniture")
+	# nothing standing in front of it (a cabinet, a shelf, a lamp)
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(hw * 2.0, hh * 2.0, 0.3)
+	q.shape = bs
+	q.collision_mask = 1
+	q.transform = Transform3D(Basis(Vector3.UP, atan2(nrm.x, nrm.y)), hp + n3 * 0.2)
+	for hit in space.intersect_shape(q, 4):
+		if hit.collider is CharacterBody3D or hit.collider is RigidBody3D:
+			continue
+		return _nod("blocked")
+	# under the ceiling
+	var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(hp + n3 * 0.1, hp + n3 * 0.1 + Vector3.UP * (hh + 0.15), 1))
+	if not up.is_empty():
+		return _nod("ceiling")
+	hung.append([hp, t3, hw])
+	# its back on the plaster, 1 cm off; its middle at yc
+	var pos := hp + n3 * (0.01 - ab.position.z)
+	pos.y = yc - ab.get_center().y
+	return {"pos": pos, "hp": hp}
+
+func _nod(k: String) -> Dictionary:
+	why["wall " + k] = int(why.get("wall " + k, 0)) + 1
+	return {}
 
 # ---------------------------------------------------------------- hanging from the ceiling
 func _ceiling(K: Dictionary) -> void:

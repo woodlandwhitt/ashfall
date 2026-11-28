@@ -708,15 +708,16 @@ func _item_card(R: VBoxContainer, id: String) -> void:
 		_button(row, "UNEQUIP", func():
 			Game.unequip(id)
 			show_tab(current), 140)
-	if t != "quest" and not equipped:
+	# (build 26) dropped things land on the ground in front of you, where you can see them and pick them up again
+	if t != "quest":
 		_button(row, "DROP", func():
-			Game.take(id, 1)
+			Game.drop_item(id, 1)
 			if not Game.has(id):
 				selected = ""
 			show_tab(current), 110)
 		if Game.count(id) > 1:
 			_button(row, "DROP ALL", func():
-				Game.take(id, Game.count(id))
+				Game.drop_item(id, Game.count(id))
 				selected = ""
 				show_tab(current), 140)
 
@@ -1160,19 +1161,40 @@ func _after_mod() -> void:
 func _map_image() -> ImageTexture:
 	if map_tex:
 		return map_tex
-	var w := float(Game.hw - 1)
-	var dd := float(Game.hd - 1)
-	# one pixel every couple of metres, the map's own shape (it's wider than tall since the Ashwood opened up)
-	# drawn once at a size that stays sharp zoomed in, then kept on the device
-	var cache := "user://map18_%d_%d.png" % [Game.hw, Game.hd]
+	# build 26 ("improve the map, make it look more detailed"): a survey map drawn once, offline, from the valley
+	# itself at a metre a pixel (bake_map), shipped with the game: the hills lit from the north-west, contour lines
+	# every 5 m (a heavier one every 25), the woods stippled, the lake and the pools, the roads cased, every building's
+	# walls in plan
+	if ResourceLoader.exists("res://data/map_detail.png") and Game.area == "world":
+		var t := load("res://data/map_detail.png") as Texture2D
+		if t:
+			map_tex = ImageTexture.create_from_image(t.get_image())
+			return map_tex
+	var cache := "user://map26_%d_%d.png" % [Game.hw, Game.hd]
 	if FileAccess.file_exists(cache):
 		var ci := Image.load_from_file(cache)
 		if ci:
 			map_tex = ImageTexture.create_from_image(ci)
 			return map_tex
-	var N := 1000 if w > dd else int(1000.0 * w / dd)
-	var NH := int(N * dd / w)
-	var img := Image.create(N, NH, false, Image.FORMAT_RGB8)
+	var img := bake_map(2)
+	img.save_png(cache)
+	map_tex = ImageTexture.create_from_image(img)
+	return map_tex
+
+# the map, drawn: step is metres a pixel
+static func bake_map(step := 1) -> Image:
+	var W := int((Game.hw - 1) / step)
+	var H := int((Game.hd - 1) / step)
+	var hs := PackedFloat32Array()
+	hs.resize(W * H)
+	var lo := INF
+	var hi := -INF
+	for j in H:
+		for i in W:
+			var v := Game.height(Game.x0 + i * step, Game.z0 + j * step)
+			hs[j * W + i] = v
+			lo = minf(lo, v)
+			hi = maxf(hi, v)
 	var mask: Image = (load("res://data/mask.png") as Texture2D).get_image()
 	if mask.is_compressed():
 		mask.decompress()
@@ -1181,23 +1203,80 @@ func _map_image() -> ImageTexture:
 		flora = (load("res://data/flora.png") as Texture2D).get_image()
 		if flora.is_compressed():
 			flora.decompress()
-	for y in NH:
-		for x in N:
-			var wx := Game.x0 + x / float(N) * w
-			var wz := Game.z0 + y / float(NH) * dd
-			var h := Game.height(wx, wz)
-			var sl := Game.height(wx + 2.0, wz + 2.0) - h
-			var c := Color(0.08, 0.22, 0.1).lerp(Color(0.25, 0.6, 0.3), clampf(h / 40.0 + 0.4, 0.0, 1.0))
-			c = c.lightened(clampf(-sl * 0.25, -0.3, 0.3)) if sl < 0 else c.darkened(clampf(sl * 0.25, 0.0, 0.4))
-			var mk := mask.get_pixel(int(x / float(N) * (mask.get_width() - 1)), int(y / float(NH) * (mask.get_height() - 1)))
-			if flora and flora.get_pixel(int(x / float(N) * (flora.get_width() - 1)), int(y / float(NH) * (flora.get_height() - 1))).r > 0.45:
-				c = c.darkened(0.3)
-			if mk.r > 0.4:
-				c = Color(0.55, 0.95, 0.6)
-			img.set_pixel(x, y, c)
-	img.save_png(cache)
-	map_tex = ImageTexture.create_from_image(img)
-	return map_tex
+	var mw := mask.get_width() - 1
+	var mh := mask.get_height() - 1
+	var road := func(i: int, j: int) -> bool:
+		return mask.get_pixel(clampi(int(i / float(W) * mw), 0, mw), clampi(int(j / float(H) * mh), 0, mh)).r > 0.4
+	var L := Vector3(-1.0, 1.6, -1.0).normalized()
+	var lake: Dictionary = Game.region.get("lake", {})
+	var pools: Array = Game.region.get("pools", [])
+	var img := Image.create(W, H, false, Image.FORMAT_RGB8)
+	var lo_c := Color(0.04, 0.13, 0.07)
+	var hi_c := Color(0.36, 0.74, 0.42)
+	for j in H:
+		for i in W:
+			var k := j * W + i
+			var h := hs[k]
+			var hx := hs[k + 1] - hs[k - 1] if i > 0 and i < W - 1 else 0.0
+			var hz := hs[k + W] - hs[k - W] if j > 0 and j < H - 1 else 0.0
+			var n := Vector3(-hx / (2.0 * step), 1.0, -hz / (2.0 * step)).normalized()
+			var shade := clampf(n.dot(L), 0.0, 1.0)
+			var t := clampf((h - lo) / maxf(1.0, hi - lo), 0.0, 1.0)
+			var c := lo_c.lerp(hi_c, pow(t, 0.8)) * (0.45 + 0.75 * shade)
+			# woods: darker, stippled with the crowns of trees
+			if flora and flora.get_pixel(clampi(int(i / float(W) * (flora.get_width() - 1)), 0, flora.get_width() - 1), clampi(int(j / float(H) * (flora.get_height() - 1)), 0, flora.get_height() - 1)).r > 0.45:
+				c = c.darkened(0.25)
+				var hv := sin(i * 12.9898 + j * 78.233) * 43758.5453
+				var hh := hv - floorf(hv)
+				if hh < 0.12:
+					c = c.darkened(0.4)
+				elif hh < 0.2:
+					c = c.lightened(0.08)
+			# contour lines: every 5 m, every 25 m heavier
+			if i < W - 1 and j < H - 1:
+				var a5 := floorf(h / 5.0)
+				if floorf(hs[k + 1] / 5.0) != a5 or floorf(hs[k + W] / 5.0) != a5:
+					var big := floorf(h / 25.0) != floorf(hs[k + 1] / 25.0) or floorf(h / 25.0) != floorf(hs[k + W] / 25.0)
+					c = c.lerp(Color(0.6, 1.0, 0.65), 0.38 if big else 0.16)
+			var wx := Game.x0 + i * step
+			var wz := Game.z0 + j * step
+			# water: the lake and the pools (glowing ones brighter)
+			var wet := 0.0
+			if not lake.is_empty():
+				var e := pow((wx - float(lake.x)) / float(lake.rx), 2.0) + pow((wz - float(lake.z)) / float(lake.rz), 2.0)
+				if e < 1.0:
+					wet = 1.0 if e < 0.92 else 2.0
+			for p in pools:
+				var dp := Vector2(wx - float(p.x), wz - float(p.z)).length()
+				if dp < float(p.r):
+					wet = (3.0 if p.get("glow", false) else 1.0) if dp < float(p.r) - step * 1.5 else 2.0
+			if wet == 1.0:
+				c = Color(0.1, 0.32, 0.3).lerp(Color(0.16, 0.42, 0.38), 0.5 + 0.5 * sin(wx * 0.35 + wz * 0.2))
+			elif wet == 2.0:
+				c = Color(0.55, 0.95, 0.8)
+			elif wet == 3.0:
+				c = Color(0.45, 0.95, 0.35)
+			# roads: a pale band with a dark casing
+			if road.call(i, j):
+				var edge: bool = not road.call(i + 1, j) or not road.call(i - 1, j) or not road.call(i, j + 1) or not road.call(i, j - 1)
+				c = Color(0.08, 0.2, 0.1) if edge else Color(0.68, 0.95, 0.66)
+			img.set_pixel(i, j, c)
+	# the buildings and walls, in plan: every solid block taller than a man, a pale fill with a dark edge
+	for sd in Game.region.get("solids", []):
+		var s: Array = sd
+		if float(s[5]) - maxf(float(s[4]), -50.0) < 1.4:
+			continue
+		var x0 := int((float(s[0]) - Game.x0) / step)
+		var x1 := int((float(s[1]) - Game.x0) / step)
+		var z0 := int((float(s[2]) - Game.z0) / step)
+		var z1 := int((float(s[3]) - Game.z0) / step)
+		if (x1 - x0) * (z1 - z0) > 900 / (step * step):
+			continue
+		for zz in range(maxi(z0, 0), mini(z1 + 1, H)):
+			for xx in range(maxi(x0, 0), mini(x1 + 1, W)):
+				var edge := xx == x0 or xx == x1 or zz == z0 or zz == z1
+				img.set_pixel(xx, zz, Color(0.12, 0.28, 0.14) if edge and (x1 - x0) > 1 and (z1 - z0) > 1 else Color(0.8, 1.0, 0.8))
+	return img
 
 func _map() -> void:
 	if Game.interior():
@@ -1311,7 +1390,7 @@ class MapView extends Control:
 	func set_zoom(z: float, about := Vector2(-1, -1)) -> void:
 		var at := about if about.x >= 0.0 else size * 0.5
 		var before := to_world(at)
-		zoom = clampf(z, 1.0, 8.0)
+		zoom = clampf(z, 1.0, 14.0)
 		var after := to_world(at)
 		centre += before - after
 		_clamp()

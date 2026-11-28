@@ -118,6 +118,9 @@ func label_of(o: Dictionary) -> Variant:
 			return "Use workbench"
 		"ldoor":
 			if Game.opened.has("d_" + String(o.id)):
+				var dd := Doors.of_ldoor(o)
+				if not dd.is_empty():
+					return "Close the door" if Doors.is_open(dd) else "Open the door"
 				return "Go through the door"
 			return "Pick lock (" + LOCK_NAMES[clampi(int(o.get("lock", 0)), 0, 3)] + ")"
 		"door":
@@ -299,6 +302,10 @@ func _pickup(o: Dictionary) -> void:
 	if o.get("owned"):
 		_steal(Game.iname(o.item), String(o.owned))
 	Game.looted["pk_" + String(o.id)] = true
+	# (build 26) something you dropped is yours again, and gone from the ground for good
+	if Game.drops.has(String(o.id)):
+		Game.drops.erase(String(o.id))
+		Game.looted.erase("pk_" + String(o.id))
 	Game.give(String(o.item), int(o.get("qty", 1)))
 	Sfx.play("k_cloth1", -4.0)
 	Game.msg("Picked up " + Game.iname(o.item) + (" x" + str(int(o.qty)) if int(o.get("qty", 1)) > 1 else ""))
@@ -375,8 +382,13 @@ func _cross(o: Dictionary, col) -> void:
 
 func _ldoor(o: Dictionary) -> void:
 	var id := String(o.id)
+	# build 26: a locked door is a door that swings, once it's picked
+	var dd := Doors.of_ldoor(o)
 	if Game.opened.has("d_" + id):
-		_cross(o, o.get("col"))
+		if not dd.is_empty():
+			Doors.toggle(dd)
+		else:
+			_cross(o, o.get("col"))
 		return
 	main.hud.screens.open_lock(int(o.get("lock", 0)), "Door", func(ok):
 		if ok:
@@ -384,7 +396,10 @@ func _ldoor(o: Dictionary) -> void:
 			Game.add_xp(10 + int(o.get("lock", 0)) * 10)
 			if o.get("owned", false):
 				_steal()
-			_cross(o, o.get("col")))
+			if not dd.is_empty():
+				Doors.toggle(dd)
+			else:
+				_cross(o, o.get("col")))
 
 func _core_door(o: Dictionary) -> void:
 	if Game.flags.get("doorOpen"):
@@ -412,6 +427,8 @@ func point_label(o: Dictionary) -> Variant:
 	var id := String(o.id)
 	if id.begins_with("home:"):
 		return Homes.label(o)
+	if id.begins_with("door:"):
+		return Doors.label(o)
 	var G := Game.G
 	match id:
 		"vaultExit":
@@ -454,6 +471,9 @@ func point_use(o: Dictionary) -> void:
 	var id := String(o.id)
 	if id.begins_with("home:"):
 		Homes.use(o)
+		return
+	if id.begins_with("door:"):
+		Doors.use(o)
 		return
 	var G := Game.G
 	match id:

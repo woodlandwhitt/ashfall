@@ -23,6 +23,7 @@ var killed: Dictionary = {}   # enemy id -> true (quests ask for named enemies: 
 var shops: Dictionary = {}    # vendor id -> {day, caps, stock, back, deal}
 var upgrades: Dictionary = {} # weapon or armor id -> workbench upgrade level (0..3)
 var opened: Dictionary = {}   # container id -> remaining items ([] when emptied); unlocked locks
+var drops: Dictionary = {}    # build 26: what you dropped, lying where you left it: id -> {area, item, qty, x, y, z}
 var homes: Dictionary = {}    # build 25: the houses you own, their upgrades, furnishings and residents, and the stash
 var day := 1
 var player_name := "Wanderer"
@@ -74,6 +75,8 @@ var _checking := false
 const EXTRA_ITEMS := {
 	"sample_well": {"n": "Well Water Sample", "t": "quest", "w": 0.5, "v": 0, "desc": "A flask of Dustwell's well water. Faintly green."},
 	"sample_glow": {"n": "Glowing Water Sample", "t": "quest", "w": 0.5, "v": 0, "desc": "A flask from an irradiated pool. It glows in the dark."},
+	# build 26: what an Umbral leaves when it comes apart
+	"shade_ash": {"n": "Umbral Ash", "t": "junk", "w": 0.1, "v": 45, "desc": "A pinch of black ash in a twist of cloth, from something that only walks in an eclipse. It is cold, and stays cold. Collectors pay well and ask nothing."},
 }
 
 # chems and medicine can be readied onto the CHEM button (stims, chems, Rad Flush): one tap in a fight
@@ -456,7 +459,7 @@ func save_game(slot: String) -> bool:
 	var s := {"v": 1, "time": Time.get_datetime_string_from_system(), "pos": [player.global_position.x, player.global_position.y, player.global_position.z, player.yaw],
 		"inv": inv, "flags": flags, "quests": quests, "kills": kills, "hp": hp, "caps": caps, "xp": xp, "level": level, "points": points, "perk_pts": perk_pts, "ap": ap, "name": player_name, "area": area, "rad": rad, "tod": time, "buffs": buffs, "drugs": drugs, "addict": addict,
 		"stats": stats, "perks": perks, "karma": karma, "weapon": weapon, "nade": nade, "chem": chem, "armor": armor, "magd": magd, "magt": magt, "ammo_sel": ammo_sel, "discovered": discovered,
-		"dead": dead, "looted": looted, "killed": killed, "shops": shops, "upgrades": upgrades, "opened": opened, "day": day, "mods": mods, "homes": homes}
+		"dead": dead, "looted": looted, "killed": killed, "shops": shops, "upgrades": upgrades, "opened": opened, "day": day, "mods": mods, "homes": homes, "drops": drops}
 	var f := FileAccess.open("user://save_" + slot + ".json", FileAccess.WRITE)
 	if f == null:
 		return false
@@ -485,7 +488,7 @@ func load_game(slot: String) -> bool:
 	magt = s.get("magt", {})
 	ammo_sel = s.get("ammo_sel", {})
 	_mod_cache.clear()
-	for k in ["killed", "shops", "upgrades", "opened", "homes"]:
+	for k in ["killed", "shops", "upgrades", "opened", "homes", "drops"]:
 		set(k, s.get(k, {}))
 	Homes.normalize()
 	day = int(s.get("day", 1))
@@ -552,7 +555,7 @@ func reset() -> void:
 		load_area("world")
 	player_name = "Wanderer"
 	inv = {"vault_suit": 1, "pipe_pistol": 1, "ammo_9": 36, "stimpak": 2}
-	for k in ["flags", "quests", "kills", "perks", "discovered", "dead", "looted", "killed", "shops", "upgrades", "opened", "mods", "homes"]:
+	for k in ["flags", "quests", "kills", "perks", "discovered", "dead", "looted", "killed", "shops", "upgrades", "opened", "mods", "homes", "drops"]:
 		set(k, {})
 	_mod_cache.clear()
 	day = 1
@@ -949,6 +952,61 @@ func quest_target() -> Variant:
 				z = float(CELLS[mine].oz) + float(CELLS[mine].D2) / 2.0 - 1.3
 		return Vector3(x, height(x, z), z)
 	return null
+
+# where the current objective really is (build 26, for DEV's "to quest marker"): {area, x, z}, not the door the marker
+# points you to from outside
+func quest_spot() -> Dictionary:
+	var o := current_objective()
+	if o.is_empty():
+		return {}
+	var st: Dictionary = qdef(o.q).stages[stage(o.q)]
+	var p = null
+	if st.has("pos"):
+		p = vm.val(st.pos, [G])
+	elif st.has("at"):
+		p = DB.locs.get(String(st.at))
+	if not (p is Dictionary and p.has("x") and p.has("z")):
+		return {}
+	var x := float(p.x)
+	var z := float(p.z)
+	var a := "cells" if cell_at(x, z) >= 0 else ("vault" if area == "vault" and String(p.get("area", "")) == "vault" else "world")
+	if p.has("area"):
+		a = String(p.area)
+	return {"area": a, "x": x, "z": z, "q": String(o.q)}
+
+# build 26: dropping something from the Pip-Boy puts it on the ground in front of you, where you can see it (its own
+# model, the same as anywhere else it lies) and pick it up again; it stays there across saves
+func drop_item(id: String, n := 1) -> bool:
+	n = mini(n, count(id))
+	if n <= 0 or player == null or main == null:
+		return false
+	if id == weapon or id == armor:
+		unequip(id)
+	var pp: Vector3 = player.global_position
+	var fw: Vector3 = -player.global_basis.z
+	fw.y = 0.0
+	fw = fw.normalized() if fw.length() > 0.01 else Vector3.FORWARD
+	var at := pp + fw * 0.85
+	# not through a wall: short of whatever's in front, and on whatever's under it
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(pp + Vector3.UP * 0.5, at + Vector3.UP * 0.5, 1)
+	q.exclude = [player.get_rid()]
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		at = pp + fw * maxf(0.2, (hit.position - pp - Vector3.UP * 0.5).length() - 0.3)
+	at += Vector3(fw.z, 0, -fw.x) * randf_range(-0.15, 0.15)
+	var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 3.0, 1))
+	var y := pp.y
+	if not down.is_empty():
+		y = float(down.position.y)
+	take(id, n)
+	var did := "drop_%d_%d" % [Time.get_ticks_msec(), randi() % 10000]
+	var o := {"id": did, "item": id, "qty": n, "x": at.x, "y": y, "z": at.z, "area": area}
+	drops[did] = o
+	main.objects.add_pickup_now(o.duplicate())
+	Sfx.play("k_cloth1", -6.0, 0.8)
+	msg("Dropped " + iname(id) + (" x%d" % n if n > 1 else ""))
+	return true
 
 func cell_at(x: float, z: float) -> int:
 	if x < 1900.0:

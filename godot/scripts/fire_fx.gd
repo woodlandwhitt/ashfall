@@ -321,7 +321,14 @@ static func make_pit(s: float, kind: String) -> Node3D:
 	var fire_at := Vector3.ZERO
 	var fire_s := s
 	var r := 0.55 * s + 0.15
-	if kind != "stove" and kind != "drum":
+	if kind == "wreck":
+		# (build 26) not a fire anyone made: wreckage still burning where it fell, on blackened ground, no ring round it
+		_piece(root, _cyl(r * 1.6, r * 1.8, 0.02, 14), "char", Vector3(0, 0.005, 0))
+		for i in 3:
+			var a := i * 2.1 + rng.randf() * 0.5
+			var pl := _piece(root, _box(Vector3(0.5 * s + 0.2, 0.03, 0.3 * s + 0.12)), "iron", Vector3(cos(a) * r * 0.4, 0.05, sin(a) * r * 0.4))
+			pl.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, rng.randf_range(0.2, 0.7))
+	elif kind != "stove" and kind != "drum":
 		# the bed of ash and coals, and the logs on it
 		_piece(root, _cyl(r * 0.9, r * 0.95, 0.04, 16), "ash", Vector3(0, 0.01, 0))
 		_piece(root, _cyl(r * 0.55, r * 0.6, 0.05, 12), "char", Vector3(0, 0.03, 0))

@@ -237,16 +237,25 @@ func _world() -> void:
 		g = _row("Weather", String(Game.flags.get("wx", {}).get("k", "?")) if Game.flags.get("wx") is Dictionary else "")
 		for w in ["clear", "cloudy", "storm", "rain", "thunder", "radstorm"]:
 			_btn(g, w.to_upper(), func(): Game.main.atmos.set_weather(w, true))
+	if Heavens.inst:
+		var hv := Heavens.inst
+		var mph: String = ["new", "waxing crescent", "first quarter", "waxing gibbous", "full", "waning gibbous", "last quarter", "waning crescent"][int(fposmod(hv.phase + 0.0625, 1.0) * 8.0) % 8]
+		g = _row("Sky", "moon %s; %s" % [mph, ("%s eclipse on, %d%% dark" % [hv.kind, int(hv.dark * 100.0)]) if hv.kind != "" else "next solar eclipse day %d, lunar day %d" % [int(Heavens.next_eclipse("solar", Game.day, Game.time)[0]), int(Heavens.next_eclipse("lunar", Game.day, Game.time)[0])]])
+		_btn(g, "SOLAR ECLIPSE", func(): Heavens.jump("solar"); _refresh())
+		_btn(g, "LUNAR ECLIPSE", func(): Heavens.jump("lunar"); _refresh())
+		_btn(g, "TOTALITY", func():
+			if hv.kind == "solar": Game.time = 0.5
+			elif hv.kind == "lunar": Game.time = 0.0 if Game.time < 0.5 else 0.9999
+			_refresh())
 	g = _row("Road events", "Start one near you")
 	for k in ["caravan", "trader", "stranger", "scav", "radstorm"]:
 		_btn(g, k.to_upper(), func():
 			if not Game.main.events.start(k):
 				Game.msg("No room for that event here."))
 	g = _row("World", "")
-	_btn(g, "TO QUEST MARKER", func():
-		var qt = Game.main.quest_target()
-		if qt is Dictionary and qt.has("x"):
-			run("tp %s %s" % [str(qt.x), str(qt.z)]))
+	# build 26: this did nothing (the marker's spot is a Vector3, it looked for a dictionary); it takes you to the
+	# objective itself now, into the building or down into the vault if that's where it is, a step short of it
+	_btn(g, "TO QUEST MARKER", func(): Game.msg(to_quest()))
 	_btn(g, "THE SILVER SPUR'S TABLES", func(): Game.main.hud.toggle_dev(); run("casino blackjack"))
 	_btn(g, "CALM EVERYONE", func():
 		for e in Game.main.enemies.duplicate():
@@ -766,7 +775,46 @@ func run(line: String) -> String:
 			return ""
 	return "Unknown command \"%s\". Type help." % c
 
+func to_quest() -> String:
+	var q := Game.quest_spot()
+	if q.is_empty():
+		return "No quest marker to go to (no objective with a place)."
+	var x: float = q.x
+	var z: float = q.z
+	# a clear spot beside it: the first of a ring of points round it with room to stand and nothing over your head
+	var spot := Vector2(x, z + 1.6)
+	if Game.area == String(q.area) and Game.main:
+		var space: PhysicsDirectSpaceState3D = Game.main.get_world_3d().direct_space_state
+		for r in [1.6, 2.4, 3.2]:
+			var found := false
+			for i in 8:
+				var a := i * TAU / 8.0
+				var c := Vector2(x + cos(a) * r, z + sin(a) * r)
+				var y := maxf(Game.height(c.x, c.y), Frontier.floor_at(c.x, c.y))
+				var pq := PhysicsShapeQueryParameters3D.new()
+				var cap := CapsuleShape3D.new()
+				cap.radius = 0.35
+				cap.height = 1.7
+				pq.shape = cap
+				pq.collision_mask = 1
+				pq.transform = Transform3D(Basis(), Vector3(c.x, y + 0.95, c.y))
+				if space.intersect_shape(pq, 1).is_empty():
+					spot = c
+					found = true
+					break
+			if found:
+				break
+	if visible:
+		Game.main.hud.toggle_dev()
+	if Game.area != String(q.area):
+		Game.travel_area(String(q.area), spot.x, spot.y, 0.0)
+		return "Travelling to the objective (%s)." % String(q.q)
+	_tp(spot.x, spot.y)
+	# facing it
+	Game.player.yaw = atan2(-(x - spot.x), -(z - spot.y))
+	return "At the objective (%s)." % String(q.q)
+
 func _tp(x: float, z: float) -> void:
-	Game.player.global_position = Vector3(x, Game.height(x, z) + 0.5, z)
+	Game.player.global_position = Vector3(x, maxf(Game.height(x, z), Frontier.floor_at(x, z)) + 0.5, z)
 	Game.player.velocity = Vector3.ZERO
 	Game.main.chunks.load_now(Game.player.global_position)

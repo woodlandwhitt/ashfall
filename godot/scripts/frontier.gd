@@ -214,8 +214,9 @@ static func layout() -> Array:
 	# Orrin Pike's camp on the rise where he watched it fall
 	L.append(R("crater", 684, -424, 0, {"rad": 12.5}))
 	L.append(R("ufo", 684, -424, 0))
-	L.append(R("campfire", 702.0, -420.5, 0, {"s": 0.35}))
-	L.append(R("campfire", 693.0, -431.0, 0, {"s": 0.28}))
+	# (build 26: the saucer's own fires are burning wreckage, not camp fire pits dropped in the debris)
+	L.append(R("campfire", 702.0, -420.5, 0, {"s": 0.35, "pit": "wreck"}))
+	L.append(R("campfire", 693.0, -431.0, 0, {"s": 0.28, "pit": "wreck"}))
 	L.append(R("tent", 650, -398, 0))
 	L.append(R("campfire", 654.0, -394.0, 0, {"s": 0.6}))
 	L.append(R("seat", 656.0, -392.0, 1, {"id": "Rockingchair_01"}))
@@ -476,7 +477,7 @@ func build(d: Dictionary) -> Node3D:
 		"campfire":
 			# build 22: in a pit of stones or bricks, a stove, a drum or a cross of logs, not straight on the dirt
 			var pk := String(d.get("pit", FireFX.pit_kind(float(d.x), float(d.z))))
-			if float(d.get("s", 1.0)) < 0.4:
+			if float(d.get("s", 1.0)) < 0.4 and not d.has("pit"):
 				pk = "logs"
 			var cf := FireFX.make_pit(float(d.get("s", 1.0)), pk)
 			fires.append([cf, float(d.get("s", 1.0))])
@@ -587,6 +588,9 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		return
 	if k == "ufo":
 		_ufo_after(n, d)
+		return
+	if k == "crater":
+		_crater_after(n, d)
 		return
 	if k == "seat" and main and main.town:
 		main.town.add_piece("fr_" + str(roundi(float(d.x))), String(d.id), n)
@@ -2092,6 +2096,59 @@ func _ufo_after(n: Node3D, d: Dictionary) -> void:
 			ap.play("Death01")
 			ap.seek(ap.current_animation_length - 0.01, true)
 			ap.pause()
+	# the tracks from the pod: three-toed prints, dragging one foot, spots of blue every few steps, going south-east
+	# into the rocks to where the Visitor hides (build 26)
+	var vis_at := Vector3(722.0, 0, -458.0) - Vector3(float(d.x), 0, float(d.z))
+	var t0 := UFO_POD + Vector3(2.5, 0, -2.0)
+	var dirv := (vis_at - t0)
+	var steps := int(dirv.length() / 0.75) - 2
+	dirv = dirv.normalized()
+	var side := dirv.cross(Vector3.UP)
+	var print_m := StandardMaterial3D.new()
+	print_m.albedo_color = Color(0.16, 0.13, 0.1)
+	print_m.roughness = 1.0
+	var blue_m := StandardMaterial3D.new()
+	blue_m.albedo_color = Color(0.1, 0.35, 0.95)
+	blue_m.emission_enabled = true
+	blue_m.emission = Color(0.05, 0.2, 0.6)
+	blue_m.roughness = 0.3
+	var toe := BoxMesh.new()
+	toe.size = Vector3(0.05, 0.012, 0.13)
+	var drop := CylinderMesh.new()
+	drop.top_radius = 0.035
+	drop.bottom_radius = 0.04
+	drop.height = 0.01
+	var trail := Node3D.new()
+	trail.name = "VisitorTracks"
+	n.add_child(trail)
+	for i in steps:
+		var c := t0 + dirv * (0.75 * i) + side * (0.13 if i % 2 == 0 else -0.13) + Vector3(sin(i * 1.3) * 0.25, 0, cos(i * 0.9) * 0.25)
+		var gy := _lift(d, c.x, c.z) + 0.006
+		var yaw := atan2(dirv.x, dirv.z)
+		for k in 3:
+			var mi := MeshInstance3D.new()
+			mi.mesh = toe
+			mi.material_override = print_m
+			trail.add_child(mi)
+			var spread := (k - 1) * 0.45
+			mi.position = Vector3(c.x, gy, c.z) + Basis(Vector3.UP, yaw + spread) * Vector3(0, 0, 0.07)
+			mi.rotation.y = yaw + spread
+		# the dragged foot leaves a smear on every other step
+		if i % 2 == 1:
+			var sm := MeshInstance3D.new()
+			var sb := BoxMesh.new()
+			sb.size = Vector3(0.07, 0.008, 0.5)
+			sm.mesh = sb
+			sm.material_override = print_m
+			trail.add_child(sm)
+			sm.position = Vector3(c.x, gy, c.z) - dirv * 0.25
+			sm.rotation.y = yaw
+		if i % 3 == 0:
+			var bd := MeshInstance3D.new()
+			bd.mesh = drop
+			bd.material_override = blue_m
+			trail.add_child(bd)
+			bd.position = Vector3(c.x, gy, c.z) + side * 0.2
 	# the quest's places: where the things are, at their height, a little generous to point at
 	var tick := Timer.new()
 	tick.wait_time = 1.0
@@ -2125,9 +2182,14 @@ func _ufo_after(n: Node3D, d: Dictionary) -> void:
 					p["r"] = 3.0
 					p["pr"] = 0.8
 				"ufo_trail":
+					# (build 26: a bare patch of ground you had to aim straight down at, so Not Alone stalled on its
+					# first step; it's the start of a line of tracks now, and standing at it facing it is enough)
 					var tp: Vector3 = w.call(UFO_POD + Vector3(2.5, 0, -2.0))
 					p["x"] = tp.x
 					p["z"] = tp.z
+					p["y"] = g + _lift(d, UFO_POD.x + 2.5, UFO_POD.z - 2.0)
+					p["r"] = 3.2
+					p["pr"] = 1.0
 			if st.regrid and String(p.get("id", "")).begins_with("ufo_") and main and main.get("objects"):
 				main.objects._add("point", p)
 		st.regrid = false
@@ -2144,20 +2206,116 @@ static func _ufo_scale(prof: Array, sr: float, sy: float) -> Array:
 
 # the scorched ground round the impact and the long furrow out to the east, laid on the ground in short pieces
 static func _crater(kit: Kit, d: Dictionary) -> void:
+	# build 26: the scorch and the furrow are drawn on the ground itself now (_crater_after), not a flat grey disc
+	# laid over it; only the earth thrown up along the furrow's lips is built here, in clods, not boxes
 	var r := float(d.get("rad", 14.0))
-	kit.cyl("dark", Vector3(0, 0.03, 0), r, r, 0.04, 28, 0)
-	kit.cyl("burnt", Vector3(0, 0.05, 0), r * 0.75, r * 0.75, 0.04, 28, 0)
 	var x := r * 0.6
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1984
 	while x < r * 0.6 + 34.0:
 		var z := sin(x * 0.12) * 0.8
 		var w := maxf(0.8, 3.0 - (x - r) * 0.06)
-		var g := _lift(d, x, z)
-		kit.box("dark", Vector3(x, g + 0.03, z), Vector3(2.1, 0.06, w), 0)
-		# the lips of the furrow: earth thrown up either side
 		for s in [-1.0, 1.0]:
-			var zz: float = z + s * (w * 0.5 + 0.35)
-			kit.box("burnt", Vector3(x, _lift(d, x, zz) + 0.12, zz), Vector3(2.1, 0.32, 0.6), 0, Basis(Vector3.RIGHT, -s * 0.35))
+			for k in 2:
+				var xx: float = x + k * 1.0 + rng.randf_range(-0.3, 0.3)
+				var zz: float = z + s * (w * 0.5 + 0.3 + rng.randf_range(0.0, 0.3))
+				var sz := Vector3(rng.randf_range(0.6, 1.1), rng.randf_range(0.18, 0.34) * (1.0 - (x - r) / 50.0), rng.randf_range(0.4, 0.7))
+				kit.cone("burnt" if rng.randf() < 0.4 else "soil", Vector3(xx, _lift(d, xx, zz) - 0.05, zz), sz.x * 0.6, sz.y + 0.1, 6, rng.randf() * TAU)
 		x += 2.0
+
+# the burn and the furrow, laid on the ground: a mesh that follows the ground, charred black where it hit, scorched
+# brown further out, fading into the scrub at its edge with a ragged border; the furrow a dark gouge down the scar
+const SCORCH_SH := """shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_disabled;
+varying vec3 lp;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p){ return vn(p) * 0.5 + vn(p * 2.3 + 7.0) * 0.3 + vn(p * 5.1 + 3.0) * 0.2; }
+void vertex(){ lp = VERTEX; }
+void fragment(){
+	// COLOR.r: how burnt (1 at the heart); COLOR.a: how much of it shows (0 at the edge)
+	float n = fbm(lp.xz * 0.45);
+	float fine = fbm(lp.xz * 3.0);
+	float burn = clamp(COLOR.r + (n - 0.5) * 0.6, 0.0, 1.0);
+	vec3 dirt = vec3(0.36, 0.3, 0.22) * (0.85 + 0.3 * fine);
+	vec3 scorch = vec3(0.2, 0.15, 0.1) * (0.8 + 0.4 * fine);
+	vec3 charc = vec3(0.045, 0.04, 0.035) * (0.7 + 0.6 * fine);
+	vec3 c = mix(dirt, scorch, smoothstep(0.1, 0.5, burn));
+	c = mix(c, charc, smoothstep(0.5, 0.85, burn));
+	// glassy fused patches near the middle, and ash lying in drifts
+	c = mix(c, vec3(0.1, 0.16, 0.14), smoothstep(0.82, 0.95, burn) * step(0.72, fine) * 0.6);
+	c = mix(c, vec3(0.42, 0.41, 0.39), smoothstep(0.6, 0.8, fbm(lp.xz * 1.3 + 9.0)) * smoothstep(0.3, 0.7, burn) * 0.35);
+	ALBEDO = c;
+	ROUGHNESS = 0.97;
+	ALPHA = clamp(COLOR.a * smoothstep(0.15, 0.55, COLOR.a + (n - 0.5) * 0.7), 0.0, 1.0);
+}
+"""
+static var _scorch_mat: ShaderMaterial
+func _crater_after(n: Node3D, d: Dictionary) -> void:
+	var r := float(d.get("rad", 14.0)) * 1.25
+	if _scorch_mat == null:
+		var sh := Shader.new()
+		sh.code = SCORCH_SH
+		_scorch_mat = ShaderMaterial.new()
+		_scorch_mat.shader = sh
+		_scorch_mat.render_priority = -1
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var g := _ground(d)
+	# the burn round where it came down
+	var N := 34
+	var cell := r * 2.0 / N
+	var vtx := func(x: float, z: float, burn: float, a: float) -> void:
+		st.set_color(Color(burn, 0, 0, a))
+		st.add_vertex(Vector3(x, _lift(d, x, z) + 0.035, z))
+	for i in N:
+		for j in N:
+			var x0 := -r + i * cell
+			var z0 := -r + j * cell
+			var corners := [[x0, z0], [x0 + cell, z0], [x0 + cell, z0 + cell], [x0, z0 + cell]]
+			var vals: Array = []
+			var any := false
+			for c in corners:
+				var dd := Vector2(c[0], c[1]).length() / r
+				var a := clampf((1.0 - dd) * 3.0, 0.0, 1.0)
+				vals.append([float(c[0]), float(c[1]), clampf(1.15 - dd * 1.1, 0.0, 1.0), a])
+				if a > 0.0:
+					any = true
+			if not any:
+				continue
+			for tri in [[0, 1, 2], [0, 2, 3]]:
+				for k in tri:
+					vtx.call(vals[k][0], vals[k][1], vals[k][2], vals[k][3])
+	# the furrow it ploughed coming in, from the east: a dark gouge, fading as it narrows
+	var x := r * 0.45
+	var step := 1.0
+	while x < r * 0.45 + 36.0:
+		var w0 := maxf(0.8, 3.2 - (x - r) * 0.06)
+		var w1 := maxf(0.8, 3.2 - (x + step - r) * 0.06)
+		var z0 := sin(x * 0.12) * 0.8
+		var z1 := sin((x + step) * 0.12) * 0.8
+		var f0 := clampf(1.0 - (x - r) / 40.0, 0.0, 1.0)
+		var f1 := clampf(1.0 - (x + step - r) / 40.0, 0.0, 1.0)
+		for sgn in [[-1.0, 0.0], [0.0, 1.0]]:
+			var a0: float = sgn[0]
+			var a1: float = sgn[1]
+			# the middle of the gouge is darkest, its sides fade out
+			var q := [[x, z0 + a0 * w0, 0.55 * f0, 0.0 if a0 != 0.0 else f0], [x + step, z1 + a0 * w1, 0.55 * f1, 0.0 if a0 != 0.0 else f1],
+				[x + step, z1 + a1 * w1, 0.55 * f1, 0.0 if a1 != 0.0 else f1], [x, z0 + a1 * w0, 0.55 * f0, 0.0 if a1 != 0.0 else f0]]
+			for tri in [[0, 1, 2], [0, 2, 3]]:
+				for k in tri:
+					vtx.call(q[k][0], q[k][1], q[k][2] + 0.35, q[k][3])
+		x += step
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Scorch"
+	mi.mesh = st.commit()
+	mi.material_override = _scorch_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(mi)
+	mi.position = Vector3.ZERO
+	g = g
 
 # ---------------------------------------------------------------- the Meridian reactor (build 17)
 # The containment hall behind the old reactor room, 16 x 14 m and 7 m high: the pressure vessel under its dome, the
@@ -2373,6 +2531,45 @@ static func _shards(kit: Kit, d: Dictionary, at := Vector3.ZERO, sc := 1.0) -> v
 		kit.cyl("glow", p, rng.randf_range(0.12, 0.3) * sc, 0.0, h, 5, 0, b)
 
 # ---------------------------------------------------------------- materials
+const ALIEN_SH := """shader_type spatial;
+varying vec3 lp;
+varying vec3 ln;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p){ return vn(p) * 0.5 + vn(p * 2.2 + 5.0) * 0.3 + vn(p * 4.9 + 1.0) * 0.2; }
+void vertex(){ lp = VERTEX; ln = NORMAL; }
+void fragment(){
+	float r = length(lp.xz);
+	float a = atan(lp.z, lp.x);
+	// panels: rings every 0.95 m out from the middle, and 24 radial seams
+	float ring = abs(fract(r / 0.95) - 0.5);
+	float rad = abs(fract(a / 6.2832 * 24.0) - 0.5);
+	float seam = 1.0 - smoothstep(0.0, 0.025, min(ring * 0.95, rad * r * 0.26));
+	float pid = h(vec2(floor(r / 0.95), floor(a / 6.2832 * 24.0)));
+	// rivets along each ring seam
+	float riv = step(abs(fract(a / 6.2832 * 24.0 * 6.0) - 0.5), 0.08) * step(abs(fract(r / 0.95) - 0.08), 0.03);
+	// brushed alloy, each panel a slightly different tone, a faint oil-on-water sheen
+	float brush = vn(vec2(a * r * 40.0, r * 1.5));
+	vec3 base = vec3(0.27, 0.285, 0.31) * (0.82 + 0.2 * pid) * (0.94 + 0.08 * brush);
+	vec3 irid = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.67) + r * 0.08 + pid * 0.3));
+	base = mix(base, base * irid * 1.25, 0.12);
+	// the crash: black streaks swept back from the leading (west) edge, dents, scorch on the underside
+	float lead = smoothstep(-2.0, -8.5, lp.x);
+	float streak = fbm(vec2(lp.z * 2.5, lp.x * 0.25));
+	float burn = clamp(lead * (0.4 + streak) + smoothstep(0.1, -0.6, ln.y) * 0.45, 0.0, 1.0);
+	base = mix(base, vec3(0.05, 0.045, 0.04), smoothstep(0.35, 0.95, burn) * 0.85);
+	// dust settled on top
+	float up = smoothstep(0.55, 0.95, ln.y);
+	base = mix(base, vec3(0.58, 0.5, 0.38), up * smoothstep(0.35, 0.75, fbm(lp.xz * 1.4)) * 0.55);
+	base *= 1.0 - seam * 0.55;
+	base = mix(base, vec3(0.32, 0.33, 0.35), riv * 0.7);
+	ALBEDO = base;
+	METALLIC = mix(0.62, 0.15, max(burn, up * 0.5));
+	ROUGHNESS = mix(0.38, 0.8, max(burn, up * 0.6)) + brush * 0.08 + seam * 0.2;
+}
+"""
+
 static func _mat(k: String) -> Material:
 	if _mats.has(k):
 		return _mats[k]
@@ -2380,6 +2577,10 @@ static func _mat(k: String) -> Material:
 	var spec := {
 		"plank": [0, Color(0.5, 0.39, 0.27), Color(0.36, 0.27, 0.19)], "plank_v": [1, Color(0.47, 0.36, 0.25), Color(0.34, 0.25, 0.17)],
 		"plank_dk": [0, Color(0.33, 0.25, 0.18), Color(0.24, 0.18, 0.13)],
+		# build 26: the doors
+		"door_wood": [1, Color(0.36, 0.25, 0.16), Color(0.27, 0.18, 0.11)], "door_panel": [0, Color(0.42, 0.3, 0.19), Color(0.34, 0.24, 0.15)],
+		"door_rail": [1, Color(0.22, 0.15, 0.09), Color(0.17, 0.11, 0.07)],
+		"door_steel": [2, Color(0.34, 0.37, 0.35), Color(), 0.55], "door_rib": [2, Color(0.27, 0.29, 0.28), Color(), 0.65],
 		"tin": [2, Color(0.58, 0.6, 0.61), Color(), 0.6], "tin_red": [2, Color(0.52, 0.2, 0.15), Color(), 0.5], "tin_teal": [2, Color(0.25, 0.44, 0.42), Color(), 0.45],
 		"canvas": [3, Color(0.62, 0.56, 0.43), Color(0.36, 0.3, 0.22)], "canvas_red": [3, Color(0.6, 0.26, 0.2), Color(0.35, 0.2, 0.15)],
 		"hide": [3, Color(0.56, 0.43, 0.31), Color(0.32, 0.23, 0.16)], "mattress": [3, Color(0.7, 0.66, 0.56), Color(0.5, 0.44, 0.36)],
@@ -2409,12 +2610,15 @@ static func _mat(k: String) -> Material:
 			"glass_green": Color(0.35, 0.6, 0.42), "soil": Color(0.18, 0.13, 0.08), "leaf": Color(0.26, 0.44, 0.2)}
 		st.albedo_color = cols.get(k, Color(0.5, 0.5, 0.5))
 		if k == "alien":
-			st.albedo_color = Color(0.72, 0.75, 0.78)
-			st.metallic = 0.45
-			st.roughness = 0.3
-			m = st
-			_mats[k] = m
-			return m
+			# build 26 ("the ufo still looks bad"): it was plain white plastic. Now: a skin of brushed, faintly
+			# iridescent alloy in curved panels (seams running round and out from the middle, a rivet line along each),
+			# dulled by the crash, streaked black back from its leading (west) edge, dust settled on top
+			var sm2 := ShaderMaterial.new()
+			var sh2 := Shader.new()
+			sh2.code = ALIEN_SH
+			sm2.shader = sh2
+			_mats[k] = sm2
+			return sm2
 		st.roughness = 0.2 if k == "glass" else (0.5 if k == "metal" else 0.85)
 		st.metallic = 0.6 if k == "metal" else (0.3 if k == "glass" else 0.0)
 		if k in ["brass", "steel_blue", "metal_dk"]:

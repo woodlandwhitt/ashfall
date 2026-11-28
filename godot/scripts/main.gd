@@ -17,6 +17,8 @@ var dialog_id := ""
 var dialog_node := ""
 var pending_trade := ""
 var objects: WorldObjects
+var solid_shapes: Array = []      # the region's solid boxes' collision, by their index (build 26: doors take theirs out)
+var doors: Doors
 var pockets: Pockets
 var barrels: Barrels
 var reactor: Reactor
@@ -105,8 +107,18 @@ func _ready() -> void:
 	objects = WorldObjects.new()
 	add_child(objects)
 	objects.setup(self)
+	# what you dropped here last time is still lying where you left it (build 26)
+	for k in Game.drops:
+		var dd: Dictionary = Game.drops[k]
+		if String(dd.get("area", "world")) == Game.area:
+			objects.add_pickup_now(dd.duplicate())
 	# the spots a quest wants searched glint (build 24)
 	add_child(QuestGlint.new())
+	# the doorways' slabs become doors that swing (build 26)
+	doors = Doors.new()
+	add_child(doors)
+	doors.setup(self)
+	doors.scan()
 	events = RoadEvents.new()
 	add_child(events)
 	events.setup(self)
@@ -158,6 +170,11 @@ func _ready() -> void:
 	atmos = Atmos.new()
 	add_child(atmos)
 	atmos.setup(self)
+	if env.sky and env.sky.sky_material is ShaderMaterial and Game.area == "world":
+		var hv := Heavens.new()
+		add_child(hv)
+		hv.setup(self, env.sky.sky_material as ShaderMaterial)
+		atmos.heavens = hv
 	if Game.area == "world":
 		var hv := Havoc.new()
 		hv.name = "Havoc"
@@ -1024,7 +1041,11 @@ func _unstick() -> void:
 	if Game.dev.get("noclip", false) or (buggy and buggy.driving) or Game.area != "world":
 		return
 	var p: Vector3 = player.global_position + Vector3.UP * 0.9
-	for s in Game.region.solids:
+	var sols: Array = Game.region.solids
+	for si in sols.size():
+		var s: Array = sols[si]
+		if Doors.gone.has(si):
+			continue
 		if p.x > float(s[0]) + 0.05 and p.x < float(s[1]) - 0.05 and p.z > float(s[2]) + 0.05 and p.z < float(s[3]) - 0.05 and p.y > float(s[4]) and p.y < float(s[5]) - 0.2:
 			var opts := [[p.x - float(s[0]), Vector3(float(s[0]) - 0.6, 0, p.z)], [float(s[1]) - p.x, Vector3(float(s[1]) + 0.6, 0, p.z)],
 				[p.z - float(s[2]), Vector3(p.x, 0, float(s[2]) - 0.6)], [float(s[3]) - p.z, Vector3(p.x, 0, float(s[3]) + 0.6)]]
@@ -1231,6 +1252,8 @@ func _test_hooks() -> void:
 		await _b24_test()
 	if args.has("b25test"):
 		await _b25_test()
+	if args.has("b26test"):
+		await _b26_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1522,6 +1545,47 @@ func _test_hooks() -> void:
 			env.tonemap_white = float(args.white)
 	if args.has("tod"):
 		Game.time = float(args.tod)
+	# build 26: --eclipse=solar|lunar[:progress 0..1] (0.5 the dark middle)
+	if args.has("eclipse"):
+		var ea := String(args.eclipse).split(":")
+		Heavens.jump(ea[0])
+		if ea.size() > 1:
+			Game.time = fposmod(Game.time - 0.001 + float(ea[1]) * Heavens.SOLAR_W * 2.0, 1.0)
+			if Game.time < 0.5 and ea[0] == "lunar":
+				Game.day += 1
+	if args.has("day"):
+		Game.day = int(args.day)
+	# build 26: --itemshow=N lays out 40 of the items (from the Nth) on the ground in front of you, for a look at them
+	if args.has("itemshow"):
+		var ids: Array = Game.DB.items.keys()
+		ids.sort()
+		var st := int(args.itemshow)
+		var pp: Vector3 = player.global_position
+		var fw: Vector3 = -player.global_basis.z
+		fw.y = 0
+		fw = fw.normalized()
+		var rt: Vector3 = fw.cross(Vector3.UP)
+		for i in range(st, mini(st + 40, ids.size())):
+			var k := i - st
+			var p: Vector3 = pp + fw * (1.4 + (k / 8) * 0.55) + rt * ((k % 8) - 3.5) * 0.55
+			objects.add_pickup_now({"id": "show_%d" % i, "item": ids[i], "x": p.x, "z": p.z})
+			var lb := Label3D.new()
+			lb.text = String(ids[i])
+			lb.font_size = 22
+			lb.pixel_size = 0.0015
+			lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			add_child(lb)
+			lb.global_position = Vector3(p.x, Game.height(p.x, p.z) + 0.3, p.z)
+		print("ITEMSHOW %d of %d" % [mini(40, ids.size() - st), ids.size()])
+	# build 26: --mapbake=res://data/map_detail.png draws the Pip-Boy's survey map from the valley and saves it
+	if args.has("mapbake"):
+		await _wait(5)
+		var mi: Image = preload("res://scripts/pipmenu.gd").bake_map(1)
+		mi.save_png(ProjectSettings.globalize_path(String(args.mapbake)))
+		print("MAPBAKE %dx%d" % [mi.get_width(), mi.get_height()])
+		get_tree().quit()
+	if args.has("meshdump"):
+		_meshdump.call_deferred(String(args.meshdump))
 	if args.has("quality"):
 		set_quality(int(args.quality))
 	if args.has("wx") and atmos:
@@ -1818,6 +1882,10 @@ func _furn_test() -> void:
 	await _wait(10)
 	for l in Furnish.audit:
 		print("FURN ", l)
+	var hf := {}
+	for k in Furnish.hung_fixed:
+		hf[Furnish.hung_fixed[k].split(" ")[0]] = int(hf.get(Furnish.hung_fixed[k].split(" ")[0], 0)) + 1
+	print("FURN old pictures and signs set right: ", hf, "; doors ", doors.summary() if doors else "-")
 	print("FURN %d rooms furnished, %d mapped for the way through; the most floor left cut off anywhere %.2f m2 (%s)" % [Furnish.audit.size(), Furnish.rooms_checked, Furnish.worst, "ok" if Furnish.worst < 1.0 else "FAIL"])
 	get_tree().quit()
 
@@ -2711,6 +2779,194 @@ func _b25_test() -> void:
 	out.append("chests in the frontier towns: %d, scorched %d" % [chests, scorched])
 	for l in out:
 		print("B25TEST ", l)
+	get_tree().quit()
+
+# build 26: the saucer's quests played through from the ground (every place reachable and usable, the Visitor where
+# the marker says), the sky and its eclipses (and what comes out in them), dropping things, a model for every item,
+# the locked doors that swing, and DEV's quest marker
+func _b26_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		if hud.get("dialog") and hud.dialog.visible:
+			hud.dialog.visible = false
+		get_tree().paused = false
+		Game.paused = false
+	var space := get_world_3d().direct_space_state
+	# where you can stand to reach a point: the ground (or the hull) under it, or the nearest standing spot round it
+	var stand_at := func(p: Dictionary) -> Vector3:
+		var x := float(p.x)
+		var z := float(p.z)
+		var py := float(p.get("y", Game.height(x, z)))
+		for r in [0.0, 1.0, 1.8, 2.6]:
+			for i in (1 if r == 0.0 else 8):
+				var c := Vector3(x + cos(i * TAU / 8.0) * r, 0, z + sin(i * TAU / 8.0) * r)
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(c.x, py + 3.0, c.z), Vector3(c.x, py - 4.0, c.z), 1))
+				if hit.is_empty():
+					continue
+				var gy: float = hit.position.y
+				if absf(gy - py) > 2.4 or (hit.normal as Vector3).y < 0.6:
+					continue
+				var pq := PhysicsShapeQueryParameters3D.new()
+				var cap := CapsuleShape3D.new()
+				cap.radius = 0.3
+				cap.height = 1.6
+				pq.shape = cap
+				pq.collision_mask = 1
+				pq.transform = Transform3D(Basis(), Vector3(c.x, gy + 0.9, c.z))
+				if space.intersect_shape(pq, 1).is_empty():
+					return Vector3(c.x, gy, c.z)
+		return Vector3.INF
+	var use_point := func(id: String) -> String:
+		var o = _obj_point(id)
+		if o == null:
+			return id + ": no point"
+		var at: Vector3 = stand_at.call(o)
+		if at == Vector3.INF:
+			return id + ": nowhere to stand within reach"
+		player.global_position = at + Vector3.UP * 0.1
+		player.velocity = Vector3.ZERO
+		var to := Vector3(float(o.x) - at.x, 0, float(o.z) - at.z)
+		player.yaw = atan2(-to.x, -to.z) if to.length() > 0.05 else 0.0
+		player.pitch = -0.2
+		await _wait(6)
+		var fw := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+		var b: Dictionary = objects.best(player.global_position, fw, 9.0)
+		if b.is_empty() or b.o != o:
+			return "%s: not offered from (%.1f, %.1f, %.1f) [%s]" % [id, at.x, at.y, at.z, str(b.get("label", "nothing"))]
+		var lab := String(b.label)
+		objects.use(o)
+		await _wait(3)
+		unpause.call()
+		return "%s: '%s' from %.1f m up" % [id, lab, at.y - Game.height(at.x, at.z)]
+	# ---- Lights Over the Ridge
+	await _tp(700.0, -446.0)
+	await _wait(70)
+	unpause.call()
+	Game.start("lights_over_ridge")
+	Game.check_quests()
+	var qs: Dictionary = Game.quest_spot()
+	out.append("Lights Over the Ridge at stage %d; marker on (%.0f, %.0f)" % [Game.stage("lights_over_ridge"), float(qs.get("x", 0)), float(qs.get("z", 0))])
+	for id in ["ufo_pod", "ufo_breach", "ufo_cockpit"]:
+		out.append(await use_point.call(id))
+	Game.check_quests()
+	out.append("searched: breach %s pod %s cockpit %s; stage %d" % [str(Game.flags.has("ufo_breach")), str(Game.flags.has("ufo_pod")), str(Game.flags.has("ufo_cockpit")), Game.stage("lights_over_ridge")])
+	out.append(_dlg2("orrin", ["About the wreck", "I'll look"]))
+	unpause.call()
+	out.append("lights done %s; Not Alone active %s" % [str(Game.is_done("lights_over_ridge")), str(Game.known("not_alone") and not Game.is_done("not_alone"))])
+	# ---- Not Alone
+	out.append(await use_point.call("ufo_trail"))
+	Game.check_quests()
+	await _wait(30)
+	qs = Game.quest_spot()
+	var vis = Game.G.npcAt("visitor")
+	out.append("Not Alone stage %d: '%s'; the Visitor here %s; marker on it %s" % [Game.stage("not_alone"), String(Game.vm.val(Game.qdef("not_alone").stages[Game.stage("not_alone")].txt, [Game.G])) if Game.stage("not_alone") < 4 else "-", _live(["visitor"]),
+		str(vis != null and not qs.is_empty() and Vector2(float(qs.x) - float(vis.x), float(qs.z) - float(vis.z)).length() < 1.0)])
+	Game.give("stimpak", 2)
+	Game.give("radaway", 1)
+	out.append(_dlg2("visitor", ["Kneel slowly", "Leave it for now"]))
+	unpause.call()
+	Game.check_quests()
+	out.append(_dlg2("visitor", ["Splint the leg", "Nod"]))
+	unpause.call()
+	Game.check_quests()
+	out.append(_dlg2("orrin", ["About the Visitor", "I will"]))
+	unpause.call()
+	out.append("Not Alone done %s; The Signal Home active %s" % [str(Game.is_done("not_alone")), str(Game.known("signal_home") and not Game.is_done("signal_home"))])
+	# ---- The Signal Home: the cell, the sentinel, the beacon, the mast
+	out.append(await use_point.call("ufo_cockpit"))
+	await _wait(30)
+	for e in enemies:
+		if String(e.get("eid") if e.get("eid") != null else "") == "sentinel":
+			Game.killed["sentinel"] = 1
+	Game.killed["sentinel"] = 1
+	Game.check_quests()
+	out.append(_dlg2("visitor", ["Give it the power cell", "Take the beacon"]))
+	unpause.call()
+	Game.check_quests()
+	await _tp(-160.0, -356.0)
+	unpause.call()
+	out.append(await use_point.call("kdst_mast"))
+	Game.check_quests()
+	await _tp(718.0, -452.0)
+	unpause.call()
+	out.append(_dlg2("visitor", ["Take its hand", "Watch the sky"]))
+	unpause.call()
+	Game.check_quests()
+	out.append("Signal Home done %s; the blaster in hand %s" % [str(Game.is_done("signal_home")), str(Game.has("stellar_blaster"))])
+	# ---- DEV's quest marker: Bad Water's sample at Dustwell's well
+	Game.start("bad_water")
+	var dv: String = hud.dev.to_quest() if hud.get("dev") else "no dev panel"
+	await _wait(20)
+	unpause.call()
+	var sp: Dictionary = Game.quest_spot()
+	out.append("to quest marker: %s; %.1f m from the objective" % [dv, Vector2(player.global_position.x - float(sp.get("x", 0)), player.global_position.z - float(sp.get("z", 0))).length()])
+	# ---- dropping things
+	Game.give("stimpak", 3)
+	var before := Game.count("stimpak")
+	Game.drop_item("stimpak", 2)
+	await _wait(5)
+	var dropped: Array = Game.drops.keys()
+	var node_ok := false
+	var dpo = null
+	for k in objects.grid:
+		for o in objects.grid[k]:
+			if o._k == "pickup" and dropped.has(String(o.id)):
+				dpo = o
+				node_ok = objects.pickup_nodes.has(o.id) and is_instance_valid(objects.pickup_nodes[o.id])
+	out.append("dropped 2 of %d stimpaks: %d left, %d on the ground, its model there %s" % [before, Game.count("stimpak"), dropped.size(), str(node_ok)])
+	if dpo != null:
+		objects.use(dpo)
+	out.append("picked back up: %d stimpaks, %d still dropped" % [Game.count("stimpak"), Game.drops.size()])
+	# a model for every item
+	var plain: Array = []
+	for id in Game.DB.items:
+		if ItemModels.plain(String(id)):
+			plain.append(String(id))
+	out.append("items: %d, with no model of their own: %d %s" % [Game.DB.items.size(), plain.size(), str(plain)])
+	# ---- the sky
+	var hv := Heavens.inst
+	Game.dev["peace"] = false
+	Game.dev["god"] = true
+	out.append("sky drawn: %s" % str(hv != null and env.sky.sky_material is ShaderMaterial))
+	Game.dev.dayrate = 1.0
+	Heavens.jump("solar")
+	Game.time = 0.5
+	await _wait(30)
+	out.append("solar eclipse: %s, %d%% of the sun hidden, dark %.2f, sun light %.2f" % [hv.kind, int(hv.solar * 100.0), hv.dark, sun.light_energy])
+	await _wait(400)
+	out.append("Umbrals out in it: %d" % hv.umbrals.filter(func(u): return is_instance_valid(u)).size())
+	Game.time = 0.65
+	await _wait(30)
+	out.append("after it: %s, Umbrals left %d" % [hv.kind if hv.kind != "" else "none", hv.umbrals.size()])
+	Heavens.jump("lunar")
+	Game.time = 0.0
+	Game.day += 1
+	await _wait(20)
+	out.append("lunar eclipse: %s, shadow %.2f, moon light %.2f, colour %s" % [hv.kind, hv.lunar, sun.light_energy, str(sun.light_color)])
+	# ---- the valley's locked doors
+	var ld := 0
+	for d in doors.doors:
+		if d.ldoor != null:
+			ld += 1
+	var d0: Dictionary = doors.doors[0] if not doors.doors.is_empty() else {}
+	var yaw0 := 0.0
+	var yaw1 := 0.0
+	if not d0.is_empty():
+		await _tp(float((d0.c as Vector3).x) + float((d0.n as Vector3).x) * 2.0, float((d0.c as Vector3).z) + float((d0.n as Vector3).z) * 2.0)
+		unpause.call()
+		yaw0 = (d0.hinge as Node3D).rotation.y
+		Doors.toggle(d0)
+		await _wait(60)
+		yaw1 = (d0.hinge as Node3D).rotation.y
+	out.append("doors: %s; locked leaves %d; one swung %.0f degrees" % [doors.summary(), ld, rad_to_deg(absf(yaw1 - yaw0))])
+	for l in out:
+		print("B26TEST ", l)
 	get_tree().quit()
 
 # build 24: wrecks and loose things on the ground, the dead trees regrown, the quest glints, the loose junk you can
@@ -3951,6 +4207,13 @@ func _environment() -> void:
 	sm.sun_angle_max = 20.0
 	sm.sky_curve = 0.12
 	sky.sky_material = sm
+	# build 26: out in the valley the sky is drawn whole: the air, sun, moon, stars, clouds and eclipses (Heavens)
+	if Game.area == "world":
+		var hm := ShaderMaterial.new()
+		hm.shader = preload("res://scripts/sky.gdshader")
+		sky.sky_material = hm
+		sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+		sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -4339,8 +4602,9 @@ func _lifelog() -> void:
 
 # Haven 12's rooms get their furniture once the walls (and their collision) are in
 func _furnish_vault() -> void:
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	# (after the doors are hung, build 26: three frames)
+	for i in 4:
+		await get_tree().physics_frame
 	Furnish.vault(self, vault_dress.O)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -4404,6 +4668,7 @@ func cycle_quality() -> String:
 
 func _colliders() -> void:
 	var bodies := {}
+	solid_shapes.clear()
 	for s in Game.region.solids:
 		var k: String = chunks.key_of(Vector3((s[0] + s[1]) * 0.5, 0, (s[2] + s[3]) * 0.5))
 		if not bodies.has(k):
@@ -4427,6 +4692,7 @@ func _colliders() -> void:
 		cs.shape = b
 		cs.position = Vector3((s[0] + s[1]) * 0.5, (y0 + s[5]) * 0.5, (s[2] + s[3]) * 0.5)
 		bodies[k].add_child(cs)
+		solid_shapes.append(cs)
 
 func _pools() -> void:
 	# wait for the collision to be in, so the pools can lie on concrete pads as well as on the ground
@@ -5127,6 +5393,20 @@ func npc_pos(id: String) -> Variant:
 		if d.id == id:
 			return Vector3(d.x, Game.height(d.x, d.z), d.z)
 	return null
+
+func _meshdump(id: String) -> void:
+	for i in 30:
+		await get_tree().process_frame
+	for n in npcs:
+		if is_instance_valid(n) and String(n.get("id")) == id:
+			for mi in n.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				var s := ""
+				if m.mesh:
+					for k in m.mesh.get_surface_count():
+						var mt = m.get_active_material(k)
+						s += " [%s]" % (str(mt.albedo_color) if mt is StandardMaterial3D else str(mt))
+				print("MESH ", m.get_parent().name, "/", m.name, " vis=", m.is_visible_in_tree(), " aabb=", m.get_aabb(), s)
 
 func quest_target() -> Variant:
 	return Game.quest_target()

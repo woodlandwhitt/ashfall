@@ -87,7 +87,10 @@ func bake_box(key: String, box: AABB) -> void:
 	var nm := _mesh()
 	nm.filter_baking_aabb = box
 	var src := NavigationMeshSourceGeometryData3D.new()
+	# the rooms are baked with their doors open (build 26)
+	Doors.nav_hide(true)
 	NavigationServer3D.parse_source_geometry_data(nm, src, Game.main)
+	Doors.nav_hide(false)
 	_bake(key, nm, src)
 
 # outdoors: the ground from the heightfield (half-metre grid) and the buildings' solid boxes, one 32 m tile at a
@@ -126,7 +129,11 @@ func _tile(cx: int, cz: int) -> void:
 			f.append_array([a, b, c, b, d, c])
 	src.add_faces(f, Transform3D.IDENTITY)
 	var r := Rect2(x0, z0, size, size)
-	for s in Game.region.get("solids", []):
+	var sols: Array = Game.region.get("solids", [])
+	for si in sols.size():
+		var s: Array = sols[si]
+		if Doors.gone.has(si):
+			continue
 		var sr := Rect2(float(s[0]), float(s[2]), float(s[1]) - float(s[0]), float(s[3]) - float(s[2]))
 		if not r.intersects(sr):
 			continue

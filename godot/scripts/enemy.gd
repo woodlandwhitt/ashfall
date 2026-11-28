@@ -87,6 +87,8 @@ const PEOPLE := {
 	"hunter": ["Male_Ranger", Color(0.5, 0.4, 0.28), Color(0.9, 0.75, 0.62)],
 	"hired": ["Male_Peasant", Color(0.42, 0.42, 0.45), Color(0.95, 0.8, 0.68)],
 	"warlord": ["Male_Ranger", Color(0.45, 0.2, 0.18), Color(0.9, 0.75, 0.62)],
+	# build 26: what comes out in an eclipse
+	"umbral": ["Male_Peasant", Color(0.03, 0.03, 0.035), Color(0.03, 0.03, 0.035)],
 }
 const MACHINES := ["synth", "guardbot", "warden"]
 
@@ -142,6 +144,8 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 		# the wreck's sentinel is the saucer's last crewman, in his pressure suit (build 24)
 		if String(d.get("id", "")) == "sentinel":
 			model = Humanoid.alien(hash("sentinel"), true)
+		elif type == "umbral":
+			model = Humanoid.umbral(hash(String(d.get("id", ""))))
 		else:
 			model = Humanoid.enemy_person(type, PEOPLE[type], hash(String(d.get("id", "")) + type + str(d.x)))
 		add_child(model)
@@ -400,7 +404,7 @@ func _give_up() -> void:
 # a gang that watches its own fall loses heart: the ones near a death may break and run for a few seconds (the
 # mindless don't: ghouls, glow-husks, machines; nor bosses)
 func _morale_hit(at: Vector3) -> void:
-	if dead or not hostile or state != "chase" or def.get("boss", false) or def.get("robot", false) or type in ["ghoul", "glowhusk", "brute"]:
+	if dead or not hostile or state != "chase" or def.get("boss", false) or def.get("robot", false) or type in ["ghoul", "glowhusk", "brute", "umbral"]:
 		return
 	if global_position.distance_to(at) > 22.0:
 		return
@@ -656,7 +660,7 @@ func _physics_process(d: float) -> void:
 		if ap:
 			if act_t <= 0.0:
 				var a := "Idle"
-				var zed: bool = type in ["ghoul", "glowhusk"]
+				var zed: bool = type in ["ghoul", "glowhusk", "umbral"]
 				if spd > 2.0:
 					a = "Jog_Fwd" if not zed or spd > 3.8 else "Zombie_Walk_Fwd"
 				elif spd > 0.3:
@@ -752,7 +756,7 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 		if atk_cd <= 0.0 and dist <= reach and sees:
 			windup = 0.32 if quad else 0.4
 			if not quad:
-				_one_shot("Zombie_Scratch" if type in ["ghoul", "glowhusk"] and ap.has_animation("Zombie_Scratch") else ["Punch_Jab", "Punch_Cross"][randi() % 2], 0.6)
+				_one_shot("Zombie_Scratch" if type in ["ghoul", "glowhusk", "umbral"] and ap.has_animation("Zombie_Scratch") else ["Punch_Jab", "Punch_Cross"][randi() % 2], 0.6)
 			Sfx.play_at("o_bark1" if quad else "k_cloth1", global_position + Vector3.UP, -3.0, randf_range(0.9, 1.1))
 		return [spd, false]
 	# ---- gunmen

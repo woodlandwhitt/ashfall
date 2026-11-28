@@ -37,6 +37,7 @@ var roofed := false
 var enclosed := false
 var indoor_k := 0.0
 var day := 1.0
+var heavens: Heavens       # build 26: the drawn sky (sun, moon, stars, clouds, eclipses)
 
 func setup(m) -> void:
 	main = m
@@ -188,6 +189,8 @@ func _process(dt: float) -> void:
 	sun_col = sun_col.lerp(Color(0.7, 1.0, 0.6), green * 0.45)
 	sun.light_color = sun_col
 	sun.light_energy = (1.4 * day * (1.0 - cover * 0.45) * (1.0 - haze * 0.4)) if not moon else 0.12 * (1.0 - cover * 0.6)
+	if heavens:
+		_heavens_light(dt, cover, haze, green)
 	var night := 1.0 - day
 	# indoors the sky's light only gets in by the door and the windows (build 23: a shack's insides were lit as
 	# brightly as the street, flat and shadowless): eased down while you're under a roof with walls round you,
@@ -287,6 +290,39 @@ func _process(dt: float) -> void:
 		if geiger_t <= 0.0:
 			geiger_t = randf_range(0.25, 0.85)
 			Sfx.play("geiger", -6.0, randf_range(0.9, 1.2))
+
+# the light of the drawn sky (build 26): sunlight the colour of the air it came through, dimmed by the cloud passing
+# in front of the sun and by an eclipse; at night the moon's light, as bright as its phase, copper in a lunar eclipse
+func _heavens_light(dt: float, cover: float, haze: float, green: float) -> void:
+	heavens.tick(dt, cur)
+	var sd: Vector3 = heavens.sun_dir
+	var md: Vector3 = heavens.moon_dir
+	var by_sun := sd.y > -0.04
+	var dir := sd if by_sun else md
+	if not by_sun and md.y < 0.02:
+		dir = Vector3(0.3, 0.9, 0.3).normalized()
+	var up := Vector3.RIGHT if absf(dir.y) > 0.98 else Vector3.UP
+	sun.global_basis = Basis.looking_at(-dir, up)
+	if by_sun:
+		var sy := maxf(sd.y, 0.0)
+		var am := 1.0 / (sy + 0.15 * exp(-sy * 6.0) + 0.03)
+		var c := Color(exp(-0.17 * am * 0.36), exp(-0.38 * am * 0.36), exp(-0.95 * am * 0.36)) * Color(1.0, 0.95, 0.86)
+		var mx := maxf(c.r, maxf(c.g, c.b))
+		c = Color(c.r / mx, c.g / mx, c.b / mx)
+		sun.light_color = c.lerp(Color(0.7, 1.0, 0.6), green * 0.45)
+		sun.light_energy = 1.55 * smoothstep(-0.04, 0.12, sd.y) * (1.0 - cover * 0.4) * (1.0 - haze * 0.4) * (1.0 - heavens.sun_cloud * 0.5) * (1.0 - heavens.solar * 0.985)
+		sun.shadow_opacity = clampf(1.0 - heavens.sun_cloud * 0.55 - cover * 0.25, 0.3, 1.0)
+	else:
+		var lit: float = heavens.illum * smoothstep(0.0, 0.15, md.y)
+		sun.light_color = Color(0.62, 0.7, 0.92).lerp(Color(0.8, 0.3, 0.15), heavens.lunar)
+		sun.light_energy = (0.05 + 0.2 * lit) * (1.0 - heavens.lunar * 0.8) * (1.0 - cover * 0.6)
+		sun.shadow_opacity = 0.75
+	# an eclipse takes the day away with it
+	if heavens.kind == "solar":
+		day *= 1.0 - heavens.dark * 0.85
+	# the sky lights the ground: some of the blue from above, the rest a warm bounce off the dust
+	env.ambient_light_sky_contribution = 0.7
+	env.ambient_light_color = Color(0.62, 0.55, 0.46).lerp(Color(0.1, 0.11, 0.16), 1.0 - day).lerp(Color(0.5, 0.15, 0.08), heavens.lunar * 0.4)
 
 func _vol(k: String, db: float, amt := 1.0) -> void:
 	if not loops.has(k):

@@ -106,7 +106,7 @@ static func _can(root: Node3D, label: Color, h := 0.11, r := 0.042, stripe := 0.
 
 static func _bottle(root: Node3D, glass: Color, liquid: Color, label: Color, h := 0.24) -> void:
 	_mesh(root, _cyl(0.034, h * 0.6), Vector3(0, h * 0.3, 0), _m("liq" + liquid.to_html(), {"base": liquid, "band": label, "band_y": Vector2(-h * 0.12, h * 0.12), "rough": 0.2, "rust": 0.0}))
-	_mesh(root, _cyl(0.036, h * 0.62), Vector3(0, h * 0.31, 0), _m("glass" + glass.to_html(), {"base": glass, "rough": 0.08, "metal": 0.1, "rust": 0.0, "alpha": 0.4}))
+	_mesh(root, _cyl(0.036, h * 0.62), Vector3(0, h * 0.31, 0), _m("glass" + glass.to_html(), {"base": glass, "rough": 0.08, "metal": 0.1, "rust": 0.0, "alpha": 0.72}))
 	_mesh(root, _cyl(0.013, h * 0.3, 0.036), Vector3(0, h * 0.62 + h * 0.15, 0), _m("glass" + glass.to_html(), {}))
 	_mesh(root, _cyl(0.016, 0.02), Vector3(0, h * 0.93, 0), _m("cap", {"base": Color(0.7, 0.15, 0.1), "metal": 0.6, "rough": 0.4, "rust": 0.6}))
 
@@ -116,13 +116,13 @@ static func _syringe(root: Node3D, fluid: Color) -> void:
 	r.rotation = Vector3(0, 0, PI * 0.5)
 	r.position.y = 0.022
 	_mesh(r, _cyl(0.016, 0.12), Vector3.ZERO, _m("syr" + fluid.to_html(), {"base": fluid, "rough": 0.15, "rust": 0.0, "glow": fluid * 0.25}))
-	_mesh(r, _cyl(0.019, 0.13), Vector3.ZERO, _m("syrglass", {"base": Color(0.85, 0.9, 0.92), "rough": 0.05, "rust": 0.0, "alpha": 0.35}))
+	_mesh(r, _cyl(0.019, 0.13), Vector3.ZERO, _m("syrglass", {"base": Color(0.85, 0.9, 0.92), "rough": 0.05, "rust": 0.0, "alpha": 0.6}))
 	_mesh(r, _cyl(0.004, 0.06), Vector3(0, 0.09, 0), _m("steel", {"base": Color(0.75, 0.76, 0.78), "metal": 0.9, "rough": 0.25, "rust": 0.1}))
 	_mesh(r, _cyl(0.024, 0.012), Vector3(0, -0.07, 0), _m("plunger", {"base": Color(0.15, 0.15, 0.16), "rough": 0.6, "rust": 0.0}))
 	_mesh(r, _cyl(0.005, 0.05), Vector3(0, -0.095, 0), _m("plunger", {}))
 
 static func _pills(root: Node3D, body: Color) -> void:
-	_mesh(root, _cyl(0.022, 0.07), Vector3(0, 0.035, 0), _m("pill" + body.to_html(), {"base": body, "band": Color(0.95, 0.93, 0.85), "band_y": Vector2(-0.02, 0.012), "rough": 0.3, "rust": 0.05, "alpha": 0.85}))
+	_mesh(root, _cyl(0.022, 0.07), Vector3(0, 0.035, 0), _m("pill" + body.to_html(), {"base": body, "band": Color(0.95, 0.93, 0.85), "band_y": Vector2(-0.02, 0.012), "rough": 0.3, "rust": 0.05}))
 	_mesh(root, _cyl(0.024, 0.018), Vector3(0, 0.078, 0), _m("pillcap", {"base": Color(0.92, 0.92, 0.9), "rough": 0.5, "rust": 0.0}))
 
 static func _bag(root: Node3D, col: Color) -> void:
@@ -226,8 +226,20 @@ static func build(id: String) -> Node3D:
 			else:
 				_mesh(root, _cyl(0.004, 0.25, 0.0005), Vector3(0, 0.005, 0), _m("quill", {"base": Color(0.25, 0.22, 0.2), "rough": 0.7, "rust": 0.0}), Vector3(0, 0.5, PI * 0.5))
 		_:
-			_generic(root, id, t, it, rng)
+			if not _more(root, id, t, it, rng):
+				_generic(root, id, t, it, rng)
+	# (build 26: nothing see-through but glass itself, and that only a little; every piece casts its shadow)
 	return root
+
+# whether build() has its own case for an id (not the fallbacks)
+static func build_known(id: String) -> bool:
+	return id in KNOWN
+
+const KNOWN := ["cram", "stew", "sun_pop", "k_fizz", "purified_water", "dirty_water", "moonshine", "rotgut", "glowshine", "lucky_sour",
+	"prickly_pop", "stimpak", "super_stim", "ketarad", "jolt", "stillwater", "brightsight", "radaway", "rad_tabs", "painkiller", "bonecrete",
+	"clean_slate", "jerky", "ox_steak", "boar_chop", "dustweed", "med_herbs", "frag", "pipe_bomb", "molotov", "pulse_nade", "ammo_9", "ammo_44",
+	"ammo_rifle", "shells", "cell", "scrap_metal", "duct_tape", "copper_wire", "circuit", "logic_core", "gears", "fuel_can", "glow_fungus",
+	"spur_chip", "medal", "bobby_pin", "boar_hide", "vulture_quill"]
 
 static func _generic(root: Node3D, id: String, t: String, it: Dictionary, rng: RandomNumberGenerator) -> void:
 	match t:
@@ -279,3 +291,311 @@ static func _generic(root: Node3D, id: String, t: String, it: Dictionary, rng: R
 				_mesh(root, _box(Vector3(0.14, 0.07, 0.1)), Vector3(0, 0.035, 0), _m("parcel", {"base": Color(0.62, 0.5, 0.34), "band": Color(0.85, 0.8, 0.65), "band_y": Vector2(-0.005, 0.005), "rough": 0.95, "rust": 0.2}))
 		_:
 			_mesh(root, _box(Vector3(0.18, 0.1, 0.14)), Vector3(0, 0.05, 0), _m("crate", {"base": Color(0.5, 0.4, 0.28), "band": Color(0.3, 0.3, 0.28), "band_y": Vector2(-0.01, 0.01), "rough": 0.9, "rust": 0.3}))
+
+# ---------------------------------------------------------------- build 26: a shape for every last thing
+# ("ensure each item has a model that can be viewed in the world"): the chems, grenades, food, keepsakes, papers,
+# parts and melee weapons that used to come out as a plain crate or a brown parcel each get their own.
+static func _p(base: Color, rough := 0.7, metal := 0.0, rust := 0.2, glow := Color.BLACK) -> Dictionary:
+	return {"base": base, "rough": rough, "metal": metal, "rust": rust, "glow": glow}
+
+static func _mm(key: String, base: Color, rough := 0.7, metal := 0.0, rust := 0.2, glow := Color.BLACK) -> Material:
+	return _m("x_" + key, _p(base, rough, metal, rust, glow))
+
+const STEEL := Color(0.62, 0.63, 0.65)
+const DARK := Color(0.16, 0.16, 0.17)
+const WOOD := Color(0.42, 0.28, 0.16)
+const BRASS := Color(0.78, 0.6, 0.25)
+const PAPER := Color(0.82, 0.76, 0.6)
+
+static func _stick(root: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -> void:
+	var mi := _mesh(root, _cyl(r, a.distance_to(b)), (a + b) * 0.5, m)
+	var d := (b - a).normalized()
+	var ax := Vector3.UP.cross(d)
+	if ax.length() > 0.001:
+		mi.basis = Basis(ax.normalized(), Vector3.UP.angle_to(d))
+
+static func _book(root: Node3D, cover: Color, w := 0.15, d := 0.21, t := 0.03) -> void:
+	_mesh(root, _box(Vector3(w, t, d)), Vector3(0, t * 0.5, 0), _mm("book" + cover.to_html(), cover, 0.85, 0.0, 0.35))
+	_mesh(root, _box(Vector3(w - 0.008, t - 0.008, d - 0.01)), Vector3(0.005, t * 0.5, 0), _mm("pages", PAPER, 0.95, 0.0, 0.3))
+
+static func _papers(root: Node3D, rng: RandomNumberGenerator, n := 3) -> void:
+	for i in n:
+		_mesh(root, _box(Vector3(0.15, 0.002, 0.21)), Vector3(rng.randf_range(-0.02, 0.02), 0.001 + i * 0.002, rng.randf_range(-0.02, 0.02)), _mm("paper", PAPER, 0.95, 0.0, 0.4), Vector3(0, rng.randf_range(-0.4, 0.4), 0))
+
+static func _inhaler(root: Node3D, col: Color) -> void:
+	var r := Node3D.new()
+	root.add_child(r)
+	r.rotation.z = PI * 0.5
+	_mesh(r, _cyl(0.018, 0.09), Vector3(0, 0, 0), _mm("inh" + col.to_html(), col, 0.35, 0.3, 0.1), Vector3.ZERO)
+	_mesh(r, _cyl(0.012, 0.03), Vector3(0, 0.055, 0), _mm("inhcap", Color(0.85, 0.85, 0.82), 0.4))
+	r.position.y = 0.018
+
+static func _jar(root: Node3D, body: Color, lid: Color, h := 0.08, r := 0.035) -> void:
+	_mesh(root, _cyl(r, h), Vector3(0, h * 0.5, 0), _m("jar" + body.to_html(), {"base": body, "band": PAPER, "band_y": Vector2(-h * 0.2, h * 0.2), "rough": 0.3, "rust": 0.05}))
+	_mesh(root, _cyl(r * 1.02, 0.015), Vector3(0, h + 0.007, 0), _mm("jarlid" + lid.to_html(), lid, 0.4, 0.7, 0.4))
+
+static func _grenade_can(root: Node3D, body: Color, band: Color, glow := Color.BLACK, h := 0.12) -> void:
+	_mesh(root, _cyl(0.03, h), Vector3(0, h * 0.5, 0), _m("nade" + body.to_html() + band.to_html(), {"base": body, "band": band, "band_y": Vector2(-h * 0.1, h * 0.1), "metal": 0.5, "rough": 0.5, "rust": 0.35, "glow": glow}))
+	_mesh(root, _cyl(0.012, 0.02), Vector3(0, h + 0.01, 0), _mm("steel", STEEL, 0.35, 0.85))
+	_mesh(root, _box(Vector3(0.012, 0.06, 0.008)), Vector3(0.028, h - 0.02, 0), _mm("steel", STEEL, 0.35, 0.85))
+
+static func _blade(root: Node3D, len: float, wid: float, handle: Color, hlen := 0.11) -> void:
+	_mesh(root, _box(Vector3(len, 0.006, wid)), Vector3(hlen * 0.5 + len * 0.5, 0.012, 0), _mm("blade", Color(0.7, 0.71, 0.73), 0.25, 0.9, 0.35))
+	_mesh(root, _box(Vector3(0.012, 0.02, wid * 1.6)), Vector3(hlen * 0.5, 0.012, 0), _mm("steel", STEEL, 0.35, 0.85))
+	_mesh(root, _cyl(0.014, hlen), Vector3(0, 0.014, 0), _mm("grip" + handle.to_html(), handle, 0.8, 0.0, 0.2), Vector3(0, 0, PI * 0.5))
+
+static func _more(root: Node3D, id: String, t: String, it: Dictionary, rng: RandomNumberGenerator) -> bool:
+	# the special loads: the same box as the plain rounds, banded copper (full metal jacket) or red (explosive)
+	if (id.begins_with("ammo_") or id.begins_with("shells")) and id != "ammo_rocket":
+		var base := id.trim_suffix("_fmj").trim_suffix("_ex")
+		var col: Color = {"ammo_9": Color(0.32, 0.38, 0.22), "ammo_10": Color(0.3, 0.3, 0.34), "ammo_44": Color(0.45, 0.28, 0.18), "ammo_rifle": Color(0.28, 0.33, 0.2), "shells": Color(0.6, 0.15, 0.12)}.get(base, Color(0.35, 0.35, 0.3))
+		var size := Vector3(0.22, 0.09, 0.12) if base == "ammo_rifle" else (Vector3(0.18, 0.08, 0.12) if base == "shells" else Vector3(0.16, 0.08, 0.1))
+		_ammo(root, col, size)
+		if id.ends_with("_fmj") or id.ends_with("_ex"):
+			_mesh(root, _box(Vector3(size.x * 1.01, size.y * 0.25, size.z * 1.01)), Vector3(0, size.y * 0.7, 0), _mm("load" + id.get_slice("_", id.get_slice_count("_") - 1), Color(0.75, 0.45, 0.2) if id.ends_with("_fmj") else Color(0.8, 0.1, 0.08), 0.5, 0.3, 0.2))
+		return true
+	match id:
+		"shade_ash":
+			_mesh(root, _sph(0.05, 0.05), Vector3(0, 0.025, 0), _mm("ashcloth", Color(0.25, 0.22, 0.2), 0.95))
+			_mesh(root, _sph(0.03, 0.03), Vector3(0, 0.05, 0), _mm("shadeash", Color(0.03, 0.02, 0.04), 0.9, 0.0, 0.0, Color(0.12, 0.04, 0.2)))
+		"blast_powder":
+			_mesh(root, _cyl(0.06, 0.12, 0.055), Vector3(0, 0.06, 0), _m("keg", {"base": Color(0.4, 0.28, 0.16), "band": Color(0.2, 0.2, 0.2), "band_y": Vector2(0.03, 0.045), "rough": 0.85, "rust": 0.3}))
+			_mesh(root, _cyl(0.05, 0.01), Vector3(0, 0.125, 0), _mm("kegtop", Color(0.35, 0.25, 0.15), 0.9))
+		"holotape":
+			_mesh(root, _box(Vector3(0.1, 0.025, 0.07)), Vector3(0, 0.0125, 0), _m("tapeholo", {"base": Color(0.18, 0.18, 0.2), "band": Color(0.85, 0.8, 0.6), "band_y": Vector2(-0.006, 0.006), "rough": 0.5, "rust": 0.2}))
+		"sealed_parcel":
+			_mesh(root, _box(Vector3(0.18, 0.09, 0.13)), Vector3(0, 0.045, 0), _m("parcel", {"base": Color(0.62, 0.5, 0.34), "band": Color(0.85, 0.8, 0.65), "band_y": Vector2(-0.005, 0.005), "rough": 0.95, "rust": 0.2}))
+			_mesh(root, _cyl(0.015, 0.004), Vector3(0, 0.092, 0), _mm("wax", Color(0.6, 0.08, 0.06), 0.4))
+		# ---- thrown
+		"sticky":
+			_mesh(root, _sph(0.045, 0.07), Vector3(0, 0.035, 0), _mm("sticky", Color(0.65, 0.6, 0.4), 0.55, 0.0, 0.1))
+			_mesh(root, _cyl(0.025, 0.02), Vector3(0, 0.075, 0), _mm("steel", STEEL, 0.35, 0.85))
+		"incendiary": _grenade_can(root, Color(0.55, 0.12, 0.08), Color(0.95, 0.6, 0.1))
+		"smoke": _grenade_can(root, Color(0.55, 0.56, 0.55), Color(0.2, 0.2, 0.22), Color.BLACK, 0.14)
+		"flashbang":
+			_grenade_can(root, Color(0.3, 0.32, 0.3), Color(0.9, 0.85, 0.3))
+			for i in 6:
+				var a := i * TAU / 6.0
+				_mesh(root, _cyl(0.006, 0.004), Vector3(cos(a) * 0.031, 0.06, sin(a) * 0.031), _mm("hole", DARK, 0.9), Vector3(0, -a, PI * 0.5))
+		"cryo": _grenade_can(root, Color(0.75, 0.85, 0.92), Color(0.2, 0.55, 0.95), Color(0.05, 0.2, 0.35))
+		"rad_nade":
+			_mesh(root, _sph(0.045), Vector3(0, 0.045, 0), _mm("radnade", Color(0.3, 0.35, 0.25), 0.5, 0.5, 0.3, Color(0.15, 0.6, 0.1)))
+			_mesh(root, _cyl(0.012, 0.025), Vector3(0, 0.095, 0), _mm("steel", STEEL, 0.35, 0.85))
+		"plasma_nade":
+			_mesh(root, _sph(0.045), Vector3(0, 0.045, 0), _mm("plasnade", Color(0.25, 0.28, 0.32), 0.4, 0.7, 0.2, Color(0.3, 0.1, 0.6)))
+			_torus(root, 0.044, 0.05, {"base": Color(0.6, 0.3, 1.0), "glow": Color(0.5, 0.2, 0.9), "rust": 0.0}, "plasring")
+		"nail_bomb":
+			_can(root, Color(0.45, 0.4, 0.3), 0.12, 0.045)
+			for i in 8:
+				var a := i * TAU / 8.0
+				_mesh(root, _cyl(0.002, 0.05), Vector3(cos(a) * 0.045, 0.03 + (i % 3) * 0.03, sin(a) * 0.045), _mm("steel", STEEL, 0.35, 0.85), Vector3(0, -a, PI * 0.5))
+			_mesh(root, _cyl(0.003, 0.08), Vector3(0, 0.15, 0), _mm("fuse", Color(0.2, 0.15, 0.1), 0.9), Vector3(0.4, 0, 0))
+		"prox_mine":
+			_mesh(root, _cyl(0.09, 0.035, -1.0, 18), Vector3(0, 0.017, 0), _mm("mine", Color(0.3, 0.33, 0.24), 0.6, 0.4, 0.5))
+			_mesh(root, _cyl(0.012, 0.012), Vector3(0, 0.04, 0), _mm("minelight", Color(0.9, 0.15, 0.1), 0.3, 0.0, 0.0, Color(0.8, 0.05, 0.02)))
+		"dynamite":
+			for i in 3:
+				_mesh(root, _cyl(0.016, 0.2), Vector3(0, 0.016 + (0.028 if i == 2 else 0.0), -0.017 + (i % 2) * 0.034 if i < 2 else 0.0), _m("dyn", {"base": Color(0.75, 0.12, 0.1), "band": Color(0.9, 0.85, 0.7), "band_y": Vector2(-0.03, 0.03), "rough": 0.8, "rust": 0.1}), Vector3(0, 0, PI * 0.5))
+			_mesh(root, _box(Vector3(0.025, 0.07, 0.075)), Vector3(0, 0.025, 0), _mm("tape", Color(0.4, 0.38, 0.33), 0.6))
+			_mesh(root, _cyl(0.002, 0.08), Vector3(0.13, 0.03, 0), _mm("fuse", Color(0.2, 0.15, 0.1), 0.9), Vector3(0, 0, 0.9))
+		# ---- chems
+		"hush", "redline", "quickstep", "overclock", "viper", "bullshot":
+			_syringe(root, {"hush": Color(0.7, 0.75, 0.85), "redline": Color(0.9, 0.1, 0.15), "quickstep": Color(0.95, 0.8, 0.1), "overclock": Color(0.2, 0.9, 0.95), "viper": Color(0.3, 0.8, 0.2), "bullshot": Color(0.7, 0.35, 0.1)}[id])
+		"lucid", "clover", "grit", "slowburn", "purge":
+			_pills(root, {"lucid": Color(0.6, 0.4, 0.85), "clover": Color(0.3, 0.75, 0.35), "grit": Color(0.6, 0.45, 0.3), "slowburn": Color(0.9, 0.45, 0.15), "purge": Color(0.9, 0.9, 0.9)}[id])
+		"silver_tongue", "sunburst": _inhaler(root, Color(0.75, 0.76, 0.8) if id == "silver_tongue" else Color(0.95, 0.65, 0.15))
+		"nightjar":
+			_mesh(root, _cyl(0.014, 0.05), Vector3(0, 0.025, 0), _mm("dropper", Color(0.25, 0.3, 0.55), 0.2, 0.0, 0.0))
+			_mesh(root, _cyl(0.006, 0.03, 0.002), Vector3(0, 0.065, 0), _mm("dropcap", Color(0.9, 0.9, 0.88), 0.4))
+		"ironhide": _jar(root, Color(0.45, 0.46, 0.48), DARK, 0.06, 0.045)
+		"ashsnuff":
+			_mesh(root, _cyl(0.035, 0.018, -1.0, 18), Vector3(0, 0.009, 0), _m("snuff", {"base": Color(0.15, 0.14, 0.13), "band": Color(0.75, 0.6, 0.3), "band_y": Vector2(-0.004, 0.004), "metal": 0.6, "rough": 0.4, "rust": 0.5}))
+		"stitch_gel":
+			_mesh(root, _cyl(0.016, 0.11), Vector3(0, 0.016, 0), _m("gel", {"base": Color(0.9, 0.9, 0.88), "band": Color(0.2, 0.7, 0.6), "band_y": Vector2(-0.02, 0.02), "rough": 0.4, "rust": 0.0}), Vector3(0, 0, PI * 0.5))
+			_mesh(root, _cyl(0.008, 0.02), Vector3(0.065, 0.016, 0), _mm("gelcap", Color(0.2, 0.6, 0.55), 0.4), Vector3(0, 0, PI * 0.5))
+		"bloodpack": _bag(root, Color(0.6, 0.05, 0.06))
+		"ghostweed":
+			for i in 6:
+				_mesh(root, _cyl(0.006, 0.13), Vector3(rng.randf_range(-0.03, 0.03), 0.008, rng.randf_range(-0.03, 0.03)), _mm("ghostweed", Color(0.78, 0.8, 0.74), 0.8), Vector3(0, rng.randf() * TAU, PI * 0.5))
+		"glowcap_tea", "rad_tea": _jar(root, Color(0.55, 0.42, 0.2) if id == "rad_tea" else Color(0.35, 0.55, 0.3), Color(0.5, 0.5, 0.48), 0.1, 0.035)
+		# ---- food and drink
+		"canned_beans", "hunter_stew", "coffee_tin":
+			_can(root, {"canned_beans": Color(0.75, 0.45, 0.15), "hunter_stew": Color(0.35, 0.25, 0.15), "coffee_tin": Color(0.12, 0.22, 0.4)}[id], 0.12 if id != "coffee_tin" else 0.13, 0.045 if id != "coffee_tin" else 0.055)
+		"prewar_cola": _bottle(root, Color(0.4, 0.6, 0.5), Color(0.25, 0.1, 0.05), Color(0.85, 0.1, 0.1))
+		"cactus_water": _bottle(root, Color(0.6, 0.8, 0.6), Color(0.55, 0.85, 0.5), Color(0.3, 0.6, 0.25), 0.22)
+		"dust_pops":
+			_mesh(root, _box(Vector3(0.14, 0.2, 0.05)), Vector3(0, 0.1, 0), _m("cereal", {"base": Color(0.9, 0.75, 0.15), "band": Color(0.85, 0.15, 0.1), "band_y": Vector2(-0.03, 0.03), "rough": 0.85, "rust": 0.35}))
+		"flatbread", "pinyon_cake":
+			_mesh(root, _cyl(0.08 if id == "flatbread" else 0.05, 0.015 if id == "flatbread" else 0.04, -1.0, 16), Vector3(0, 0.01, 0), _mm("bread" + id, Color(0.82, 0.65, 0.38) if id == "flatbread" else Color(0.6, 0.4, 0.22), 0.9))
+			_mesh(root, _box(Vector3(0.18, 0.003, 0.18)), Vector3(0, 0.0015, 0), _mm("cloth", Color(0.75, 0.7, 0.6), 0.95, 0.0, 0.3))
+		"smoked_fish":
+			_mesh(root, _sph(0.03, 0.04), Vector3(0, 0.02, 0), _mm("fish", Color(0.55, 0.38, 0.2), 0.5, 0.2), Vector3(0, 0, 0))
+			root.get_child(root.get_child_count() - 1).scale = Vector3(4.0, 1.0, 1.2)
+			_mesh(root, _box(Vector3(0.04, 0.035, 0.004)), Vector3(0.14, 0.02, 0), _mm("fish", Color(0.55, 0.38, 0.2), 0.5, 0.2), Vector3(0, PI * 0.5, 0))
+		"hollow_shrooms":
+			for i in 3:
+				var p := Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.03, 0.03))
+				_mesh(root, _cyl(0.008, 0.04), p + Vector3(0, 0.02, 0), _mm("stem", Color(0.85, 0.82, 0.75), 0.8))
+				_mesh(root, _sph(0.022, 0.022), p + Vector3(0, 0.045, 0), _mm("cap", Color(0.55, 0.4, 0.3), 0.7))
+		"roast_molerat", "iguana_stick", "scorp_tail":
+			_stick(root, Vector3(-0.12, 0.01, 0), Vector3(0.12, 0.012, 0), 0.004, _mm("skewer", WOOD, 0.8))
+			_mesh(root, _sph(0.03, 0.05), Vector3(0, 0.03, 0), _mm("roast" + id, Color(0.5, 0.28, 0.15) if id != "scorp_tail" else Color(0.65, 0.4, 0.15), 0.6, 0.1))
+			root.get_child(root.get_child_count() - 1).scale = Vector3(2.2, 1.0, 1.0)
+		"boar_ribs":
+			for i in 5:
+				_mesh(root, _cyl(0.007, 0.13), Vector3(-0.04 + i * 0.02, 0.012, 0), _mm("rib", Color(0.85, 0.8, 0.7), 0.6), Vector3(PI * 0.5, 0, 0))
+			_mesh(root, _box(Vector3(0.12, 0.025, 0.09)), Vector3(0, 0.015, 0), _mm("ribmeat", Color(0.5, 0.25, 0.15), 0.6))
+		"vulture_omelette":
+			_mesh(root, _cyl(0.09, 0.01, -1.0, 20), Vector3(0, 0.005, 0), _mm("plate", Color(0.85, 0.85, 0.8), 0.3, 0.0, 0.3))
+			_mesh(root, _cyl(0.06, 0.015, -1.0, 16), Vector3(0, 0.017, 0), _mm("egg", Color(0.95, 0.8, 0.3), 0.6))
+		# ---- ammo
+		"ammo_rocket":
+			_mesh(root, _cyl(0.035, 0.32), Vector3(0, 0.035, 0), _m("rocket", {"base": Color(0.35, 0.38, 0.28), "band": Color(0.9, 0.8, 0.2), "band_y": Vector2(0.05, 0.08), "metal": 0.4, "rough": 0.5, "rust": 0.3}), Vector3(0, 0, PI * 0.5))
+			_mesh(root, _cyl(0.0, 0.08, 0.035), Vector3(0.2, 0.035, 0), _mm("warhead", Color(0.35, 0.38, 0.28), 0.5, 0.4, 0.3), Vector3(0, 0, -PI * 0.5))
+		# ---- armour with something that says which
+		"power_armor", "sentinel_plate", "riot_gear", "kevlar", "warden_armor", "scrap_armor", "raider_armor":
+			var col: Color = {"power_armor": Color(0.32, 0.36, 0.24), "sentinel_plate": Color(0.5, 0.52, 0.55), "riot_gear": Color(0.15, 0.16, 0.18), "kevlar": Color(0.25, 0.28, 0.22), "warden_armor": Color(0.3, 0.33, 0.25), "scrap_armor": Color(0.45, 0.4, 0.35), "raider_armor": Color(0.38, 0.28, 0.2)}[id]
+			var metal := 0.6 if id in ["power_armor", "sentinel_plate", "scrap_armor", "warden_armor"] else 0.1
+			# a breastplate lying on its back, and a helmet beside it
+			_mesh(root, _box(Vector3(0.34, 0.06, 0.4)), Vector3(0, 0.03, 0), _mm("chest" + id, col, 0.55, metal, 0.5))
+			_mesh(root, _box(Vector3(0.24, 0.03, 0.3)), Vector3(0, 0.07, 0), _mm("chest" + id, col, 0.55, metal, 0.5))
+			_mesh(root, _sph(0.12, 0.17), Vector3(0.3, 0.085, 0.05), _mm("helm" + id, col * 0.9, 0.5, metal, 0.4))
+			if id in ["riot_gear", "power_armor", "sentinel_plate"]:
+				_mesh(root, _box(Vector3(0.02, 0.06, 0.16)), Vector3(0.41, 0.1, 0.05), _mm("visor" + id, Color(0.2, 0.3, 0.32) if id == "riot_gear" else Color(0.7, 0.5, 0.15), 0.1, 0.3, 0.0, Color(0.15, 0.1, 0.0) if id == "power_armor" else Color.BLACK))
+		"hazmat":
+			_generic(root, "vault_suit", "armor", {}, rng)
+			_mesh(root, _sph(0.08, 0.1), Vector3(0.28, 0.06, 0.0), _mm("mask", Color(0.2, 0.2, 0.2), 0.6))
+			_mesh(root, _cyl(0.035, 0.05), Vector3(0.36, 0.05, 0.0), _mm("filter", Color(0.75, 0.65, 0.2), 0.5, 0.3), Vector3(0, 0, PI * 0.5))
+		# ---- blades, clubs, tools
+		"combat_knife", "bowie": _blade(root, 0.17 if id == "combat_knife" else 0.22, 0.03, DARK if id == "combat_knife" else WOOD)
+		"machete", "cleaver": _blade(root, 0.38 if id == "machete" else 0.17, 0.05 if id == "machete" else 0.09, DARK if id == "machete" else WOOD)
+		"bat":
+			_mesh(root, _cyl(0.035, 0.75, 0.018), Vector3(0, 0.035, 0), _mm("bat", Color(0.62, 0.45, 0.28), 0.6, 0.0, 0.3), Vector3(0, 0, PI * 0.5))
+			for i in 4:
+				_mesh(root, _cyl(0.002, 0.04), Vector3(-0.25 + i * 0.04, 0.06, 0.0), _mm("steel", STEEL, 0.35, 0.85))
+		"lead_pipe": _mesh(root, _cyl(0.022, 0.6), Vector3(0, 0.022, 0), _mm("pipe", Color(0.42, 0.42, 0.44), 0.5, 0.7, 0.7), Vector3(0, 0, PI * 0.5))
+		"sledge", "claw_hammer", "fire_axe", "pickaxe", "shovel":
+			var shaft := 0.8 if id in ["sledge", "fire_axe", "pickaxe", "shovel"] else 0.32
+			_mesh(root, _cyl(0.018, shaft), Vector3(0, 0.018, 0), _mm("haft", WOOD, 0.8, 0.0, 0.3), Vector3(0, 0, PI * 0.5))
+			var h := Vector3(shaft * 0.5, 0.018, 0)
+			match id:
+				"sledge": _mesh(root, _box(Vector3(0.1, 0.1, 0.24)), h, _mm("iron", DARK, 0.6, 0.7, 0.5))
+				"claw_hammer": _mesh(root, _box(Vector3(0.03, 0.03, 0.12)), h, _mm("iron", DARK, 0.6, 0.7, 0.5))
+				"fire_axe": _mesh(root, _box(Vector3(0.03, 0.02, 0.2)), h + Vector3(0, 0, 0.05), _mm("axehead", Color(0.7, 0.12, 0.1), 0.5, 0.4, 0.4))
+				"pickaxe": _mesh(root, _box(Vector3(0.03, 0.03, 0.5)), h, _mm("iron", DARK, 0.6, 0.7, 0.5))
+				"shovel": _mesh(root, _box(Vector3(0.24, 0.008, 0.2)), h + Vector3(0.12, 0, 0), _mm("spade", Color(0.45, 0.45, 0.47), 0.5, 0.7, 0.6))
+		"piston_fist":
+			_mesh(root, _box(Vector3(0.12, 0.08, 0.1)), Vector3(0, 0.04, 0), _mm("fist", Color(0.4, 0.4, 0.42), 0.5, 0.8, 0.5))
+			for i in 2:
+				_mesh(root, _cyl(0.015, 0.14), Vector3(-0.1, 0.04, -0.025 + i * 0.05), _mm("steel", STEEL, 0.35, 0.85), Vector3(0, 0, PI * 0.5))
+		"buzzsaw":
+			_mesh(root, _cyl(0.14, 0.006, -1.0, 24), Vector3(0, 0.05, 0), _mm("sawblade", Color(0.7, 0.7, 0.72), 0.3, 0.9, 0.4))
+			_mesh(root, _box(Vector3(0.3, 0.09, 0.12)), Vector3(-0.15, 0.045, 0), _mm("sawbody", Color(0.75, 0.55, 0.1), 0.5, 0.3, 0.5))
+		_:
+			return _keepsake(root, id, t, it, rng)
+	return true
+
+# the story's keepsakes, papers and parts, by what they are
+static func _keepsake(root: Node3D, id: String, t: String, it: Dictionary, rng: RandomNumberGenerator) -> bool:
+	if t not in ["quest", "junk", ""]:
+		return false
+	var n := (id + " " + String(it.get("n", ""))).to_lower()
+	var has := func(words: Array) -> bool:
+		for w in words:
+			if String(w) in n:
+				return true
+		return false
+	if has.call(["ledger", "book", "log", "list", "deed", "logs"]):
+		_book(root, [Color(0.35, 0.12, 0.1), Color(0.12, 0.18, 0.3), Color(0.18, 0.25, 0.15), Color(0.3, 0.22, 0.14)][absi(hash(id)) % 4])
+	elif has.call(["note", "slip", "pages", "postcard", "ticket", "parcel opened", "map"]):
+		_papers(root, rng, 1 if has.call(["ticket", "slip", "postcard"]) else 3)
+	elif has.call(["key"]):
+		_mesh(root, _torus_mesh(0.012, 0.022), Vector3(-0.04, 0.004, 0), _mm("brass", BRASS, 0.35, 0.85, 0.3), Vector3(PI * 0.5, 0, 0))
+		_mesh(root, _box(Vector3(0.07, 0.006, 0.01)), Vector3(0.01, 0.004, 0), _mm("brass", BRASS, 0.35, 0.85, 0.3))
+		_mesh(root, _box(Vector3(0.008, 0.006, 0.02)), Vector3(0.038, 0.004, 0.012), _mm("brass", BRASS, 0.35, 0.85, 0.3))
+	elif has.call(["card", "marker", "chip"]):
+		_mesh(root, _box(Vector3(0.085, 0.004, 0.055)), Vector3(0, 0.002, 0), _m("card" + id, {"base": Color(0.8, 0.78, 0.7), "band": Color(0.75, 0.15, 0.1), "band_y": Vector2(-0.003, 0.003), "rough": 0.4, "rust": 0.1}))
+	elif has.call(["tags", "badge", "star", "token", "medal", "coin", "crown", "collar"]):
+		if has.call(["tags"]):
+			for i in 2:
+				_mesh(root, _box(Vector3(0.05, 0.003, 0.028)), Vector3(i * 0.012, 0.002 + i * 0.003, i * 0.01), _mm("tag", STEEL, 0.4, 0.85, 0.2))
+			_torus(root, 0.0015, 0.03, _p(STEEL, 0.4, 0.85, 0.1), "chain")
+		elif has.call(["collar"]):
+			_torus(root, 0.05, 0.065, _p(Color(0.4, 0.2, 0.12), 0.8, 0.0, 0.3), "collar")
+		elif has.call(["crown"]):
+			_torus(root, 0.06, 0.075, _p(Color(0.45, 0.45, 0.48), 0.5, 0.8, 0.6), "ironcrown")
+		else:
+			_mesh(root, _cyl(0.028, 0.005, -1.0, 5 if has.call(["star"]) else 16), Vector3(0, 0.003, 0), _mm("tok" + id, BRASS if not has.call(["tin"]) else STEEL, 0.35, 0.9, 0.3))
+	elif has.call(["locket", "watch", "charm"]):
+		_mesh(root, _cyl(0.022, 0.008, -1.0, 18), Vector3(0, 0.004, 0), _mm("locket", Color(0.8, 0.65, 0.3), 0.3, 0.9, 0.2))
+		_torus(root, 0.001, 0.05, _p(Color(0.8, 0.65, 0.3), 0.3, 0.9, 0.2), "chain_g")
+	elif has.call(["sample", "vial"]):
+		_mesh(root, _cyl(0.012, 0.08), Vector3(0, 0.012, 0), _m("vial" + id, {"base": Color(0.4, 0.9, 0.3) if "glow" in id else Color(0.55, 0.6, 0.4), "rough": 0.1, "rust": 0.0, "glow": Color(0.1, 0.5, 0.05) if "glow" in id else Color.BLACK}), Vector3(0, 0, PI * 0.5))
+		_mesh(root, _cyl(0.013, 0.015), Vector3(0.045, 0.012, 0), _mm("cork", Color(0.6, 0.45, 0.3), 0.9), Vector3(0, 0, PI * 0.5))
+	elif has.call(["shard", "pebble", "alloy", "core", "crystal"]):
+		var c := Color(0.6, 0.45, 0.8) if has.call(["pebble", "shard"]) else (Color(0.75, 0.78, 0.8) if has.call(["alloy"]) else Color(0.6, 0.75, 0.85))
+		_mesh(root, _cyl(0.0, 0.09, 0.025, 5), Vector3(0, 0.03, 0), _mm("shard" + id, c, 0.2, 0.4, 0.0, c * 0.25), Vector3(0, 0, 1.2))
+	elif has.call(["radio", "rig", "box", "strongbox", "crate", "case"]):
+		var big: bool = has.call(["strongbox", "crate", "rig"])
+		var s := Vector3(0.3, 0.14, 0.2) if big else Vector3(0.16, 0.1, 0.07)
+		_mesh(root, _box(s), Vector3(0, s.y * 0.5, 0), _m("case" + id, {"base": Color(0.35, 0.37, 0.32) if not "powder" in id else Color(0.45, 0.33, 0.2), "band": Color(0.85, 0.75, 0.2), "band_y": Vector2(-0.01, 0.01), "metal": 0.5, "rough": 0.55, "rust": 0.55}))
+		if has.call(["radio"]):
+			_stick(root, Vector3(0.05, s.y, 0), Vector3(0.05, s.y + 0.2, 0), 0.003, _mm("steel", STEEL, 0.35, 0.85))
+		else:
+			_mesh(root, _box(Vector3(s.x * 0.4, 0.02, 0.02)), Vector3(0, s.y + 0.01, 0), _mm("handle", DARK, 0.5, 0.6))
+	elif has.call(["cell", "regulator", "injector", "beacon", "governor", "housing", "gasket"]):
+		if has.call(["gasket"]):
+			for i in 3:
+				_torus(root, 0.03 + i * 0.012, 0.038 + i * 0.012, _p(Color(0.12, 0.12, 0.12), 0.8), "gasket%d" % i)
+		elif has.call(["housing"]):
+			_mesh(root, _cyl(0.07, 0.12, 0.06), Vector3(0, 0.06, 0), _mm("cast", Color(0.4, 0.38, 0.36), 0.85, 0.6, 0.7))
+		else:
+			_mesh(root, _cyl(0.04, 0.16), Vector3(0, 0.04, 0), _m("part" + id, {"base": Color(0.5, 0.52, 0.55), "band": Color(0.95, 0.75, 0.15), "band_y": Vector2(-0.02, 0.02), "metal": 0.8, "rough": 0.35, "rust": 0.3, "glow": Color(0.1, 0.35, 0.1) if has.call(["cell", "beacon"]) else Color.BLACK}), Vector3(0, 0, PI * 0.5))
+	elif has.call(["bell"]):
+		_mesh(root, _cyl(0.04, 0.1, 0.11), Vector3(0, 0.05, 0), _mm("bell", Color(0.7, 0.5, 0.2), 0.35, 0.9, 0.5))
+	elif has.call(["harmonica"]):
+		_mesh(root, _box(Vector3(0.1, 0.02, 0.025)), Vector3(0, 0.01, 0), _mm("harp", STEEL, 0.25, 0.9, 0.2))
+	elif has.call(["hat"]):
+		_mesh(root, _cyl(0.14, 0.01, -1.0, 20), Vector3(0, 0.005, 0), _mm("hat", Color(0.35, 0.27, 0.18), 0.9))
+		_mesh(root, _cyl(0.08, 0.09, 0.075), Vector3(0, 0.05, 0), _mm("hat", Color(0.35, 0.27, 0.18), 0.9))
+	elif has.call(["pelt", "hide"]):
+		_mesh(root, _box(Vector3(0.36, 0.02, 0.26)), Vector3(0, 0.01, 0), _mm("pelt", Color(0.45, 0.38, 0.3), 0.95), Vector3(0, 0.4, 0.04))
+	elif has.call(["lantern"]):
+		_mesh(root, _cyl(0.035, 0.1), Vector3(0, 0.05, 0), _mm("brass", BRASS, 0.35, 0.85, 0.3))
+		_mesh(root, _cyl(0.02, 0.04, 0.035), Vector3(0, 0.12, 0), _mm("brass", BRASS, 0.35, 0.85, 0.3))
+	elif has.call(["seed"]):
+		_mesh(root, _box(Vector3(0.08, 0.012, 0.11)), Vector3(0, 0.006, 0), _m("seedpk", {"base": Color(0.85, 0.8, 0.6), "band": Color(0.3, 0.6, 0.25), "band_y": Vector2(-0.004, 0.004), "rough": 0.9, "rust": 0.2}))
+	elif has.call(["rags", "flint", "tool roll", "tool_roll"]):
+		_mesh(root, _box(Vector3(0.22, 0.05, 0.12)), Vector3(0, 0.025, 0), _mm("rag", Color(0.45, 0.4, 0.32), 0.95, 0.0, 0.4), Vector3(0, 0.3, 0))
+		_mesh(root, _box(Vector3(0.05, 0.02, 0.03)), Vector3(0.14, 0.01, 0.0), _mm("flint", DARK, 0.6, 0.3))
+	elif has.call(["meds"]):
+		_mesh(root, _box(Vector3(0.18, 0.09, 0.12)), Vector3(0, 0.045, 0), _m("medkit", {"base": Color(0.85, 0.85, 0.82), "band": Color(0.8, 0.1, 0.1), "band_y": Vector2(-0.012, 0.012), "rough": 0.5, "rust": 0.3}))
+	elif has.call(["takings", "pouch", "bag"]):
+		_mesh(root, _sph(0.06, 0.08), Vector3(0, 0.04, 0), _mm("pouch", Color(0.45, 0.33, 0.2), 0.9))
+	else:
+		return false
+	return true
+
+static func _torus_mesh(inner: float, outer: float) -> TorusMesh:
+	var t := TorusMesh.new()
+	t.inner_radius = inner
+	t.outer_radius = outer
+	t.rings = 16
+	t.ring_segments = 6
+	return t
+
+# which items still fall back to a plain shape (for the tests)
+static func plain(id: String) -> bool:
+	var it: Dictionary = Game.item(id)
+	var t := String(it.get("t", ""))
+	var root := Node3D.new()
+	var rng := RandomNumberGenerator.new()
+	var ok := false
+	if build_known(id):
+		ok = true
+	elif _more(root, id, t, it, rng):
+		ok = true
+	elif t in ["weapon", "armor"] and (t == "armor" or not preload("res://scripts/player.gd").model_for(id).is_empty() or it.has("mglb")):
+		ok = true
+	root.free()
+	return not ok

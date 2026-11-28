@@ -58,7 +58,63 @@ static func _part_of(mesh_name: String, outfit: String) -> String:
 		return "Legs"
 	return cat
 
+static var _trimmed := {}
+static func _skin_trim(src: Mesh, female: bool) -> Mesh:
+	if src == null or not (src is ArrayMesh):
+		return src
+	var key := src.get_rid().get_id()
+	if _trimmed.has(key):
+		return _trimmed[key]
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = (src as ArrayMesh).blend_shape_mode
+	for bi in (src as ArrayMesh).get_blend_shape_count():
+		out.add_blend_shape((src as ArrayMesh).get_blend_shape_name(bi))
+	var neck := 1.535 if not female else 1.495
+	for si in src.get_surface_count():
+		var arr := src.surface_get_arrays(si)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if idx.is_empty():
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, src.surface_get_blend_shape_arrays(si))
+			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+			continue
+		var keep := PackedInt32Array()
+		for t in idx.size() / 3:
+			var cut := true
+			for k in 3:
+				var p: Vector3 = v[idx[t * 3 + k]]
+				# under the shirt: below the neck and inside the shoulders' reach, but not the front of the collar
+				var under := p.y < neck and absf(p.x) < 0.3 and not (p.z > 0.03 and absf(p.x) < 0.11)
+				if not under:
+					cut = false
+					break
+			if not cut:
+				keep.append(idx[t * 3])
+				keep.append(idx[t * 3 + 1])
+				keep.append(idx[t * 3 + 2])
+		arr[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, src.surface_get_blend_shape_arrays(si))
+		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+	_trimmed[key] = out
+	return out
+
 static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true, opts := {}) -> Node3D:
+	# build 26 ("fix npcs wearables, I still see skin"): the knight's cloth is the padding worn under plate, a sleeveless
+	# tabard with the shoulders and upper arms bare, over a body built broader than the others' shirts fit. Whoever
+	# wears it (guards, heavies, wardens) is a ranger's body in a ranger's sleeved shirt now, in the knight's armoured
+	# legs and boots
+	if outfit == "Male_Knight_Cloth":
+		outfit = "Male_Peasant"
+		var mx0: Dictionary = (opts.get("mix", {}) as Dictionary).duplicate()
+		for c in ["Legs", "Feet"]:
+			if not mx0.has(c):
+				mx0[c] = "Male_Knight_Cloth"
+		opts = opts.duplicate()
+		opts["mix"] = mx0
+		opts["nohood"] = true
+		# a belt and bracers
+		if (opts.get("acc", []) as Array).is_empty():
+			opts["acc"] = ["Male_Ranger_Body_Belt_1", "Male_Ranger_Arms_Bracer"]
 	var root := (load("res://chars/" + outfit + ".gltf") as PackedScene).instantiate() as Node3D
 	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
 	var female := outfit.begins_with("Female")
@@ -120,6 +176,9 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 				skel.add_child(mi)
 				(mi as MeshInstance3D).skeleton = NodePath("..")
 		src.free()
+	# build 26 ("I still see skin"): the bare body under the clothes pushed through the shirt across the shoulders and
+	# the upper back wherever a hood or a cape had been taken off it. The skin under the shirt is cut away there (the
+	# neck, the face, the front of the collar and the hands are kept)
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):
 		var m := mi as MeshInstance3D
 		var nm := String(m.name)
@@ -167,6 +226,9 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 				b.roughness = 0.9
 				return b)
 		else:
+			# (the head's neck and shoulders, cut back under the collar: see _skin_trim)
+			if nm.to_lower().begins_with("superhero") and not ghoul:
+				m.mesh = _skin_trim(m.mesh, female)
 			m.material_override = skin_mat
 	head.free()
 	var ap := AnimationPlayer.new()
@@ -557,6 +619,10 @@ void fragment(){
 	vec3 t = tx * mix(vec3(1.0), COLOR.rgb, use_vc);
 	// flatten: one plain cloth, keeping only the shading of the folds (the print, painted in the vertex colours, goes)
 	t = mix(t, vec3(0.62) * (0.82 + 0.22 * dot(tx, vec3(0.3, 0.59, 0.11))), flatten);
+	// (build 26) the outfits' pale yokes and linings, dyed, came out the colour of skin across the shoulders: they
+	// take the cloth's own colour now, a shade lighter
+	float lt = dot(t, vec3(0.3, 0.59, 0.11));
+	t = mix(t, vec3(0.66) * (0.94 + 0.12 * lt), smoothstep(0.6, 0.82, lt));
 	vec3 c = t * tint.rgb;
 	float n = vn(lp.xy * 9.0 + lp.z * 3.0) * 0.6 + vn(lp.xz * 23.0) * 0.4;
 	// faded in patches
@@ -657,6 +723,8 @@ static func person(look: Dictionary, seed: int, role := "") -> Node3D:
 	if hat == "hood":
 		spec["nohood"] = false
 	spec["grime"] = 0.35
+	# townsfolk and guards don't wear the horned helm (build 26)
+	spec["horns"] = false
 	var m := build(outfit, cloth, cols[1], true, spec)
 	var hc: Color = HAIR_COLS[rng.randi() % HAIR_COLS.size()]
 	face(m, rng, hc, true)
@@ -1115,3 +1183,139 @@ static func alien(seed: int, armoured := false) -> Node3D:
 	var h := rng.randf_range(0.9, 0.98)
 	root.scale = Vector3(h * 0.86, h, h * 0.86)
 	return root
+
+# ---------------------------------------------------------------- build 26: the Umbral, seen only in an eclipse
+# A man's shape drawn out long and thin and made of the shadow itself: skin like wet soot that drinks the light, with a
+# faint violet sheen along its edges and smoke rising off it, its outline fraying; two eyes like coals; no face to speak of.
+const UMBRAL_SH := """shader_type spatial;
+render_mode cull_back;
+uniform float t_off = 0.0;
+varying vec3 wp;
+varying vec3 lp;
+float h(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vn(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+void vertex(){ lp = VERTEX; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment(){
+	float n = vn(wp * 9.0 + vec3(0.0, -TIME * 1.6 + t_off, 0.0)) * 0.6 + vn(wp * 23.0 + vec3(0.0, -TIME * 2.4, 0.0)) * 0.4;
+	ALBEDO = vec3(0.012, 0.011, 0.016) + vec3(0.02, 0.012, 0.03) * n;
+	ROUGHNESS = 0.35;
+	SPECULAR = 0.25;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = vec3(0.22, 0.08, 0.38) * rim * (0.5 + n) * 0.9;
+	// the outline frays into smoke
+	if (rim * 1.3 + n * 0.55 > 1.12) discard;
+}
+"""
+
+static func umbral(seed: int) -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var root := build("Male_Peasant", Color(0.03, 0.03, 0.035), Color(0.03, 0.03, 0.035), true, {"nohood": true, "acc": [], "ghoul": true})
+	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
+	var flesh := _mat("umbral_flesh", func():
+		var s := Shader.new()
+		s.code = UMBRAL_SH
+		var m := ShaderMaterial.new()
+		m.shader = s
+		return m)
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if String(m.name) in ["Eyes", "Eyebrows"]:
+			m.visible = false
+			continue
+		m.material_override = flesh
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hb := skel.get_bone_global_rest(skel.find_bone("Head")).origin
+	var hp := _on_bone(root, "Head", hb)
+	if hp:
+		var coal := _mat("umbral_eye", func():
+			var e := StandardMaterial3D.new()
+			e.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			e.albedo_color = Color(1.0, 0.42, 0.12)
+			e.emission_enabled = true
+			e.emission = Color(1.0, 0.35, 0.08)
+			e.emission_energy_multiplier = 6.0
+			return e)
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = 10
+		sm.rings = 6
+		for sx in [-1.0, 1.0]:
+			_piece(hp, sm, coal, Vector3(0.034 * sx, 0.085, 0.105), Vector3.ZERO, Vector3(0.014, 0.008, 0.008))
+		var gl := OmniLight3D.new()
+		gl.light_color = Color(1.0, 0.4, 0.15)
+		gl.light_energy = 0.5
+		gl.omni_range = 1.6
+		gl.position = Vector3(0, 0.08, 0.2)
+		hp.add_child(gl)
+	# smoke coming off it all the time
+	var sp := CPUParticles3D.new()
+	sp.amount = 26
+	sp.lifetime = 1.8
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sp.emission_box_extents = Vector3(0.22, 0.8, 0.15)
+	sp.position = Vector3(0, 1.0, 0)
+	sp.direction = Vector3.UP
+	sp.spread = 25.0
+	sp.gravity = Vector3(0, 0.6, 0)
+	sp.initial_velocity_min = 0.2
+	sp.initial_velocity_max = 0.6
+	sp.scale_amount_min = 0.6
+	sp.scale_amount_max = 1.4
+	var q := QuadMesh.new()
+	q.size = Vector2(0.35, 0.35)
+	q.material = _smoke_mat()
+	sp.mesh = q
+	sp.local_coords = false
+	root.add_child(sp)
+	# drawn out long and thin
+	var hh := rng.randf_range(1.08, 1.18)
+	root.scale = Vector3(hh * 0.8, hh, hh * 0.8)
+	return root
+
+static func _smoke_mat() -> Material:
+	return _mat("umbral_smoke", func():
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_color = Color(0.02, 0.015, 0.03, 0.4)
+		var g := GradientTexture2D.new()
+		g.fill = GradientTexture2D.FILL_RADIAL
+		g.fill_from = Vector2(0.5, 0.5)
+		g.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 1))
+		gr.set_color(1, Color(1, 1, 1, 0))
+		g.gradient = gr
+		m.albedo_texture = g
+		return m)
+
+# one coming apart when the light returns: a burst of black smoke where it stood
+static func umbral_smoke(parent: Node, at: Vector3) -> void:
+	var sp := CPUParticles3D.new()
+	sp.amount = 60
+	sp.lifetime = 2.2
+	sp.one_shot = true
+	sp.explosiveness = 0.85
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sp.emission_box_extents = Vector3(0.3, 0.9, 0.3)
+	sp.direction = Vector3.UP
+	sp.spread = 60.0
+	sp.gravity = Vector3(0, 0.8, 0)
+	sp.initial_velocity_min = 0.4
+	sp.initial_velocity_max = 1.6
+	sp.scale_amount_min = 1.0
+	sp.scale_amount_max = 2.6
+	var q := QuadMesh.new()
+	q.size = Vector2(0.45, 0.45)
+	q.material = _smoke_mat()
+	sp.mesh = q
+	parent.add_child(sp)
+	sp.global_position = at + Vector3.UP * 1.0
+	sp.emitting = true
+	sp.get_tree().create_timer(3.0).timeout.connect(sp.queue_free)
+	Sfx.play_at("o_hum", at + Vector3.UP, -8.0, 1.6)

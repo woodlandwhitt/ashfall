@@ -380,8 +380,48 @@ Keep every existing quest and line, then deepen them:
    chest model, whose texture never loaded (plain white and glossy), is now planks under iron straps with iron
    handles and a brass lock. DEV world page: GIVE, FIT OUT and GO for each house. `--b25test`,
    `--home=id[:full[:companion]]`, `--homescreen=id[:tab]`.
-24. **godot-26:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+24. **godot-26:** *Status: shipped as patches (to builds 25, 24 and 15).* **Doors that swing** (`scripts/doors.gd`,
+   `Doors`): the old map's doorway slabs (narrower and shorter than the opening, so you saw past them into the next
+   room, and only "went through" by a jump) are found by shape and by the gap in the wall they stand in or in front
+   of, cut out of the room's model and out of the collision, and replaced by a panelled door (a pair for a wide
+   opening) hung on the jamb, filling the opening, that swings away from whoever opens it, stops short of what's
+   behind it, and shuts with a latch; townsfolk and companions open them for themselves and pull them to behind them;
+   the four locked doors are picked, then swing open the same way (steel, ribbed). A building big enough to have its
+   own cell still loads its cell. **Pictures and signs:** a picture is only hung where its whole frame finds the same
+   flat wall at the same depth (not off a corner, over a doorway, a door or a window), nothing stands in front of
+   it, it keeps clear of doors, signs and the other things on the wall, its back on the plaster, at eye height; the
+   old map's own pictures and signs are slid along their wall to where they hang whole, under the ceiling, or taken
+   down. **The sky** (`scripts/sky.gdshader`, `scripts/heavens.gd`, `Heavens`): Rayleigh blue overhead paling and
+   dusting to the horizon, a Mie glare round the sun, sunrises and sunsets with the Earth's shadow opposite; a
+   limb-darkened sun the colour of the air it shines through; a moon that is a lit sphere (its phase is the sun's
+   angle to it, on a five-day month) with maria, highlands and craters, earthshine on its dark side; thousands of
+   twinkling coloured stars wheeling through the night and the Milky Way; heaped cumulus on the wind (self-shadowed,
+   silver-edged near the sun, sunset-coloured underneath, as much of the sky as the weather says) and high cirrus;
+   the sunlight dims as a cloud crosses the sun and its shadows soften. **Eclipses:** a solar eclipse around noon on
+   days 5, 15, 25... (the moon slides across the sun; at totality the corona and a red prominence, the stars out, a
+   sunset all round the horizon) and a lunar eclipse around midnight on days 8, 18, 28... (the moon goes copper-red);
+   the DEV world page shows the moon's phase and the next eclipses and jumps to either. **The Umbrals:** only in an
+   eclipse's dark, thin black figures of smoke with coal eyes come at you out of the dark (3 to 7, by level), and
+   come apart into smoke when the light returns. **Light:** sunlight coloured by the air (not a fixed tint), moonlight
+   as bright as the phase, the ambient a little sky-blue from above and a warm bounce off the dust. **Map:** the
+   Pip-Boy's map is a survey drawn from the valley at a metre a pixel (`PipMenu.bake_map`, `--mapbake`): hillshade
+   from the north-west, contours every 5 m (heavier every 25), stippled woods, the lake and pools (the glowing ones
+   bright), cased roads, every building's walls in plan; zoom to 14x. **Dropping things:** DROP and DROP ALL put the
+   item on the ground in front of you (its own model; equipped things come off first), where it stays across saves
+   until you pick it up. **A model for everything:** every item has its own shape on the ground (the chems,
+   grenades, food, keepsakes, papers, parts, armour, melee weapons and special ammo that were a plain crate or a
+   parcel), glass less see-through. **The saucer:** Not Alone could not be finished (the tracks were a bare spot
+   you had to aim straight down at); the tracks are a trail of three-toed prints and blue drops from the pod to the
+   Visitor now, and the markers of Not Alone and The Signal Home point at the Visitor and the cockpit; the hull is
+   panelled alloy, scorched back from its leading edge, the crash a burn and a furrow on the ground, its fires
+   burning wreckage (no fire pits in the debris). **Hands and clothes:** the support hand closes on the handguard's
+   real underside (the gun's own shape), fingers curled, on every long gun; guards and heavies wear a sleeved shirt
+   under their armour (the knight's padding left their shoulders bare), the skin under every collar is cut away so it
+   can't push through, pale yokes take the shirt's colour, no horned helms on townsfolk. DEV's TO QUEST MARKER goes to
+   the objective (into the building or the vault if that's where it is). `--b26test`, `--eclipse=solar|lunar[:t]`,
+   `--day=N`, `--itemshow=N`, `--dooropen`, `--doordbg`, `--hungdbg`, `--umbralnear`, `--meshdump=npc`.
+25. **godot-27:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain variety (washes, rock shelves, erosion), better
    ground and building textures, more GitHub character models for townspeople, interiors (the Spire's upper floors,
-   the silo shaft), companions from the north, a Forge tidy-up (brick and more materials), a closer pass on the
-   first-person pistol hands, a house in Dustwell, and the WebView build retired.
+   the silo shaft), companions from the north, a Forge tidy-up (brick and more materials), a house in Dustwell,
+   weather fronts you can see coming (rain shafts under the clouds), and the WebView build retired.
