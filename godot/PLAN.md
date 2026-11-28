@@ -420,8 +420,24 @@ Keep every existing quest and line, then deepen them:
    can't push through, pale yokes take the shirt's colour, no horned helms on townsfolk. DEV's TO QUEST MARKER goes to
    the objective (into the building or the vault if that's where it is). `--b26test`, `--eclipse=solar|lunar[:t]`,
    `--day=N`, `--itemshow=N`, `--dooropen`, `--doordbg`, `--hungdbg`, `--umbralnear`, `--meshdump=npc`.
-25. **godot-27:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+25. **godot-27:** *Status: shipped as patches (to builds 26, 25 and 15).* **A house in Dustwell:** Corran's House, a
+   plank shack on the west side of town with its door to the square, sold by Ezra Mott, Dustwell's undertaker (new,
+   voiced). **A Grave Matter:** Abe Corran went after his strayed mule in the spring and the Jackals had him in the
+   gully west of town; Ezra won't sell a dead man's roof while he lies out there. His remains lie in the gully (bones,
+   his coat, his hat, a boot) with three Jackals laid up by them; bring Ezra his tags (and his mule's bell) and the house
+   is a third cheaper. All the build 25 house systems apply (upgrades, furnishing, residents, stash). **The weather on
+   its way:** the next weather is chosen ahead, and for its last two minutes a storm shows on the horizon it's coming
+   from: a bank of dark cloud rising as it nears with grey murk and rain shafts under it (and silent lightning in it
+   before a thunderstorm, a far grumble now and then), a brown wall of dust standing up from the ground before a dust
+   storm, a green cast before a radstorm. **Interiors:** a piece set along a wall must have the wall right behind both
+   its back corners (no standing off an alcove or a gap), and nothing taller than a sideboard stands across a window.
+   **Hands:** every weapon in the game checked in hand from the eye and from the side (`--gunaudit=DIR`); the support
+   hand is fit to the gun's own triangles in its lower half only (a scope or carry handle above the hand no longer
+   pulls it up: the Long Silence was held by its scope), searched a little either side and back and forth so a thin
+   barrel isn't missed, and set snug under the handguard; worked out once per gun (22 ms at worst). `--b27test`,
+   `--front=kind[:near[:angle]]`, `--gunaudit=DIR`.
+26. **godot-28:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain variety (washes, rock shelves, erosion), better
    ground and building textures, more GitHub character models for townspeople, interiors (the Spire's upper floors,
-   the silo shaft), companions from the north, a Forge tidy-up (brick and more materials), a house in Dustwell,
-   weather fronts you can see coming (rain shafts under the clouds), and the WebView build retired.
+   the silo shaft), companions from the north, a Forge tidy-up (brick and more materials), and the WebView build
+   retired.

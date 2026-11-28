@@ -30,7 +30,14 @@ uniform float solar = 0.0;      // how much of the sun the moon hides (1: total)
 uniform float lunar = 0.0;      // how deep the moon is in the Earth's shadow (1: total)
 uniform float sun_cloud = 0.0;  // the cloud in front of the sun (dims its glare)
 uniform int octaves = 5;
-uniform float clock = 0.0;      // real seconds, for the twinkling
+uniform float clock = 0.0;
+// build 27: weather on its way: how near (0..1), the way it comes from, rain under it, a dust wall, a radstorm's green
+uniform float front_amt = 0.0;
+uniform vec2 front_dir = vec2(1.0, 0.0);
+uniform float front_rain = 0.0;
+uniform float front_dust = 0.0;
+uniform float front_green = 0.0;
+uniform float front_flash = 0.0;      // real seconds, for the twinkling
 
 float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -256,6 +263,34 @@ void sky(){
 		float ci = smoothstep(0.55, 0.85, fbm(cu, max(oc - 2, 2))) * (0.25 + cover * 0.5) * smoothstep(0.02, 0.3, d.y);
 		vec3 cic = mix(vec3(0.05, 0.05, 0.07), vec3(1.0, 0.9, 0.82) * mix(vec3(1.0, 0.6, 0.4), vec3(1.0), smoothstep(0.05, 0.4, s.y)), day) * dk;
 		c = mix(c, cic, ci * 0.5);
+	}
+	// the weather coming: a bank of dark cloud along that side of the horizon, rising as it nears, rain hanging from it
+	// in grey shafts, or a brown wall of dust standing up from the ground
+	if (front_amt > 0.0 && d.y > -0.05){
+		vec2 dh = normalize(d.xz + vec2(1e-4));
+		float al = dot(dh, normalize(front_dir));
+		float side = smoothstep(-0.1, 0.75, al);
+		float az = atan(dh.y, dh.x);
+		float top = (0.03 + 0.2 * front_amt) * (0.75 + 0.5 * fbm(vec2(az * 5.0, 1.3), 4)) * side;
+		float lit = smoothstep(-0.18, 0.12, s.y);
+		if (front_dust > 0.5){
+			float wall = smoothstep(top + 0.02, top - 0.03, d.y) * side * front_amt;
+			vec3 dc = vec3(0.55, 0.42, 0.28) * (0.25 + 0.75 * lit) * (0.75 + 0.35 * fbm(vec2(az * 9.0, d.y * 14.0), 4));
+			c = mix(c, dc, wall * 0.95);
+		} else {
+			float base = top * 0.45;
+			float bank = smoothstep(top + 0.015, top - 0.02, d.y) * smoothstep(base - 0.06, base + 0.02, d.y) * side * front_amt;
+			vec3 bc = mix(vec3(0.1, 0.11, 0.13), vec3(0.32, 0.33, 0.36), 0.35 + 0.65 * fbm(vec2(az * 7.0, d.y * 9.0), 4)) * (0.15 + 0.85 * lit);
+			bc = mix(bc, bc * vec3(0.75, 1.2, 0.7), front_green);
+			bc += vec3(0.75, 0.8, 1.0) * front_flash * side * fbm(vec2(az * 3.0, 2.0), 2);
+			c = mix(c, bc, bank * 0.97);
+			// rain under it, in shafts
+			// under it: grey murk down to the horizon, darker where the rain hangs in shafts
+			float shafts = smoothstep(0.45, 0.75, fbm(vec2(az * 22.0, 0.5), 3)) * front_rain;
+			float under = smoothstep(base + 0.01, base - 0.01, d.y) * side * front_amt;
+			vec3 uc = mix(vec3(0.48, 0.5, 0.53), vec3(0.3, 0.32, 0.35), shafts) * (0.2 + 0.8 * lit);
+			c = mix(c, uc, under * (0.55 + 0.35 * shafts));
+		}
 	}
 	COLOR = c;
 }

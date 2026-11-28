@@ -257,6 +257,11 @@ static func _north(L: Array) -> void:
 	L.append(R("shack", -40, -728, 2, {"w": 8, "d": 6, "role": "office", "m": "plank", "roof": "tin_red", "sign": "HARBOURMASTER"}))
 	# build 25: the Lockwood Place, for sale (Homes)
 	L.append(R("shack", -24, -752, 1, {"w": 8, "d": 7, "role": "player_home", "home": "stillwater", "m": "tin", "roof": "tin"}))
+	# build 27: Abe Corran's plank house on the west side of Dustwell, its door to the town; and what the Jackals left of
+	# Abe in the gully west of town
+	L.append(R("shack", -126, 86, 1, {"w": 8, "d": 7, "role": "player_home", "home": "dustwell", "m": "plank", "roof": "tin"}))
+	L.append(R("remains", -177.0, 130.0, 0, {"seed": 27}))
+	L.append(R("snag", -180.5, 127.0, 0))
 	L.append(R("shack", -92, -738, 3, {"w": 8, "d": 7, "role": "boats", "m": "plank", "roof": "tin", "sign": "BOATS"}))
 	L.append(R("pier", -112, -748, 0, {"len": 26.0, "y": wy + 0.55}))
 	L.append(R("pier", -110, -726, 0, {"len": 20.0, "y": wy + 0.55}))
@@ -429,7 +434,7 @@ static func _ground(d: Dictionary) -> float:
 			lo = minf(lo, Game.height(x + cos(i * TAU / 8.0) * rr, z + sin(i * TAU / 8.0) * rr))
 		return (lo + Game.height(x, z)) * 0.5 if String(d.k) == "kit" else lo + 0.04
 	match String(d.k):
-		"palisade", "campfire", "kit", "seat", "post", "log_seat", "chest", "bench", "sign", "snag", "totem", "tipi", "banner", "shards", "rubble", "ufo", "crater", \
+		"palisade", "campfire", "kit", "seat", "post", "log_seat", "chest", "bench", "sign", "snag", "totem", "tipi", "banner", "shards", "rubble", "ufo", "crater", "remains", \
 				"fence", "pump", "canopy", "sandbags", "washline", "crates", "watertank", "table", "scrap", "lamp", "tripod", "tarp", "generator", "antenna", "board", "lights", "garden":
 			return Game.height(x, z)
 	var g := -INF
@@ -854,6 +859,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 			kit.cyl("paint", Vector3(0, 0.42, 0.31), 0.1, 0.1, 0.03, 12, 0, Basis(Vector3.RIGHT, PI * 0.5))
 			kit.box("dark", Vector3(0.22, 0.42, 0.31), Vector3(0.05, 0.16, 0.03), 0)
 		"crater": _crater(kit, d)
+		"remains": _remains(kit, d)
 		"sandbags": _sandbags(kit, d)
 		"washline": _washline(kit, d)
 		"crates": _crates(kit, d)
@@ -2316,6 +2322,37 @@ func _crater_after(n: Node3D, d: Dictionary) -> void:
 	n.add_child(mi)
 	mi.position = Vector3.ZERO
 	g = g
+
+# what's left of someone the dogs found first: bones scattered from a rag of a coat, the skull a little apart, a hat in
+# the brush, a boot (build 27)
+static func _remains(kit: Kit, d: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(d.get("seed", 1))
+	var y := func(x: float, z: float) -> float: return _lift(d, x, z)
+	kit.box("hide", Vector3(0.1, y.call(0.1, 0.0) + 0.03, 0.0), Vector3(0.9, 0.05, 0.6), 0, Basis(Vector3.UP, 0.4) * Basis(Vector3.RIGHT, 0.08))
+	# the long bones and ribs
+	for i in 9:
+		var p := Vector3(rng.randf_range(-0.9, 0.9), 0, rng.randf_range(-0.7, 0.7))
+		var l := rng.randf_range(0.18, 0.45)
+		var a := rng.randf() * TAU
+		var e := Vector3(cos(a), 0, sin(a)) * l * 0.5
+		var gy: float = y.call(p.x, p.z) + 0.025
+		kit.pole("bone", Vector3(p.x, gy, p.z) - e, Vector3(p.x, gy, p.z) + e, 0.018)
+	for i in 5:
+		var rp := Vector3(0.15 + i * 0.07, 0, -0.05)
+		kit.pole("bone", rp + Vector3(0, y.call(rp.x, rp.z) + 0.02, -0.12), rp + Vector3(0.02, y.call(rp.x, rp.z) + 0.09, 0.0), 0.012)
+		kit.pole("bone", rp + Vector3(0.02, y.call(rp.x, rp.z) + 0.09, 0.0), rp + Vector3(0, y.call(rp.x, rp.z) + 0.02, 0.12), 0.012)
+	# the skull, a little apart, and the jaw
+	var sk := Vector3(-0.75, 0, 0.45)
+	kit.cyl("bone", sk + Vector3(0, y.call(sk.x, sk.z) + 0.02, 0), 0.08, 0.1, 0.14, 10, 0)
+	kit.box("dark", sk + Vector3(0.05, y.call(sk.x, sk.z) + 0.1, 0.07), Vector3(0.03, 0.025, 0.02), 0)
+	kit.box("dark", sk + Vector3(0.05, y.call(sk.x, sk.z) + 0.1, -0.03), Vector3(0.03, 0.025, 0.02), 0)
+	# a hat caught in the brush, and a boot
+	var hp := Vector3(1.4, 0, -0.9)
+	kit.cyl("hide", hp + Vector3(0, y.call(hp.x, hp.z) + 0.02, 0), 0.2, 0.2, 0.02, 14, 0)
+	kit.cyl("hide", hp + Vector3(0, y.call(hp.x, hp.z) + 0.07, 0), 0.1, 0.11, 0.1, 12, 0)
+	var bp := Vector3(-0.3, 0, -0.8)
+	kit.box("hide", bp + Vector3(0, y.call(bp.x, bp.z) + 0.06, 0), Vector3(0.12, 0.12, 0.26), 0, Basis(Vector3.UP, 0.7) * Basis(Vector3.BACK, 1.3))
 
 # ---------------------------------------------------------------- the Meridian reactor (build 17)
 # The containment hall behind the old reactor room, 16 x 14 m and 7 m high: the pressure vessel under its dome, the

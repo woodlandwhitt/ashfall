@@ -479,7 +479,7 @@ func _walls(K: Dictionary) -> void:
 			var yaw := atan2(nrm.x, nrm.y)
 			var along := ab.size.x
 			var pos := a + dir * (t + along * 0.5) + nrm * (ab.size.z * 0.5 + 0.09)
-			if _free(id, pos, yaw, fy):
+			if _free(id, pos, yaw, fy) and _backed(pos, nrm, dir, ab):
 				_put(id, pos, yaw, fy)
 				if ab.end.y < 1.3 and ab.size.x > 0.5:
 					_on_top(id, pos, yaw, fy, K, rng.randi_range(0, 2))
@@ -490,6 +490,47 @@ func _walls(K: Dictionary) -> void:
 				t += along + (rng.randf_range(1.2, 3.2) if no_lights else rng.randf_range(0.5, 1.8))
 			else:
 				t += 0.5
+
+# (build 27) a piece set along a wall really stands against one (both its back corners find the wall right behind
+# them, not an alcove or a doorway's gap), and anything taller than a sideboard keeps out of the windows
+func _backed(pos: Vector2, nrm: Vector2, dir: Vector2, ab: AABB) -> bool:
+	if space == null:
+		return true
+	var n3 := Vector3(nrm.x, 0, nrm.y)
+	for u in [-0.42, 0.42]:
+		var c := pos + dir * ab.size.x * float(u)
+		var from := Vector3(c.x, fy + 0.9, c.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - n3 * (ab.size.z * 0.5 + 0.45), 1))
+		if hit.is_empty() or Vector2(hit.normal.x, hit.normal.z).dot(nrm) < 0.8:
+			why["wall: not backed"] = int(why.get("wall: not backed", 0)) + 1
+			return false
+	if ab.end.y > 1.05:
+		_find_wall_meshes()
+		var back := pos - nrm * (ab.size.z * 0.5 + 0.1)
+		var half := Vector3(absf(dir.x), 0, absf(dir.y)) * ab.size.x * 0.5 + Vector3(absf(nrm.x), 0, absf(nrm.y)) * 0.25
+		var me := AABB(Vector3(back.x, fy + 0.5, back.y) - half, half * 2.0 + Vector3(0, ab.end.y - 0.5, 0))
+		for wm in wall_meshes:
+			var w := wm as AABB
+			# a window: thin, up off the floor, across part of the wall
+			if w.size != Vector3.ZERO and w.position.y > fy + 0.5 and minf(w.size.x, w.size.z) < 0.25 and w.intersects(me):
+				why["wall: window"] = int(why.get("wall: window", 0)) + 1
+				return false
+	return true
+
+func _find_wall_meshes() -> void:
+	if not wall_meshes.is_empty() or root == null or root.get_tree() == null:
+		return
+	wall_meshes.append(AABB())
+	for mc in root.get_tree().current_scene.find_children("*", "MeshInstance3D", true, false):
+		var mm := mc as MeshInstance3D
+		if not mm.is_inside_tree() or not mm.visible or root.is_ancestor_of(mm) or mm.mesh == null:
+			continue
+		var mab: AABB = mm.global_transform * mm.get_aabb()
+		if (mab.size.x > 1.0 and mab.size.z > 1.0 and (mab.size.x > 4.0 or mab.size.z > 4.0)) or mab.size.y > 3.0 or mab.end.y < fy + 0.8 or mab.position.y > fy + 3.0:
+			continue
+		if not rect.grow(0.6).intersects(Rect2(mab.position.x, mab.position.z, mab.size.x, mab.size.z)):
+			continue
+		wall_meshes.append(mab)
 
 # ---------------------------------------------------------------- storerooms: rows of shelving with crates between
 func _aisles(K: Dictionary, kind: String) -> void:
@@ -1020,19 +1061,8 @@ func wall_spot(p: Vector2, nrm: Vector2, ab: AABB, yc: float) -> Dictionary:
 	# nor in front of it any of the furniture just set out (a bookcase, a wardrobe: not all of it is solid)
 	var band := Rect2(g2, Vector2.ZERO).expand(g2 + tg * hw + nrm * 0.7).expand(g2 - tg * hw).expand(g2 - tg * hw + nrm * 0.7).expand(g2 + tg * hw)
 	# nor over anything of the old map's on that wall: a window, a shelf, a picture of its own
-	if wall_meshes.is_empty() and root.get_tree():
-		wall_meshes.append(AABB())
-		for mc in root.get_tree().current_scene.find_children("*", "MeshInstance3D", true, false):
-			var mm := mc as MeshInstance3D
-			if not mm.is_inside_tree() or not mm.visible or root.is_ancestor_of(mm) or mm.mesh == null:
-				continue
-			var mab: AABB = mm.global_transform * mm.get_aabb()
-			# (the room's shell is left out; a long strip of windows down one wall is not)
-			if (mab.size.x > 1.0 and mab.size.z > 1.0 and (mab.size.x > 4.0 or mab.size.z > 4.0)) or mab.size.y > 3.0 or mab.end.y < fy + 0.8 or mab.position.y > fy + 3.0:
-				continue
-			if not rect.grow(0.6).intersects(Rect2(mab.position.x, mab.position.z, mab.size.x, mab.size.z)):
-				continue
-			wall_meshes.append(mab)
+	# (the room's shell is left out; a long strip of windows down one wall is not)
+	_find_wall_meshes()
 	var me := AABB(hp - t3.abs() * (hw + 0.05) + Vector3(0, -hh - 0.05, 0) - n3.abs() * 0.0, Vector3.ZERO)
 	me = me.expand(hp + t3.abs() * (hw + 0.05) + Vector3(0, hh + 0.05, 0)).expand(hp + n3 * 0.12)
 	for wm in wall_meshes:

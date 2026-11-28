@@ -33,6 +33,7 @@ var dark := 0.0           # how dark the eclipse has made it (0..1), for the lig
 var drift := 0.0
 var sun_cloud := 0.0
 var umbrals: Array = []
+var front_flash := 0.0
 var spawn_t := 0.0
 var told := ""
 
@@ -172,6 +173,21 @@ func tick(dt: float, cur: Dictionary) -> void:
 		mat.set_shader_parameter("solar", solar)
 		mat.set_shader_parameter("lunar", lunar)
 		mat.set_shader_parameter("sun_cloud", sun_cloud)
+		# (build 27) the weather on its way, on the horizon it's coming from
+		var fr: Dictionary = main.atmos.front() if main and main.atmos else {}
+		mat.set_shader_parameter("front_amt", float(fr.get("amt", 0.0)))
+		if not fr.is_empty():
+			mat.set_shader_parameter("front_dir", fr.dir)
+			mat.set_shader_parameter("front_rain", float(fr.rain))
+			mat.set_shader_parameter("front_dust", float(fr.dust))
+			mat.set_shader_parameter("front_green", float(fr.green))
+			# far-off lightning in the wall now and then, no thunder yet (or a low grumble)
+			if fr.bolt and randf() < dt * 0.25 * float(fr.amt):
+				front_flash = 1.0
+				if randf() < 0.5:
+					Sfx.play("x_boom3", -24.0 + 10.0 * float(fr.amt), 0.5)
+		front_flash = maxf(0.0, front_flash - dt * 4.0)
+		mat.set_shader_parameter("front_flash", front_flash)
 		mat.set_shader_parameter("clock", fmod(Time.get_ticks_msec() / 1000.0, 1000.0))
 	_eclipse_news()
 	_umbrals(dt)

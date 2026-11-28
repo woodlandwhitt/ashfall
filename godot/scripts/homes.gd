@@ -21,6 +21,9 @@ const HOMES := {
 		"seller": "Orla Penn", "quest": "roof_over_head", "qcut": 0.3},
 	"stillwater": {"n": "The Lockwood Place", "town": "Stillwater", "fac": "stillwater", "price": 580, "x": -24.0, "z": -752.0, "r": 1,
 		"seller": "Deacon Hale", "quest": "lockwood_deed", "qcut": 0.75},
+	# build 27
+	"dustwell": {"n": "Corran's House", "town": "Dustwell", "fac": "dustwell", "price": 600, "x": -126.0, "z": 86.0, "r": 1,
+		"seller": "Ezra Mott", "quest": "grave_matter", "qcut": 0.35},
 }
 const W := 8.0
 const D := 7.0

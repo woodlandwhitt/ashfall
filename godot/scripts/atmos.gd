@@ -38,6 +38,18 @@ var enclosed := false
 var indoor_k := 0.0
 var day := 1.0
 var heavens: Heavens       # build 26: the drawn sky (sun, moon, stars, clouds, eclipses)
+# build 27: the weather that's coming, and the side of the sky it comes from: a storm shows on the horizon (a wall of
+# cloud, rain hanging under it, a brown wall of dust) for the last two minutes before it arrives
+var upcoming := ""
+var front_a := 0.0
+func front() -> Dictionary:
+	if locked or upcoming == "" or upcoming == kind or not upcoming in ["storm", "rain", "thunder", "radstorm"]:
+		return {}
+	var amt := clampf(1.0 - next / 120.0, 0.0, 1.0)
+	if amt <= 0.0:
+		return {}
+	return {"amt": amt, "dir": Vector2(cos(front_a), sin(front_a)), "rain": 1.0 if upcoming in ["rain", "thunder"] else 0.0,
+		"dust": 1.0 if upcoming == "storm" else 0.0, "bolt": upcoming in ["thunder", "radstorm"], "green": 1.0 if upcoming == "radstorm" else 0.0}
 
 func setup(m) -> void:
 	main = m
@@ -164,9 +176,13 @@ func _process(dt: float) -> void:
 	# weather drifts
 	if not locked:
 		next -= dt
-		if next <= 0.0:
+		if upcoming == "":
 			var r := randf()
-			set_weather("clear" if r < 0.46 else ("cloudy" if r < 0.7 else ("storm" if r < 0.82 else ("rain" if r < 0.93 else "thunder"))))
+			upcoming = "clear" if r < 0.46 else ("cloudy" if r < 0.7 else ("storm" if r < 0.82 else ("rain" if r < 0.93 else "thunder")))
+			front_a = randf() * TAU
+		if next <= 0.0:
+			set_weather(upcoming)
+			upcoming = ""
 	var tgt: Dictionary = WX[kind]
 	var k := minf(1.0, dt * 0.08)
 	for key in cur:

@@ -50,6 +50,8 @@ const TIPS := [
 	"A blood moon is a lunar eclipse. Nights don't get longer, but they get worse.",
 	"Drop something from the Pip-Boy and it lies where you left it until you pick it up again.",
 	"Townsfolk open doors for themselves. Close yours behind you if you're being followed.",
+	"Weather gives warning. A dark bank on the horizon is rain on its way; a brown wall is dust. Find a roof.",
+	"Ezra Mott in Dustwell has a house to sell, once its last owner is laid to rest.",
 	"Explosive barrels have a short fuse once lit. Count to three and be somewhere else.",
 	"Night is darker out here than you're used to. Carry a lamp, or travel by day.",
 	"Ghouls are slow until they see you. Then they aren't.",

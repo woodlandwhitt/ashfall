@@ -1254,6 +1254,8 @@ func _test_hooks() -> void:
 		await _b25_test()
 	if args.has("b26test"):
 		await _b26_test()
+	if args.has("b27test"):
+		await _b27_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1588,6 +1590,12 @@ func _test_hooks() -> void:
 		_meshdump.call_deferred(String(args.meshdump))
 	if args.has("quality"):
 		set_quality(int(args.quality))
+	# build 27: --front=kind[:how near 0..1[:angle]]: weather on its way, showing on the horizon
+	if args.has("front") and atmos:
+		var fv := String(args.front).split(":")
+		atmos.upcoming = fv[0]
+		atmos.next = 120.0 * (1.0 - (float(fv[1]) if fv.size() > 1 else 0.8))
+		atmos.front_a = float(fv[2]) if fv.size() > 2 else 0.0
 	if args.has("wx") and atmos:
 		atmos.set_weather(String(args.wx), true)
 		atmos.cur = Atmos.WX[String(args.wx)].duplicate()
@@ -1709,6 +1717,37 @@ func _test_hooks() -> void:
 			scam.global_position = tgt.global_position + off + Vector3.UP * 1.45
 			scam.look_at(tgt.global_position + Vector3.UP * 1.25, Vector3.UP)
 		get_tree().process_frame.connect(func(): if is_instance_valid(scam): follow.call())
+	# build 27: --gunaudit=DIR: every weapon in turn, in your hands, from your eye and from the left; one picture each
+	if args.has("gunaudit"):
+		var ids: Array = []
+		for k in Game.DB.items:
+			if String(Game.item(k).get("t", "")) == "weapon":
+				ids.append(String(k))
+		ids.sort()
+		var sc := Camera3D.new()
+		add_child(sc)
+		for wid in ids:
+			Game.give(wid, 1)
+			Game.weapon = wid
+			player.weapon_changed()
+			player.cam.current = true
+			await _wait(25)
+			get_viewport().get_texture().get_image().save_png(String(args.gunaudit) + "/fp_" + wid + ".png")
+			var sk: Skeleton3D = player.vm.skel
+			var gp: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r")).origin
+			var gt = player.vm.get("guard_t")
+			if gt != null and is_instance_valid(gt):
+				var hl: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+				print("GUNAUDIT %s support hand %.3f m from its target" % [wid, hl.distance_to((gt as Node3D).global_position)])
+			sc.global_position = gp - player.cam.global_basis.x * 0.9 + player.cam.global_basis.y * 0.15
+			sc.look_at(gp, Vector3.UP)
+			sc.fov = 40.0
+			sc.near = 0.01
+			sc.current = true
+			await _wait(4)
+			get_viewport().get_texture().get_image().save_png(String(args.gunaudit) + "/side_" + wid + ".png")
+		print("GUNAUDIT %d" % ids.size())
+		get_tree().quit()
 	if args.has("shot"):
 		var fire_at := int(args.get("fireat", "-1"))
 		for i in int(args.get("frames", "40")):
@@ -2779,6 +2818,73 @@ func _b25_test() -> void:
 	out.append("chests in the frontier towns: %d, scorched %d" % [chests, scorched])
 	for l in out:
 		print("B25TEST ", l)
+	get_tree().quit()
+
+# build 27: Corran's House in Dustwell and A Grave Matter, the weather on its way, the support hand on every long gun
+func _b27_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	await _tp(-118.0, 90.0)
+	await _wait(30)
+	unpause.call()
+	var q0 := Homes.quote("dustwell")
+	out.append("Corran's House: %d caps to a stranger; Ezra here %s; the house built %s; sale board %s" % [int(q0.price), _live(["ezra"]), str(Homes.interiors.has("dustwell")), str(objects.point_label(_obj_point("home:dustwell:sale")))])
+	out.append(_dlg2("ezra", ["Tell me about the house", "I'll bring him home"]))
+	unpause.call()
+	await _tp(-162.0, 128.0)
+	await _wait(30)
+	unpause.call()
+	var gm := 0
+	for e in enemies:
+		if String(e.get("eid") if e.get("eid") != null else "").begins_with("gm"):
+			gm += 1
+	out.append("Jackals in the gully: %d; the remains offered: %s" % [gm, str(objects.point_label(_obj_point("gm_body")))])
+	var bo = _obj_point("gm_body")
+	if bo != null:
+		objects.use(bo)
+	unpause.call()
+	Game.check_quests()
+	out.append("tags %s; A Grave Matter at stage %d; marker on Ezra %s" % [str(Game.has("corran_tags")), Game.stage("grave_matter"), str(not Game.quest_spot().is_empty() and Vector2(float(Game.quest_spot().x) + 119.6, float(Game.quest_spot().z) - 89.6).length() < 3.0)])
+	out.append(_dlg2("ezra", ["I found Abe", "Rest easy"]))
+	unpause.call()
+	var q1 := Homes.quote("dustwell")
+	Game.caps = 2000
+	out.append(_dlg2("ezra", ["What would it cost", "I'll take it", "Thank you"]))
+	unpause.call()
+	out.append("quest done %s; price after %d (was %d); owns it %s; caps left %d" % [str(Game.is_done("grave_matter")), int(q1.price), int(q0.price), str(Homes.owns("dustwell")), Game.caps])
+	# the weather on its way
+	atmos.upcoming = "thunder"
+	atmos.next = 30.0
+	atmos.locked = false
+	await _wait(10)
+	var fa = env.sky.sky_material.get_shader_parameter("front_amt") if env.sky.sky_material is ShaderMaterial else -1.0
+	out.append("a thunderstorm 30 s off shows on the horizon: front %.2f" % float(fa))
+	# the support hand on every long gun, and how long working it out takes
+	var long_ids: Array = []
+	for k in Game.DB.items:
+		var it: Dictionary = Game.item(k)
+		if String(it.get("t", "")) == "weapon" and String(it.get("kind", "")) in ["rifle", "shotgun", "smg", "energy"]:
+			long_ids.append(String(k))
+	var t0 := Time.get_ticks_msec()
+	var worst := 0
+	for wid in long_ids:
+		Game.give(wid, 1)
+		Game.weapon = wid
+		var ta := Time.get_ticks_msec()
+		player.weapon_changed()
+		worst = maxi(worst, Time.get_ticks_msec() - ta)
+		await _wait(2)
+	out.append("long guns held: %d, support hand fits worked out %d; slowest equip %d ms; all %d ms" % [long_ids.size(), Viewmodel._fits.size(), worst, Time.get_ticks_msec() - t0])
+	for l in out:
+		print("B27TEST ", l)
 	get_tree().quit()
 
 # build 26: the saucer's quests played through from the ground (every place reachable and usable, the Visitor where

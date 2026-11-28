@@ -163,7 +163,11 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 	if long:
 		# a long gun comes back to the shoulder, the support hand under the handguard
 		gun.add_child(lt)
-		lt.position = _support_fit(Humanoid.guard_fit(bb, fit, gf), fit)
+		# (worked out once a gun and kept: it reads the gun's every triangle)
+		var fk := "%s|%s|%s|%s" % [str(gf.get("glb", "")), str(fit), String(gf.get("id", Game.weapon)), str(Game.mods.get(String(gf.get("id", Game.weapon)), ""))]
+		if not _fits.has(fk):
+			_fits[fk] = _support_fit(Humanoid.guard_fit(bb, fit, gf), fit, bb)
+		lt.position = _fits[fk]
 		lt.rotation = Vector3.ZERO
 		mount.position += sk_from_vm.basis * Vector3(-0.04, 0.0, 0.2)
 	else:
@@ -227,16 +231,15 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 # on some guns was inside the handguard (fingers through the stock, the palm buried in it). It's set against the gun's
 # actual shape now: the underside of the handguard where the hand closes on it, found from the model's own vertices,
 # with the palm a hand's thickness below that surface
-func _support_fit(p: Vector3, fit: Basis) -> Vector3:
+static var _fits := {}
+func _support_fit(p: Vector3, fit: Basis, bb := AABB()) -> Vector3:
 	var s := maxf(0.0001, fit.get_scale().x)
 	var inv := fit.orthonormalized().inverse()
 	var fwd := (inv * Vector3(0, 0, -1)).normalized()
 	var up := (inv * Vector3.UP).normalized()
 	var side := fwd.cross(up).normalized()
-	# where a line straight up through the hand's spot crosses the gun's surface (its own triangles: a blocky model
-	# has no vertices in the middle of a long face), and the same a little to either side
-	var lines: Array = [p, p + side * (0.018 / s), p - side * (0.018 / s)]
-	var hits: Array = [[], [], []]
+	# the gun's triangles, in its own space (a blocky model has no vertices in the middle of a long face)
+	var tris := PackedVector3Array()
 	for mi in gun.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null or not m.is_visible_in_tree():
@@ -250,31 +253,45 @@ func _support_fit(p: Vector3, fit: Basis) -> Vector3:
 			var arr := m.mesh.surface_get_arrays(si)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-			var tn := (idx.size() if not idx.is_empty() else verts.size()) / 3
-			for t in tn:
-				var a0: Vector3 = xf * verts[idx[t * 3] if not idx.is_empty() else t * 3]
-				var a1: Vector3 = xf * verts[idx[t * 3 + 1] if not idx.is_empty() else t * 3 + 1]
-				var a2: Vector3 = xf * verts[idx[t * 3 + 2] if not idx.is_empty() else t * 3 + 2]
-				for li in 3:
-					var o: Vector3 = lines[li] - up * 2.0
-					var hit = Geometry3D.ray_intersects_triangle(o, up, a0, a1, a2)
-					if hit != null:
-						hits[li].append((hit as Vector3).dot(up))
-	if (hits[0] as Array).is_empty():
+			var n := idx.size() if not idx.is_empty() else verts.size()
+			for k in n:
+				tris.append(xf * verts[idx[k] if not idx.is_empty() else k])
+	# only the gun's lower half counts: a scope or a carry handle over the hand is not what it holds
+	var mid := bb.get_center().dot(up) if bb.size != Vector3.ZERO else INF
+	var cast := func(o: Vector3) -> Array:
+		var out: Array = []
+		for t in tris.size() / 3:
+			var hit = Geometry3D.ray_intersects_triangle(o - up * 2.0, up, tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2])
+			if hit != null and (hit as Vector3).dot(up) <= mid:
+				out.append((hit as Vector3).dot(up))
+		return out
+	# straight up through the hand's spot, and a little either side (a thin barrel can slip between); a little back or
+	# forward if nothing's there
+	var bottom := INF
+	var at := p
+	for df in [0.0, -0.03, 0.03, -0.06, 0.06, -0.1]:
+		for dl in [0.0, 0.01, -0.01, 0.02, -0.02]:
+			var o: Vector3 = p + fwd * (float(df) / s) + side * (float(dl) / s)
+			var h: Array = cast.call(o)
+			if not h.is_empty() and float(h.min()) < bottom:
+				bottom = h.min()
+				at = o
+		if bottom != INF:
+			break
+	if bottom == INF:
 		return p
-	var bottom: float = (hits[0] as Array).min()
-	var top: float = (hits[0] as Array).max()
 	# something narrow hangs below the handguard here (a vertical foregrip, a magazine): the hand closes round its
-	# lower part; otherwise the palm presses up against the handguard's underside
+	# lower part; otherwise the palm up against the handguard's underside, the fingers round its side
 	var side_lo := INF
-	for li in [1, 2]:
-		if not (hits[li] as Array).is_empty():
-			side_lo = minf(side_lo, (hits[li] as Array).min())
+	for sg in [1.0, -1.0]:
+		var h2: Array = cast.call(at + side * (0.02 / s) * sg)
+		if not h2.is_empty():
+			side_lo = minf(side_lo, float(h2.min()))
 	var narrow := side_lo != INF and side_lo - bottom > 0.05 / s
-	var want := bottom + 0.035 / s if narrow else bottom - 0.008 / s
+	var want := bottom + 0.035 / s if narrow else bottom + 0.012 / s
 	if OS.get_cmdline_user_args().has("--gripdbg"):
-		print("GRIPDBG s=%.3f p.up=%.3f bottom=%.3f top=%.3f side_lo=%.3f narrow=%s want=%.3f" % [s, p.dot(up), bottom, top, side_lo, str(narrow), want])
-	return p + up * (want - p.dot(up))
+		print("GRIPDBG s=%.3f p.up=%.3f bottom=%.3f side_lo=%.3f narrow=%s want=%.3f mid=%.3f" % [s, p.dot(up), bottom, side_lo, str(narrow), want, mid])
+	return at + up * (want - at.dot(up))
 
 func _arm_fade(near: float, far: float) -> void:
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):
