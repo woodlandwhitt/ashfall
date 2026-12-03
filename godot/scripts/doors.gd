@@ -404,7 +404,11 @@ func _build(d: Dictionary) -> void:
 	cs.shape = bs
 	cs.position = Vector3(0, h * 0.5 + 0.02, 0)
 	body.add_child(cs)
+	# (build 28: its own transform, set from the leaf as it swings. A physics body hung under the turning hinge kept
+	# its collision where the door was shut, so an open doorway was still a wall you couldn't walk through)
+	body.top_level = true
 	leaf.add_child(body)
+	body.global_transform = leaf.global_transform
 	d["hinge"] = hinge
 	d["leaf"] = leaf
 	d["body"] = body
@@ -480,7 +484,9 @@ func _room(d: Dictionary, dir: float) -> float:
 		_q.collision_mask = 1
 	var bs := BoxShape3D.new()
 	var lw: float = d.lw
-	bs.size = Vector3(lw * 0.8, float(d.hh) - 0.5, 0.05)
+	# (from a third of the way out: the hinge end sits in the jamb's thickness, and testing it there found the wall
+	# the door opens against every time, holding narrow doors at 73 degrees, half across their own doorway)
+	bs.size = Vector3(lw * 0.6, float(d.hh) - 0.5, 0.05)
 	_q.shape = bs
 	var ex: Array = [(d.body as AnimatableBody3D).get_rid()]
 	if d.has("mate"):
@@ -491,7 +497,7 @@ func _room(d: Dictionary, dir: float) -> float:
 	var ang := 25.0
 	while ang <= OPEN + 0.1:
 		var b := Basis(Vector3.UP, float(d.yaw0) + dir * deg_to_rad(ang))
-		var p := hp + b.x * (lw * 0.55) + Vector3.UP * (float(d.hh) * 0.5 + 0.1)
+		var p := hp + b.x * (lw * 0.66) + Vector3.UP * (float(d.hh) * 0.5 + 0.1)
 		_q.transform = Transform3D(b, p)
 		var blocked := false
 		for hit in space.intersect_shape(_q, 4):
@@ -516,7 +522,17 @@ func _swing(d: Dictionary, dir: float) -> void:
 	var tw := hinge.create_tween()
 	d["tw"] = tw
 	var dur := 0.7 if dir != 0.0 else 0.55
-	tw.tween_property(hinge, "rotation:y", float(d.yaw0) + target, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if dir != 0.0 else Tween.EASE_IN)
+	var leaf: Node3D = d.leaf
+	var body: AnimatableBody3D = d.body
+	# an open door is no wall: its leaf stops being solid as it swings open, and is solid again once it's shut
+	var shape: CollisionShape3D = body.get_child(0)
+	if dir != 0.0:
+		shape.set_deferred("disabled", true)
+	tw.tween_method(func(v: float):
+		if is_instance_valid(hinge) and is_instance_valid(body):
+			hinge.rotation.y = v
+			body.global_transform = leaf.global_transform,
+		hinge.rotation.y, float(d.yaw0) + target, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if dir != 0.0 else Tween.EASE_IN)
 	var at: Vector3 = (d.c as Vector3) + Vector3.UP
 	if d.ldoor != null:
 		Sfx.play_at("k_door_open" if dir != 0.0 else "k_metal_click", at, -3.0, randf_range(0.8, 0.9))
@@ -524,7 +540,10 @@ func _swing(d: Dictionary, dir: float) -> void:
 		Sfx.play_at("k_door_open" if dir != 0.0 else "k_door_close", at, -4.0, randf_range(0.92, 1.06))
 	if dir == 0.0:
 		# the latch, as it shuts
-		tw.tween_callback(func(): Sfx.play_at("k_click", at, -10.0, 1.0))
+		tw.tween_callback(func():
+			Sfx.play_at("k_click", at, -10.0, 1.0)
+			if is_instance_valid(shape):
+				shape.set_deferred("disabled", false))
 
 # the navigation bakes the rooms with every door open: the leaves are left out of it
 static func nav_hide(hide: bool) -> void:

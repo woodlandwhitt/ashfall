@@ -1256,6 +1256,8 @@ func _test_hooks() -> void:
 		await _b26_test()
 	if args.has("b27test"):
 		await _b27_test()
+	if args.has("b28test"):
+		await _b28_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1717,6 +1719,10 @@ func _test_hooks() -> void:
 			scam.global_position = tgt.global_position + off + Vector3.UP * 1.45
 			scam.look_at(tgt.global_position + Vector3.UP * 1.25, Vector3.UP)
 		get_tree().process_frame.connect(func(): if is_instance_valid(scam): follow.call())
+	# build 28: --doorwalk: every door in the area opened from one side, and a body your size sent through it
+	if args.has("doorwalk"):
+		await _wait(90)
+		print("WALK ", await door_walk())
 	# build 27: --gunaudit=DIR: every weapon in turn, in your hands, from your eye and from the left; one picture each
 	if args.has("gunaudit"):
 		var ids: Array = []
@@ -4325,7 +4331,8 @@ func _environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.9
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# (build 28: AgX, which keeps the bright desert and the sky round the sun from washing out to white)
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.78, 0.68, 0.55)
@@ -5724,3 +5731,133 @@ func tracer(a: Vector3, b: Vector3, col: Color = Color(1.0, 0.85, 0.5, 0.8)) -> 
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	get_tree().create_timer(0.06).timeout.connect(mi.queue_free)
+
+# build 28 ("I can open them but can't go through them"): each door opened from one side, then a capsule the size of
+# the player swept through the doorway, both ways; what stops it is reported. Returns "through/total"
+func door_walk() -> String:
+	if doors == null:
+		return "no doors"
+	var space := get_world_3d().direct_space_state
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.6
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]
+	var ok := 0
+	var tot := 0
+	var verbose := OS.get_cmdline_user_args().has("--doorv")
+	for d in doors.doors:
+		if d.has("mate") and doors.doors.find(d.mate) < doors.doors.find(d):
+			continue
+		tot += 1
+		var c: Vector3 = d.c
+		var n: Vector3 = d.n
+		var y := float(d.y)
+		player.global_position = Vector3(c.x, y + 0.05, c.z) + n * 1.3
+		if d.ldoor != null:
+			Game.opened["d_" + String(d.ldoor.id)] = true
+		Doors.toggle(d)
+		for i in 50:
+			await get_tree().physics_frame
+		var ang := rad_to_deg(absf(wrapf((d.hinge as Node3D).rotation.y - float(d.yaw0), -PI, PI)))
+		var why := ""
+		for sg: float in [1.0, -1.0]:
+			var from := Vector3(c.x, y + 0.95, c.z) + n * 1.1 * sg
+			q.transform = Transform3D(Basis(), from)
+			q.motion = -n * 2.2 * sg
+			var r := space.cast_motion(q)
+			if r[0] < 0.999:
+				q.transform = Transform3D(Basis(), from + q.motion * (float(r[1]) + 0.01))
+				q.motion = Vector3.ZERO
+				var hits := space.intersect_shape(q, 3)
+				var names: Array = []
+				for h in hits:
+					var co: Object = h.collider
+					names.append((str(co.get_path()) if co is Node else str(co)) + "#" + str(h.shape) + ("(gone)" if Doors.gone.has(int(h.shape)) else ""))
+				why += " side%+d stops at %.2f of the way: %s" % [int(sg), float(r[0]), str(names)]
+		if why == "":
+			ok += 1
+		if why != "" or verbose:
+			print("DOORWALK %s at %s w %.2f opened %.0f deg%s" % [d.id, str(c), float(d.w), ang, why if why != "" else " clear"])
+		Doors.toggle(d)
+		for i in 10:
+			await get_tree().physics_frame
+	return "%d/%d doors walkable" % [ok, tot]
+
+# build 28: heads on the women, doors you can walk through, tumbleweeds, the crash site's earthworks
+func _b28_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	# ---- every woman in town has a head
+	await _tp(849.6, -44.0)
+	await _wait(30)
+	unpause.call()
+	var heads := 0
+	var bare := 0
+	var hat_hood := 0
+	for np in npcs:
+		if not is_instance_valid(np) or (np.global_position as Vector3).distance_to(player.global_position) > 60.0:
+			continue
+		for mi in np.find_children("*", "MeshInstance3D", true, false):
+			var nm := String(mi.name).to_lower()
+			if nm.begins_with("superhero"):
+				if (mi as MeshInstance3D).mesh and (mi as MeshInstance3D).mesh.get_surface_count() > 0 and (mi as MeshInstance3D).mesh.get_aabb().size.y > 0.1:
+					heads += 1
+				else:
+					bare += 1
+		var hood := false
+		var hat := false
+		for mi in np.find_children("*", "MeshInstance3D", true, false):
+			var nm := String(mi.name).to_lower()
+			if "hood" in nm and (mi as Node3D).visible:
+				hood = true
+			if nm.begins_with("hat") or "cap" in nm:
+				hat = true
+		if hood and hat:
+			hat_hood += 1
+	out.append("Cinder Gap: heads %d, headless %d; a hat on a hood %d" % [heads, bare, hat_hood])
+	if bare > 0:
+		out.append("headless people: fail")
+	# ---- the valley's doors: open, and walked through
+	var dw: String = await door_walk()
+	var dn := dw.get_slice(" ", 0).split("/")
+	out.append("doors: " + dw + ("" if dn.size() == 2 and dn[0] == dn[1] else " (fail)"))
+	# ---- the crash site: a heap of earth, not wedges
+	await _tp(690.0, -405.0)
+	await _wait(40)
+	unpause.call()
+	var berm := 0
+	var lips := 0
+	for n in find_children("Berm", "MeshInstance3D", true, false):
+		berm += 1
+	for n in find_children("FurrowLip*", "MeshInstance3D", true, false):
+		lips += 1
+	out.append("crash site: earth heaped by the hull %d, the furrow's lips %d%s" % [berm, lips, "" if berm > 0 and lips >= 2 else " (fail)"])
+	# ---- a dust storm brings the tumbleweeds
+	await _tp(-60.0, 60.0)
+	atmos.set_weather("storm", true)
+	atmos.cur = Atmos.WX["storm"].duplicate()
+	await _wait(400)
+	var tw: int = atmos.tumble.weeds.size() if atmos.tumble else -1
+	var moved := 0.0
+	if tw > 0:
+		var w0: Vector3 = (atmos.tumble.weeds[0].n as Node3D).global_position
+		await _wait(30)
+		if not atmos.tumble.weeds.is_empty():
+			moved = (atmos.tumble.weeds[0].n as Node3D).global_position.distance_to(w0)
+	out.append("dust storm: %d tumbleweeds blowing, one rolled %.1f m in half a second%s; dust cards %s" % [tw, moved, "" if tw > 0 and moved > 0.3 else " (fail)", str(atmos.dust_p.emitting)])
+	out.append("tonemap AgX %s" % str(env.tonemap_mode == Environment.TONE_MAPPER_AGX))
+	for l in out:
+		print("B28TEST ", l)
+	get_tree().quit()

@@ -62,7 +62,7 @@ static var _trimmed := {}
 static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 	if src == null or not (src is ArrayMesh):
 		return src
-	var key := src.get_rid().get_id()
+	var key = src     # (the mesh itself: held, so its id is never handed on to another)
 	if _trimmed.has(key):
 		return _trimmed[key]
 	var out := ArrayMesh.new()
@@ -93,7 +93,17 @@ static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 				keep.append(idx[t * 3 + 1])
 				keep.append(idx[t * 3 + 2])
 		arr[Mesh.ARRAY_INDEX] = keep
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, src.surface_get_blend_shape_arrays(si))
+		# build 28 ("some people don't have heads"): the women's head carries extra vertex channels that can't be
+		# handed back without their formats, and the surface was refused, leaving no head at all. The channels go (no
+		# material reads them), and if the surface still won't take, the head is kept whole rather than lost
+		for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			arr[c] = null
+		var n0 := out.get_surface_count()
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, src.surface_get_blend_shape_arrays(si), {},
+			src.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		if out.get_surface_count() == n0:
+			_trimmed[key] = src
+			return src
 		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
 	_trimmed[key] = out
 	return out
@@ -722,6 +732,9 @@ static func person(look: Dictionary, seed: int, role := "") -> Node3D:
 		spec.mix = {} if role != "" else spec.mix
 	if hat == "hood":
 		spec["nohood"] = false
+	# a cap or a hat goes on a bare head, not on top of a hood (build 28: Mags Tinley's cap sat over her hood)
+	elif hat != null and String(hat) != "":
+		spec["nohood"] = true
 	spec["grime"] = 0.35
 	# townsfolk and guards don't wear the horned helm (build 26)
 	spec["horns"] = false

@@ -15,7 +15,8 @@ uniform bool two_sided = false;
 varying vec3 wp;
 varying vec3 wn;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// (build 28: a hash without sin(): sin of a big number falls apart on phones' GPUs, smearing the grain into blobs)
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
@@ -24,7 +25,9 @@ float vn(vec2 p) {
 float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.3) * 0.3 + vn(p * 5.1) * 0.15; }
 
 void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// world position, kept small (wrapped to the node's own 64 m tile) so the patterns keep their detail far out
+	// in the valley on a phone's GPU as well
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - floor(MODEL_MATRIX[3].xyz / 64.0) * 64.0;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -64,11 +67,18 @@ void fragment() {
 		nw = normalize(wn + (mode == 0 ? vec3(0, 1, 0) : ax) * (1.0 - gap) * 0.35);
 	} else if (mode == 2) {
 		float k = uv.x * 6.2831 / 0.13;
-		float r = fbm(uv * 0.7 + 3.0);
-		float streak = vn(vec2(uv.x * 3.0, uv.y * 0.3));
-		float rw = smoothstep(0.62 - rust * 0.35, 0.85 - rust * 0.3, r * 0.75 + streak * 0.35);
-		col = base * (0.85 + sin(k) * 0.08);
-		col = mix(col, mix(vec3(0.42, 0.2, 0.09), vec3(0.6, 0.32, 0.12), vn(uv * 9.0)), rw);
+		// rust: patches that run down the sheet in streaks from the top and the seams (rain carries it), pitted
+		// at their edges, darker where it's thick, over galvanised sheet that's dulled and mottled
+		float r = fbm(vec2(uv.x * 1.1, uv.y * 0.45) + 3.0);
+		float streak = vn(vec2(uv.x * 7.0, uv.y * 0.25)) * 0.6 + vn(vec2(uv.x * 19.0, uv.y * 0.6)) * 0.4;
+		float pit = vn(uv * 23.0);
+		float rv = r * 0.62 + streak * 0.42 + (pit - 0.5) * 0.12;
+		float rw = smoothstep(0.74 - rust * 0.3, 0.84 - rust * 0.28, rv);
+		float deep = smoothstep(0.86 - rust * 0.28, 1.02 - rust * 0.28, rv);
+		float mott = vn(uv * 3.1) * 0.6 + vn(uv * 11.0) * 0.4;
+		col = base * (0.8 + mott * 0.22) * (0.88 + sin(k) * 0.08);
+		vec3 rc = mix(vec3(0.55, 0.3, 0.13), vec3(0.36, 0.17, 0.08), deep) * (0.85 + pit * 0.3);
+		col = mix(col, rc, rw);
 		metal = mix(0.55, 0.0, rw);
 		rough = mix(0.45, 0.95, rw);
 		// panel overlaps every 0.9 m

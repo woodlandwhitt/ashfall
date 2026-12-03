@@ -362,7 +362,7 @@ void fragment(){
 	vec3 rock = mix(vec3(0.16, 0.15, 0.13), vec3(0.46, 0.43, 0.38), n);
 	float d = wp.z - z0;
 	float lamp = 0.0;
-	for (int i = 0; i < 3; i++) { float lz = 2.5 + float(i) * 3.4; lamp += exp(-pow(d - lz, 2.0) * 0.18); }
+	for (int i = 0; i < 3; i++) { float lz = 2.5 + float(i) * 3.4; lamp += exp(-(d - lz) * (d - lz) * 0.18); }
 	float fade = clamp(1.0 - d / 14.0, 0.25, 1.0);
 	ALBEDO = rock * (0.32 + 0.55 * lamp) * fade * vec3(1.0, 0.93, 0.82);
 }"""

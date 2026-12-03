@@ -21,6 +21,7 @@ var sm: ProceduralSkyMaterial
 var lamp: OmniLight3D
 var rain_p: CPUParticles3D
 var dust_p: CPUParticles3D
+var tumble: Tumbleweeds
 var tint: ColorRect
 var flash: ColorRect
 var kind := "clear"
@@ -70,6 +71,12 @@ func setup(m) -> void:
 	var dm := ShaderMaterial.new()
 	dm.shader = preload("res://scripts/dust.gdshader")
 	(dust_p.mesh as QuadMesh).material = dm
+	# build 28: the puffs drew as hard brown discs on phones (and glowed at night): tumbleweeds blow about instead,
+	# and the dust is in the haze
+	if Game.area == "world":
+		tumble = Tumbleweeds.new()
+		m.add_child(tumble)
+		tumble.setup(m, self)
 	var layer := CanvasLayer.new()
 	layer.layer = 0
 	m.add_child(layer)
@@ -230,9 +237,10 @@ func _process(dt: float) -> void:
 	var fogc := Color(0.78, 0.68, 0.55).lerp(Color(0.1, 0.1, 0.14), night).lerp(Color(0.75, 0.62, 0.45) * (0.35 + 0.65 * day), haze)
 	env.fog_light_color = fogc.lerp(Color(0.5, 0.7, 0.38) * (0.3 + 0.7 * day), green * 0.45)
 	env.fog_density = 0.0045 * Quality.haze * (1.0 + haze * 5.0 + float(cur.rain) * 1.0) * (1.0 + night * 0.4)
-	env.tonemap_exposure = 1.0 + (0.45 * night if float(f.night) > 0.0 else 0.0) * float(f.night)
-	env.adjustment_saturation = 0.9 * float(f.sat)
-	env.adjustment_contrast = 1.05 * float(f.con)
+	# (AgX holds the day's highlights but sinks the dark: the night gets more lift than it did under filmic)
+	env.tonemap_exposure = 1.04 + (1.0 * night if float(f.night) > 0.0 else 0.0) * float(f.night)
+	env.adjustment_saturation = 1.04 * float(f.sat)
+	env.adjustment_contrast = 1.07 * float(f.con)
 	# your lantern at night
 	lamp.light_energy = night * 1.6 + haze * day * 0.3
 	lamp.global_position = pp + Vector3.UP * 2.2
@@ -262,8 +270,9 @@ func _process(dt: float) -> void:
 	var rm := (rain_p.mesh as QuadMesh).material as StandardMaterial3D
 	var lit := lerpf(0.22, 0.85, day)
 	rm.albedo_color = Color(lit * 0.95, lit, lit * 1.05, lerpf(0.22, 0.4, day))
-	dust_p.emitting = haze > 0.3
-	dust_p.global_position = pp + Vector3.UP * 2.0
+	dust_p.emitting = false
+	if tumble:
+		tumble.tick(dt, pp, float(cur.wind), haze, not roofed)
 	_vol("o_wind", -24.0 + float(cur.wind) * 5.0)
 	_vol("o_rain", -8.0 if rn > 0.05 and not roofed else -80.0, rn)
 	_vol("o_rainroof", -6.0 if rn > 0.05 and roofed else -80.0, rn)

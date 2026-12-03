@@ -434,7 +434,7 @@ static func _points(id: String) -> void:
 		"bed": Vector3(-HW + 0.8, 0, -HD + 1.2),
 		"stash": Vector3(-HW + 0.85, 0, -HD + 2.55),
 		"bench": Vector3(HW - 0.95, 0, -HD + 1.0),
-		"armory": Vector3(HW - 0.6, 0, -0.2),
+		"armory": Vector3(HW - 0.6, 0, 1.45),
 	}
 	for k in pts:
 		var wp := world(id, pts[k])
@@ -554,7 +554,9 @@ static func dress(id: String) -> void:
 	# --- upgrades
 	if up.get("lockers", false):
 		for i in 3:
-			_locker(root, Vector3(-0.45 + i * 0.45, FL, -HD + 0.24))
+			# beside the back window, not across it (build 28: the windows sit in the middle of the back and side
+			# walls, and the lockers, the gun rack and the top bunk had been built straight over them)
+			_locker(root, Vector3(0.78 + i * 0.45, FL, -HD + 0.24))
 	if up.get("medbay", false):
 		_medcab(root, Vector3(-HW + 0.9, FL + 1.35, -HD + 0.07))
 	if up.get("bench", false):
@@ -564,13 +566,13 @@ static func dress(id: String) -> void:
 		root.add_child(b)
 		b.position = Vector3(HW - 0.95, FL, -HD + 0.5)
 	if up.get("armory", false):
-		_armory(root, Vector3(HW - 0.1, FL, -0.2))
+		_armory(root, Vector3(HW - 0.1, FL, 1.45))
 	if up.get("purifier", false):
 		_purifier(root, Vector3(HW - 0.55, FL, HD - 0.6))
 	if up.get("garden", false):
 		_planter(root, Vector3(-HW + 0.5, FL, HD - 0.55))
 	if up.get("bunks", false):
-		_bunk(root, Vector3(-HW + 0.45, FL, 1.25))
+		_bunk(root, Vector3(-HW + 0.45, FL, 1.5))
 	# --- furnishings
 	match String(furn.get("rug", "")):
 		"rug_woven": _rug(root, Vector3(0.3, FL, 0.2), Vector2(2.2, 1.5), Color(0.55, 0.42, 0.26), Color(0.32, 0.18, 0.1))
@@ -595,7 +597,7 @@ static func dress(id: String) -> void:
 			_f(root, "book_encyclopedia_set_01", Vector3(-1.75, FL + 1.05, HD - 0.25), PI)
 	var wl := String(furn.get("wall", ""))
 	if wl != "":
-		_f(root, wl, Vector3(1.25, FL + 1.5, -HD + 0.04), 0.0)
+		_f(root, wl, Vector3(-1.0, FL + 1.5, -HD + 0.04), 0.0)
 	var lt := String(furn.get("light", "Lantern_01"))
 	if lt == "Lantern_01" or lt == "":
 		_f(root, "Lantern_01", Vector3(ns_x - 0.12, ns_top, -HD + 0.26), 0.0, true)
@@ -680,10 +682,13 @@ static func _armory(root: Node3D, at: Vector3) -> void:
 		kit.box("metal_dk", at + Vector3(-0.12, 1.25, z), Vector3(0.06, 0.9, 0.07), 0)
 		kit.box("plank", at + Vector3(-0.12, 0.88, z), Vector3(0.07, 0.25, 0.1), 0)
 		kit.box("metal", at + Vector3(-0.15, 1.08, z), Vector3(0.05, 0.08, 0.05), 0)
-	kit.box("plank_dk", at + Vector3(-0.4, 0.04, 1.2), Vector3(0.45, 0.06, 0.45), 2)
-	kit.box("metal", at + Vector3(-0.4, 0.75, 1.2), Vector3(0.05, 1.4, 0.05), 0)
-	kit.box("army", at + Vector3(-0.4, 1.2, 1.2), Vector3(0.48, 0.55, 0.26), 0)
-	kit.box("army_dk", at + Vector3(-0.4, 1.48, 1.2), Vector3(0.6, 0.08, 0.3), 0)
+	# the armour stand on the far side of the window from the rack, a vest on a post with a helmet on top
+	var st := at + Vector3(-0.4, 0, -2.75)
+	kit.box("plank_dk", st + Vector3(0, 0.04, 0), Vector3(0.45, 0.06, 0.45), 2)
+	kit.box("metal", st + Vector3(0, 0.75, 0), Vector3(0.05, 1.4, 0.05), 0)
+	kit.box("army", st + Vector3(0, 1.15, 0), Vector3(0.26, 0.55, 0.46), 0)
+	kit.box("army_dk", st + Vector3(0, 1.42, 0), Vector3(0.3, 0.08, 0.6), 0)
+	kit.cyl("army_dk", st + Vector3(0, 1.6, 0), 0.13, 0.15, 0.16, 10, 0)
 	_commit(kit, root, "Armory")
 
 static func _purifier(root: Node3D, at: Vector3) -> void:

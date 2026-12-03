@@ -20,6 +20,7 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"Tumbleweeds roll the way the wind blows, and the harder it blows the more of them there are.",
 	"Crouch behind someone to pick their pocket. Get caught three times and they stop asking nicely.",
 	"Red barrels burn when shot, then go up. Stand back, or stand them next to the raiders.",
 	"Tap the ammo count to switch between standard, FMJ and explosive rounds.",

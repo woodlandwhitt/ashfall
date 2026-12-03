@@ -1928,12 +1928,9 @@ static func _ufo(kit: Kit, d: Dictionary) -> void:
 				var hgt: float = top if rr == rin + 1.0 else (top * 0.7 if rr == rin else -0.05)
 				pts.append(Vector3(p.x, g + hgt, p.z))
 				pts.append(Vector3(p.x, g - 0.4, p.z))
+		# (walked on through these; what you see is a smooth heap of earth laid over them in _ufo_after: build 28,
+		# the flat wedges read as a dark sheet floating over the sand)
 		kit.hull(pts)
-		kit.tri3("burnt", pts[0], pts[4], pts[2])
-		kit.tri3("burnt", pts[2], pts[4], pts[6])
-		kit.tri3("burnt", pts[4], pts[8], pts[6])
-		kit.tri3("burnt", pts[6], pts[8], pts[10])
-		kit.tri3("dark", pts[0], pts[2], pts[4])
 	# landing legs: one still folded under it, one torn off and thrown into the scar
 	kit.pole("metal", at.call(Vector3(-2.5, -0.85, 4.6)), at.call(Vector3(-3.0, -1.3, 5.3)), 0.14)
 	var lp := Vector3(17.0, 0.0, 3.4)
@@ -2021,6 +2018,16 @@ static func _ufo_pt(r: float, y: float, a: float) -> Vector3:
 # seen, its spot an empty patch of ground you had to aim at)
 func _ufo_after(n: Node3D, d: Dictionary) -> void:
 	var g := _ground(d)
+	# the earth it shoved up on its west side as it dug in: one smooth heap over the ridge you climb (build 28)
+	_heap(n, d, "Berm", 36, 14, func(u: float, v: float) -> Array:
+		var a := PI + (u - 0.5) * 1.7
+		var off := absf(a - PI)
+		var rr := lerpf(7.9, 12.1, v)
+		var top := 0.65 - off / 0.15 * 0.07
+		var taper := smoothstep(0.85, 0.55, off)
+		var prof := lerpf(0.7, 1.0, smoothstep(7.9, 9.3, rr)) if rr < 9.3 else lerpf(1.0, -0.2, smoothstep(9.3, 11.9, rr))
+		var hgt := top * prof * taper - 0.12 * (1.0 - taper) + 0.05 * sin(a * 23.0) * sin(rr * 3.1) * taper
+		return [cos(a) * rr, sin(a) * rr, hgt, 0.75 * smoothstep(10.6, 8.2, rr) * (0.8 + 0.2 * sin(a * 11.0))])
 	var w := func(p: Vector3) -> Vector3: return Vector3(float(d.x), g, float(d.z)) + p
 	var cockpit := OmniLight3D.new()
 	cockpit.light_color = Color(0.4, 1.0, 0.6)
@@ -2214,20 +2221,15 @@ static func _ufo_scale(prof: Array, sr: float, sy: float) -> Array:
 static func _crater(kit: Kit, d: Dictionary) -> void:
 	# build 26: the scorch and the furrow are drawn on the ground itself now (_crater_after), not a flat grey disc
 	# laid over it; only the earth thrown up along the furrow's lips is built here, in clods, not boxes
+	# (build 28: the lips are smooth heaps of earth now, drawn in _crater_after; the rows of little cones read as
+	# pyramids. A few stones thrown out of the furrow are all that's built here)
 	var r := float(d.get("rad", 14.0))
-	var x := r * 0.6
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1984
-	while x < r * 0.6 + 34.0:
-		var z := sin(x * 0.12) * 0.8
-		var w := maxf(0.8, 3.0 - (x - r) * 0.06)
-		for s in [-1.0, 1.0]:
-			for k in 2:
-				var xx: float = x + k * 1.0 + rng.randf_range(-0.3, 0.3)
-				var zz: float = z + s * (w * 0.5 + 0.3 + rng.randf_range(0.0, 0.3))
-				var sz := Vector3(rng.randf_range(0.6, 1.1), rng.randf_range(0.18, 0.34) * (1.0 - (x - r) / 50.0), rng.randf_range(0.4, 0.7))
-				kit.cone("burnt" if rng.randf() < 0.4 else "soil", Vector3(xx, _lift(d, xx, zz) - 0.05, zz), sz.x * 0.6, sz.y + 0.1, 6, rng.randf() * TAU)
-		x += 2.0
+	for i in 14:
+		var xx := r * 0.6 + rng.randf_range(0.0, 30.0)
+		var zz := sin(xx * 0.12) * 0.8 + rng.randf_range(2.2, 4.5) * (1.0 if i % 2 else -1.0)
+		kit.cone("rock", Vector3(xx, _lift(d, xx, zz) - 0.06, zz), rng.randf_range(0.12, 0.3), rng.randf_range(0.1, 0.22), 7, rng.randf() * TAU)
 
 # the burn and the furrow, laid on the ground: a mesh that follows the ground, charred black where it hit, scorched
 # brown further out, fading into the scrub at its edge with a ragged border; the furrow a dark gouge down the scar
@@ -2258,7 +2260,76 @@ void fragment(){
 }
 """
 static var _scorch_mat: ShaderMaterial
+# a heap of earth drawn as one smooth skin over the ground (build 28): f(u, v) for u, v in 0..1 gives
+# [x, z, height above the ground, how scorched 0..1]; its edges go down under the ground so it rises out of it
+func _heap(n: Node3D, d: Dictionary, nm: String, nu: int, nv: int, f: Callable) -> void:
+	var P := []
+	var C := []
+	for i in nu + 1:
+		for j in nv + 1:
+			var q: Array = f.call(float(i) / nu, float(j) / nv)
+			var x: float = q[0]
+			var z: float = q[1]
+			# clods and lumps in it, not a smooth pudding
+			var lump := 0.05 * sin(x * 2.9 + z * 1.7) * sin(z * 3.3 - x * 1.1) + 0.025 * sin(x * 8.1) * sin(z * 7.7)
+			P.append(Vector3(x, _lift(d, x, z) + float(q[2]) + lump * clampf(float(q[2]) * 4.0 + 0.4, 0.0, 1.0), z))
+			var grain := 0.92 + 0.1 * sin(x * 7.3 + z * 3.1) * sin(z * 5.7 - x * 2.3) + 0.06 * sin(x * 17.0 - z * 13.0)
+			var cc := Color(0.6, 0.49, 0.35).lerp(Color(0.2, 0.16, 0.12), clampf(float(q[3]), 0.0, 1.0)) * grain
+			cc.a = clampf(float(q[3]), 0.0, 1.0)
+			C.append(cc)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var at := func(i: int, j: int) -> Vector3: return P[clampi(i, 0, nu) * (nv + 1) + clampi(j, 0, nv)]
+	for i in nu + 1:
+		for j in nv + 1:
+			var nn: Vector3 = (at.call(i + 1, j) - at.call(i - 1, j)).cross(at.call(i, j + 1) - at.call(i, j - 1)).normalized()
+			if nn.y < 0.0:
+				nn = -nn
+			st.set_normal(nn)
+			st.set_color(C[i * (nv + 1) + j])
+			st.add_vertex(P[i * (nv + 1) + j])
+	for i in nu:
+		for j in nv:
+			var a := i * (nv + 1) + j
+			for k in [a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2]:
+				st.add_index(k)
+	var mi := MeshInstance3D.new()
+	mi.name = nm
+	mi.mesh = st.commit()
+	if _heap_mat == null:
+		_heap_mat = StandardMaterial3D.new()
+		_heap_mat.vertex_color_use_as_albedo = true
+		_heap_mat.vertex_color_is_srgb = true
+		_heap_mat.roughness = 1.0
+		_heap_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = _heap_mat
+	# the ground's own skin on it (the terrain is textured by where it is, so the heap takes the sand, the dirt and
+	# the rock of the ground it rises from), darkened where it's scorched
+	var ch = Game.main.get("chunks") if Game.main else null
+	if ch != null and ch.get("terrain_mat") != null:
+		mi.material_override = ch.terrain_mat
+		if _heap_burn == null:
+			_heap_burn = ShaderMaterial.new()
+			var sh := Shader.new()
+			sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled;\nvoid fragment(){ ALBEDO = mix(vec3(1.0), vec3(0.3, 0.27, 0.24), COLOR.a); }"
+			_heap_burn.shader = sh
+		mi.material_overlay = _heap_burn
+	n.add_child(mi)
+static var _heap_mat: StandardMaterial3D
+static var _heap_burn: ShaderMaterial
+
 func _crater_after(n: Node3D, d: Dictionary) -> void:
+	# the furrow's lips: earth thrown up either side of it, smooth, lower as the furrow narrows (build 28)
+	var r0 := float(d.get("rad", 14.0))
+	for sgn: float in [-1.0, 1.0]:
+		_heap(n, d, "FurrowLip%d" % int(sgn), 40, 6, func(u: float, v: float) -> Array:
+			var x := r0 * 0.55 + u * 35.0
+			var w := maxf(0.8, 3.0 - (x - r0) * 0.06)
+			var s := (v - 0.5) * 2.2
+			var z := sin(x * 0.12) * 0.8 + sgn * (w * 0.5 + 0.5) + s
+			var H := 0.34 * clampf(1.0 - (x - r0) / 45.0, 0.0, 1.0) * smoothstep(0.0, 0.12, u) * smoothstep(1.0, 0.75, u)
+			var hgt := H * (cos(clampf(s / 1.1, -1.0, 1.0) * PI) * 0.5 + 0.5) * (0.85 + 0.3 * sin(x * 1.3 + sgn)) - 0.07
+			return [x, z, hgt, 0.55 * smoothstep(0.6, -0.4, s * sgn) * H / 0.34])
 	var r := float(d.get("rad", 14.0)) * 1.25
 	if _scorch_mat == null:
 		var sh := Shader.new()
@@ -2571,7 +2642,7 @@ static func _shards(kit: Kit, d: Dictionary, at := Vector3.ZERO, sc := 1.0) -> v
 const ALIEN_SH := """shader_type spatial;
 varying vec3 lp;
 varying vec3 ln;
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
 float fbm(vec2 p){ return vn(p) * 0.5 + vn(p * 2.2 + 5.0) * 0.3 + vn(p * 4.9 + 1.0) * 0.2; }
@@ -2598,12 +2669,13 @@ void fragment(){
 	base = mix(base, vec3(0.05, 0.045, 0.04), smoothstep(0.35, 0.95, burn) * 0.85);
 	// dust settled on top
 	float up = smoothstep(0.55, 0.95, ln.y);
-	base = mix(base, vec3(0.58, 0.5, 0.38), up * smoothstep(0.35, 0.75, fbm(lp.xz * 1.4)) * 0.55);
+	base = mix(base, vec3(0.5, 0.46, 0.4), up * smoothstep(0.55, 0.85, fbm(lp.xz * 3.1)) * 0.3);
 	base *= 1.0 - seam * 0.55;
 	base = mix(base, vec3(0.32, 0.33, 0.35), riv * 0.7);
 	ALBEDO = base;
-	METALLIC = mix(0.62, 0.15, max(burn, up * 0.5));
-	ROUGHNESS = mix(0.38, 0.8, max(burn, up * 0.6)) + brush * 0.08 + seam * 0.2;
+	// (build 28: less of a mirror; at 0.62 it showed the sky's clouds sliding over it and looked see-through)
+	METALLIC = mix(0.38, 0.1, max(burn, up * 0.5));
+	ROUGHNESS = mix(0.5, 0.85, max(burn, up * 0.6)) + brush * 0.08 + seam * 0.2;
 }
 """
 
@@ -2644,7 +2716,8 @@ static func _mat(k: String) -> Material:
 			# build 25: a home's fittings
 			"army": Color(0.3, 0.33, 0.22), "army_dk": Color(0.19, 0.21, 0.14), "brass": Color(0.58, 0.46, 0.24), "steel_blue": Color(0.3, 0.36, 0.4),
 			"metal_dk": Color(0.15, 0.15, 0.16), "paint_white": Color(0.82, 0.81, 0.77), "cloth_red": Color(0.5, 0.12, 0.1), "cloth_white": Color(0.84, 0.82, 0.76),
-			"glass_green": Color(0.35, 0.6, 0.42), "soil": Color(0.18, 0.13, 0.08), "leaf": Color(0.26, 0.44, 0.2)}
+			"glass_green": Color(0.35, 0.6, 0.42), "soil": Color(0.18, 0.13, 0.08), "leaf": Color(0.26, 0.44, 0.2),
+			"rock": Color(0.4, 0.36, 0.31)}
 		st.albedo_color = cols.get(k, Color(0.5, 0.5, 0.5))
 		if k == "alien":
 			# build 26 ("the ufo still looks bad"): it was plain white plastic. Now: a skin of brushed, faintly
@@ -2662,8 +2735,13 @@ static func _mat(k: String) -> Material:
 			st.metallic = 0.45
 			st.roughness = 0.55
 		if k == "glass":
+			# smoked and dusty: you make out the cockpit through it, not every box in it (build 28)
 			st.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			st.albedo_color.a = 0.45
+			st.albedo_color = Color(0.17, 0.21, 0.2, 0.68)
+			st.roughness = 0.28
+			st.metallic = 0.15
+			st.rim_enabled = true
+			st.rim = 0.4
 		if k == "warm":
 			st.albedo_color = Color(1.0, 0.8, 0.5)
 			st.emission_enabled = true

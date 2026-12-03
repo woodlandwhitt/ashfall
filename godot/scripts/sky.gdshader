@@ -69,21 +69,21 @@ vec3 air(vec3 d, vec3 s, float dusk_k){
 	float day = smoothstep(-0.18, 0.12, sy);
 	float rp = 0.75 * (1.0 + mu * mu);
 	float g = 0.78;
-	float mie = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.045;
+	float mie = (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * mu, 1e-4), 1.5) * 0.045;
 	// the sky's blue, deepening overhead; whiter and dustier at the horizon
 	vec3 ray = br * rp * (1.0 - exp(-am * 0.42)) * 1.35;
-	vec3 hz = vec3(0.86, 0.82, 0.76) * pow(1.0 - y, 6.0) * 0.55;
+	vec3 hz = vec3(0.86, 0.82, 0.76) * pow(max(1.0 - y, 0.0), 6.0) * 0.55;
 	vec3 c = (ray + hz) * sun_t * 2.2 + sun_t * mie * (1.0 - sun_cloud * 0.8);
 	// at sunrise and sunset: the band of colour on the sun's side, the Earth's shadow (blue-violet) on the other
 	float dusk = (1.0 - smoothstep(0.0, 0.32, abs(sy + 0.02))) * dusk_k;
 	vec2 dh = normalize(d.xz + vec2(1e-4)); vec2 sh = normalize(s.xz + vec2(1e-4));
-	float side = dot(dh, sh) * 0.5 + 0.5;
+	float side = clamp(dot(dh, sh) * 0.5 + 0.5, 0.0, 1.0);   // (clamped: a hair below 0 makes pow() a NaN, a black dot)
 	float band = exp(-y * 7.0);
 	c += dusk * band * mix(vec3(0.18, 0.12, 0.22), vec3(1.25, 0.48, 0.16), pow(side, 2.5)) * 0.9;
 	c += dusk * exp(-y * 2.5) * vec3(0.32, 0.22, 0.3) * (1.0 - side) * 0.35;
 	c *= day;
 	// the night: blue-black, a faint glow of the air low down
-	vec3 night = mix(vec3(0.010, 0.016, 0.034), vec3(0.03, 0.035, 0.05), pow(1.0 - y, 4.0));
+	vec3 night = mix(vec3(0.010, 0.016, 0.034), vec3(0.03, 0.035, 0.05), pow(max(1.0 - y, 0.0), 4.0));
 	c += night * (1.0 - day);
 	// dust and haze: everything paler and browner
 	c = mix(c, vec3(0.74, 0.62, 0.46) * (0.08 + 0.92 * day) * (0.6 + 0.4 * (1.0 - y)), haze * 0.75);
@@ -114,7 +114,7 @@ vec3 stars(vec3 d, float vis){
 		if (hh > th){
 			vec3 o = vec3(h13(id + 1.3), h13(id + 7.1), h13(id + 3.7)) * 0.6 + 0.2;
 			float dd = length(f - o);
-			float b = pow((hh - th) / (1.0 - th), l == 0 ? 3.0 : 6.0);
+			float b = pow(max(hh - th, 0.0) / (1.0 - th), l == 0 ? 3.0 : 6.0);
 			float s = smoothstep(0.11 + b * 0.1, 0.0, dd) * (0.6 + 3.2 * b);
 			// colour by temperature: red dwarfs to blue giants
 			float tk = h13(id + 5.9);
@@ -126,7 +126,7 @@ vec3 stars(vec3 d, float vis){
 	}
 	// the Milky Way: a soft lumpy band with dark lanes in it
 	vec3 ax = normalize(vec3(0.3, 0.45, 0.84));
-	float band = exp(-pow(dot(r, ax), 2.0) * 22.0);
+	float band = exp(-dot(r, ax) * dot(r, ax) * 22.0);
 	vec2 bp = vec2(atan(r.z, r.x) * 3.0, dot(r, ax) * 8.0);
 	float lumps = fbm(bp * 1.6, 4);
 	float lanes = smoothstep(0.45, 0.7, fbm(bp * 3.1 + 4.0, 3));
@@ -177,7 +177,7 @@ void sky(){
 	vec3 s = normalize(sun_dir);
 	float day = smoothstep(-0.18, 0.12, s.y);
 	// an eclipse darkens the day to twilight, with a sunset all round the horizon
-	float dk = 1.0 - pow(solar, 3.0) * 0.965;
+	float dk = 1.0 - pow(clamp(solar, 0.0, 1.0), 3.0) * 0.965;
 	vec3 c = air(d, s, 1.0) * dk;
 	float tot = smoothstep(0.93, 1.0, solar);
 	c += solar * solar * day * exp(-max(d.y, 0.0) * 8.0) * vec3(0.55, 0.3, 0.14) * 0.22;
@@ -202,7 +202,7 @@ void sky(){
 	vec3 sun_t = exp(-vec3(0.17, 0.38, 0.95) * am_s * 0.36);
 	float disc = smoothstep(sun_r, sun_r * 0.93, sa);
 	float limb = sqrt(max(1.0 - pow(sa / sun_r, 2.0), 0.0));
-	vec3 sun_c = vec3(1.0, 0.96, 0.88) * sun_t * (0.45 + 0.55 * pow(limb, 0.6)) * 40.0;
+	vec3 sun_c = vec3(1.0, 0.96, 0.88) * sun_t * (0.45 + 0.55 * pow(max(limb, 0.0), 0.6)) * 40.0;
 	// the moon in front of it
 	float ma = acos(clamp(dot(d, moon_dir), -1.0, 1.0));
 	float hidden = smoothstep(moon_r * 0.99, moon_r * 0.97, ma);
@@ -244,7 +244,7 @@ void sky(){
 			vec3 base = mix(vec3(0.33, 0.35, 0.4), vec3(0.42, 0.4, 0.42), sunh) * sunh;
 			// the edges near the sun shine silver
 			float mu = max(dot(d, s), 0.0);
-			float silver = pow(mu, 12.0) * (1.0 - den) * 4.0;
+			float silver = pow(max(mu, 0.0), 12.0) * (1.0 - den) * 4.0;
 			vec3 cc = mix(base, light * 1.15, lit) + light * silver;
 			// thick cloud is darker underneath (storms, rain)
 			cc *= mix(1.0, 0.45, smoothstep(0.65, 1.0, cover) * den);

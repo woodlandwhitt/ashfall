@@ -436,7 +436,27 @@ Keep every existing quest and line, then deepen them:
    pulls it up: the Long Silence was held by its scope), searched a little either side and back and forth so a thin
    barrel isn't missed, and set snug under the handguard; worked out once per gun (22 ms at worst). `--b27test`,
    `--front=kind[:near[:angle]]`, `--gunaudit=DIR`.
-26. **godot-28:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+26. **godot-28:** *Status: shipped as patches (to builds 27, 26 and 15).* **Fixes from the phone's pictures.**
+   **Heads:** the women's head mesh carries extra vertex channels; the neck trim handed it back without their formats,
+   the surface was refused and the head went with it (Mags Tinley a hood with a cap over nothing). The channels are
+   dropped, the trim keeps the head whole if a surface is ever refused, and its cache holds the mesh itself (an id could
+   be handed on). A cap or hat goes on a bare head, never over a hood. **Doors:** an open door was still a wall: its
+   physics body hung under the turning hinge and kept its collision where the door was shut. The body is its own now,
+   set from the leaf as it swings, and a door's leaf isn't solid while it's open (solid again once shut); narrow
+   doors had stopped at 73 degrees on their own jamb (the swing room is tested from a third of the way out).
+   `--doorwalk` opens every door in the area and sweeps a body your size through it. **The sky:** a dotted black line
+   up the sky and black squares on shiny walls were one fault: a pow() of a hair below zero in the sky shader (the
+   dusk glow opposite the sun) made NaNs, drawn black and carried into the sky's reflections. Every pow() in it is
+   guarded. **Light:** AgX tone mapping (the desert and the sky by the sun no longer wash out white), a touch more
+   saturation and contrast, more lift at night. **Tumbleweeds** (`scripts/tumbleweed.gd`): balls of twigs the wind
+   rolls across the open, bouncing and spinning with the ground, catching on things; a couple on a still day, a stream
+   in a dust storm. The blowing-dust cards (hard brown discs on phones) are gone. **The crash site:** the earth the
+   saucer shoved up is one smooth heap in the ground's own texture (the flat wedges read as a dark sheet floating over
+   the sand); the furrow's lips are heaps too, not rows of cones; the hull is less of a mirror (its reflected clouds
+   looked see-through) and its dust finer; the dome is smoked glass. **Rust** on corrugated sheet runs in streaks
+   from the seams, pitted at its edges, and the building shader's noise holds its detail on phones. **The house:** the
+   gun rack, the lockers and the top bunk sat across the shack's windows; moved beside them. `--b28test`.
+27. **godot-29:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain variety (washes, rock shelves, erosion), better
    ground and building textures, more GitHub character models for townspeople, interiors (the Spire's upper floors,
    the silo shaft), companions from the north, a Forge tidy-up (brick and more materials), and the WebView build
