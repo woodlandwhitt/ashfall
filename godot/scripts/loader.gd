@@ -20,6 +20,7 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"You can hear what you're standing on: grit, boards, concrete and deck plate all land differently.",
 	"Once Stillwater's water runs clean, Mara Lind might put down her nets and pick up a rifle.",
 	"Tumbleweeds roll the way the wind blows, and the harder it blows the more of them there are.",
 	"Crouch behind someone to pick their pocket. Get caught three times and they stop asking nicely.",

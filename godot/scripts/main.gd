@@ -1260,6 +1260,8 @@ func _test_hooks() -> void:
 		await _b28_test()
 	if args.has("b29test"):
 		await _b29_test()
+	if args.has("b30test"):
+		await _b30_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1725,6 +1727,12 @@ func _test_hooks() -> void:
 	if args.has("doorwalk"):
 		await _wait(90)
 		print("WALK ", await door_walk())
+	# build 30: --clipaudit=PATH: every gun in your hands, measured for hands inside it, and the least nudge that clears
+	# each written to PATH (data/grip_fix.json). --clipaudit=- only measures, with the fixes already there
+	if args.has("clipaudit"):
+		await _wait(30)
+		await clip_audit(String(args.clipaudit), String(args.get("only", "")))
+		get_tree().quit()
 	# build 27: --gunaudit=DIR: every weapon in turn, in your hands, from your eye and from the left; one picture each
 	if args.has("gunaudit"):
 		var ids: Array = []
@@ -1732,6 +1740,8 @@ func _test_hooks() -> void:
 			if String(Game.item(k).get("t", "")) == "weapon":
 				ids.append(String(k))
 		ids.sort()
+		if args.has("only"):
+			ids = String(args.only).split(",")
 		var sc := Camera3D.new()
 		add_child(sc)
 		for wid in ids:
@@ -1754,6 +1764,18 @@ func _test_hooks() -> void:
 			sc.current = true
 			await _wait(4)
 			get_viewport().get_texture().get_image().save_png(String(args.gunaudit) + "/side_" + wid + ".png")
+			# (build 30) close in on each hand, from its outside and from below
+			var hl2: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+			var shots := [["rhand_out", gp + player.cam.global_basis.x * 0.28 + player.cam.global_basis.y * 0.05, gp],
+				["rhand_in", gp - player.cam.global_basis.x * 0.3 - player.cam.global_basis.z * 0.1, gp],
+				["lhand_below", hl2 - player.cam.global_basis.y * 0.3 - player.cam.global_basis.x * 0.1, hl2],
+				["lhand_out", hl2 - player.cam.global_basis.x * 0.3, hl2]]
+			for shp in shots:
+				sc.global_position = shp[1]
+				sc.look_at(shp[2], player.cam.global_basis.y)
+				sc.fov = 50.0
+				await _wait(3)
+				get_viewport().get_texture().get_image().save_png(String(args.gunaudit) + "/%s_%s.png" % [shp[0], wid])
 		print("GUNAUDIT %d" % ids.size())
 		get_tree().quit()
 	if args.has("shot"):
@@ -5992,4 +6014,220 @@ func _b29_test() -> void:
 	out.append("Last Rites done %s; Amon's approval %d; names %s" % [str(Game.is_done("last_rites")), Game.approval("amon"), str(Game.has("name_list"))])
 	for l in out:
 		print("B29TEST ", l)
+	get_tree().quit()
+
+func _clip_guns() -> Array:
+	var ids: Array = []
+	for k in Game.DB.items:
+		var it: Dictionary = Game.item(k)
+		if String(it.get("t", "")) == "weapon" and String(it.get("kind", "")) != "melee" and String(it.get("ammo", "")) != "":
+			ids.append(String(k))
+	ids.sort()
+	return ids
+
+const FINGERS := ["index", "middle", "ring", "pinky", "thumb"]
+
+func _clip_eval(ca: ClipAudit, l: Vector3, r: Vector3, c: float, fl: Array = [], fr: Array = []) -> Dictionary:
+	player.vm.nudge(l, r, c, fl, fr)
+	var worst := {"l": 0, "r": 0, "dl": 0.0, "dr": 0.0, "by": {}}
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for k in 1:
+		await get_tree().process_frame
+		var m := ca.measure(player.vm.skel)
+		for s in ["l", "r"]:
+			worst[s] = maxi(int(worst[s]), int(m[s]))
+			worst["d" + s] = maxf(float(worst["d" + s]), float(m["d" + s]))
+		for b in m.by:
+			worst.by[b] = maxi(int(worst.by.get(b, 0)), int(m.by[b]))
+	return worst
+
+# how many of a hand's points are in the gun: its palm and arm ("palm"), or one finger
+static func _clip_part(by: Dictionary, side: String, part: String) -> int:
+	var n := 0
+	for b in by:
+		var bn := String(b)
+		if not bn.ends_with("_" + side):
+			continue
+		var f := ""
+		for ff in FINGERS:
+			if bn.begins_with(ff + "_"):
+				f = ff
+		# (a finger's first joint is in the palm: curling the finger hardly moves it, so it counts with the palm)
+		if part == "palm" and (f == "" or bn.begins_with(f + "_01")):
+			n += int(by[b])
+		elif part == f and not bn.begins_with(f + "_01"):
+			n += int(by[b])
+	return n
+
+# returns "clean/total"
+func clip_audit(path: String, only := "") -> String:
+	var ca := ClipAudit.new()
+	var fixes := {}
+	var clean := 0
+	var ids := _clip_guns()
+	if only.begins_with("@"):
+		# @k/n: every n-th gun from the k-th (to run the audit in parallel)
+		var kk := int(only.substr(1).get_slice("/", 0))
+		var nn := int(only.get_slice("/", 1))
+		var part: Array = []
+		for i in ids.size():
+			if i % nn == kk:
+				part.append(ids[i])
+		ids = part
+	elif only != "":
+		ids = only.split(",")
+	var write := path != "-" and path != ""
+	var refine := OS.get_cmdline_user_args().has("--refine")
+	if write and not refine:
+		Viewmodel._grip_fix = {}     # measured from the bare grip, not over old fixes (--refine starts from them)
+	for wid in ids:
+		Game.give(wid, 1)
+		Game.weapon = wid
+		player.weapon_changed()
+		await _wait(12)
+		var vm: Viewmodel = player.vm
+		if vm == null or vm.gun == null:
+			continue
+		ca.build_gun(self, vm.gun)
+		ClipAudit.watch(vm.skel)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var fx: Dictionary = Viewmodel.grip_fix().get(wid, {})
+		var l := Viewmodel._v3(fx.get("l"))
+		var r := Viewmodel._v3(fx.get("r"))
+		var c := -1.0
+		var fl: Array = fx.get("fl", [])
+		var fr: Array = fx.get("fr", [])
+		var m0: Dictionary = await _clip_eval(ca, l, r, c, fl, fr)
+		var m := m0
+		if write and (int(m.l) > 0 or int(m.r) > 0):
+			# each hand on its own: moved the least way that takes its palm and arm out of the gun and leaves every
+			# finger some curl at which it's outside; each finger then closes as far as it can and stay out
+			fl = [1.0, 1.0, 1.0, 1.0, 1.0] if vm.l_long else [0.85, 0.85, 0.85, 0.85, 0.85]
+			fr = [0.6, 1.0, 1.0, 1.0, 0.6]
+			var dirs := {"r": [Vector3(1, 0, 0), Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(1, -1, 0), Vector3(1, 0, 1), Vector3(0, -1, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+				"l": [Vector3(0, -1, 0), Vector3(-0.5, -1, 0), Vector3(0.5, -1, 0), Vector3(0, -1, 0.5), Vector3(-1, 0, 0), Vector3(0, -1, -0.5), Vector3(0, 0, 1)] if vm.l_long
+					else [Vector3(0, -1, 0), Vector3(-1, 0, 0), Vector3(0, -1, 0.6), Vector3(-0.6, -1, 0), Vector3(0, 0, 1)]}
+			for sd in ["r", "l"]:
+				# the palm and arm: the least move (up to 2.3 cm: past that the hand would be off the gun) that clears
+				# them, or failing that the move that leaves the least of them in it
+				var cands: Array = [Vector3.ZERO]
+				for rad in ([0.006, 0.012, 0.018, 0.024, 0.03, 0.036] if sd == "l" and vm.l_long else [0.006, 0.012, 0.018, 0.024, 0.03]):
+					for d in dirs[sd]:
+						cands.append((d as Vector3).normalized() * float(rad))
+				var open_: Array = [0.0, 0.7, 0.7, 0.7, -0.9] if sd == "r" else [0.5, 0.5, 0.5, 0.5, 0.15]
+				var bv := Vector3.ZERO
+				var bp := 1 << 30
+				for v in cands:
+					var tl: Vector3 = v if sd == "l" else l
+					var tr: Vector3 = v if sd == "r" else r
+					var t: Dictionary = await _clip_eval(ca, tl, tr, c, open_ if sd == "l" else fl, open_ if sd == "r" else fr)
+					var pc := _clip_part(t.by, sd, "palm")
+					if pc < bp:
+						bp = pc
+						bv = v
+					if pc == 0:
+						break
+				if sd == "l":
+					l = bv
+				else:
+					r = bv
+				# each finger, swept from open to closed (each moves only itself): it closes as far as it can and stay
+				# out of the gun, or failing that to where the least of it is in it
+				var best: Array = open_.duplicate()
+				var least: Array = [1 << 30, 1 << 30, 1 << 30, 1 << 30, 1 << 30]
+				var a := -0.3
+				while a <= 1.51:
+					# (the thumb from further open: it folds across the palm, and wide open is its way clear; and no finger
+					# opens past where a hand on a gun would hold it: fingers stuck straight out read worse than a touch of
+					# them in the grip)
+					# (the trigger finger may lie straight along the frame, and the thumb along the stock: both are how a gun
+					# is held)
+					var mins: Array = [0.0, 0.7, 0.7, 0.7, -0.9] if sd == "r" else [0.5, 0.5, 0.5, 0.5, 0.15]
+					var am: Array = [a, a, a, a, a * 1.4 - 0.5]
+					for fi in 5:
+						am[fi] = maxf(float(am[fi]), float(mins[fi]))
+					var t2: Dictionary = await _clip_eval(ca, l, r, c, am if sd == "l" else fl, am if sd == "r" else fr)
+					for fi in 5:
+						var n := _clip_part(t2.by, sd, FINGERS[fi])
+						if n < least[fi] or (n == 0 and least[fi] == 0):
+							least[fi] = n
+							best[fi] = am[fi]
+					a += 0.25
+				if sd == "l":
+					fl = best
+				else:
+					fr = best
+			m = await _clip_eval(ca, l, r, c, fl, fr)
+			# a hand that came out no better is left as it was
+			var e0 := {}
+			for sd in ["l", "r"]:
+				if int(m[sd]) >= int(m0[sd]):
+					e0[sd] = true
+					if sd == "l":
+						l = Viewmodel._v3(fx.get("l"))
+						fl = fx.get("fl", [])
+					else:
+						r = Viewmodel._v3(fx.get("r"))
+						fr = fx.get("fr", [])
+			if not e0.is_empty():
+				m = await _clip_eval(ca, l, r, c, fl, fr)
+			var e := {}
+			if fl.size() == 5:
+				e["fl"] = fl.map(func(x): return snappedf(x, 0.01))
+			if fr.size() == 5:
+				e["fr"] = fr.map(func(x): return snappedf(x, 0.01))
+			if l != Vector3.ZERO:
+				e["l"] = [snappedf(l.x, 0.0001), snappedf(l.y, 0.0001), snappedf(l.z, 0.0001)]
+			if r != Vector3.ZERO:
+				e["r"] = [snappedf(r.x, 0.0001), snappedf(r.y, 0.0001), snappedf(r.z, 0.0001)]
+			if not e.is_empty():
+				fixes[wid] = e
+		if int(m.l) == 0 and int(m.r) == 0:
+			clean += 1
+		print("CLIPAUDIT %s %s: before L %d (%.3f m) R %d (%.3f m); after L %d (%.3f m) R %d (%.3f m) %s %s" % [wid, "long" if vm.l_long else "hand",
+			m0.l, m0.dl, m0.r, m0.dr, m.l, m.dl, m.r, m.dr, "" if int(m.l) == 0 and int(m.r) == 0 else "STILL CLIPS " + str(m.get("by", {})), str(fixes.get(wid, ""))])
+	if write and refine:
+		var all_: Dictionary = Viewmodel.grip_fix().duplicate(true)
+		for k in ids:
+			if fixes.has(k):
+				all_[k] = fixes[k]
+		fixes = all_
+	if write:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(fixes, "\t", true))
+		f.close()
+		Viewmodel._grip_fix = null
+	var s := "%d/%d" % [clean, ids.size()]
+	print("CLIPAUDIT clean ", s)
+	return s
+
+# build 30: the hands on the guns, the feet on the ground
+func _b30_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	await _tp(-100.0, 60.0)
+	# ---- jump and land: a sound for each surface, and the one under you found
+	var miss: Array = []
+	for sf in ["dirt", "wood", "stone", "metal"]:
+		for k in ["jump_%s1" % sf, "jump_%s2" % sf, "land_%s1" % sf, "land_%s2" % sf, "land_%s3" % sf, "land_%sh" % sf]:
+			if Sfx.stream(k) == null:
+				miss.append(k)
+	out.append("jump and landing sounds: %d of 24 present%s; underfoot here: %s" % [24 - miss.size(), " (fail) " + str(miss) if miss.size() > 0 else "", player.feet_surface()])
+	# ---- the grip fixes: how many guns have one, and three of them measured with it
+	var gf := Viewmodel.grip_fix()
+	out.append("guns with a measured grip: %d of %d" % [gf.size(), _clip_guns().size()])
+	var r: String = await clip_audit("-", "pipe_pistol,hunting_rifle,plasma_carbine")
+	out.append("hands clear of the gun (measured): " + r)
+	for l in out:
+		print("B30TEST ", l)
 	get_tree().quit()

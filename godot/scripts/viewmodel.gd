@@ -226,6 +226,60 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 	ik_tgt = lt
 	if unit < 1e-6:
 		k_back = Vector3.BACK
+	# build 30: where each hand's target sits, and how a nudge in camera space reads in its parent's space, so a gun's
+	# entry in data/grip_fix.json (found by --clipaudit) can move a hand out of the gun
+	r_tgt = rt
+	r_tgt0 = rt.position
+	l_tgt0 = lt.position
+	l_curl = fcl
+	l_long = long
+	var lpb: Basis = (mount.transform * gun.transform).basis if long else mount.transform.basis
+	vm2l = lpb.inverse() * sk_from_vm.basis
+	vm2r = mount.transform.basis.inverse() * sk_from_vm.basis
+	var fx: Dictionary = grip_fix().get(String(gf.get("id", Game.weapon)), {})
+	if not fx.is_empty():
+		nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)), fx.get("fl", []), fx.get("fr", []))
+
+var r_tgt: Node3D
+var r_tgt0 := Vector3.ZERO
+var l_tgt0 := Vector3.ZERO
+var l_curl: FingerCurl
+var l_long := false
+var vm2l := Basis()
+var vm2r := Basis()
+static var _grip_fix = null
+
+static func grip_fix() -> Dictionary:
+	if _grip_fix == null:
+		_grip_fix = {}
+		if FileAccess.file_exists("res://data/grip_fix.json"):
+			var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/grip_fix.json"))
+			if d is Dictionary:
+				_grip_fix = d
+	return _grip_fix
+
+static func _v3(a) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2])) if a is Array and a.size() == 3 else Vector3.ZERO
+
+# move the hands by these (metres, camera space: x right, y up, z back) from where the grip put them; curl >= 0 sets
+# how far the support hand's fingers close
+# fl / fr: each finger of the left / right hand its own curl (index, middle, ring, pinky, thumb); the right hand's
+# fingers otherwise keep the animation's grip
+var r_curl: FingerCurl
+func nudge(l: Vector3, r: Vector3, curl := -1.0, fl: Array = [], fr: Array = []) -> void:
+	if is_instance_valid(guard_t):
+		guard_t.position = l_tgt0 + vm2l * l
+	if is_instance_valid(r_tgt):
+		r_tgt.position = r_tgt0 + vm2r * r
+	if curl >= 0.0 and is_instance_valid(l_curl):
+		l_curl.setup(skel, "l", curl)
+	if fl.size() == 5 and is_instance_valid(l_curl):
+		l_curl.setup_each(skel, "l", fl)
+	if fr.size() == 5:
+		if r_curl == null:
+			r_curl = FingerCurl.new()
+			skel.add_child(r_curl)
+		r_curl.setup_each(skel, "r", fr)
 
 # build 26 ("fix all guns with hand clipping"): the support hand went where a fraction of the gun's bounds said, which
 # on some guns was inside the handguard (fingers through the stock, the palm buried in it). It's set against the gun's

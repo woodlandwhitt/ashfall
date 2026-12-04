@@ -16,7 +16,8 @@ uniform vec4 region;
 varying vec3 wp;
 varying vec3 wn;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// (build 30: no sin() in the hash: on phones' GPUs sin of a big number loses its digits and the noise turns to blocks)
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
@@ -35,7 +36,11 @@ void fragment() {
 	vec3 tint = texture(t_tint, mu).rgb * 1.275;
 	if (dot(tint, vec3(1.0)) < 0.05) tint = vec3(1.0);
 	float mac = vnoise(uvw * 0.035) * 0.6 + vnoise(uvw * 0.11) * 0.4;
-	vec3 sA = texture(t_sand, uvw / 6.3).rgb;
+	// build 30: the sand two ways at once, turned and shifted against each other and blended by a slow noise, so its
+	// pattern doesn't march off in rows to the horizon
+	float tb = smoothstep(0.3, 0.7, vnoise(uvw * 0.06 + 17.0));
+	vec2 ru = mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * uvw;
+	vec3 sA = mix(texture(t_sand, uvw / 6.3).rgb, texture(t_sand, ru / 7.1 + 0.37).rgb, tb);
 	vec3 sB = texture(t_sand, uvw / 41.0).rgb;
 	float mac2 = sB.g * 1.6 - 0.75;
 	vec3 alb = sA * (0.37 + sB * 0.47) * tint;
@@ -43,17 +48,41 @@ void fragment() {
 	float gW = smoothstep(0.25, 0.7, mk.g + (mac2 - 0.5) * 0.5);
 	alb = mix(alb, dC * vec3(0.82, 0.7, 0.5) * (0.75 + mac * 0.5), gW * 0.85);
 	vec3 n0 = normalize(wn);
-	vec3 rC = texture(t_rock, uvw / 8.3).rgb;
+	// rock on the steep ground, and seen side on, sampled across the slope (wp.xz squashes it into streaks on a cliff
+	// face): laid down in bands, buff and rust and grey, a little different at every height
+	vec2 ruv = abs(n0.x) > abs(n0.z) ? vec2(wp.z, wp.y) : vec2(wp.x, wp.y);
+	vec2 rsel = mix(uvw, ruv, smoothstep(0.55, 0.3, n0.y));
+	vec3 rC = texture(t_rock, rsel / 8.3).rgb;
+	float strata = sin(wp.y * 1.7 + vnoise(uvw * 0.05) * 6.0) * 0.5 + 0.5;
+	vec3 band = mix(vec3(0.68, 0.55, 0.43), vec3(0.6, 0.46, 0.36), strata);
+	band = mix(band, vec3(0.55, 0.53, 0.5), smoothstep(0.6, 0.9, vnoise(vec2(wp.y * 0.8, 3.1)) ));
 	float rW = smoothstep(0.2, 0.55, (1.0 - n0.y) * 3.2 + (rC.g - 0.5) * 0.5 + smoothstep(20.0, 36.0, wp.y) * 0.6);
-	alb = mix(alb, rC * vec3(0.64, 0.52, 0.42), rW);
+	alb = mix(alb, rC * band * 0.95, rW);
+	// washes: where rain ran off the slopes, darker grit in channels running downhill, and gravel strewn at the foot
+	vec2 dn = normalize(n0.xz + vec2(1e-4));
+	vec2 across = vec2(-dn.y, dn.x);
+	float ch = vnoise(vec2(dot(uvw, across) * 0.9, dot(uvw, dn) * 0.08));
+	float wash = smoothstep(0.08, 0.0, abs(ch - 0.5)) * smoothstep(0.98, 0.85, n0.y) * (1.0 - rW * 0.6);
+	alb = mix(alb, alb * vec3(0.72, 0.66, 0.6), wash * 0.55);
+	float grav = smoothstep(0.72, 0.9, vnoise(uvw * 2.3)) * smoothstep(0.995, 0.9, n0.y) * (1.0 - rW);
+	alb = mix(alb, vec3(0.42, 0.38, 0.33) * (0.8 + vnoise(uvw * 9.0) * 0.4), grav * 0.5);
 	vec3 aC = texture(t_road, uvw / 5.7).rgb * 0.55;
 	float roW = smoothstep(0.42, 0.6, mk.r + (aC.g - 0.4) * 1.1 * (1.0 - mk.r) * step(0.02, mk.r));
-	alb = mix(alb, aC * vec3(1.0, 0.97, 0.93), roW);
+	// the asphalt broken up: cracks across it, crazing where it's worst, patches of gravel where it's gone, and a
+	// crumbling edge of grit where it meets the dirt
+	float crk = smoothstep(0.035, 0.0, abs(vnoise(uvw * 0.9) - 0.5)) + smoothstep(0.02, 0.0, abs(vnoise(uvw * 2.7 + 9.0) - 0.5)) * 0.6;
+	float gone = smoothstep(0.62, 0.75, vnoise(uvw * 0.35 + 3.0));
+	vec3 asp = aC * vec3(1.0, 0.97, 0.93);
+	asp = mix(asp, asp * 0.55, clamp(crk, 0.0, 1.0) * 0.8);
+	asp = mix(asp, vec3(0.46, 0.42, 0.37) * (0.8 + vnoise(uvw * 11.0) * 0.4), gone * 0.7);
+	float rim = smoothstep(0.2, 0.0, abs(roW - 0.5)) * step(0.02, mk.r);
+	alb = mix(alb, asp, roW);
+	alb = mix(alb, vec3(0.5, 0.45, 0.39) * (0.75 + vnoise(uvw * 13.0) * 0.5), rim * 0.5);
 	alb *= 0.82 + mac * 0.36;
 	alb = mix(alb, alb * vec3(0.7, 1.08, 0.5), mk.b * 0.7);
 	ALBEDO = alb;
 	vec3 nS = texture(t_sand_n, uvw / 6.3).rgb;
-	vec3 nR = texture(t_rock_n, uvw / 8.3).rgb;
+	vec3 nR = texture(t_rock_n, rsel / 8.3).rgb;
 	NORMAL_MAP = mix(nS, nR, rW);
 	NORMAL_MAP_DEPTH = mix(0.9, 1.4, rW) * (1.0 - roW * 0.6);
 	ROUGHNESS = mix(0.95, 0.88, rW);

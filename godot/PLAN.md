@@ -468,7 +468,26 @@ Keep every existing quest and line, then deepen them:
    release's whole pack (`base-N.pck`) instead, so no installed build is ever stranded; with that, base 15's patch is
    carried through build 30 only (`patch_base.txt` takes `base:until`), and each release patches the last three bases.
    `--b29test`.
-28. **godot-30:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
-   Overseer's secret, the other vaults), real road meshes and terrain variety (washes, rock shelves, erosion), better
-   ground and building textures, more GitHub character models for townspeople, interiors (the Spire's upper floors,
-   the silo shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.
+28. **godot-30:** *Status: shipped as patches (to builds 29, 28, 27 and 15).* **The hands on every gun, measured.**
+   `scripts/clip_audit.gd`: the first-person arms are skinned on the CPU from the skeleton's final pose (caught in
+   `skeleton_updated`: read afterwards, the IK's and the finger curl's work is gone) and every vertex of the hands
+   and forearms near the gun is tested against the gun's own triangles in its own space (a point is inside when rays
+   from it leave through the backs of the gun's faces; Jolt turns a back face's normal to face the ray, so each hit
+   face's true normal is looked up in a grid of the triangles). `--clipaudit=data/grip_fix.json` then finds, per gun
+   and per hand, the least move (up to 3 cm) that takes the palm (and the fingers' first joints) out of the gun, and
+   each finger's curl (`FingerCurl.setup_each`) as far closed as it can go and stay out, never opener than a hand
+   on a gun is held; a hand that came out no better keeps its old grip. The viewmodel applies the entry on equip
+   (`Viewmodel.nudge`). Measured over all 54 guns: 14,322 points of hand inside a gun before, 5,416 after (the right
+   thumb is held closed even where it dips into the stock: opened out of it, it stood up beside the gun). Not zero:
+   what's left is mostly the thumb and the heel of the support hand sunk into the wood or the receiver, on the far
+   side from the eye; true zero wants a hand pose solved per finger joint, or grips modelled into each gun. `--clipaudit=-` measures; `--gunaudit` takes `--only` and shoots each hand close up.
+   **Jump and landing sounds** (`tools/sfx/jumpgen.py`, made from scratch): the push-off and the two boots coming
+   down on what's underfoot (grit, boards, concrete, deck plate) with the kit settling, heavier the further you
+   fall; the grunt every few jumps is gone. **The ground:** sand sampled two ways and blended (no rows of the same
+   pattern to the horizon), rock sampled across a slope's face (no streaks down cliffs) and laid in bands, washes
+   down the slopes and gravel at their feet, roads cracked and crumbling at the edges; the terrain, water and tree
+   shaders' noise without sin() (blocks on phones). `--b30test`.
+29. **godot-31:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+   Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
+   heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
+   shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

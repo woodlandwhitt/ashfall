@@ -299,8 +299,14 @@ func _physics_process(d: float) -> void:
 # h metres lands at sqrt(2 g h): 11 m/s is a drop of about 4.3 m, 16 m/s about 9 m (around half your health)
 const FALL_SAFE := 11.0
 func _landed(v: float) -> void:
-	if v > 6.5:
-		Sfx.play("p_thud%d" % (1 + randi() % 3), clampf(-16.0 + (v - 6.5) * 1.6, -16.0, -2.0), randf_range(0.85, 1.0))
+	# build 30: both boots coming down on what's underfoot (grit, boards, concrete, deck plate) and your kit settling,
+	# for any landing more than a step: louder and heavier the further you fell
+	if v > 2.2:
+		var sf := feet_surface()
+		var k := "h" if v > 9.0 else str(1 + clampi(int((v - 2.2) / 2.2), 0, 2))
+		Sfx.play("land_%s%s" % [sf, k], clampf(-15.0 + (v - 2.2) * 1.5, -15.0, -3.0), randf_range(0.93, 1.05))
+	if v > 9.0:
+		Sfx.play("p_thud%d" % (1 + randi() % 3), clampf(-16.0 + (v - 9.0) * 1.6, -16.0, -4.0), randf_range(0.85, 1.0))
 	if v <= FALL_SAFE or Game.dev.noclip or not seat.is_empty():
 		return
 	var dmg := pow(v - FALL_SAFE, 2.0) * 1.2 + (v - FALL_SAFE) * 2.0
@@ -394,10 +400,30 @@ func visibility() -> float:
 func jump() -> void:
 	if is_on_floor():
 		velocity.y = JUMP_V
-		# the effort of it, now and then; always a rustle of clothes (build 22)
-		Sfx.play(["k_cloth1", "k_cloth2"][randi() % 2], -16.0, randf_range(0.9, 1.1))
-		if randf() < 0.3:
-			Sfx.play("p_jump%d" % (1 + randi() % 2), -8.0, randf_range(0.95, 1.05))
+		# build 30: the push-off: the boot on what's underfoot and the kit shifting (the grunt every few jumps went:
+		# nobody grunts to hop a rock)
+		Sfx.play("jump_%s%d" % [feet_surface(), 1 + randi() % 2], -11.0, randf_range(0.93, 1.07))
+
+# what you're standing on, for the sound of your feet: the ground outdoors, otherwise a building's floor
+func feet_surface() -> String:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.3, global_position + Vector3.DOWN * 0.6, 1)
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty():
+		return "dirt"
+	var c = h.get("collider")
+	if c is Node:
+		for k in ["metal", "wood", "stone", "dirt"]:
+			if (c as Node).is_in_group("surf_" + k) or (c as Node).has_meta("surf_" + k):
+				return k
+	var p: Vector3 = h.position
+	if Game.area == "world":
+		if absf(p.y - Game.height(p.x, p.z)) < 0.3:
+			return "dirt"
+		return "wood"
+	if Game.area in ["vault", "silo", "khole", "cells"]:
+		return "metal" if Game.area == "silo" else "stone"
+	return "stone"
 
 func _process(d: float) -> void:
 	fire_cd = maxf(0.0, fire_cd - d)
