@@ -202,7 +202,7 @@ class Drum extends StaticBody3D:
 		if gone:
 			return
 		hp -= dmg
-		Game.main.impact(at, (at - global_position - Vector3.UP * 0.5).normalized())
+		Game.main.impact(at, (at - global_position - Vector3.UP * 0.5).normalized(), "", self)
 		Sfx.play_at("k_click", at, -4.0, 0.7)
 		if hp <= 0.0:
 			ignite(0.12)

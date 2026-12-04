@@ -262,6 +262,18 @@ static func _north(L: Array) -> void:
 	L.append(R("shack", -126, 86, 1, {"w": 8, "d": 7, "role": "player_home", "home": "dustwell", "m": "plank", "roof": "tin"}))
 	L.append(R("remains", -177.0, 130.0, 0, {"seed": 27}))
 	L.append(R("snag", -180.5, 127.0, 0))
+	# build 29: the Drowners' camp on the reservoir's north shore (Teo Lind in the cage), and the pilgrims' hollow
+	# below the Children's shrine
+	L.append(R("cage", -270.0, -886.0, 0))
+	L.append(R("campfire", -266.0, -883.5, 0, {"s": 0.8}))
+	L.append(R("tent", -275.5, -886.0, 0))
+	L.append(R("tent", -262.0, -890.5, 0))
+	L.append(R("washline", -272.0, -879.5, 0))
+	L.append(R("log_seat", -264.5, -882.0, 0))
+	L.append(R("boat", -258.0, -876.0, 0, {"y": Game.height(-258.0, -876.0) + 0.05, "yaw": 1.2}))
+	L.append(R("remains", 1099.0, -613.0, 0, {"seed": 291}))
+	L.append(R("remains", 1103.5, -609.0, 0, {"seed": 292}))
+	L.append(R("remains", 1097.0, -608.5, 0, {"seed": 293}))
 	L.append(R("shack", -92, -738, 3, {"w": 8, "d": 7, "role": "boats", "m": "plank", "roof": "tin", "sign": "BOATS"}))
 	L.append(R("pier", -112, -748, 0, {"len": 26.0, "y": wy + 0.55}))
 	L.append(R("pier", -110, -726, 0, {"len": 20.0, "y": wy + 0.55}))

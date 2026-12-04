@@ -1258,6 +1258,8 @@ func _test_hooks() -> void:
 		await _b27_test()
 	if args.has("b28test"):
 		await _b28_test()
+	if args.has("b29test"):
+		await _b29_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -5679,11 +5681,11 @@ func _puff(pos: Vector3, normal: Vector3, col: Color, n: int, spd: float) -> voi
 	p.emitting = true
 	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
-func impact(pos: Vector3, normal: Vector3, kind := "") -> void:
+func impact(pos: Vector3, normal: Vector3, kind := "", on: Object = null) -> void:
 	# build 23: by what was hit (dirt, stone, wood or metal), with a hole left behind
 	if kind == "":
 		kind = "dirt" if Game.area == "world" and absf(pos.y - Game.height(pos.x, pos.z)) < 0.25 else "stone"
-	GunFX.impact(self, pos, normal, kind)
+	GunFX.impact(self, pos, normal, kind, on)
 
 func blood(pos: Vector3, dir: Vector3) -> void:
 	_puff(pos, -dir, Color(0.45, 0.02, 0.02, 0.95), 12, 2.5)
@@ -5860,4 +5862,134 @@ func _b28_test() -> void:
 	out.append("tonemap AgX %s" % str(env.tonemap_mode == Environment.TONE_MAPPER_AGX))
 	for l in out:
 		print("B28TEST ", l)
+	get_tree().quit()
+
+# build 29: bullet holes that go with what they're in, the updater's way forward for any APK, companions from the north
+func _b29_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	# ---- a hole in a crate that's then knocked flying
+	await _tp(-100.0, 60.0)
+	unpause.call()
+	var hv: Havoc = get_node_or_null("Havoc")
+	var rng := RandomNumberGenerator.new()
+	var box: RigidBody3D = hv.make("crate", rng)
+	add_child(box)
+	box.global_position = player.global_position + Vector3(2.0, 1.2, 0.0)
+	box.sleeping = false
+	await _wait(30)
+	var face: Vector3 = box.global_position + Vector3(-0.3, 0.0, 0.0)
+	GunFX.impact(self, face, Vector3.LEFT, "wood", box)
+	var hole: Node3D = null
+	for c in box.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is QuadMesh:
+			hole = c
+	var off0: Vector3 = box.global_transform.affine_inverse() * (hole.global_position if hole else Vector3.ZERO)
+	box.apply_central_impulse(Vector3(0, 30, 40))
+	box.apply_torque_impulse(Vector3(6, 0, 3))
+	await _wait(40)
+	var moved := 0.0
+	var off1 := Vector3.ZERO
+	if hole:
+		off1 = box.global_transform.affine_inverse() * hole.global_position
+		moved = box.global_position.distance_to(player.global_position + Vector3(2.0, 1.2, 0.0))
+	out.append("bullet hole in a crate: on it %s; crate flew %.1f m; the hole kept its place on it to %.3f m%s" % [str(hole != null), moved, off0.distance_to(off1), "" if hole and moved > 0.5 and off0.distance_to(off1) < 0.01 else " (fail)"])
+	box.queue_free()
+	await _wait(3)
+	out.append("the hole went with the crate: %s" % str(not is_instance_valid(hole)))
+	# ---- the updater: a patch when there is one, the whole pack when no patch reaches this far
+	var P = get_node("/root/Patcher")
+	var up := Updater.new()
+	add_child(up)
+	var mk := func(b: int, names: Array) -> Dictionary:
+		return {"tag_name": "godot-%d" % b, "assets": names.map(func(nm): return {"name": nm, "size": 100, "browser_download_url": "x/" + nm})}
+	var bb := int(P.base_build)
+	var cases := [
+		[[mk.call(90, ["base-90.pck", "patch-b%d.pck" % bb]), mk.call(89, ["base-89.pck"])], "x/patch-b%d.pck" % bb],
+		[[mk.call(91, ["base-91.pck", "patch-b89.pck"]), mk.call(90, ["base-90.pck", "patch-b%d.pck" % bb])], "x/base-91.pck"],
+		[[mk.call(90, ["patch-b9999.pck"])], ""]]
+	var got: Array = []
+	for cs in cases:
+		up.newest = {}
+		up.full = {}
+		up.http = HTTPRequest.new()
+		up.add_child(up.http)
+		up._listed(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(cs[0]).to_utf8_buffer())
+		var u := String(up.newest.get("url", ""))
+		got.append("%s%s" % [u if u != "" else "none", "" if u == String(cs[1]) else " (fail)"])
+	out.append("updater for an APK of build %d: %s" % [bb, ", ".join(got)])
+	up.queue_free()
+	# ---- Mara Lind and the Drowned Road
+	Game.start("still_waters")
+	Game.complete("still_waters")
+	await _tp(-89.0, -739.0)
+	await _wait(30)
+	unpause.call()
+	out.append(_dlg2("mara", ["Want to see what else is out there", "Glad to have you"]))
+	unpause.call()
+	out.append("Mara with you: %s" % str(party.any(func(p): return String(p.id) == "mara")))
+	out.append(_dlg2("mara", ["gone quiet", "Then we go and look"]))
+	unpause.call()
+	await _tp(-262.0, -876.0)
+	await _wait(40)
+	unpause.call()
+	var dr := 0
+	for e in enemies:
+		if String(e.get("eid") if e.get("eid") != null else "").begins_with("dr_"):
+			dr += 1
+	for k in ["dr_boss", "dr_1", "dr_2", "dr_3", "dr_4"]:
+		Game.killed[k] = 1
+	Game.check_quests()
+	out.append("Drowners at the camp %d; cage %s; Kettle %s" % [dr, str(objects.point_label(_obj_point("dr_cage"))), str(objects.point_label(_obj_point("dr_kettle")))])
+	objects.use(_obj_point("dr_kettle"))
+	unpause.call()
+	objects.use(_obj_point("dr_cage"))
+	unpause.call()
+	Game.check_quests()
+	out.append("Teo free %s, stage %d" % [str(Game.flags.get("teoFree")), Game.stage("drowned_road")])
+	out.append(_dlg2("mara", ["Teo's out", "He was worth it"]))
+	unpause.call()
+	out.append("The Drowned Road done %s; Mara's approval %d; float %s" % [str(Game.is_done("drowned_road")), Game.approval("mara"), str(Game.has("lind_float"))])
+	out.append(_dlg2("mara", ["Go back to Stillwater"]))
+	unpause.call()
+	# ---- Brother Amon and Last Rites
+	Game.start("children_of_glass")
+	Game.flags["gc_end"] = "saved"
+	Game.complete("children_of_glass")
+	await _tp(1160.0, -612.0)
+	await _wait(30)
+	unpause.call()
+	out.append(_dlg2("amon", ["Walk with me", "I'll have you"]))
+	unpause.call()
+	out.append(_dlg2("amon", ["What are you counting", "Then we do it together"]))
+	unpause.call()
+	await _tp(1101.0, -604.0)
+	await _wait(40)
+	unpause.call()
+	var lr := 0
+	for e in enemies:
+		if String(e.get("eid") if e.get("eid") != null else "").begins_with("lr_"):
+			lr += 1
+	for i in 4:
+		Game.killed["lr_%d" % i] = 1
+	Game.check_quests()
+	var hp_ = _obj_point("lr_hollow")
+	out.append("in the hollow %d; ground %.1f m; offered: %s" % [lr, Game.height(1100.5, -610.5), str(objects.point_label(hp_))])
+	objects.use(hp_)
+	unpause.call()
+	Game.check_quests()
+	out.append(_dlg2("amon", ["They've been named", "I'll keep it"]))
+	unpause.call()
+	out.append("Last Rites done %s; Amon's approval %d; names %s" % [str(Game.is_done("last_rites")), Game.approval("amon"), str(Game.has("name_list"))])
+	for l in out:
+		print("B29TEST ", l)
 	get_tree().quit()

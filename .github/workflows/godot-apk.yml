@@ -50,7 +50,12 @@ jobs:
               [ $(echo $BASES | wc -w) -ge $ROLL ] && break
             fi
           done
-          for t in $(cat godot/patch_base.txt 2>/dev/null); do
+          # (an entry "B:U" is patched for through build U only: build 29 on, an APK no release patches for takes the
+          # newest release's whole pack instead, so the old bases can be let go)
+          for e in $(grep -v '^#' godot/patch_base.txt 2>/dev/null); do
+            t=${e%%:*}
+            u=${e#*:}
+            [ "$u" != "$e" ] && [ "$N" -gt "$u" ] && continue
             case " $BASES " in *" $t "*) ;; *) BASES="$BASES $t";; esac
           done
           echo "PATCH_BASES=$BASES" >> $GITHUB_ENV

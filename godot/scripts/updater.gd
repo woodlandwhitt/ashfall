@@ -10,6 +10,7 @@ signal progress(frac: float)
 signal finished(ok: bool, msg: String)
 
 var newest := {}          # {build, url, size}
+var full := {}            # the newest release's whole pack (base-N.pck), when no patch reaches that far
 var http: HTTPRequest
 var busy := false
 
@@ -40,11 +41,18 @@ func _listed(result: int, code: int, _h: PackedStringArray, body: PackedByteArra
 		if not tag.begins_with("godot-"):
 			continue
 		var b := int(tag.trim_prefix("godot-"))
-		if b <= int(P.build) or b <= int(newest.get("build", 0)):
+		if b <= int(P.build):
 			continue
 		for a in r.get("assets", []):
-			if String(a.get("name", "")) == want:
+			var an := String(a.get("name", ""))
+			if an == want and b > int(newest.get("build", 0)):
 				newest = {"build": b, "url": String(a.browser_download_url), "size": int(a.get("size", 0))}
+			# build 29: the release's whole pack, for an APK too old for it to carry a patch to: mounted over the APK's
+			# own files it is that build entire, so no installed APK is ever left with no way forward
+			elif an == "base-%d.pck" % b and b > int(full.get("build", 0)):
+				full = {"build": b, "url": String(a.browser_download_url), "size": int(a.get("size", 0))}
+	if not full.is_empty() and int(full.build) > int(newest.get("build", 0)):
+		newest = full
 	if not newest.is_empty():
 		found.emit(int(newest.build), float(newest.size) / 1048576.0)
 

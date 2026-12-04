@@ -583,7 +583,7 @@ func _ray(dmg: float, rng: float, spread: float, energy: bool) -> void:
 				if head and not killed:
 					Sfx.play("k_click", -10.0, 1.6)
 		else:
-			Game.main.impact(hit.position, hit.normal, GunFX.surface(hit))
+			Game.main.impact(hit.position, hit.normal, GunFX.surface(hit), c)
 			# a loose tyre, cone or can takes the shot and goes (build 24)
 			Havoc.shot(c, hit.position, dir, clampf(dmg / 14.0, 0.5, 3.0))
 		if round_kind == "ex" and burst_ok:

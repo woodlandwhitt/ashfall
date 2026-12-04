@@ -456,8 +456,19 @@ Keep every existing quest and line, then deepen them:
    looked see-through) and its dust finer; the dome is smoked glass. **Rust** on corrugated sheet runs in streaks
    from the seams, pitted at its edges, and the building shader's noise holds its detail on phones. **The house:** the
    gun rack, the lockers and the top bunk sat across the shack's windows; moved beside them. `--b28test`.
-27. **godot-29:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+27. **godot-29:** *Status: shipped as patches (to builds 28, 27, 26 and 15).* **Companions from the north.** **Mara
+   Lind**, Stillwater's boatwright, a rifle, once the reservoir runs clean (Still Waters); **The Drowned Road**: her
+   brother Teo is in a cage at the Drowners' camp on the north shore, and Kettle has the key. **Brother Amon** of the
+   Children of the Glass, a pipe and a steady nerve, once the Children are turned from the silo (or Sel is dead);
+   **Last Rites**: the eleven who died of the Glass lie in the hollow below the shrine with the glowing dead nesting
+   among them; clear it, and stand with him while he reads their names. Both with barks, approval tastes and reactions,
+   personal talks and loyalty, epilogue lines, voiced (`tools/story/story29.mjs`). **Bullet holes** belong to what
+   they're in: a crate knocked flying, a tyre, a can, a door carries its holes, and they go when it does (a drum blown
+   up, a piece of the map unloaded). **Updates:** an APK too old for any release to patch is offered the newest
+   release's whole pack (`base-N.pck`) instead, so no installed build is ever stranded; with that, base 15's patch is
+   carried through build 30 only (`patch_base.txt` takes `base:until`), and each release patches the last three bases.
+   `--b29test`.
+28. **godot-30:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain variety (washes, rock shelves, erosion), better
    ground and building textures, more GitHub character models for townspeople, interiors (the Spire's upper floors,
-   the silo shaft), companions from the north, a Forge tidy-up (brick and more materials), and the WebView build
-   retired.
+   the silo shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

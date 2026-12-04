@@ -1315,9 +1315,11 @@ static func rep_title(r: int) -> String:
 # -100..100 per companion. Karma moves it by each one's taste (Jory and Renn like decency, Sable likes a bit of
 # larceny), so do stealing, the Spur's tables and their own quests. Talk to them past 30 for their personal
 # conversation and loyalty (tougher, deadlier, and they won't walk over karma); at -40 they leave and won't come back.
-const APPROVAL_TASTE := {"jory": 1.5, "sable": -1.2, "renn2": 1.0}
-const REACT := {"steal": {"jory": -3, "renn2": -2, "sable": 3}, "caught": {"jory": -5, "renn2": -4, "sable": -2},
-	"casino": {"sable": 2, "jory": -1}, "quest": {"jory": 3, "renn2": 3, "sable": 2}, "sneak_kill": {"sable": 1}, "murder": {"jory": -15, "renn2": -15, "sable": -4}}
+# (build 29: Mara Lind, decent and practical; Brother Amon, who has seen enough cruelty for one life)
+const APPROVAL_TASTE := {"jory": 1.5, "sable": -1.2, "renn2": 1.0, "mara": 1.1, "amon": 1.6}
+const REACT := {"steal": {"jory": -3, "renn2": -2, "sable": 3, "mara": -2, "amon": -3}, "caught": {"jory": -5, "renn2": -4, "sable": -2, "mara": -3, "amon": -3},
+	"casino": {"sable": 2, "jory": -1, "amon": -2, "mara": 1}, "quest": {"jory": 3, "renn2": 3, "sable": 2, "mara": 3, "amon": 3}, "sneak_kill": {"sable": 1},
+	"murder": {"jory": -15, "renn2": -15, "sable": -4, "mara": -15, "amon": -20}}
 func approval(id: String) -> int:
 	return int(flags.get("appr_" + id, 0))
 

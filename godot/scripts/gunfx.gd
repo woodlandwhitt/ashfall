@@ -324,7 +324,7 @@ static func surface(hit: Dictionary) -> String:
 		return "stone"
 	return "wood" if randf() < 0.35 else "stone"
 
-static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String) -> void:
+static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String, on: Object = null) -> void:
 	var nrm := normal.normalized() if normal.length() > 0.1 else Vector3.UP
 	var smk := _mat("smoke", _soft(), false)
 	var dust := _mat("dust", _soft(), false)
@@ -357,7 +357,7 @@ static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String) -> 
 				Color(0.82, 0.8, 0.76, 0.45), Color(0.8, 0.8, 0.8, 0.0), smk, 2.2)
 			_chunks(world, pos, nrm, 4, Color(0.45, 0.43, 0.4))
 			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -7.0, randf_range(1.0, 1.2))
-	_decal(world, pos, nrm, kind)
+	_decal(world, pos, nrm, kind, on)
 
 # chips of what was hit, flung out and dropping
 static func _chunks(world: Node, pos: Vector3, nrm: Vector3, n: int, col: Color, sz := Vector3(0.025, 0.02, 0.03)) -> void:
@@ -390,7 +390,7 @@ static func _chunks(world: Node, pos: Vector3, nrm: Vector3, n: int, col: Color,
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
-static func _decal(world: Node, pos: Vector3, nrm: Vector3, kind: String) -> void:
+static func _decal(world: Node, pos: Vector3, nrm: Vector3, kind: String, on: Object = null) -> void:
 	# a small lit quad laid on the surface (a Decal node draws nothing under the compatibility renderer that some
 	# phones fall back to)
 	if not _mats.has("hole"):
@@ -414,6 +414,11 @@ static func _decal(world: Node, pos: Vector3, nrm: Vector3, kind: String) -> voi
 	var x := z.cross(Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).normalized()
 	var b := Basis(x, z.cross(x).normalized(), z).rotated(z, randf() * TAU)
 	q.global_transform = Transform3D(b, pos + nrm * 0.006)
+	# build 29: the hole belongs to what was hit. In something that moves (a tyre sent rolling, a can, a crate, a door)
+	# it goes with it instead of hanging in the air where it was hit, and it goes when the thing does (a drum that
+	# blew up, a building's piece of the map unloaded). Not on people: they're blood, and a hole wouldn't follow a limb
+	if on is CollisionObject3D and not on is CharacterBody3D and (on as Node).is_inside_tree():
+		q.reparent(on as Node3D, true)
 	_holes.append(q)
 	while _holes.size() > MAX_HOLES:
 		var o = _holes.pop_front()
