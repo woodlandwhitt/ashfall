@@ -10,6 +10,12 @@ var id := ""
 var display_name := ""
 var model: Node3D
 var ap: AnimationPlayer
+var face: Face
+# build 31, body language: a gesture played over the talk (a nod, a shake of the head), and how they stand to listen
+var gesture := ""
+var gesture_t := 0.0
+var listen_anim := "Idle"
+var _nod_t := 0.0
 var lt: LegTwist
 var rig: Rig
 var dog_ap: AnimationPlayer
@@ -117,6 +123,9 @@ func setup(d: Dictionary) -> void:
 			lt = LegTwist.new()
 			sk.add_child(lt)
 			lt.setup(sk)
+		# build 31: a face that moves (lip sync, blinks, brows) and a head that turns to you
+		if id != "visitor":
+			face = Face.attach(model, self)
 		idle_anim = Humanoid.IDLES[absi(hash(id + "i")) % Humanoid.IDLES.size()]
 	add_child(model)
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
@@ -221,8 +230,13 @@ func _physics_process(d: float) -> void:
 	model.rotation.y = face_yaw
 	if not near:
 		return
+	_attend(d)
 	if ap:
-		var a := "Idle_Talking" if talking else ("Walk" if moving else idle_anim)
+		# talking: the gesture the line calls for, then talking hands while their voice runs, and listening when it stops
+		var speak_now: bool = face != null and face.speaking()
+		gesture_t = maxf(0.0, gesture_t - d)
+		var a := ((gesture if gesture_t > 0.0 else ("Idle_Talking" if speak_now or face == null else listen_anim)) if talking
+			else ("Walk" if moving else idle_anim))
 		if life == "act" and not talking and not moving and beat_a != "":
 			a = beat_a
 		elif life == "home" and not talking and not moving and agent:
@@ -830,3 +844,52 @@ func _shoot(ad: float) -> void:
 	Game.main.tracer(from, at + (Vector3.ZERO if ok else Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 2.0), Color(1.0, 0.82, 0.5))
 	if ok:
 		tgt.hit(float(comp.get("dmg", 13)) * randf_range(0.85, 1.15), at, (at - from).normalized())
+
+# build 31: who they're paying attention to. Talking to you, they look at you; you come close, they turn their head to
+# see who it is (and back to what they were doing when you've gone or turned away); a companion glances at you now and
+# then on the road
+func _attend(d: float) -> void:
+	if face == null or face.look == null or Game.player == null:
+		return
+	var cam := Game.player.cam as Camera3D if "cam" in Game.player else null
+	var eye: Vector3 = cam.global_position if cam else Game.player.global_position + Vector3.UP * 1.6
+	var to := eye - global_position
+	var dist := Vector2(to.x, to.z).length()
+	var want := false
+	if talking:
+		want = true
+	elif dist < 4.5 and not moving:
+		# within reach and roughly in front of them (they won't turn their head right round)
+		var fwd := Vector3(sin(face_yaw), 0, cos(face_yaw))
+		want = fwd.dot(Vector3(to.x, 0, to.z).normalized()) > -0.25
+	elif follow and dist < 8.0:
+		# a glance back at you every few seconds, held for a moment
+		_nod_t -= d
+		if _nod_t <= 0.0:
+			_nod_t = randf_range(5.0, 11.0)
+		want = _nod_t < 1.6
+	face.look.has_target = want
+	face.look.target = eye
+
+# a line said to you: the body under it (a nod for yes, a shake for no, arms folded to listen if they're cross)
+func body_for(line: String) -> void:
+	if face == null or ap == null:
+		return
+	var l := line.strip_edges().to_lower()
+	var first := l.get_slice(" ", 0).trim_suffix(",").trim_suffix(".").trim_suffix("!")
+	var cross := l.count("!") >= 2 or ["get out", "go away", "leave", "not welcome", "piss off", "back off", "keep walking"].any(func(s): return s in l)
+	var agree := first in ["yes", "yeah", "aye", "sure", "right", "good", "fine", "deal", "agreed", "of", "thank", "thanks", "absolutely", "done"]
+	var refuse := first in ["no", "nope", "never", "not", "don't", "can't", "won't", "nothing"]
+	gesture = ""
+	gesture_t = 0.0
+	if agree and Humanoid.anim_library().has_animation("Yes"):
+		gesture = "Yes"
+		gesture_t = 1.4
+	elif refuse and Humanoid.anim_library().has_animation("Idle_No"):
+		gesture = "Idle_No"
+		gesture_t = 1.6
+	face.mood = -0.8 if cross else (0.5 if agree else (0.0 if refuse else 0.2))
+	if l.ends_with("?") or "?" in l.substr(maxi(0, l.length() - 40)):
+		face.raise_t = 1.2
+	# the cross ones fold their arms to hear you out; the rest stand easy
+	listen_anim = "Idle_FoldArms" if cross or face.mood < -0.3 else "Idle"

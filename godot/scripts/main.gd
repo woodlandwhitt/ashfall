@@ -180,6 +180,10 @@ func _ready() -> void:
 		hv.name = "Havoc"
 		add_child(hv)
 		hv.setup(self)
+	# build 31: picking loose things up and throwing them
+	carry = Carry.new()
+	add_child(carry)
+	carry.setup(self)
 	if not Game.interior():
 		buggy = Buggy.new()
 		add_child(buggy)
@@ -1262,6 +1266,8 @@ func _test_hooks() -> void:
 		await _b29_test()
 	if args.has("b30test"):
 		await _b30_test()
+	if args.has("b31test"):
+		await _b31_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1723,6 +1729,62 @@ func _test_hooks() -> void:
 			scam.global_position = tgt.global_position + off + Vector3.UP * 1.45
 			scam.look_at(tgt.global_position + Vector3.UP * 1.25, Vector3.UP)
 		get_tree().process_frame.connect(func(): if is_instance_valid(scam): follow.call())
+	# build 31: --facecam=npc_id[:open:wide:round[:yawdeg]]: a camera on that person's face, the mouth held open so
+	if args.has("facecam"):
+		var fa := String(args.facecam).split(":")
+		var who_n = null
+		for t in 60:
+			await _wait(5)
+			for n in npcs:
+				if is_instance_valid(n) and String(n.id) == fa[0]:
+					who_n = n
+			if who_n:
+				break
+		print("FACECAM ", who_n)
+		if who_n:
+			if fa.size() >= 4:
+				Face.force = Vector3(float(fa[1]), float(fa[2]), float(fa[3]))
+			var hb: Vector3 = who_n.global_position + Vector3.UP * (1.62 * who_n.model.scale.y if fa.size() < 6 else float(fa[5]))
+			var fy: float = who_n.model.rotation.y + deg_to_rad(float(fa[4]) if fa.size() > 4 else 0.0)
+			var fc := Camera3D.new()
+			add_child(fc)
+			fc.fov = 30.0
+			fc.global_position = hb + Vector3(sin(fy), 0.02, cos(fy)) * 0.75
+			fc.look_at(hb, Vector3.UP)
+			fc.current = true
+			player.global_position = who_n.global_position + Vector3(sin(fy), 0, cos(fy)) * 2.0
+			_facecam_follow(who_n, fc, deg_to_rad(float(fa[4]) if fa.size() > 4 else 0.0))
+	# build 31: --ragtest[=kind]: a raider put in front of you and killed (kind: shot, blast); the frames after show the fall
+	if args.has("ragtest"):
+		await _wait(30)
+		Game.dev["peace"] = true
+		var fw: Vector3 = -player.cam.global_basis.z
+		fw.y = 0.0
+		fw = fw.normalized()
+		var at: Vector3 = player.global_position + fw * 4.0
+		var e = preload("res://scripts/enemy.gd").new()
+		add_child(e)
+		e.setup({"type": "raider", "x": at.x, "z": at.z, "y": Game.height(at.x, at.z), "hostile": false, "id": "rag_test"}, Game.region.etypes["raider"])
+		enemies.append(e)
+		await _wait(20)
+		if String(args.ragtest) == "blast":
+			preload("res://scripts/nade.gd").blast(at + fw * 0.6 - Vector3.UP * 0.0, 5.0, 200.0, Color(1, 0.6, 0.2), true)
+		else:
+			e.hit(9999.0, e.global_position + Vector3.UP * 1.3, fw)
+		print("RAGTEST dead ", e.dead, " ragdolls ", Ragdoll.live.size(), " at ", e.global_position, " player ", player.global_position, " model vis ", e.model.is_visible_in_tree())
+		for i in 4:
+			await _wait(15)
+			var sim = e.model.find_child("Ragdoll", true, false)
+			if sim:
+				var pv = sim.get_node_or_null("PB_pelvis")
+				var ph = sim.get_node_or_null("PB_Head")
+				print("RAGTEST t%d pelvis %s head %s" % [i, str(pv.global_position if pv else null), str(ph.global_position if ph else null)])
+				if pv and i == 0:
+					var rc := Camera3D.new()
+					add_child(rc)
+					rc.global_position = pv.global_position + Vector3(1.6, 1.3, 1.2)
+					rc.look_at(pv.global_position, Vector3.UP)
+					rc.current = true
 	# build 28: --doorwalk: every door in the area opened from one side, and a body your size sent through it
 	if args.has("doorwalk"):
 		await _wait(90)
@@ -4952,7 +5014,9 @@ func _bake_nav() -> void:
 	if nav_busy or player == null:
 		return
 	var c: Vector3 = player.global_position
-	if Vector2(c.x - nav_center.x, c.z - nav_center.z).length() < 60.0:
+	# (build 31: rebaked sooner, a wider square, at twice the detail, round the valley's things as well as its buildings,
+	# and with its doorways open: the hunters used to treat every door as a wall)
+	if Vector2(c.x - nav_center.x, c.z - nav_center.z).length() < 40.0:
 		return
 	nav_busy = true
 	nav_center = c
@@ -4966,11 +5030,11 @@ func _bake_nav() -> void:
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.5
 	nm.agent_max_slope = 42.0
-	var R := 90.0
+	var R := 100.0
 	nm.filter_baking_aabb = AABB(Vector3(c.x - R, -200, c.z - R), Vector3(R * 2, 400, R * 2))
 	var src := NavigationMeshSourceGeometryData3D.new()
 	var f := PackedVector3Array()
-	var step := 2.0
+	var step := 1.0
 	var x := c.x - R
 	while x < c.x + R:
 		var z := c.z - R
@@ -4983,10 +5047,13 @@ func _bake_nav() -> void:
 			z += step
 		x += step
 	src.add_faces(f, Transform3D.IDENTITY)
-	for s in Game.region.solids:
-		if s[1] < c.x - R or s[0] > c.x + R or s[3] < c.z - R or s[2] > c.z + R:
+	var sols: Array = Game.region.solids
+	for si in sols.size():
+		var s: Array = sols[si]
+		if s[1] < c.x - R or s[0] > c.x + R or s[3] < c.z - R or s[2] > c.z + R or Doors.gone.has(si):
 			continue
 		src.add_faces(_box_faces(Vector3(s[0], s[4], s[2]), Vector3(s[1], s[5], s[3])), Transform3D.IDENTITY)
+	src.add_faces(NavProps.faces_in(get_tree(), Rect2(c.x - R, c.z - R, R * 2.0, R * 2.0)), Transform3D.IDENTITY)
 	nav_baking = nm
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _nav_done.bind(nm))
 
@@ -5038,7 +5105,7 @@ func _best_target() -> Dictionary:
 				best = {"k": "pocket", "o": n, "label": "Pickpocket: " + String(n.display_name)}
 			npc_dot = fwd.dot(to / d) if d > 0.01 else 1.0
 	for e in enemies:
-		var d: float = e.global_position.distance_to(pp)
+		var d: float = (e.body_pos() if e.dead else e.global_position).distance_to(pp)
 		if d >= bd:
 			continue
 		if e.dead and not e.looted:
@@ -5064,6 +5131,13 @@ func _best_target() -> Dictionary:
 		var d := to.length()
 		if d < 3.3 and d < bd + 0.5 and (d < 1.5 or fwd.dot(to / d) > 0.4):
 			best = {"k": "buggy", "o": buggy, "label": buggy.label()}
+	# build 31: something in your hands is set down (FIRE throws it); something loose in front of you is picked up
+	if carry and carry.held != null:
+		return {"k": "drop", "o": carry.held, "label": "Set it down  (FIRE to throw)"}
+	if carry and best.is_empty():
+		var lb := carry.aimed()
+		if lb != null:
+			best = {"k": "grab", "o": lb, "label": Carry.label_for(lb)}
 	return best
 
 func interact() -> void:
@@ -5087,6 +5161,8 @@ func interact() -> void:
 		"obj": objects.use(t.o)
 		"buggy": buggy.use()
 		"seat": player.sit(t.o)
+		"grab": carry.pick(t.o)
+		"drop": carry.drop()
 
 # what a dead enemy carries: caps, its own drops and rolls on the shared loot tables (data.js LOOT)
 func loot_for(type: String) -> Array:
@@ -5439,6 +5515,9 @@ func radio_tick(dt: float) -> void:
 # its LibriTTS voices, one speaker per character); anything else falls back to the device's text-to-speech.
 var voice_player: AudioStreamPlayer
 var _voice_re: RegEx
+# build 31: who is speaking now (a person in the world, whose mouth moves to it), or null
+var speaker: Node3D = null
+var carry: Carry
 
 static func voice_key(text: String) -> String:
 	var t := text
@@ -5457,7 +5536,19 @@ func speak(text: String, who: String) -> void:
 		voice_player = AudioStreamPlayer.new()
 		voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
 		voice_player.volume_db = 1.0
+		# (through its own bus, where it's listened to for the speaker's lips)
+		voice_player.bus = Face.voice_bus()
 		add_child(voice_player)
+	speaker = null
+	if dialog_npc != null and dialog_npc != self and dialog_id == who and dialog_npc is Node3D:
+		speaker = dialog_npc
+	else:
+		for n in npcs:
+			if is_instance_valid(n) and String(n.id) == who:
+				speaker = n
+				break
+	if speaker != null and speaker.has_method("body_for") and speaker == dialog_npc:
+		speaker.body_for(text)
 	var p := voice_path(text, who)
 	if ResourceLoader.exists(p):
 		DisplayServer.tts_stop()
@@ -6231,3 +6322,168 @@ func _b30_test() -> void:
 	for l in out:
 		print("B30TEST ", l)
 	get_tree().quit()
+
+# build 31: faces, bodies, things in your hands, and the hunters' map
+func _nav_quality(c: Vector3, n: int) -> String:
+	# paths between random points round c: how many run through something solid (a capsule swept along each leg)
+	var space := get_world_3d().direct_space_state
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.2
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var through := 0
+	var found := 0
+	var map := get_world_3d().navigation_map
+	for i in n:
+		var a := c + Vector3(rng.randf_range(-45, 45), 0, rng.randf_range(-45, 45))
+		var b := c + Vector3(rng.randf_range(-45, 45), 0, rng.randf_range(-45, 45))
+		a = NavigationServer3D.map_get_closest_point(map, a)
+		b = NavigationServer3D.map_get_closest_point(map, b)
+		var path := NavigationServer3D.map_get_path(map, a, b, true)
+		if path.size() < 2:
+			continue
+		found += 1
+		var bad := false
+		for k in path.size() - 1:
+			var p0: Vector3 = path[k] + Vector3.UP * 1.05
+			var p1: Vector3 = path[k + 1] + Vector3.UP * 1.05
+			q.transform = Transform3D(Basis(), p0)
+			q.motion = p1 - p0
+			var r := space.cast_motion(q)
+			if r[0] < 0.999:
+				bad = true
+				break
+		if bad:
+			through += 1
+	return "%d paths, %d through something solid" % [found, through]
+
+func _b31_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	# ---- faces: the people at Cinder Gap have mouths, blinks and brows; they turn their heads to you
+	await _tp(849.6, -44.0)
+	await _wait(40)
+	unpause.call()
+	var faces := 0
+	var mouths := 0
+	var looking := 0
+	var mags = null
+	for n in npcs:
+		if not is_instance_valid(n) or n.face == null or (n.global_position as Vector3).distance_to(player.global_position) > 60.0:
+			continue
+		faces += 1
+		if n.face.mouth != null and n.face.head.find_blend_shape_by_name("jaw") >= 0 and n.face.eyes and n.face.eyes.find_blend_shape_by_name("blink") >= 0:
+			mouths += 1
+		if String(n.id) == "mags_t":
+			mags = n
+	out.append("faces near: %d, with a working mouth, blink and brows: %d%s" % [faces, mouths, "" if faces > 0 and mouths == faces else " (fail)"])
+	if mags:
+		player.global_position = mags.global_position + Vector3(sin(mags.face_yaw), 0, cos(mags.face_yaw)) * 2.0
+		await _wait(40)
+		out.append("Mags turns her head to you: %s (weight %.2f)" % [str(mags.face.look.has_target), mags.face.look.w])
+		Face.force = Vector3(0.9, 0.2, 0.1)
+		await _wait(10)
+		out.append("her jaw opens to a voice: %.2f%s" % [mags.face.w_jaw, "" if mags.face.w_jaw > 0.5 else " (fail)"])
+		Face.force = Vector3(-1, -1, -1)
+		mags.talking = true
+		mags.body_for("No. Not a chance. Get out of my shop!")
+		out.append("a refusal: gesture %s, brows %.1f, listening %s" % [mags.gesture, mags.face.mood, mags.listen_anim])
+		mags.body_for("Yes, of course. Glad to help.")
+		out.append("an agreement: gesture %s" % mags.gesture)
+		mags.talking = false
+	# ---- the dead fall limp (out in the open)
+	await _tp(-100.0, 60.0)
+	await _wait(20)
+	unpause.call()
+	var fw: Vector3 = -player.cam.global_basis.z
+	fw.y = 0.0
+	fw = fw.normalized()
+	var at: Vector3 = player.global_position + fw * 5.0
+	var e = preload("res://scripts/enemy.gd").new()
+	add_child(e)
+	e.setup({"type": "raider", "x": at.x, "z": at.z, "y": Game.height(at.x, at.z), "hostile": false, "id": "rag31"}, Game.region.etypes["raider"])
+	enemies.append(e)
+	await _wait(15)
+	e.hit(9999.0, e.global_position + Vector3.UP * 1.3, fw)
+	for i in 15:
+		await _wait(10)
+		unpause.call()    # (a kill's XP can bring up the level screen)
+	var bp: Vector3 = e.body_pos()
+	out.append("a raider shot dead: limp %s; lying at %.2f m above the ground, %.1f m from where he stood" % [str(e.model.find_child("Ragdoll", true, false) != null), bp.y - Game.height(bp.x, bp.z), Vector2(bp.x - at.x, bp.z - at.z).length()])
+	# ---- picking things up: a crate lifted, carried, thrown; shot to pieces
+	var hv: Havoc = get_node_or_null("Havoc")
+	var rng := RandomNumberGenerator.new()
+	var cr: RigidBody3D = hv.make("crate", rng)
+	add_child(cr)
+	cr.global_position = player.global_position + fw * 1.6 + Vector3.UP * 0.4
+	await _wait(20)
+	carry.pick(cr)
+	await _wait(30)
+	var held_d: float = cr.global_position.distance_to(player.cam.global_position)
+	carry.drop(true)
+	await _wait(6)
+	out.append("a crate held %.1f m in front of you; thrown at %.1f m/s" % [held_d, cr.linear_velocity.length()])
+	var cr2: RigidBody3D = hv.make("crate", rng)
+	add_child(cr2)
+	cr2.global_position = player.global_position + fw * 3.0 + Vector3.UP * 0.3
+	await _wait(10)
+	for i in 5:
+		Havoc.shot(cr2, cr2.global_position, fw, 1.0)
+	await _wait(5)
+	out.append("a crate shot five times: broken %s" % str(not is_instance_valid(cr2)))
+	# ---- the hunters' map: through doors and round the valley's things
+	await _tp(-120.0, 80.0)
+	unpause.call()
+	nav_center = Vector3(1e6, 0, 0)
+	NavProps.off = true
+	_bake_nav()
+	for i in 200:
+		await get_tree().process_frame
+		if not nav_busy:
+			break
+	await _wait(5)
+	var before := _nav_quality(player.global_position, 60)
+	NavProps.off = false
+	nav_center = Vector3(1e6, 0, 0)
+	_bake_nav()
+	for i in 200:
+		await get_tree().process_frame
+		if not nav_busy:
+			break
+	await _wait(5)
+	out.append("Dustwell, hunters' paths, baked round the buildings only: " + before + "; round everything: " + _nav_quality(player.global_position, 60))
+	for l in out:
+		print("B31TEST ", l)
+	get_tree().quit()
+
+# (--facecam) the camera held on a face while its owner moves about: the head bone, not the feet
+func _facecam_follow(who_n: Node3D, fc: Camera3D, yaw: float) -> void:
+	var sk: Skeleton3D = who_n.model.find_child("Skeleton3D", true, false)
+	var hbi := sk.find_bone("Head") if sk else -1
+	for i in 2000:
+		await get_tree().process_frame
+		if not is_instance_valid(who_n) or not is_instance_valid(fc) or hbi < 0:
+			return
+		var hb: Vector3 = sk.global_transform * sk.get_bone_global_pose(hbi).origin + Vector3.UP * 0.07
+		var fy: float = who_n.model.global_rotation.y + yaw
+		var dv := Vector3(sin(fy), 0.02, cos(fy))
+		# (when they've turned their head to you, from where you stand: along their gaze)
+		if who_n.face and who_n.face.look and who_n.face.look.has_target and who_n.face.look.w > 0.5:
+			dv = (player.cam.global_position - hb).normalized().rotated(Vector3.UP, yaw)
+		fc.global_position = hb + dv * 0.75
+		fc.look_at(hb, Vector3.UP)
+		fc.current = true

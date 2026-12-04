@@ -366,6 +366,8 @@ static func blast(at: Vector3, r: float, dmg: float, col: Color, by_enemy: bool)
 			e.velocity += (dir + Vector3.UP * 0.4) * 6.0 * k
 			if e.get("bleed") != null:
 				e.bleed = [6.0, 4.0]
+	# (build 31: the ones it just killed are thrown by it too)
+	Ragdoll.blast(at, r * 1.3, clampf(dmg / 60.0, 0.6, 2.5))
 	for e in Game.main.enemies:
 		if is_instance_valid(e):
 			e.hear(at)

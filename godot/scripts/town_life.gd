@@ -138,6 +138,8 @@ func _tile(cx: int, cz: int) -> void:
 		if not r.intersects(sr):
 			continue
 		src.add_faces(Game.main._box_faces(Vector3(s[0], s[4], s[2]), Vector3(s[1], s[5], s[3])), Transform3D.IDENTITY)
+	# (build 31: and round the camps', the wrecks' and the yards' own things)
+	src.add_faces(NavProps.faces_in(get_tree(), r), Transform3D.IDENTITY)
 	nm.filter_baking_aabb = AABB(Vector3(cx * TILE - border, -400, cz * TILE - border), Vector3(TILE + border * 2.0, 800, TILE + border * 2.0))
 	_bake(key, nm, src)
 	# the town's own gathering places in this tile: the well, the notice board, the gaming tables

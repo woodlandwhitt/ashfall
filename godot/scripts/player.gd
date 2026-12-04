@@ -498,6 +498,12 @@ const SND := {"energy": "carbine"}
 func fire() -> void:
 	if fire_cd > 0.0 or reload_t > 0.0 or Game.hp <= 0:
 		return
+	# (build 31) with something in your hands, the trigger throws it
+	if Game.main and Game.main.carry and Game.main.carry.held != null:
+		Game.main.carry.drop(true)
+		fire_cd = 0.5
+		trigger = false
+		return
 	if holstered:
 		# pulling the trigger with it put away draws it first
 		toggle_holster()

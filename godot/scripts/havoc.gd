@@ -291,10 +291,70 @@ static func shot(c: Object, at: Vector3, dir: Vector3, force := 1.0) -> bool:
 	# enough to see: a can leaps away, a cone goes over and skids, a tyre lurches and rolls
 	var j := (2.5 + b.mass * 0.55) * force
 	b.apply_impulse(dir.normalized() * j + Vector3.UP * j * 0.35, at - b.global_position)
+	# build 31: a crate takes three or four rounds and comes apart
+	if String(b.get_meta("kind", "")) == "crate":
+		b.set_meta("hp", float(b.get_meta("hp", 3.5)) - force)
+		if float(b.get_meta("hp")) <= 0.0:
+			splinter(b, dir * 4.0)
 	return true
+
+# build 31: a crate broken: its boards flying, a puff of dust and splinters, gone in a while
+static func splinter(b: RigidBody3D, vel: Vector3) -> void:
+	if not is_instance_valid(b) or b.has_meta("broken"):
+		return
+	b.set_meta("broken", true)
+	var at := b.global_transform
+	var par := b.get_parent()
+	var wood := (inst._mat("crate", Color(0.5, 0.38, 0.24), 0.9) if inst else StandardMaterial3D.new())
+	var boards := [[Vector3(0, 0.26, 0), Vector3(0.55, 0.04, 0.55)], [Vector3(0, -0.26, 0), Vector3(0.55, 0.04, 0.55)],
+		[Vector3(0.26, 0, 0), Vector3(0.04, 0.5, 0.55)], [Vector3(-0.26, 0, 0), Vector3(0.04, 0.5, 0.55)],
+		[Vector3(0, 0, 0.26), Vector3(0.5, 0.5, 0.04)], [Vector3(0, 0, -0.26), Vector3(0.5, 0.5, 0.04)]]
+	for bd in boards:
+		# each side in two or three boards
+		var sz: Vector3 = bd[1]
+		var n := 2 + randi() % 2
+		for k in n:
+			var s := sz
+			var o: Vector3 = bd[0]
+			var long_ax := 0 if s.x > 0.3 else 2
+			if long_ax == 0:
+				s.z = sz.z / n
+				o.z += (k - (n - 1) * 0.5) * s.z
+			else:
+				s.x = maxf(sz.x / n, 0.04) if sz.x > 0.3 else sz.x
+				s.y = sz.y / n
+				o.y += (k - (n - 1) * 0.5) * s.y
+			var p := RigidBody3D.new()
+			p.mass = 0.6
+			p.collision_layer = 1
+			p.collision_mask = 1
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = s * 0.96
+			cs.shape = bs
+			p.add_child(cs)
+			var mi := MeshInstance3D.new()
+			mi.mesh = _box(s * 0.96)
+			mi.material_override = wood
+			p.add_child(mi)
+			par.add_child(p)
+			p.global_transform = at * Transform3D(Basis(), o)
+			var away := (p.global_position - at.origin).normalized()
+			p.linear_velocity = vel * 0.4 + away * randf_range(2.0, 4.5) + Vector3.UP * randf_range(1.0, 3.0)
+			p.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+			p.get_tree().create_timer(randf_range(14.0, 22.0)).timeout.connect(func():
+				if is_instance_valid(p):
+					p.queue_free())
+	if Game.main:
+		Game.main._puff(at.origin, Vector3.UP, Color(0.55, 0.45, 0.32, 0.8), 14, 2.5)
+	Sfx.play_at("x_rock0", at.origin, -2.0, randf_range(1.3, 1.6))
+	Sfx.play_at("p_thud1", at.origin, -4.0, 1.3)
+	b.queue_free()
 
 # a blast: everything in reach thrown outward and up, harder the closer it was
 static func blast(at: Vector3, r: float, force := 1.0) -> void:
+	# (build 31: and the dead lying near it)
+	Ragdoll.blast(at, r * 1.4, force)
 	if inst == null or not is_instance_valid(inst):
 		return
 	for b in inst.get_tree().get_nodes_in_group("havoc"):
@@ -304,6 +364,9 @@ static func blast(at: Vector3, r: float, force := 1.0) -> void:
 		if dd > r * 1.4:
 			continue
 		var k := (1.0 - dd / (r * 1.4)) * force
+		if String(rb.get_meta("kind", "")) == "crate" and dd < r * 0.7:
+			splinter(rb, (dv.normalized() + Vector3.UP) * 6.0 * k)
+			continue
 		rb.sleeping = false
 		rb.apply_impulse((dv.normalized() + Vector3.UP * 0.9) * rb.mass * 9.0 * k, Vector3(randf_range(-0.1, 0.1), 0.1, randf_range(-0.1, 0.1)))
 

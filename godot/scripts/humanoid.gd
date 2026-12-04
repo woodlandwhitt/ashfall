@@ -514,10 +514,11 @@ static func add_hat(root: Node3D, kind: String, col: Color) -> void:
 			dome.radius = 0.105
 			dome.height = 0.11
 			dome.is_hemisphere = true
-			add.call(dome, Vector3(0, 0.122, 0.0), Vector3.ZERO, Vector3(1, 1, 1.12))
+			# (build 31: up off the eyes: it sat down over the brows, and you couldn't see a face under it)
+			add.call(dome, Vector3(0, 0.148, -0.004), Vector3.ZERO, Vector3(1.02, 0.95, 1.12))
 			var visor := BoxMesh.new()
-			visor.size = Vector3(0.15, 0.01, 0.09)
-			add.call(visor, Vector3(0, 0.13, 0.135), Vector3(-0.15, 0, 0))
+			visor.size = Vector3(0.15, 0.01, 0.085)
+			add.call(visor, Vector3(0, 0.153, 0.13), Vector3(-0.22, 0, 0))
 		"helmet":
 			var dome := SphereMesh.new()
 			dome.radius = 0.125

@@ -20,6 +20,9 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"Watch their faces: people nod when they agree, shake their heads when they won't, and fold their arms when you've annoyed them.",
+	"Crates and barrels can be picked up with USE, and thrown with FIRE. A crate thrown hard enough breaks over a raider.",
+	"Crates splinter when shot. Whatever was hiding behind one isn't any more.",
 	"You can hear what you're standing on: grit, boards, concrete and deck plate all land differently.",
 	"Once Stillwater's water runs clean, Mara Lind might put down her nets and pick up a rifle.",
 	"Tumbleweeds roll the way the wind blows, and the harder it blows the more of them there are.",

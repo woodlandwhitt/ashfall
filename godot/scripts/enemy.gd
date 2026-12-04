@@ -452,6 +452,12 @@ func die(dir: Vector3) -> void:
 	if lt:
 		lt.active = false
 	velocity = Vector3.ZERO
+	# build 31: a person goes limp and falls the way the shot or the blast sent them (a robot, a beast, keeps its fall)
+	if ap and not def.get("robot", false) and not quad and _limp(dir):
+		Game.on_kill(type, eid)
+		if you_hit or not town_hit:
+			Game.add_xp(int(def.get("xp", 40)) if def.get("xp") != null else 40)
+		return
 	if ap:
 		ap.active = true
 		ap.speed_scale = 1.0
@@ -888,6 +894,10 @@ func _face(p: Vector3, d: float) -> void:
 	var to := p - global_position
 	face_yaw = lerp_angle(face_yaw, atan2(to.x, to.z), 1.0 - exp(-8.0 * d))
 
+var _stuck_t := 0.0
+var _stuck_p := Vector3.ZERO
+var _side_t := 0.0
+var _side_v := Vector3.ZERO
 func _move_to(p: Vector3, spd: float, d: float) -> float:
 	var next := p
 	if Game.nav_ready:
@@ -902,6 +912,19 @@ func _move_to(p: Vector3, spd: float, d: float) -> float:
 	if to.length() < 0.05:
 		return 0.0
 	var v := to.normalized() * spd
+	# build 31: stuck (on a corner, a rock, another of them): a step to the side and a fresh path
+	_stuck_t += d
+	if _stuck_t > 1.0:
+		var moved := Vector2(global_position.x - _stuck_p.x, global_position.z - _stuck_p.z).length()
+		if moved < 0.3 * spd and spd > 0.8:
+			_side_t = 0.7
+			_side_v = Vector3(-to.z, 0, to.x).normalized() * (1.0 if randf() < 0.5 else -1.0)
+			repath = 0.0
+		_stuck_t = 0.0
+		_stuck_p = global_position
+	if _side_t > 0.0:
+		_side_t -= d
+		v = (_side_v * 0.8 + to.normalized() * 0.3).normalized() * spd
 	# keep a little room between pack members
 	for e in Game.main.enemies:
 		if e != self and is_instance_valid(e) and not e.dead:
@@ -940,3 +963,29 @@ func _attack(dist: float, moving := 0.0) -> void:
 			Havoc.shot(mh.collider, mh.position, to - from, 0.8)
 	if hit_it:
 		_deal(dmg * randf_range(0.7, 1.1))
+
+func _limp(dir: Vector3) -> bool:
+	# the body as it stood the moment they were hit; then the physics has it
+	ap.active = false
+	var push := 2.2 + randf() * 1.6
+	var d := dir
+	if d.length() < 0.1 or absf(d.normalized().y) > 0.9:
+		# (a blast below them, or no direction: away from you, and up)
+		d = (global_position - Game.player.global_position) if Game.player else Vector3.BACK
+		d.y = 0.0
+		push = 4.5
+	return Ragdoll.go(model, d.normalized() + Vector3.UP * 0.15, push)
+
+# where the body is: a limp one may have rolled or been thrown from where they fell
+func body_pos() -> Vector3:
+	if model == null:
+		return global_position
+	var sim := model.find_child("Ragdoll", true, false)
+	if sim:
+		var pv := sim.get_node_or_null("PB_pelvis") as Node3D
+		if pv:
+			return pv.global_position
+	var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk and dead and ap and not ap.active and sk.find_bone("pelvis") >= 0:
+		return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("pelvis")).origin
+	return global_position

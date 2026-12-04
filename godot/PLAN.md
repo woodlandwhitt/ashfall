@@ -487,7 +487,31 @@ Keep every existing quest and line, then deepen them:
    pattern to the horizon), rock sampled across a slope's face (no streaks down cliffs) and laid in bands, washes
    down the slopes and gravel at their feet, roads cracked and crumbling at the edges; the terrain, water and tree
    shaders' noise without sin() (blocks on phones). `--b30test`.
-29. **godot-31:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+29. **godot-31:** *Status: shipped as patches (to builds 30, 29 and 28).* **Faces, bodies, and things in your hands.**
+   **Faces** (`scripts/face.gd`): the stock heads have no face rig, so one is made when a person loads: blend
+   shapes cut into the head mesh itself (`jaw`: the chin and lower lip turned down about a hinge behind the mouth;
+   `wide` and `round`: the corners drawn out or in), a lid shape on the eyes (`blink`) and two on the brows
+   (`raise`, `frown`), and a thin shell over the lips whose shader draws the open mouth: the dark gap, the upper
+   teeth and the tongue, opening with the jaw. **The mouth follows the voice:** every spoken line plays through a
+   `Voice` bus with a spectrum analyser, and the speaker's jaw, width and rounding are driven each frame by the
+   energy in three bands (vowel body, front vowels, sibilants), smoothed, so the lips move with the actual words
+   and close on the pauses. Everyone blinks (every 2 to 5 s). **Heads turn** (`Face.HeadLook`, a skeleton
+   modifier): the neck and head turn toward you in conversation, when you walk up close in front of someone, and
+   now and then from a companion; limits keep it human. **Body language in dialogue** (`NPC.body_for`): a line
+   that starts yes/sure/thanks nods; no/never/won't shakes the head; the angry ones (get out, back off, two
+   exclamations) frown and fold their arms to listen; a question lifts the brows; they gesture while talking and
+   stand to listen while you choose. **Ragdolls** (`scripts/ragdoll.gd`): the dead go limp (a PhysicalBone3D body
+   per bone: pelvis, spine, head, arms, legs; cone joints, hinged knees and elbows), knocked the way the shot was
+   going; blasts throw them. Six at a time; older ones are frozen as they lie. Loot is at the body, wherever it
+   fell. **Things in your hands** (`scripts/carry.gd`): crates, barrels and the other loose props can be
+   picked up (USE), carried on a spring in front of you, set down, or thrown (FIRE); a throw hurts what it hits,
+   and a crate thrown hard enough breaks. **Crates break:** shot, blown up or smashed, they splinter into boards
+   that tumble and settle. **The hunters' map:** the navmesh is baked round everything solid (the kit's walls,
+   rubble, wrecks and furniture: `NavProps`), not only buildings; open doors' leaves are left out, the grid is
+   1 m (was 2), the patch is 200 m and rebaked after 40 m. Measured at Dustwell, 60 random paths: 6 to 8 ran through
+   something solid before, 0 after. Hunters that stall (less than a third of their pace for a second) step aside
+   and repath. `--b31test`, `--ragtest`, `--facecam`.
+30. **godot-32:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

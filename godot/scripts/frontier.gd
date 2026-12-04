@@ -3022,6 +3022,7 @@ class Kit:
 		var body := StaticBody3D.new()
 		body.name = "Body"
 		body.collision_layer = 1
+		body.add_to_group("nav_props")      # (build 31: walked round, not through)
 		root.add_child(body)
 		for c in cols:
 			var cs := CollisionShape3D.new()
