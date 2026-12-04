@@ -4,7 +4,7 @@
 //   mode 4  bark (palisade logs, posts)               mode 5  cast concrete, stained and cracked
 //   mode 6  a tower's concrete face with its rows of empty windows
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, specular_disabled;
 
 uniform int mode = 0;
 uniform vec3 base : source_color = vec3(0.52, 0.4, 0.28);

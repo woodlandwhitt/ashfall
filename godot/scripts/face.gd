@@ -396,6 +396,8 @@ func _bs(mi: MeshInstance3D, shape: String, w: float) -> void:
 
 func speaking() -> bool:
 	var m = Game.main
+	if m != null and m.get("chatter") != null and m.chatter.voicing(who):
+		return true
 	return m != null and m.speaker == who and m.voice_player != null and m.voice_player.playing
 
 func _process(d: float) -> void:

@@ -20,6 +20,8 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"Stand near two people talking and listen. Some of what you overhear is worth following up.",
+	"Neon by a door means somebody's open late.",
 	"Watch their faces: people nod when they agree, shake their heads when they won't, and fold their arms when you've annoyed them.",
 	"Crates and barrels can be picked up with USE, and thrown with FIRE. A crate thrown hard enough breaks over a raider.",
 	"Crates splinter when shot. Whatever was hiding behind one isn't any more.",

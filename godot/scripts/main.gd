@@ -184,6 +184,10 @@ func _ready() -> void:
 	carry = Carry.new()
 	add_child(carry)
 	carry.setup(self)
+	# build 32: the towns talking among themselves
+	chatter = Chatter.new()
+	add_child(chatter)
+	chatter.setup(self)
 	if not Game.interior():
 		buggy = Buggy.new()
 		add_child(buggy)
@@ -559,13 +563,43 @@ func wake_spot() -> Vector2:
 
 # people belonging to a chunk come and go with it; the dead stay dead
 func _spawn_chunk(k: String) -> void:
+	var pt0 := Time.get_ticks_usec()
 	objects.spawn_chunk(k)
+	Prof.add("objects", Time.get_ticks_usec() - pt0)
+	pt0 = Time.get_ticks_usec()
+	_spawn_people(k)
+	Prof.add("people", Time.get_ticks_usec() - pt0)
+
+# (build 32) the people of a piece of the map come in one a frame: a whole town's worth in one frame was up to 80 ms
+var _people_q: Array = []
+var people_sync := false
+func _spawn_people(k: String) -> void:
+	if people_sync:
+		_spawn_people_now(k)
+		return
 	for it in people.get(k, []):
+		_people_q.append([k, it])
+
+func _people_tick() -> void:
+	if _people_q.is_empty():
+		return
+	var e = _people_q.pop_front()
+	if chunks.loaded.has(String(e[0])):
+		var pt0 := Time.get_ticks_usec()
+		_spawn_one(e[1])
+		Prof.add("spawn_" + String(e[1][0]), Time.get_ticks_usec() - pt0)
+
+func _spawn_people_now(k: String) -> void:
+	for it in people.get(k, []):
+		_spawn_one(it)
+
+func _spawn_one(it: Array) -> void:
+	if true:
 		var i: int = it[1]
 		if it[0] == "n":
 			var d: Dictionary = Game.region.npcs[i]
 			if live_npc.has(i) or Game.flags.has("npcDead_" + String(Game.region.npcs[i].id)) or not Game.flag_allowed(d):
-				continue
+				return
 			var n = preload("res://scripts/npc.gd").new()
 			add_child(n)
 			n.setup(d)
@@ -575,9 +609,9 @@ func _spawn_chunk(k: String) -> void:
 		else:
 			var d: Dictionary = Game.region.enemies[i]
 			if live_enemy.has(i) or Game.dead.has(str(i)) or Game.killed.has(String(d.get("id", "-"))) or not Game.spawn_allowed(d):
-				continue
+				return
 			if not Game.region.etypes.has(d.type) or not (ResourceLoader.exists(Game.char_path("enemy_" + d.type + ".glb")) or preload("res://scripts/enemy.gd").PEOPLE.has(String(d.type))):
-				continue
+				return
 			var e = preload("res://scripts/enemy.gd").new()
 			add_child(e)
 			e.setup(d, Game.region.etypes[d.type])
@@ -688,7 +722,7 @@ func recruit(id: String, silent := false) -> void:
 			Game.start("good_boy")
 	if not silent:
 		Game.banner("COMPANION", String(c.n) + " joins you")
-		Sfx.play("o_quest")
+		Sfx.cue("q_new")
 	Game.check_quests()
 
 # loyal companions hit harder and take more punishment
@@ -1086,8 +1120,11 @@ func npc_died(e) -> void:
 func refresh_spawns() -> void:
 	if chunks == null:
 		return
+	# (whoever a quest just called up comes at once: a handful, and the quest may look for them straight away)
+	people_sync = true
 	for k in chunks.loaded_keys():
 		_spawn_chunk(k)
+	people_sync = false
 
 # a flag changed: people whose story says they've gone, go (unless they're talking to you or in a fight), and
 # anybody who should now be here appears
@@ -1268,6 +1305,8 @@ func _test_hooks() -> void:
 		await _b30_test()
 	if args.has("b31test"):
 		await _b31_test()
+	if args.has("b32test"):
+		await _b32_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1445,6 +1484,10 @@ func _test_hooks() -> void:
 		await _cell_test(int(args.celltest) if String(args.celltest) != "" else 1)
 	if args.has("perf"):
 		await _perf_report()
+	# build 32: --hitch=x0,z0,x1,z1[,speed]: run that line and report the slow frames and what was in them
+	if args.has("hitch"):
+		await _hitch(String(args.hitch))
+		get_tree().quit()
 	if args.has("pip"):
 		Game.discover("dustwell")
 		Game.give("magnum", 1)
@@ -1541,6 +1584,9 @@ func _test_hooks() -> void:
 			Homes.move_in(hv[0], hv[2])
 		Game.caps -= 99999
 		Game.caps = maxi(Game.caps, 25)
+		# build 32: --roomshots=DIR: the house from its middle, all the way round, and from each corner
+		if args.has("roomshots"):
+			_room_shots(hv[0], String(args.roomshots))
 	if args.has("homescreen"):
 		# --homescreen=cinder[:up|furn|res] opens a house's ledger for a screenshot
 		await _wait(5)
@@ -1559,6 +1605,44 @@ func _test_hooks() -> void:
 			env.tonemap_white = float(args.white)
 	if args.has("tod"):
 		Game.time = float(args.tod)
+	# build 32: --hide=pat[,pat]: every node whose name matches is hidden a moment after loading (finding what draws what)
+	if args.has("hide"):
+		get_tree().create_timer(1.0, false).timeout.connect(func():
+			var n_hid := 0
+			# a number: that one of main's own children, in order
+			for pat in String(args.hide).split(","):
+				if pat.is_valid_int():
+					var ch := get_child(int(pat))
+					if ch is Node3D:
+						(ch as Node3D).visible = false
+						print("HID ", ch.name, " ", ch.get_class())
+					continue
+				for nd in get_tree().root.find_children(pat, "Node3D", true, false):
+					(nd as Node3D).visible = false
+					n_hid += 1
+			print("HIDDEN ", n_hid))
+	if args.has("listchunk"):
+		get_tree().create_timer(1.5, false).timeout.connect(func():
+			var ch3 := get_child(3)
+			var seen := {}
+			for c in ch3.get_children():
+				for d in [c] + c.get_children():
+					var key: String = d.get_class() + " " + String(d.name).left(12)
+					if d is MultiMeshInstance3D and (d as MultiMeshInstance3D).multimesh:
+						var mm := (d as MultiMeshInstance3D).multimesh
+						key += " mm n=%d aabb=%s" % [mm.instance_count, str(mm.mesh.get_aabb().size.snapped(Vector3.ONE * 0.01)) if mm.mesh else "-"]
+					seen[key] = int(seen.get(key, 0)) + 1
+			for k in seen:
+				print("CHUNKKID ", k, " x", seen[k]))
+	if args.has("listtop"):
+		get_tree().create_timer(1.5, false).timeout.connect(func():
+			for c in get_children():
+				print("TOP ", c.name, " ", c.get_class(), " ", c.get_child_count()))
+	# --list3d=pat: the names and classes of what matches, with where it is
+	if args.has("list3d"):
+		get_tree().create_timer(1.0, false).timeout.connect(func():
+			for nd in get_tree().root.find_children(String(args.list3d), "Node3D", true, false):
+				print("LIST3D ", nd.name, " ", nd.get_class(), " ", (nd as Node3D).global_position.snapped(Vector3.ONE)))
 	# build 26: --eclipse=solar|lunar[:progress 0..1] (0.5 the dark middle)
 	if args.has("eclipse"):
 		var ea := String(args.eclipse).split(":")
@@ -1753,7 +1837,7 @@ func _test_hooks() -> void:
 			fc.look_at(hb, Vector3.UP)
 			fc.current = true
 			player.global_position = who_n.global_position + Vector3(sin(fy), 0, cos(fy)) * 2.0
-			_facecam_follow(who_n, fc, deg_to_rad(float(fa[4]) if fa.size() > 4 else 0.0))
+			_facecam_follow(who_n, fc, deg_to_rad(float(fa[4]) if fa.size() > 4 else 0.0), float(fa[6]) if fa.size() > 6 else 0.75, float(fa[7]) if fa.size() > 7 else 0.0)
 	# build 31: --ragtest[=kind]: a raider put in front of you and killed (kind: shot, blast); the frames after show the fall
 	if args.has("ragtest"):
 		await _wait(30)
@@ -1806,6 +1890,12 @@ func _test_hooks() -> void:
 			ids = String(args.only).split(",")
 		var sc := Camera3D.new()
 		add_child(sc)
+		# --wide: the view opened out (and the HUD off) to see where both hands are, even off the edge
+		if args.has("pullz"):
+			Viewmodel.PULL_Z = float(args.pullz)
+		if args.has("wide"):
+			Quality.fov = float(args.wide) if String(args.wide).is_valid_float() else 110.0
+			hud.visible = false
 		for wid in ids:
 			Game.give(wid, 1)
 			Game.weapon = wid
@@ -1819,6 +1909,10 @@ func _test_hooks() -> void:
 			if gt != null and is_instance_valid(gt):
 				var hl: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
 				print("GUNAUDIT %s support hand %.3f m from its target" % [wid, hl.distance_to((gt as Node3D).global_position)])
+				var cmx: Transform3D = player.cam.global_transform.affine_inverse()
+				print("GUNAUDIT2 %s l_tgt %s r_tgt %s muzzle %s gun-scale %s" % [wid, str(cmx * (gt as Node3D).global_position), str(cmx * player.vm.r_tgt.global_position), str(cmx * player.vm.muzzle.global_position), str(player.vm.gun.global_basis.get_scale())])
+			if args.has("fponly"):
+				continue
 			sc.global_position = gp - player.cam.global_basis.x * 0.9 + player.cam.global_basis.y * 0.15
 			sc.look_at(gp, Vector3.UP)
 			sc.fov = 40.0
@@ -1828,7 +1922,11 @@ func _test_hooks() -> void:
 			get_viewport().get_texture().get_image().save_png(String(args.gunaudit) + "/side_" + wid + ".png")
 			# (build 30) close in on each hand, from its outside and from below
 			var hl2: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
-			var shots := [["rhand_out", gp + player.cam.global_basis.x * 0.28 + player.cam.global_basis.y * 0.05, gp],
+			var cb: Basis = player.cam.global_basis
+			var c0: Vector3 = player.cam.global_position
+			var shots := [["back", c0 + cb * Vector3(0.25, 0.32, 0.5), c0 + cb * Vector3(0.08, -0.25, -0.45)],
+				["under", c0 + cb * Vector3(-0.55, -0.5, -0.35), c0 + cb * Vector3(0.1, -0.28, -0.45)],
+				["rhand_out", gp + player.cam.global_basis.x * 0.28 + player.cam.global_basis.y * 0.05, gp],
 				["rhand_in", gp - player.cam.global_basis.x * 0.3 - player.cam.global_basis.z * 0.1, gp],
 				["lhand_below", hl2 - player.cam.global_basis.y * 0.3 - player.cam.global_basis.x * 0.1, hl2],
 				["lhand_out", hl2 - player.cam.global_basis.x * 0.3, hl2]]
@@ -1900,6 +1998,14 @@ func _perf_report() -> void:
 	print("PERF draw-surfaces ", groups)
 	print("PERF triangles ", tris)
 	print("PERF engine draw calls ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " objects ", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), " primitives ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var lights := 0
+	var shadowed := 0
+	for l in find_children("*", "Light3D", true, false):
+		if (l as Light3D).is_visible_in_tree() and (l as Node3D).global_position.distance_to(cam.global_position) < 60.0 and not l is DirectionalLight3D:
+			lights += 1
+			if (l as Light3D).shadow_enabled:
+				shadowed += 1
+	print("PERF lights within 60 m ", lights, " casting shadows ", shadowed)
 	print("PERF chunks loaded ", chunks.count(), " characters ", npcs.size() + enemies.size(), " physics bodies active ", enemies.filter(func(e): return e.global_position.distance_to(player.global_position) < 90.0).size())
 
 func _wait(n: int) -> void:
@@ -5030,22 +5136,49 @@ func _bake_nav() -> void:
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.5
 	nm.agent_max_slope = 42.0
-	var R := 100.0
+	# (build 32: 160 m and a 2 m ground grid, simpler polygons: the 200 m square on a 1 m grid made a navmesh so fine
+	# that putting it on the map took a quarter of a second, a stall every 40 m; build 31)
+	var R := 80.0
+	nm.edge_max_error = 2.0
+	nm.detail_sample_distance = 10.0
+	nm.detail_sample_max_error = 2.0
+	nm.region_merge_size = 40.0
 	nm.filter_baking_aabb = AABB(Vector3(c.x - R, -200, c.z - R), Vector3(R * 2, 400, R * 2))
 	var src := NavigationMeshSourceGeometryData3D.new()
 	var f := PackedVector3Array()
-	var step := 1.0
-	var x := c.x - R
-	while x < c.x + R:
-		var z := c.z - R
-		while z < c.z + R:
-			var a := Vector3(x, Game.height(x, z), z)
-			var b := Vector3(x + step, Game.height(x + step, z), z)
-			var d := Vector3(x, Game.height(x, z + step), z + step)
-			var e := Vector3(x + step, Game.height(x + step, z + step), z + step)
+	var step := 2.0
+	# (build 32) the ground's heights read once per post, not four times per square, and a few rows a frame: the
+	# whole 200 m square at once was 160,000 height lookups in one frame, a hitch every 40 m you walked
+	var n := int(R * 2.0 / step) + 1
+	var prev := PackedFloat32Array()
+	var cur := PackedFloat32Array()
+	prev.resize(n)
+	cur.resize(n)
+	var x0 := c.x - R
+	var z0 := c.z - R
+	for k in n:
+		prev[k] = Game.height(x0, z0 + k * step)
+	var t0 := Time.get_ticks_usec()
+	for i in range(1, n):
+		var x := x0 + i * step
+		for k in n:
+			cur[k] = Game.height(x, z0 + k * step)
+		for k in n - 1:
+			var z := z0 + k * step
+			var a := Vector3(x - step, prev[k], z)
+			var b := Vector3(x, cur[k], z)
+			var d := Vector3(x - step, prev[k + 1], z + step)
+			var e := Vector3(x, cur[k + 1], z + step)
 			f.append_array([a, b, d, b, e, d])
-			z += step
-		x += step
+		var sw := prev
+		prev = cur
+		cur = sw
+		if Time.get_ticks_usec() - t0 > 2500:
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+			if not is_inside_tree() or player == null:
+				nav_busy = false
+				return
 	src.add_faces(f, Transform3D.IDENTITY)
 	var sols: Array = Game.region.solids
 	for si in sols.size():
@@ -5071,7 +5204,9 @@ func _nav_done(nm: NavigationMesh) -> void:
 	nav_baking = null
 	if not is_inside_tree():
 		return
+	var pt0 := Time.get_ticks_usec()
 	nav_region.navigation_mesh = nm
+	Prof.add("nav_set", Time.get_ticks_usec() - pt0)
 	Game.nav_ready = true
 	nav_busy = false
 
@@ -5332,7 +5467,7 @@ func broadcast(k: String) -> void:
 		Game.flags["heard"] = []
 	if not Game.flags.heard.has(k):
 		Game.flags.heard.append(k)
-	Sfx.play("o_quest")
+	Sfx.cue("q_update")
 	hud.screens.open_term(String(r.h), String(r.t))
 	speak(String(r.t), String(r.get("who", "overseer")))
 
@@ -5518,6 +5653,7 @@ var _voice_re: RegEx
 # build 31: who is speaking now (a person in the world, whose mouth moves to it), or null
 var speaker: Node3D = null
 var carry: Carry
+var chatter: Chatter
 
 static func voice_key(text: String) -> String:
 	var t := text
@@ -5531,6 +5667,7 @@ static func voice_key(text: String) -> String:
 func voice_path(text: String, who: String) -> String:
 	return "res://voice/%s/%s.ogg" % [who, voice_key(text)]
 
+const ANIMALS := ["biscuit", "dog", "brahmin", "mutt"]
 func speak(text: String, who: String) -> void:
 	if voice_player == null:
 		voice_player = AudioStreamPlayer.new()
@@ -5549,6 +5686,16 @@ func speak(text: String, who: String) -> void:
 				break
 	if speaker != null and speaker.has_method("body_for") and speaker == dialog_npc:
 		speaker.body_for(text)
+	# (build 32) a dog doesn't talk: what Biscuit "says" is what she does, read, not spoken. A bark or a whine instead
+	if who in ANIMALS:
+		DisplayServer.tts_stop()
+		voice_player.stop()
+		var low := text.to_lower()
+		if "bark" in low or "growl" in low:
+			Sfx.play("o_bark1", -4.0)
+		else:
+			Sfx.play("o_bark2", -13.0, 1.15)
+		return
 	var p := voice_path(text, who)
 	if ResourceLoader.exists(p):
 		DisplayServer.tts_stop()
@@ -5675,11 +5822,19 @@ func _spur_ambience(d: float) -> void:
 	spur_crowd.volume_db = linear_to_db(maxf(0.0001, spur_mix * 0.22))
 
 func _process(d: float) -> void:
+	if not Signs.flicker.is_empty():
+		Signs.tick(d)
 	if player == null or hud == null:
 		return
+	# people of newly loaded ground, one a frame (all of them while the loading screen hides it)
+	var lsv := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
+	for i in (_people_q.size() if lsv else 1):
+		_people_tick()
 	_spur_ambience(d)
 	_forgive_tick(d)
+	var pt0 := Time.get_ticks_usec()
 	_bake_nav()
+	Prof.add("nav", Time.get_ticks_usec() - pt0)
 	disc_t -= d
 	if disc_t <= 0.0:
 		disc_t = 1.0
@@ -5692,7 +5847,9 @@ func _process(d: float) -> void:
 		auto_t -= 1.0
 		if auto_t <= 0.0 and not in_dialog() and Game.hp > 0:
 			auto_t = 180.0
+			var ps0 := Time.get_ticks_usec()
 			Game.save_game("auto")
+			Prof.add("autosave", Time.get_ticks_usec() - ps0)
 	var t := _best_target()
 	hud.set_prompt("" if t.is_empty() else "[USE] " + String(t.label))
 	# whatever hostile is under the crosshair gets its name and health shown
@@ -6471,19 +6628,270 @@ func _b31_test() -> void:
 	get_tree().quit()
 
 # (--facecam) the camera held on a face while its owner moves about: the head bone, not the feet
-func _facecam_follow(who_n: Node3D, fc: Camera3D, yaw: float) -> void:
+func _facecam_follow(who_n: Node3D, fc: Camera3D, yaw: float, dist := 0.75, drop := 0.0) -> void:
 	var sk: Skeleton3D = who_n.model.find_child("Skeleton3D", true, false)
 	var hbi := sk.find_bone("Head") if sk else -1
 	for i in 2000:
 		await get_tree().process_frame
 		if not is_instance_valid(who_n) or not is_instance_valid(fc) or hbi < 0:
 			return
-		var hb: Vector3 = sk.global_transform * sk.get_bone_global_pose(hbi).origin + Vector3.UP * 0.07
+		var hb: Vector3 = sk.global_transform * sk.get_bone_global_pose(hbi).origin + Vector3.UP * 0.07 - Vector3.UP * drop
 		var fy: float = who_n.model.global_rotation.y + yaw
 		var dv := Vector3(sin(fy), 0.02, cos(fy))
 		# (when they've turned their head to you, from where you stand: along their gaze)
 		if who_n.face and who_n.face.look and who_n.face.look.has_target and who_n.face.look.w > 0.5:
 			dv = (player.cam.global_position - hb).normalized().rotated(Vector3.UP, yaw)
-		fc.global_position = hb + dv * 0.75
+		if dist > 1.0:
+			dv = Vector3(sin(fy), 0.1, cos(fy)).normalized()
+		fc.global_position = hb + dv * dist
 		fc.look_at(hb, Vector3.UP)
 		fc.current = true
+
+# build 32: shots that move what they hit, hands on guns, homes and interiors, the people talking among themselves
+func _b32_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	await _tp(-100.0, 60.0)
+	await _wait(20)
+	unpause.call()
+	# ---- a cone and a bucket in front of you, shot: they go
+	var hv: Havoc = get_node_or_null("Havoc")
+	var rng := RandomNumberGenerator.new()
+	Game.give("pipe_pistol", 1)
+	Game.give("ammo_9", 50)
+	Game.weapon = "pipe_pistol"
+	player.weapon_changed()
+	await _wait(20)
+	for kind in ["cone", "bucket", "tyre"]:
+		var b: RigidBody3D = hv.make(kind, rng)
+		add_child(b)
+		var fw: Vector3 = -player.cam.global_basis.z
+		var p: Vector3 = player.cam.global_position + fw * 3.0
+		p.y = Game.height(p.x, p.z) + 0.05
+		b.global_position = p
+		await _wait(30)
+		var p0 := b.global_position
+		player.cam.look_at(b.global_position + Vector3.UP * 0.12)
+		player.pitch = player.cam.rotation.x
+		await _wait(3)
+		Game.mag = 8
+		player.fire_cd = 0.0
+		player.fire()
+		await _wait(40)
+		out.append("a %s shot: moved %.2f m%s" % [kind, b.global_position.distance_to(p0), "" if b.global_position.distance_to(p0) > 0.3 else " (fail)"])
+		b.queue_free()
+	# and the ones lying about the town, as they were put down
+	var s0: Array = Frontier.SITES[Frontier.SITES.keys()[0]]
+	await _tp(float(s0[0]) + 5.0, float(s0[1]) + 5.0)
+	await _wait(60)
+	unpause.call()
+	var found: Array = []
+	for b in get_tree().get_nodes_in_group("havoc"):
+		if b is RigidBody3D and String(b.get_meta("kind", "")) in ["cone", "bucket", "tyre"] and (b as Node3D).global_position.distance_to(player.global_position) < 400.0:
+			found.append(b)
+	found.sort_custom(func(a, c): return a.global_position.distance_to(player.global_position) < c.global_position.distance_to(player.global_position))
+	var moved := 0
+	for b in found.slice(0, 4):
+		var bp: Vector3 = b.global_position
+		player.global_position = bp + Vector3(2.5, 0.0, 0.0)
+		player.global_position.y = Game.height(player.global_position.x, player.global_position.z) + 0.1
+		await _wait(20)
+		bp = b.global_position
+		player.cam.look_at(bp + Vector3.UP * 0.1)
+		player.pitch = player.cam.rotation.x
+		player.yaw = player.cam.global_rotation.y
+		await _wait(3)
+		Game.mag = 8
+		player.fire_cd = 0.0
+		player.fire()
+		await _wait(40)
+		var d: float = b.global_position.distance_to(bp)
+		if d > 0.2:
+			moved += 1
+		out.append("the %s at %s: shot, moved %.2f m (frozen %s, sleeping %s, layer %d)" % [String(b.get_meta("kind", "")), str(bp.snapped(Vector3.ONE * 0.1)), d, str(b.freeze), str(b.sleeping), b.collision_layer])
+	out.append("loose things in town shot and sent moving: %d of %d%s" % [moved, mini(4, found.size()), "" if moved >= mini(3, found.size()) else " (fail)"])
+	# ---- the towns talking: Tamsin and Cass, and what you overhear
+	await _tp(-104.0, 97.0)
+	await _wait(60)
+	unpause.call()
+	Game.time = 0.5
+	var ch: Chatter = chatter
+	var cv: Dictionary = {}
+	for c in Chatter.convos():
+		if String(c.id) == "dw_walt":
+			cv = c
+	var ta = ch._npc("tamsin")
+	var ca = ch._npc("cass")
+	out.append("people with things to say to each other: %d conversations, %d lines" % [Chatter.convos().size(), Chatter.convos().reduce(func(n, c): return n + (c.lines as Array).size(), 0)])
+	if ta and ca and not cv.is_empty():
+		for i in 120:
+			if ch._free(ta) and ch._free(ca):
+				break
+			await _wait(5)
+		ch.start(cv, ta, ca)
+		var t0 := Time.get_ticks_msec()
+		var voiced := 0
+		var lips := 0.0
+		while not ch.live.is_empty() and Time.get_ticks_msec() - t0 < 120000:
+			player.global_position = (ta.global_position + ca.global_position) * 0.5 + Vector3(2.0, 0.3, 0.0)
+			if ch.player3.playing:
+				voiced = maxi(voiced, ch.log_lines.size())
+				for n in [ta, ca]:
+					if n.face:
+						lips = maxf(lips, n.face.w_jaw)
+			await get_tree().process_frame
+		out.append("Tamsin and Cass met (%.1f m apart) and talked: %d lines, %d heard, voiced %s, lips moving %s%s" % [ta.global_position.distance_to(ca.global_position), ch.log_lines.size(), ch.heard_n, str(voiced > 0), str(lips > 0.05),
+			"" if ch.log_lines.size() == (cv.lines as Array).size() else " (fail)"])
+		out.append("overheard: Walt's Crate started %s%s" % [str(Game.known("walts_crate")), "" if Game.known("walts_crate") else " (fail)"])
+	else:
+		out.append("Tamsin and Cass: not found (fail)")
+	# ---- the three overheard quests' places: on open ground, reachable
+	for pid in ["walt_floor", "hw_wagon", "lr_dropbox"]:
+		for wp in Game.STORY.get("world_points", []):
+			if String(wp.id) == pid:
+				var gx := float(wp.x)
+				var gz := float(wp.z)
+				out.append("%s at (%d, %d): ground %.1f, indoors %s" % [pid, int(gx), int(gz), Game.height(gx, gz), str(Frontier.indoors(gx, gz))])
+	# ---- quest cues one at a time
+	await _wait(200)
+	var q0: int = Sfx.cue_played
+	Sfx.cue("q_new")
+	Sfx.cue("q_new")
+	Sfx.cue("q_update")
+	Sfx.cue("q_new")
+	await _wait(240)
+	out.append("three quests and an update at once: the new-quest sound played %d time(s)%s" % [Sfx.cue_played - q0, "" if Sfx.cue_played - q0 == 1 else " (fail)"])
+	# ---- the dialogue box on a small screen with three long choices
+	var long_t := "The long answer, which goes on for a while, about the well and the water and who drank from it last and what happened after."
+	hud.show_dialogue("Scruffy Dog", "Biscuit sits, tail sweeping the dust, waiting for you to decide.", [{"t": long_t}, {"t": long_t}, {"t": long_t}, {"t": "Good girl."}], func(_i): pass)
+	await _wait(6)
+	var vr := get_viewport().get_visible_rect()
+	var r: Rect2 = hud.dlg.get_global_rect()
+	out.append("dialogue box with four long choices: top %.0f, bottom %.0f of %.0f%s" % [r.position.y, r.end.y, vr.size.y, "" if r.position.y >= 0.0 and r.end.y <= vr.size.y + 1.0 else " (fail)"])
+	hud.hide_dialogue()
+	# ---- the sheriff's pistol on her hip while there's nothing to shoot
+	var sh = ch._npc("sheriff")
+	if sh and sh.held and sh.holstered:
+		out.append("the sheriff, at ease: pistol in the holster %s, in her hand %s%s" % [str(sh.holstered.is_visible_in_tree()), str(sh.held.is_visible_in_tree()), "" if sh.holstered.is_visible_in_tree() and not sh.held.is_visible_in_tree() else " (fail)"])
+	else:
+		out.append("the sheriff's holster: not made (fail)")
+	# ---- the ground's skirts, and the signs on the walls
+	var g0: MeshInstance3D = null
+	for k in chunks.loaded:
+		g0 = chunks.loaded[k].get_node_or_null("Ground")
+		if g0:
+			break
+	if g0:
+		var nv: int = (g0.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var nt: int = (g0.mesh.surface_get_arrays(0)[Mesh.ARRAY_TANGENT] as PackedFloat32Array).size()
+		out.append("a chunk of ground: %d vertices (%d of them its skirt), tangents %s%s" % [nv, nv - 65 * 65, str(nt == nv * 4), "" if nv > 65 * 65 and nt == nv * 4 else " (fail)"])
+	var boards := 0
+	var neon := 0
+	for sgn in get_tree().root.find_children("Sign", "Node3D", true, false):
+		boards += 1
+		if sgn.find_children("*", "OmniLight3D", true, false).size() > 0:
+			neon += 1
+	out.append("signs on the walls: %d (%d of them neon)%s" % [boards, neon, "" if boards >= 15 and neon >= 3 else " (fail)"])
+	for l in out:
+		print("B32TEST ", l)
+	get_tree().quit()
+
+func _room_shots(id: String, dir: String) -> void:
+	await _wait(60)
+	var sc := Camera3D.new()
+	add_child(sc)
+	sc.fov = 80.0
+	sc.near = 0.05
+	hud.visible = false
+	player.gun.visible = false
+	var spots := [[Vector3(0, 1.6, 0), 0.0], [Vector3(0, 1.6, 0), 90.0], [Vector3(0, 1.6, 0), 180.0], [Vector3(0, 1.6, 0), 270.0],
+		[Vector3(Homes.HW - 1.3, 1.7, Homes.HD - 1.3), 45.0], [Vector3(-Homes.HW + 1.3, 1.7, Homes.HD - 1.3), -45.0],
+		[Vector3(-Homes.HW + 1.3, 1.7, -Homes.HD + 1.3), -135.0], [Vector3(Homes.HW - 1.3, 1.7, -Homes.HD + 1.3), 135.0]]
+	# --roomspots=x,y,z,yawdeg;...: views of your own (house space)
+	if Array(OS.get_cmdline_user_args()).any(func(a): return String(a).begins_with("--roomspots=")):
+		spots.clear()
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--roomspots="):
+				for sp in a.trim_prefix("--roomspots=").split(";"):
+					var v := sp.split(",")
+					spots.append([Vector3(float(v[0]), float(v[1]), float(v[2])), float(v[3])])
+	var i := 0
+	for s in spots:
+		var at: Vector3 = Homes.world(id, s[0])
+		var yaw: float = deg_to_rad(float(s[1])) + int(Homes.HOMES[id].r) * PI * 0.5
+		player.global_position = at - Vector3.UP * 1.5
+		for k in 8:
+			sc.global_position = at
+			sc.rotation = Vector3(-0.32, yaw, 0)
+			sc.current = true
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("%s/room_%s_%d.png" % [dir, id, i])
+		i += 1
+	print("ROOMSHOTS ", i)
+	get_tree().quit()
+
+func _hitch(spec: String) -> void:
+	var v := spec.split(",")
+	var a := Vector2(float(v[0]), float(v[1]))
+	var b := Vector2(float(v[2]), float(v[3]))
+	var spd := float(v[4]) if v.size() > 4 else 8.0
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _tp(a.x, a.y)
+	await _wait(60)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	Prof.on = true
+	Prof.take()
+	var L := a.distance_to(b)
+	var t := 0.0
+	var last := Time.get_ticks_usec()
+	var frames: Array = []
+	var dir := (b - a).normalized()
+	player.yaw = atan2(-dir.x, -dir.y)
+	while t * spd < L:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var dt := (now - last) / 1000.0
+		last = now
+		var pr := Prof.take()
+		pr["[process]"] = int(Performance.get_monitor(Performance.TIME_PROCESS) * 1e6)
+		pr["[physics]"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
+		pr["[nav]"] = int(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1e6)
+		frames.append([dt, t, pr])
+		t += 1.0 / 30.0
+		var p := a + dir * t * spd
+		player.global_position = Vector3(p.x, Game.height(p.x, p.y) + 0.1, p.y)
+		player.velocity = Vector3(dir.x, 0, dir.y) * spd
+	# an autosave, as it would come
+	var s0 := Time.get_ticks_usec()
+	Game.save_game("auto")
+	var save_ms := (Time.get_ticks_usec() - s0) / 1000.0
+	Prof.on = false
+	var ms: Array = frames.map(func(f): return f[0])
+	ms.sort()
+	var over := func(x: float) -> int: return ms.filter(func(m): return m > x).size()
+	print("HITCH %d frames over %.0f m: median %.1f ms, 95%% %.1f, worst %.1f; over 33 ms %d, over 50 ms %d, over 100 ms %d; an autosave %.1f ms" % [frames.size(), L, ms[ms.size() / 2], ms[int(ms.size() * 0.95)], ms.back(), over.call(33.0), over.call(50.0), over.call(100.0), save_ms])
+	# (the engine's own timings come a frame late: each frame shows the next one's)
+	for i in frames.size() - 1:
+		for k in ["[process]", "[physics]", "[nav]"]:
+			frames[i][2][k] = frames[i + 1][2].get(k, 0)
+	frames.sort_custom(func(x, y): return x[0] > y[0])
+	for f in frames.slice(0, 12):
+		var parts: Array = []
+		for k in f[2]:
+			parts.append("%s %.1f" % [k, int(f[2][k]) / 1000.0])
+		print("HITCH frame %.1f ms at %.1f s: %s" % [f[0], f[1], ", ".join(parts)])

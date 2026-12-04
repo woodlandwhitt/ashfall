@@ -41,6 +41,9 @@ var think := 0.0
 var bark_t := 0.0
 var los := false
 var held: Node3D = null
+var holstered: Node3D = null    # (build 32) the same gun on the hip while there's nothing to aim at
+var drawn := false
+var look_at_mate: Node3D = null
 var aim_hold: AimHold
 var idle_anim := "Idle"
 # a day's routine (TownLife): home -> walking to a spot -> sitting or working there -> back home
@@ -116,7 +119,9 @@ func setup(d: Dictionary) -> void:
 		elif id in ["preacher", "doc_osei", "halloran", "teacher", "wick"]:
 			role = "robe"
 		# the Visitor is one of them, not a grey-painted man (build 24)
+		var pt0 := Time.get_ticks_usec()
 		model = Humanoid.alien(hash(id)) if id == "visitor" else Humanoid.person(look, hash(id), role)
+		Prof.add("npc_person", Time.get_ticks_usec() - pt0)
 		ap = model.get_node("AnimationPlayer")
 		var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D
 		if sk:
@@ -125,7 +130,9 @@ func setup(d: Dictionary) -> void:
 			lt.setup(sk)
 		# build 31: a face that moves (lip sync, blinks, brows) and a head that turns to you
 		if id != "visitor":
+			var pf0 := Time.get_ticks_usec()
 			face = Face.attach(model, self)
+			Prof.add("npc_face", Time.get_ticks_usec() - pf0)
 		idle_anim = Humanoid.IDLES[absi(hash(id + "i")) % Humanoid.IDLES.size()]
 	add_child(model)
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
@@ -139,6 +146,7 @@ func setup(d: Dictionary) -> void:
 	# town guards carry their gun in hand, not just in their story (build 17)
 	if ap and held == null and (id in ["saltguard", "knuckles", "sheriff", "guard12", "kess"] or id in Game.STORY.get("guards", [])):
 		held = Humanoid.hold_gun(model, load("res://guns/lp_pistol.glb"), Basis.IDENTITY, {"glb": "lp_pistol", "pistol": 1})
+		holstered = Humanoid.holster_gun(model, load("res://guns/lp_pistol.glb"), Basis.IDENTITY, {"glb": "lp_pistol", "pistol": 1})
 		guard = true
 	# walking round furniture and each other: a navigation agent (TownLife bakes the floor it walks on)
 	if ap and not (id in ANIMALS):
@@ -176,8 +184,23 @@ func _unwedge() -> void:
 		home = c
 		target = c
 
+# drawn while aiming (a fight, a guard facing trouble), holstered otherwise; the hand that held it hangs free
+func _gun_carry() -> void:
+	if held == null or holstered == null:
+		return
+	var want: bool = aim_hold != null and aim_hold.target_w > 0.5
+	if want == drawn and held.visible == want:
+		return
+	drawn = want
+	held.visible = want
+	holstered.visible = not want
+	var hm = holstered.get_meta("holster_mesh", null)
+	if hm:
+		(hm as Node3D).visible = true
+
 func _physics_process(d: float) -> void:
 	t += d
+	_gun_carry()
 	if follow:
 		_companion(d)
 		return
@@ -661,6 +684,7 @@ func join(c: Dictionary, st: String) -> void:
 		ap.play("Pistol_Aim_Neutral")
 		ap.seek(0.0, true)
 		held = Humanoid.hold_gun(model, load("res://guns/lp_revolver.glb"), Basis.IDENTITY, {"glb": "lp_revolver", "pistol": 1})
+		holstered = Humanoid.holster_gun(model, load("res://guns/lp_revolver.glb"), Basis.IDENTITY, {"glb": "lp_revolver", "pistol": 1})
 		var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D
 		if sk and aim_hold == null:
 			sk.force_update_all_bone_transforms()
@@ -678,6 +702,9 @@ func leave() -> void:
 	if held:
 		held.queue_free()
 		held = null
+	if holstered:
+		holstered.get_parent().queue_free()
+		holstered = null
 	if aim_hold:
 		aim_hold.queue_free()
 		aim_hold = null
@@ -868,6 +895,11 @@ func _attend(d: float) -> void:
 		if _nod_t <= 0.0:
 			_nod_t = randf_range(5.0, 11.0)
 		want = _nod_t < 1.6
+	# (build 32) in a conversation of their own: looking at whoever they're talking to
+	if look_at_mate != null and is_instance_valid(look_at_mate) and not talking:
+		face.look.has_target = true
+		face.look.target = look_at_mate.global_position + Vector3.UP * 1.58 * float(look_at_mate.model.scale.y)
+		return
 	face.look.has_target = want
 	face.look.target = eye
 

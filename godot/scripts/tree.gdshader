@@ -1,7 +1,7 @@
 // Trees of the Ashwood (scripts/flora.gd): vertex-coloured low-poly pines and dead snags. Each instance's colour
 // tints the whole tree; the crown sways a little more the higher up it is.
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, specular_disabled;
 
 uniform float sway_k = 1.0;
 varying float hh;

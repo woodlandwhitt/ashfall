@@ -6,9 +6,11 @@ G = sys.argv[1]
 L = json.load(open(os.path.join(G, "data/logic.json")))
 out = []
 seen = set()
+# (build 32) animals aren't voiced: their lines are what they do, and the game plays a bark instead
+SILENT = {"biscuit", "dog", "brahmin", "mutt"}
 def add(who, t):
     t = t.strip()
-    if len(t) < 2 or (who, t) in seen:
+    if who in SILENT or len(t) < 2 or (who, t) in seen:
         return
     seen.add((who, t))
     out.append([who, t])
@@ -51,6 +53,10 @@ if os.path.exists(SP):
     for k, r in S.get("radio", {}).items():
         if "t" in r:
             add(r.get("who", "overseer"), r["t"])
+    # build 32: the towns talking among themselves
+    for c in S.get("chatter", []):
+        for who, t in c.get("lines", []):
+            add(who, t)
 COMP = dict(L.get("companions", {}))
 if os.path.exists(SP):
     COMP.update(json.load(open(SP)).get("companions", {}))

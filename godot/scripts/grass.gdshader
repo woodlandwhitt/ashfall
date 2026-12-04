@@ -1,6 +1,6 @@
 // Dry grass tufts (a MultiMesh of crossed blades) that sway in the wind and fade out at a distance.
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque;
+render_mode cull_disabled, depth_draw_opaque, specular_disabled;
 
 uniform vec3 base_col : source_color = vec3(0.3, 0.27, 0.16);
 uniform vec3 tip_col : source_color = vec3(0.62, 0.55, 0.34);

@@ -632,6 +632,10 @@ func _after(n: Node3D, d: Dictionary) -> void:
 				lb.text = lines[i]
 				lb.font_size = 56
 				lb.pixel_size = ps
+				# (build 32) painted on by hand
+				lb.font = Signs.font("marker" if i == 0 else "salt")
+				lb.shaded = true
+				lb.rotation.z = sin(float(d.x) * 1.3 + i) * 0.025
 				lb.double_sided = false
 				lb.modulate = Color(0.12, 0.09, 0.07)
 				lb.outline_size = 0
@@ -647,21 +651,22 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		_furnish(n, d)
 
 func _sign_board(n: Node3D, d: Dictionary) -> void:
+	# (build 32) fixed to the front wall under the eaves, made by hand: painted planks, scrap letters or neon (Signs);
+	# it was a crisp white label hanging in the air over the roof
 	var w := float(d.get("w", 6))
 	var dd := float(d.get("d", 5))
 	var h := float(d.get("h", 3.4 if d.k == "hall" else 2.7))
-	var lb := Label3D.new()
-	lb.text = String(d.sign)
-	lb.font_size = 72
-	lb.pixel_size = 0.0075 if d.k == "hall" else 0.006
-	lb.modulate = Color(0.93, 0.86, 0.7)
-	lb.outline_modulate = Color(0.1, 0.06, 0.04)
-	lb.outline_size = 10
-	lb.position = Vector3(0, h + (0.75 if d.k == "hall" else 0.42), dd * 0.5 + 0.16)
-	lb.double_sided = false
-	lb.pixel_size = minf(lb.pixel_size, (w * 0.92) / maxf(1.0, float(String(d.sign).length()) * 0.6 * 72.0))
-	lb.visibility_range_end = 60.0
-	n.add_child(lb)
+	var role := String(d.get("role", ""))
+	var sd := hash(String(d.sign) + str(roundi(float(d.x))))
+	var y := h - (0.62 if d.k == "hall" else 0.42)
+	Signs.board(n, String(d.sign), Vector3(0, y, dd * 0.5 + 0.04), minf(w * 0.8, 4.2), Signs.style_for(role, String(d.sign), sd), sd)
+	# and a little neon by the door of the places that keep late hours, on the side wall at the front corner
+	var accent := {"bar": "BAR", "snack": "EAT", "shop": "OPEN", "clinic": "+", "casino": "CAPS"}
+	if accent.has(role) and absi(sd) % 4 != 0:
+		var t: String = accent[role]
+		if role == "shop" and absi(sd) % 3 == 0:
+			t = "TRADE"
+		Signs.board(n, t, Vector3(w * 0.5 + 0.03, 1.95, dd * 0.5 - 0.55), 1.2, "neon", sd + 7, PI * 0.5)
 
 # ---------------------------------------------------------------- the rooms inside
 func _put(n: Node3D, id: String, at: Vector3, yaw: float, seat := false) -> Node3D:
@@ -1048,15 +1053,86 @@ static func _water_tower(kit: Kit, d: Dictionary) -> void:
 	kit.box("metal", Vector3(2.15, 3.6, 0), Vector3(0.06, 7.2, 0.45), 0)
 
 static func _watchtower(kit: Kit, d: Dictionary) -> void:
-	for p in [Vector2(-1.3, -1.3), Vector2(1.3, -1.3), Vector2(-1.3, 1.3), Vector2(1.3, 1.3)]:
-		var lo := minf(0.0, _lifty(d, Vector3(p.x, 0, p.y))) - 0.3
-		kit.box("log", Vector3(p.x, (5.8 + lo) * 0.5, p.y), Vector3(0.2, 5.8 - lo, 0.2), 1)
-	kit.box("plank_dk", Vector3(0, 4.6, 0), Vector3(3.2, 0.14, 3.2), 2)
-	for s in [[Vector3(0, 5.15, -1.55), Vector3(3.2, 1.0, 0.08)], [Vector3(0, 5.15, 1.55), Vector3(3.2, 1.0, 0.08)],
-			[Vector3(-1.55, 5.15, 0), Vector3(0.08, 1.0, 3.2)], [Vector3(1.55, 5.15, 0), Vector3(0.08, 1.0, 3.2)]]:
-		kit.box("tin", s[0], s[1], 2)
-	kit.box("tin_red", Vector3(0, 6.55, 0), Vector3(3.6, 0.07, 3.6), 0, Basis(Vector3.RIGHT, 0.12))
-	kit.box("log", Vector3(0, 2.3, 1.45), Vector3(0.6, 4.6, 0.06), 0, Basis(Vector3.RIGHT, -0.12))
+	# (build 32, "make the tower realistic") a lookout built the way they are: four legs splayed out at the foot and
+	# braced with crossed timbers on every side, joists under the deck, a waist-high wall of planks and tin with
+	# corner posts carrying a pitched tin roof, and a proper ladder (two rails, a rung every foot) up to a gap in the
+	# wall. Before it was four poles, a box on top, a roof slab at a slant and a board leaning on a leg for a ladder.
+	var deck := 4.6
+	var top := 1.3
+	var foot := 1.65
+	var legs := [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]
+	for p in legs:
+		var lo := minf(0.0, _lifty(d, Vector3(p.x * foot, 0, p.y * foot))) - 0.3
+		var a := Vector3(p.x * foot, lo, p.y * foot)
+		var b := Vector3(p.x * top, deck + 0.1, p.y * top)
+		_beam(kit, "log", a, b, 0.22, 1)
+	# girts and crossed braces on the four sides, in two bays
+	var hs := [0.35, 2.4, deck - 0.15]
+	var w_at := func(y: float) -> float: return foot + (top - foot) * clampf(y / deck, 0.0, 1.0)
+	for side in 4:
+		var ax := Vector3(1, 0, 0) if side < 2 else Vector3(0, 0, 1)
+		var nrm := (Vector3(0, 0, 1) if side < 2 else Vector3(1, 0, 0)) * (1.0 if side % 2 == 0 else -1.0)
+		for y in hs:
+			var w: float = w_at.call(y)
+			_beam(kit, "plank_dk", nrm * w + ax * -w + Vector3(0, y, 0), nrm * w + ax * w + Vector3(0, y, 0), 0.1, 0)
+		for k in 2:
+			var y0: float = hs[k]
+			var y1: float = hs[k + 1]
+			var w0: float = w_at.call(y0)
+			var w1: float = w_at.call(y1)
+			_beam(kit, "plank_dk", nrm * w0 + ax * -w0 + Vector3(0, y0, 0), nrm * w1 + ax * w1 + Vector3(0, y1, 0), 0.08, 0)
+			_beam(kit, "plank_dk", nrm * w0 + ax * w0 + Vector3(0, y0, 0), nrm * w1 + ax * -w1 + Vector3(0, y1, 0), 0.08, 0)
+	# the deck on its joists, overhanging the legs a little
+	for i in 4:
+		kit.box("log", Vector3(-1.2 + i * 0.8, deck - 0.12, 0), Vector3(0.12, 0.14, 3.2), 0)
+	kit.box("plank_dk", Vector3(0, deck + 0.02, 0), Vector3(3.2, 0.1, 3.2), 2)
+	# the wall round it: planks and tin sheet, a gap on the ladder side (+z, at x 0.9) to climb through
+	var wall_h := 1.05
+	var pieces := [[Vector3(0, 0, -1.55), Vector3(3.2, 0, 0.06)], [Vector3(-1.55, 0, 0), Vector3(0.06, 0, 3.2)], [Vector3(1.55, 0, 0), Vector3(0.06, 0, 3.2)],
+		[Vector3(-0.45, 0, 1.55), Vector3(2.3, 0, 0.06)]]
+	var mats := ["tin", "plank_v", "tin_red", "plank_v"]
+	for i in pieces.size():
+		var c: Vector3 = pieces[i][0] + Vector3(0, deck + 0.08 + wall_h * 0.5, 0)
+		var s: Vector3 = pieces[i][1] + Vector3(0, wall_h, 0)
+		kit.box(mats[(i + int(d.x)) % mats.size()], c, s, 2, Basis(Vector3.UP, sin(i * 2.3 + d.z) * 0.01))
+		# a rail along the top
+		kit.box("plank_dk", c + Vector3(0, wall_h * 0.5 + 0.03, 0), s * Vector3(1, 0, 1) + Vector3(0.06, 0.06, 0.06), 0)
+	# corner posts up to the roof, a pitched roof of tin on two rafters, a ridge board
+	var roof := deck + 2.25
+	for p in legs:
+		kit.box("log", Vector3(p.x * 1.5, (deck + roof) * 0.5, p.y * 1.5), Vector3(0.12, roof - deck, 0.12), 0)
+	var pitch := 0.38
+	var half := 1.9 / cos(pitch)
+	for sg in [-1.0, 1.0]:
+		var b := Basis(Vector3.BACK, -sg * pitch)
+		kit.box("tin_red", Vector3(sg * 0.9, roof + 0.35, 0), Vector3(half, 0.05, 3.7), 0, b)
+		kit.box("log", Vector3(sg * 0.9, roof + 0.3, -1.5), Vector3(half, 0.1, 0.1), 0, b)
+		kit.box("log", Vector3(sg * 0.9, roof + 0.3, 1.5), Vector3(half, 0.1, 0.1), 0, b)
+	kit.box("plank_dk", Vector3(0, roof + 0.7, 0), Vector3(0.12, 0.1, 3.8), 0)
+	kit.box("log", Vector3(0, roof, -1.5), Vector3(3.1, 0.1, 0.1), 0)
+	kit.box("log", Vector3(0, roof, 1.5), Vector3(3.1, 0.1, 0.1), 0)
+	# the ladder, outside the +z face, leaning in a little to the gap in the wall
+	var lx := 0.95
+	var lg := minf(0.0, _lifty(d, Vector3(lx, 0, 2.3))) - 0.1
+	var lb := Vector3(lx, lg, 2.35)
+	var lt := Vector3(lx, deck + 0.95, 1.62)
+	for sx in [-0.22, 0.22]:
+		_beam(kit, "plank_dk", lb + Vector3(sx, 0, 0), lt + Vector3(sx, 0, 0), 0.07, 0)
+	var n := int((lt.y - lb.y) / 0.3)
+	for i in range(1, n):
+		var p := lb.lerp(lt, float(i) / n)
+		kit.box("plank", p, Vector3(0.44, 0.04, 0.05), 0)
+
+# a timber from a to b, square, thick t
+static func _beam(kit: Kit, m: String, a: Vector3, b: Vector3, t: float, col := 0) -> void:
+	var dv := b - a
+	var L := dv.length()
+	if L < 0.01:
+		return
+	var y := dv / L
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	var z := x.cross(y).normalized()
+	kit.box(m, (a + b) * 0.5, Vector3(t, L, t), col if col != 1 else 2, Basis(x, y, z))
 
 static func _fence(kit: Kit, d: Dictionary) -> void:
 	# a run of scrap sheets nailed to posts, along local x

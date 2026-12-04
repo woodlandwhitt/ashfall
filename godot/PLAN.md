@@ -511,7 +511,36 @@ Keep every existing quest and line, then deepen them:
    1 m (was 2), the patch is 200 m and rebaked after 40 m. Measured at Dustwell, 60 random paths: 6 to 8 ran through
    something solid before, 0 after. Hunters that stall (less than a third of their pace for a second) step aside
    and repath. `--b31test`, `--ragtest`, `--facecam`.
-30. **godot-32:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+30. **godot-32:** *Status: shipped as patches (to builds 31, 30 and 29).* **Hands, hitches, homes, and the towns talking.**
+   **Hands on the guns:** a long gun was pulled a fixed 0.2 m back toward the shoulder, which put the grip of a
+   short one (a sawed-off, a compact SMG, the plasma lance's pistol grip) beside your cheek: you saw only the support
+   hand, under nothing. Now it comes back only as far as leaves the right hand on the grip in view (the grip 0.3 m in
+   front of the eye; `Viewmodel.PULL_Z`), so both hands show on every long gun; `--gunaudit` takes `--fponly`, and
+   shoots from behind and below as well. **Shooting loose things** (a cone, a bucket, a tyre): a speed of their own as
+   well as the spin, across the ground rather than into it (they barely twitched once they'd settled to sleep).
+   **The specks along the hills** (black on phones, through the ground): the slit where a near chunk of ground (1 m
+   grid) met a far one (8 m) showed the sky; every chunk hangs a skirt now. Terrain, trees, grass and buildings
+   without specular (the sparkle at a low sun). **Stutter:** the walk through the valley measured (`--hitch`, with
+   `Prof`): a chunk's ground built from one height read per post, its normals and tangents worked out directly (a
+   quarter of the work); the people on new ground come in one a frame; the townspeople's map tiles one at a time
+   a few milliseconds a frame (their solids filed by tile, not searched 5,600 at a time); the hunters' navmesh
+   simpler (160 m, 2 m ground grid) and baked a few rows a frame; bakes off the high-priority threads. Worst frame on
+   the test walk 440 ms to about 130. **Quest cues:** new sounds (a plucked steel string, slide and drone: new, moved
+   on, done), and taken in turn: three quests at once is one cue. **Dialogue** choices wrap, and the box sizes itself
+   to what it holds and scrolls past the screen. **Biscuit** doesn't talk: a bark or a woof, and her lines are what
+   she does. Women who had men's voices (Ruth, Hesper, Magpie, Deputy Kell and two others) revoiced. **Homes:** a real
+   workbench along the side wall (the Forge crate went through the lockers), the purifier on legs (it hung in the
+   air), the armour stand a mannequin, the planter's herbs in their soil; old map pieces standing in each other are
+   taken out (`Furnish._untangle`). **Guards and companions** carry their pistols in a hip holster and draw when
+   there's something to aim at. **The watchtower** rebuilt: splayed, cross-braced legs, joists, a walled deck, a
+   pitched roof on posts, a real ladder. **Signs** (`scripts/signs.gd`): fixed to the wall under the eaves, painted on
+   mismatched planks in a marker hand, cut from scrap tin letter by letter, or bent neon that glows and lights the
+   wall (some sputter); neon OPEN / BAR / EAT / + by the doors that keep late hours. **The towns talking**
+   (`scripts/chatter.gd`, CHATTER in tools/story/story32.mjs): thirteen conversations between neighbours, voiced,
+   with the words over the speaker's head when you're near; they meet, face each other, look at whoever's talking.
+   Three, overheard, start quests: Walt's Crate (Dustwell), The Halloran Wagon (Cinder Gap), The Drop (Lantern Row).
+   `--b32test`, `--hitch`, `--roomshots`, `--hide`.
+31. **godot-33:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

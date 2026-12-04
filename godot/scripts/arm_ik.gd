@@ -8,6 +8,7 @@ var lower := -1
 var hand := -1
 var target: Node3D
 var pin_rotation := false   # the hand takes the target's orientation (a grip), not the animation's
+var dbg := false
 var stretch := false        # move the shoulder towards a target the arm can't reach (first person only: unseen)
 var use_pole := false       # turn the arm about the shoulder-hand line so the elbow points towards 'pole' (skeleton
 var pole := Vector3.ZERO    # space): a support arm's elbow down and out, not up and across the view (build 24)
@@ -85,3 +86,7 @@ func _process_modification_with_delta(_d: float) -> void:
 	sk.set_bone_pose_rotation(upper, parent_rot.inverse() * ua_rot)
 	sk.set_bone_pose_rotation(lower, ua_rot.inverse() * la_rot)
 	sk.set_bone_pose_rotation(hand, la_rot.inverse() * hd_rot)
+	if dbg:
+		var hp := sk.get_bone_global_pose(hand).origin
+		var cm := sk.get_viewport().get_camera_3d()
+		print("IKDBG2 %s cam-space target %s shoulder %s miss %.3f reach %.3f full %.3f" % [sk.get_bone_name(hand), str(cm.global_transform.affine_inverse() * target.global_position), str(cm.global_transform.affine_inverse() * (sk.global_transform * a)), hp.distance_to(t), a.distance_to(t), lab + lbc])

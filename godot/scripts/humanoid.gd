@@ -326,6 +326,48 @@ static func hold_gun(root: Node3D, scene: PackedScene, fit: Basis, gf: Dictionar
 	seat(root, g, PALM, grip_of(bb, fit) if gf.is_empty() else grip_fit(bb, fit, gf))
 	return g
 
+# build 32: the same gun in a holster on the right hip, muzzle down and the grip back, riding the pelvis. Someone
+# walking about town with nothing to shoot at carries it there, not swinging in the hand with every stride
+static func holster_gun(root: Node3D, scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> Node3D:
+	var sk := root.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk == null:
+		return null
+	var pel := sk.find_bone("pelvis")
+	var th := sk.find_bone("thigh_r")
+	if pel < 0 or th < 0:
+		return null
+	var rp := sk.get_bone_global_rest(pel)
+	var hip := sk.get_bone_global_rest(th).origin
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "pelvis"
+	ba.name = "Holster"
+	sk.add_child(ba)
+	var g := scene.instantiate() as Node3D
+	ba.add_child(g)
+	GunPaint.apply(g, gf)
+	var bb := gun_bounds(g)
+	var grip := grip_of(bb, fit) if gf.is_empty() else grip_fit(bb, fit, gf)
+	# muzzle (-Z) down, the top of the gun (+Y) to the front: the grip stands up behind the hip
+	var R := Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))
+	var gb := R * fit
+	var out := -1.0 if hip.x < rp.origin.x else 1.0
+	var anchor := hip + Vector3(out * 0.075, 0.03, -0.03)
+	g.transform = rp.affine_inverse() * Transform3D(gb, anchor - gb * grip)
+	# a leather holster round the barrel
+	var hm := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	var glen := absf(((fit.orthonormalized().inverse() * Vector3(0, 0, -1)).normalized()).dot(bb.size)) * fit.get_scale().x
+	bx.size = Vector3(0.04, glen * 0.5, 0.045)
+	hm.mesh = bx
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(0.24, 0.15, 0.08)
+	lm.roughness = 0.8
+	hm.material_override = lm
+	ba.add_child(hm)
+	hm.transform = rp.affine_inverse() * Transform3D(Basis(), anchor + Vector3(0, -0.03 - glen * 0.25, 0.0))
+	g.set_meta("holster_mesh", hm)
+	return g
+
 # a long gun brought up to the shoulder (build 22). The gun rides the chest (so it follows the chest when the body
 # leans to aim up or down), its butt in the right shoulder and its muzzle where the body faces; the right hand reaches
 # for the pistol grip and the left for the handguard. Before this a rifle sat in the right hand like a pistol, held

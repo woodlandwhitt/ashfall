@@ -1,7 +1,7 @@
 // Ground shader: the same recipe as the WebView build's terrain. Sand everywhere, worn dirt where the mask's green
 // says so, rock on slopes and high ground, asphalt on roads (mask red), sick green near the glowing pools (mask blue).
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, specular_disabled;
 
 uniform sampler2D t_sand : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D t_sand_n : hint_normal, filter_linear_mipmap, repeat_enable;

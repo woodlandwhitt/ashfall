@@ -16,6 +16,7 @@ var idle_anim := "Pistol_Aim_Neutral"
 var attack_anim := "Pistol_Shoot"
 var can_reload := true
 static var GRIP := Vector3(0.0, -0.05, 0.07)
+static var PULL_Z := -0.3
 const OFFSET := Vector3(0.0, 0.0, 0.0)
 # turn the arms about the eye: down and to the right, so you look over the gun instead of at the back of your hands
 const TILT := Vector3(-0.04, -0.07, 0.0)
@@ -169,7 +170,15 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 			_fits[fk] = _support_fit(Humanoid.guard_fit(bb, fit, gf), fit, bb)
 		lt.position = _fits[fk]
 		lt.rotation = Vector3.ZERO
-		mount.position += sk_from_vm.basis * Vector3(-0.04, 0.0, 0.2)
+		if OS.get_cmdline_user_args().has("--gripdbg"):
+			var cmx: Transform3D = get_viewport().get_camera_3d().global_transform.affine_inverse()
+			print("GRIPDBG2 guard_fit %s support %s grip %s muzzle %s" % [str(cmx * gun.to_global(Humanoid.guard_fit(bb, fit, gf))), str(cmx * gun.to_global(_fits[fk])), str(cmx * gun.to_global(Humanoid.grip_fit(bb, fit, gf))), str(cmx * muzzle.global_position) if muzzle else "-"])
+		# (build 32) brought back only as far as leaves the hand on the grip in view: a fixed 0.2 m put the grip of a
+		# short gun (a sawed-off, a compact SMG) beside your cheek, and you saw only the support hand
+		var pull := clampf(PULL_Z - grip_vm.z, -0.12, 0.2)
+		mount.position += sk_from_vm.basis * Vector3(-0.04, 0.0, pull)
+		if OS.get_cmdline_user_args().has("--gripdbg"):
+			print("GRIPDBG3 grip_vm %s pull %.3f" % [str(grip_vm), pull])
 	else:
 		# a handgun is held two-handed: the left hand cups the right from below
 		mount.add_child(lt)
@@ -208,6 +217,8 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 		lt.position -= (gb.inverse() * (sk_from_vm.basis * (lb_vm * Vector3(0, 0.07, 0)))) 
 	# the support hand reaches the handguard however far forward it is: the shoulder (out of sight) comes with it
 	ikl.stretch = long
+	ikl.dbg = OS.get_cmdline_user_args().has("--ikdbg2")
+	ikr.dbg = ikl.dbg
 	# elbows down and out, as you'd hold a rifle (build 24: the support arm came in flat from the left with its
 	# elbow up, its sleeve across the bottom of the view); a handgun's arms reach straight out, elbows a little down
 	if long:

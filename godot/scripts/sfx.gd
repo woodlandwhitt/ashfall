@@ -25,6 +25,30 @@ func stream(name: String) -> AudioStream:
 	cache[name] = s
 	return s
 
+# build 32: the quest cues (new, moved on, done) wait their turn: taking three quests from Ruth at once played three
+# stingers over each other. Each starts when the one before has had its say; the same cue twice in a row is played
+# once (and a "moved on" right behind a "new" is folded into it)
+var _cues: Array = []
+var _cue_t := 0.0
+const CUE_GAP := {"q_new": 1.5, "q_update": 0.9, "q_done": 2.0}
+func cue(name: String) -> void:
+	if not _cues.is_empty() and (_cues.back() == name or (name == "q_update" and _cues.back() != "q_update")):
+		return
+	if _cues.is_empty() and _cue_t > 0.0 and (_last_cue == name or name == "q_update"):
+		return
+	_cues.append(name)
+var _last_cue := ""
+var cue_played := 0
+
+func _process(d: float) -> void:
+	_cue_t = maxf(0.0, _cue_t - d)
+	if _cue_t <= 0.0 and not _cues.is_empty():
+		var n: String = _cues.pop_front()
+		_last_cue = n
+		cue_played += 1
+		play(n, -3.0)
+		_cue_t = float(CUE_GAP.get(n, 1.2))
+
 func play(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	var s := stream(name)
 	if s == null:

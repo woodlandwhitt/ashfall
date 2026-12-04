@@ -29,7 +29,9 @@ func _process(d: float) -> void:
 		var s: Array = Frontier.SITES[k]
 		var dist := Vector2(pp.x - float(s[0]), pp.z - float(s[1])).length()
 		if dist < NEAR + float(s[2]) and not live.has(k):
+			var pt0 := Time.get_ticks_usec()
 			live[k] = _scatter(k, s)
+			Prof.add("havoc", Time.get_ticks_usec() - pt0)
 		elif dist > FAR + float(s[2]) and live.has(k):
 			for b in live[k]:
 				if is_instance_valid(b):
@@ -289,8 +291,18 @@ static func shot(c: Object, at: Vector3, dir: Vector3, force := 1.0) -> bool:
 	var b := c as RigidBody3D
 	b.sleeping = false
 	# enough to see: a can leaps away, a cone goes over and skids, a tyre lurches and rolls
-	var j := (2.5 + b.mass * 0.55) * force
-	b.apply_impulse(dir.normalized() * j + Vector3.UP * j * 0.35, at - b.global_position)
+	# (build 32: a thing that had settled and gone to sleep only twitched, half a metre at most: woken, it's now
+	# given a speed of its own as well as the spin from where the round went in, so a cone or a bucket really goes)
+	# a speed set by how light it is (a can flies, a cone skids and tumbles, a tyre lurches), lifted off the ground so
+	# friction doesn't kill it on the spot, and a tumble about the line across the shot
+	var dn := dir.normalized()
+	var sp := clampf(8.0 / sqrt(maxf(0.2, b.mass)) * force, 1.5, 10.0)
+	# (along the ground: a round fired down at a cone would otherwise drive it into the dirt)
+	var dh := Vector3(dn.x, 0.0, dn.z).normalized() if Vector2(dn.x, dn.z).length() > 0.1 else dn
+	b.linear_velocity += dh * sp + Vector3.UP * sp * 0.4
+	var ax := dn.cross(Vector3.UP)
+	if ax.length() > 0.01:
+		b.angular_velocity += ax.normalized() * -sp * 1.6 + Vector3(randf_range(-1, 1), randf_range(-2, 2), randf_range(-1, 1))
 	# build 31: a crate takes three or four rounds and comes apart
 	if String(b.get_meta("kind", "")) == "crate":
 		b.set_meta("hp", float(b.get_meta("hp", 3.5)) - force)

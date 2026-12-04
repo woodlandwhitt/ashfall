@@ -68,6 +68,8 @@ func _process(d: float) -> void:
 	var p = Game.player
 	if p == null or Game.main == null or Game.main.get("objects") == null:
 		return
+	# (build 32) not over a conversation: the camera turned on whoever you're talking to looked straight into one
+	visible = not Game.main.in_dialog()
 	t += d
 	# the list is looked at twice a second; the glints breathe every frame
 	if fmod(t, 0.5) < d:

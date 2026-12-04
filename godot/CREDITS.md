@@ -37,4 +37,9 @@ All third-party assets are free and need no sign-up.
 - **Alarm klaxon** (sfx/alarm.wav) and the boot splash: made for this game (tools inline in the build 17 notes).
 - **Player sounds** (sfx/p_hit*, sfx/p_thud*): Kenney's Impact Sounds (CC0), via series-ai/jam-ready-assets on
   GitHub. The grunts (sfx/p_hurt*, p_jump*, p_land1) are voiced with Piper like the characters (see Voices).
+- **Sign lettering** (fonts/, build 32), via the Fontsource packages on npm: Permanent Marker by Font Diner and Rock
+  Salt by Font Diner (Apache License 2.0), Special Elite by Astigmatic (Apache License 2.0), Stardos Stencil by Vernon
+  Adams (SIL Open Font License 1.1).
+- **Quest cues** (sfx/q_new, q_update, q_done, build 32): plucked-string stingers made for this game
+  (tools/sfx/questgen.py).
 - **Engine:** Godot Engine 4.5, MIT licence.

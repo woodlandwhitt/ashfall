@@ -314,9 +314,16 @@ func _build_dialogue() -> void:
 	dlg.offset_left = 60
 	dlg.offset_right = -60
 	dlg.offset_bottom = -16
+	# (build 32) the lines and choices scroll inside the panel, and the panel is sized to what it holds once it's laid
+	# out: estimated from the text's length, it ran off the bottom of a phone's screen with three long choices
+	dlg_sc = ScrollContainer.new()
+	dlg_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dlg.add_child(dlg_sc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	dlg.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dlg_sc.add_child(v)
+	dlg_v = v
 	dlg_name = Label.new()
 	dlg_name.add_theme_font_size_override("font_size", 22)
 	dlg_name.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
@@ -343,15 +350,29 @@ func show_dialogue(who: String, text: String, opts: Array, cb: Callable) -> void
 		b.text = "> " + String(opts[i].t)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 46)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.disabled = opts[i].get("off", false)
 		b.pressed.connect(cb.bind(i))
 		dlg_opts.add_child(b)
-	# grow upward to fit long lines and many options
+	# grow upward to fit long lines and many options (a first guess now, the real size once laid out)
 	var vh := get_viewport().get_visible_rect().size.y
 	var lines := ceilf(text.length() / 95.0)
-	dlg.offset_top = -clampf(150.0 + lines * 30.0 + opts.size() * 56.0, 330.0, vh - 24.0)
+	dlg.offset_top = -clampf(150.0 + lines * 30.0 + opts.size() * 56.0, 220.0, vh - 24.0)
+	_fit_dialogue.call_deferred()
 	touch.visible = false
 	prompt_l.text = ""
+
+var dlg_sc: ScrollContainer
+var dlg_v: VBoxContainer
+func _fit_dialogue() -> void:
+	await get_tree().process_frame
+	if not dlg.visible or dlg_v == null:
+		return
+	var vh := get_viewport().get_visible_rect().size.y
+	var want := dlg_v.get_combined_minimum_size().y + 28.0
+	# never higher than the screen less a margin at the top (the objective stays readable over it); scrolls past that
+	dlg.offset_top = -clampf(want + 16.0, 160.0, vh - 30.0)
+	dlg_sc.scroll_vertical = 0
 
 func hide_dialogue() -> void:
 	dlg.visible = false

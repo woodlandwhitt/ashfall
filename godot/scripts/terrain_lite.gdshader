@@ -1,6 +1,6 @@
 // Cheap ground for the Low preset: two texture reads (sand, rock), road and dirt from the mask, no normal maps.
 shader_type spatial;
-render_mode cull_back;
+render_mode cull_back, specular_disabled;
 
 uniform sampler2D t_sand : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_rock : source_color, filter_linear_mipmap, repeat_enable;

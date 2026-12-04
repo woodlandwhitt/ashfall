@@ -98,15 +98,50 @@ func bake_box(key: String, box: AABB) -> void:
 func bake_outdoor(at: Vector3, reach := 1) -> void:
 	var cx := floori(at.x / TILE)
 	var cz := floori(at.z / TILE)
+	var pt0 := Time.get_ticks_usec()
 	for di in range(-reach, reach + 1):
 		for dj in range(-reach, reach + 1):
 			_tile(cx + di, cz + dj)
+	Prof.add("town_tiles", Time.get_ticks_usec() - pt0)
+
+# the region's solid boxes filed by the tile they touch, made once
+static var _sol_grid := {}
+static var _sol_n := -1
+func _solids_near(cx: int, cz: int, sols: Array) -> Array:
+	if _sol_n != sols.size():
+		_sol_n = sols.size()
+		_sol_grid = {}
+		for si in sols.size():
+			var s: Array = sols[si]
+			for gx in range(floori(float(s[0]) / TILE), floori(float(s[1]) / TILE) + 1):
+				for gz in range(floori(float(s[2]) / TILE), floori(float(s[3]) / TILE) + 1):
+					var key := Vector2i(gx, gz)
+					if not _sol_grid.has(key):
+						_sol_grid[key] = []
+					_sol_grid[key].append(si)
+	var out := {}
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			for si in _sol_grid.get(Vector2i(cx + dx, cz + dz), []):
+				out[si] = true
+	return out.keys()
 
 func _tile(cx: int, cz: int) -> void:
 	var key := "w%d_%d" % [cx, cz]
 	if _world_cells.has(key):
 		return
 	_world_cells[key] = true
+	# one tile at a time, a few milliseconds a frame (nine at once was a 30 ms frame)
+	while _tiling > 0:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	_tiling += 1
+	await _tile_body(cx, cz, key)
+	_tiling -= 1
+
+var _tiling := 0
+func _tile_body(cx: int, cz: int, key: String) -> void:
 	var border := 2.0
 	var x0 := cx * TILE - border - 1.0
 	var z0 := cz * TILE - border - 1.0
@@ -118,19 +153,38 @@ func _tile(cx: int, cz: int) -> void:
 	var f := PackedVector3Array()
 	var step := 0.5
 	var n := int(size / step)
+	# (build 32) each post's height read once (four times before), and the work spread over frames when it runs
+	# long: a tile was some 22,000 height lookups at once, a stutter whenever company followed you somewhere new
+	var hs := PackedFloat32Array()
+	hs.resize((n + 1) * (n + 1))
+	var t0 := Time.get_ticks_usec()
+	for i in n + 1:
+		for j in n + 1:
+			hs[i * (n + 1) + j] = Game.height(x0 + i * step, z0 + j * step)
+		if Time.get_ticks_usec() - t0 > 3000:
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+			if not is_inside_tree():
+				return
 	for i in n:
 		for j in n:
 			var x := x0 + i * step
 			var z := z0 + j * step
-			var a := Vector3(x, Game.height(x, z), z)
-			var b := Vector3(x + step, Game.height(x + step, z), z)
-			var c := Vector3(x, Game.height(x, z + step), z + step)
-			var d := Vector3(x + step, Game.height(x + step, z + step), z + step)
+			var a := Vector3(x, hs[i * (n + 1) + j], z)
+			var b := Vector3(x + step, hs[(i + 1) * (n + 1) + j], z)
+			var c := Vector3(x, hs[i * (n + 1) + j + 1], z + step)
+			var d := Vector3(x + step, hs[(i + 1) * (n + 1) + j + 1], z + step)
 			f.append_array([a, b, c, b, d, c])
+		if Time.get_ticks_usec() - t0 > 3000:
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+			if not is_inside_tree():
+				return
 	src.add_faces(f, Transform3D.IDENTITY)
 	var r := Rect2(x0, z0, size, size)
 	var sols: Array = Game.region.get("solids", [])
-	for si in sols.size():
+	# (only the solids filed under this tile and its neighbours: every tile used to run down all 5,600 of them)
+	for si in _solids_near(cx, cz, sols):
 		var s: Array = sols[si]
 		if Doors.gone.has(si):
 			continue
@@ -164,7 +218,9 @@ func _bake(key: String, nm: NavigationMesh, src: NavigationMeshSourceGeometryDat
 	regions[key] = reg
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func():
 		if is_instance_valid(reg):
+			var pt0 := Time.get_ticks_usec()
 			reg.navigation_mesh = nm
+			Prof.add("town_nav_set", Time.get_ticks_usec() - pt0)
 			ready_keys[key] = true
 			if debug_on:
 				_draw(reg))

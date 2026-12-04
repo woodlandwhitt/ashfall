@@ -217,6 +217,12 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	if hangar:
 		_hangar()
 	# where you can walk in the bare room (build 23): checked again once it's furnished, so nothing cuts off a doorway
+	# (build 32) the old map's own loose pieces standing in each other (a stack of crates through a bookcase, two
+	# shelves in one spot): the smaller of the two is taken away, its solid with it
+	var u0 := untangled.size()
+	_untangle(parent.get_tree().current_scene if parent.get_tree() else parent)
+	if untangled.size() > u0:
+		audit.append("%s: %d of the old pieces standing in others taken away (%s)" % [key, untangled.size() - u0, str(untangled.slice(u0))])
 	var t0 := Time.get_ticks_usec()
 	_walk0(doors)
 	var t_grid := Time.get_ticks_usec() - t0
@@ -692,6 +698,61 @@ func _seeds(free: PackedByteArray, doors: Array) -> Array:
 
 # one of the old map's loose pieces (a chair, a crate, a barrel: a solid no bigger than furniture, standing on the
 # floor, one of many boxes in the map's collision): "" for a wall or anything else
+var untangled: Array = []
+func _untangle(top: Node) -> void:
+	if top == null:
+		return
+	var box: Array = []
+	for c in top.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var nm := String(mi.name)
+		if not (nm.begins_with("s_") or nm.begins_with("b_")) or not mi.visible or not mi.is_inside_tree():
+			continue
+		var ab: AABB = mi.global_transform * mi.get_aabb()
+		var cc := ab.get_center()
+		# loose furniture-sized pieces standing on this floor, in this room
+		if not rect.has_point(Vector2(cc.x, cc.z)) or absf(ab.position.y - fy) > 0.5 or ab.size.y > 2.6 or ab.size.x > 2.6 or ab.size.z > 2.6:
+			continue
+		if ab.size.x * ab.size.z < 0.04:
+			continue
+		box.append([mi, ab])
+	box.sort_custom(func(a, b): return (a[1] as AABB).get_volume() > (b[1] as AABB).get_volume())
+	var kept: Array = []
+	for e in box:
+		var ab: AABB = e[1]
+		var hit := false
+		for k in kept:
+			var kb: AABB = k[1]
+			var ix := minf(ab.end.x, kb.end.x) - maxf(ab.position.x, kb.position.x)
+			var iz := minf(ab.end.z, kb.end.z) - maxf(ab.position.z, kb.position.z)
+			var iy := minf(ab.end.y, kb.end.y) - maxf(ab.position.y, kb.position.y)
+			if ix > 0.08 and iz > 0.08 and iy > 0.2 and ix * iz > 0.3 * minf(ab.size.x * ab.size.z, kb.size.x * kb.size.z):
+				hit = true
+				break
+		if not hit:
+			kept.append(e)
+			continue
+		var mi: MeshInstance3D = e[0]
+		mi.visible = false
+		untangled.append(String(mi.name))
+		# its solid: a box shape standing where it stood
+		var q := PhysicsShapeQueryParameters3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = ab.size * 0.6
+		q.shape = bs
+		q.transform = Transform3D(Basis(), ab.get_center())
+		q.collision_mask = 1
+		for h in space.intersect_shape(q, 8):
+			var co := h.collider as CollisionObject3D
+			if co == null or not (co is StaticBody3D):
+				continue
+			var ow := co.shape_owner_get_owner(co.shape_find_owner(int(h.shape))) as CollisionShape3D
+			if ow == null or not (ow.shape is BoxShape3D):
+				continue
+			var sz: Vector3 = (ow.shape as BoxShape3D).size
+			if ab.grow(0.1).has_point(ow.global_position) and sz.x < ab.size.x + 0.3 and sz.z < ab.size.z + 0.3 and sz.y < ab.size.y + 0.3:
+				ow.set_deferred("disabled", true)
+
 func _prop_key(h: Dictionary) -> String:
 	var co := h.collider as CollisionObject3D
 	if co == null or not (co is StaticBody3D) or co.get_shape_owners().size() < 4:

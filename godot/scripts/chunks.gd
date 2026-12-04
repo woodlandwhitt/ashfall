@@ -106,34 +106,76 @@ func _ground(i: int, j: int, step: int) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var tans := PackedFloat32Array()
 	verts.resize(n * n)
 	norms.resize(n * n)
 	uvs.resize(n * n)
+	tans.resize(n * n * 4)
+	# (build 32) the heights read once each, on a grid with a post's border round it: the normals come from the
+	# neighbours (each vertex used to read five heights), and the tangents straight from the slope along x (the
+	# texture runs with the world), so no SurfaceTool pass. A near chunk is a quarter of the work it was
+	var m := n + 2
+	var hs := PackedFloat32Array()
+	hs.resize(m * m)
+	for b in m:
+		for a in m:
+			hs[b * m + a] = Game.height(x0 + (a - 1) * step, z0 + (b - 1) * step)
+	var s2 := 2.0 * step
 	for b in n:
 		for a in n:
 			var x := x0 + a * step
 			var z := z0 + b * step
 			var k := b * n + a
-			verts[k] = Vector3(x, Game.height(x, z), z)
-			norms[k] = Vector3(Game.height(x - 1.0, z) - Game.height(x + 1.0, z), 2.0, Game.height(x, z - 1.0) - Game.height(x, z + 1.0)).normalized()
+			var hc := (b + 1) * m + (a + 1)
+			var dx := hs[hc + 1] - hs[hc - 1]
+			var dz := hs[hc + m] - hs[hc - m]
+			verts[k] = Vector3(x, hs[hc], z)
+			norms[k] = Vector3(-dx, s2, -dz).normalized()
 			uvs[k] = Vector2(x, z)
+			var tg := Vector3(s2, dx, 0.0).normalized()
+			tans[k * 4] = tg.x
+			tans[k * 4 + 1] = tg.y
+			tans[k * 4 + 2] = tg.z
+			tans[k * 4 + 3] = 1.0
 	var idx := PackedInt32Array()
 	for b in n - 1:
 		for a in n - 1:
 			var q := b * n + a
 			idx.append_array([q, q + 1, q + n, q + 1, q + n + 1, q + n])
+	# build 32: a skirt hung down from every edge. Where a near chunk (1 m grid) meets a far one (8 m), the far one's
+	# edge runs straight between its posts while the near one follows the ground, and the sky showed through the
+	# slit between them: the specks in a dotted line along the hills, and through the ground
+	var drop := 1.5 + step * 1.5
+	var edges := [[], [], [], []]
+	for a in n:
+		edges[0].append(a)                 # z0 row
+		edges[1].append((n - 1) * n + a)   # far z row
+		edges[2].append(a * n)             # x0 column
+		edges[3].append(a * n + n - 1)     # far x column
+	for e in edges:
+		var base: int = verts.size()
+		for k in e:
+			verts.append(verts[k] - Vector3(0, drop, 0))
+			norms.append(norms[k])
+			uvs.append(uvs[k])
+			tans.append_array([tans[k * 4], tans[k * 4 + 1], tans[k * 4 + 2], 1.0])
+		for m2 in e.size() - 1:
+			var t0: int = e[m2]
+			var t1: int = e[m2 + 1]
+			var d0: int = base + m2
+			var d1: int = base + m2 + 1
+			# both faces (which side is out differs by edge)
+			idx.append_array([t0, t1, d0, t1, d1, d0, t0, d0, t1, t1, d0, d1])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TANGENT] = tans
 	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var st := SurfaceTool.new()
-	st.create_from(m, 0)
-	st.generate_tangents()
-	return st.commit()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
 
 # rooms that sit in the open map with a floor of their own (the Silver Spur's sunken hall): no grass through the carpet
 const NO_GRASS := [[2.6, 21.4, 59.1, 72.9]]
@@ -210,6 +252,14 @@ func _dist(k: String, p: Vector3) -> float:
 
 # blocking build of everything around a spot (start and after travel, behind the loading screen)
 func load_now(p: Vector3, near_only := false) -> void:
+	# (the people on it come at once too: this is behind a loading screen or a test, not walking)
+	if Game.main:
+		Game.main.people_sync = true
+	_load_now(p, near_only)
+	if Game.main:
+		Game.main.people_sync = false
+
+func _load_now(p: Vector3, near_only := false) -> void:
 	var c0 := _key_at(p)
 	for k in wanted(p):
 		if loaded.has(k):
@@ -418,6 +468,7 @@ func _unload(k: String) -> void:
 	coarse[k].visible = true
 
 func _process(d: float) -> void:
+	var pc0 := Time.get_ticks_usec()
 	if not coarse_todo.is_empty():
 		var behind := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
 		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 5)
@@ -429,9 +480,14 @@ func _process(d: float) -> void:
 				queue.push_front(k)   # its GLB is still loading
 				_poll()
 				return
+			var pt0 := Time.get_ticks_usec()
 			_build(k, ready_scenes.get(k))
+			Prof.add("chunk_build", Time.get_ticks_usec() - pt0)
 			ready_scenes.erase(k)
+	var pp0 := Time.get_ticks_usec()
 	_poll()
+	Prof.add("chunk_poll", Time.get_ticks_usec() - pp0)
+	Prof.add("chunks", Time.get_ticks_usec() - pc0)
 	check_t -= d
 	if check_t > 0.0 or Game.player == null:
 		return

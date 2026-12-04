@@ -738,7 +738,7 @@ func start(q: String) -> void:
 			return
 		quests.erase(q)
 	quests[q] = {"stage": 0, "done": false}
-	Sfx.play("o_quest")
+	Sfx.cue("q_new")
 	# the quest you're following stays followed: a new one only takes over when you aren't following anything, when
 	# it carries straight on from the one you just finished, or when it's the main story and you didn't pick the
 	# side quest yourself
@@ -763,7 +763,7 @@ func advance(q: String) -> void:
 		return
 	quests[q].stage = int(quests[q].stage) + 1
 	msg("Quest updated: " + String(qdef(q).t))
-	Sfx.play("o_quest")
+	Sfx.cue("q_update")
 	quest_changed.emit()
 	check_quests()
 
@@ -778,7 +778,7 @@ func complete(q: String) -> void:
 	if not (r is Dictionary):
 		r = {}
 	banner("QUEST COMPLETE", String(d.get("t", q)))
-	Sfx.play("o_quest")
+	Sfx.cue("q_done")
 	if r.get("caps"):
 		caps += int(r.caps)
 		msg("+" + str(int(r.caps)) + " chits")
@@ -866,7 +866,7 @@ func fail(q: String, why := "") -> void:
 	quests[q]["failed"] = true
 	var who := String(DIALOGUE[why].name) if why != "" and DIALOGUE.has(why) else ""
 	banner("QUEST FAILED", String(qdef(q).get("t", q)) + ("  (" + who + " is dead)" if who != "" else ""))
-	Sfx.play("o_quest")
+	Sfx.cue("q_update")
 	if flags.get("track") == q:
 		flags["track_manual"] = false
 		_track_next()
@@ -901,7 +901,7 @@ func check_quests() -> void:
 				break
 			s.stage = i + 1
 			msg("Quest updated: " + String(d.t))
-			Sfx.play("o_quest")
+			Sfx.cue("q_update")
 			changed = true
 	_checking = false
 	_story_triggers()

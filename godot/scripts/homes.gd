@@ -204,7 +204,7 @@ static func buy(id: String) -> bool:
 	Game.caps -= int(q.price)
 	S().owned[id] = {"day": Game.day, "last": Game.day, "up": {}, "furn": {"light": "Lantern_01"}, "res": []}
 	Game.banner("HOME", "%s is yours" % String(HOMES[id].n))
-	Sfx.play("o_quest")
+	Sfx.cue("q_done")
 	Game.flags["home_" + id] = 1
 	if not Game.known("housewarming"):
 		Game.start("housewarming")
@@ -433,7 +433,7 @@ static func _points(id: String) -> void:
 		"ledger": Vector3(-0.95, 0, HD - 0.35),
 		"bed": Vector3(-HW + 0.8, 0, -HD + 1.2),
 		"stash": Vector3(-HW + 0.85, 0, -HD + 2.55),
-		"bench": Vector3(HW - 0.95, 0, -HD + 1.0),
+		"bench": Vector3(HW - 1.0, 0, BENCH_Z),
 		"armory": Vector3(HW - 0.6, 0, 1.45),
 	}
 	for k in pts:
@@ -519,6 +519,9 @@ static func dress(id: String) -> void:
 	big.pixel_size = 0.004
 	big.width = 220.0
 	big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	big.font = Signs.font("marker")
+	big.shaded = true
+	big.rotation.z = 0.03
 	big.modulate = Color(0.45, 0.07, 0.04) if not owned else Color(0.16, 0.1, 0.05)
 	big.outline_size = 0
 	big.position = Vector3(sx, 1.52 if not owned else 1.45, D * 0.5 + 0.125)
@@ -526,6 +529,8 @@ static func dress(id: String) -> void:
 	if not owned:
 		var small := Label3D.new()
 		small.text = "see %s" % String(HOMES[id].seller)
+		small.font = Signs.font("marker")
+		small.shaded = true
 		small.font_size = 22
 		small.pixel_size = 0.004
 		small.modulate = Color(0.14, 0.09, 0.05)
@@ -560,11 +565,9 @@ static func dress(id: String) -> void:
 	if up.get("medbay", false):
 		_medcab(root, Vector3(-HW + 0.9, FL + 1.35, -HD + 0.07))
 	if up.get("bench", false):
-		var fg := Forge.new()
-		var b: Node3D = fg.build("bench", -1)
-		fg.free()
-		root.add_child(b)
-		b.position = Vector3(HW - 0.95, FL, -HD + 0.5)
+		# (build 32) its own bench along the side wall: the Forge's crate of a bench stood in the back corner
+		# straight through the lockers, a grey board behind it
+		_workbench(root, Vector3(HW - 0.38, FL, BENCH_Z))
 	if up.get("armory", false):
 		_armory(root, Vector3(HW - 0.1, FL, 1.45))
 	if up.get("purifier", false):
@@ -666,6 +669,46 @@ static func _locker(root: Node3D, at: Vector3) -> void:
 	kit.box("metal", at + Vector3(0.14, 1.0, 0.22), Vector3(0.03, 0.12, 0.02), 0)
 	_commit(kit, root, "Locker")
 
+const BENCH_Z := -HD + 1.25
+# a workbench along a wall (its back to +x): a thick top on four legs with a rail and a shelf under it, a vice at one
+# end, a pegboard on the wall behind it with tools hung up, a lamp clamped to it
+static func _workbench(root: Node3D, at: Vector3) -> void:
+	var kit := Frontier.Kit.new()
+	var L := 1.6
+	var Dp := 0.65
+	var top := 0.9
+	kit.box("plank_dk", at + Vector3(-Dp * 0.5, top - 0.03, 0), Vector3(Dp, 0.06, L), 2)
+	for c in [Vector2(-Dp + 0.05, -L * 0.5 + 0.05), Vector2(-0.05, -L * 0.5 + 0.05), Vector2(-Dp + 0.05, L * 0.5 - 0.05), Vector2(-0.05, L * 0.5 - 0.05)]:
+		kit.box("plank_dk", at + Vector3(c.x, (top - 0.06) * 0.5, c.y), Vector3(0.07, top - 0.06, 0.07), 0)
+	kit.box("plank", at + Vector3(-Dp * 0.5, 0.18, 0), Vector3(Dp - 0.06, 0.03, L - 0.1), 0)
+	kit.box("plank_dk", at + Vector3(-Dp + 0.05, top - 0.13, 0), Vector3(0.03, 0.08, L - 0.1), 0)
+	# the vice at the front left
+	var vz := -L * 0.5 + 0.22
+	kit.box("metal_dk", at + Vector3(-Dp + 0.08, top + 0.06, vz), Vector3(0.16, 0.12, 0.14), 0)
+	kit.box("metal_dk", at + Vector3(-Dp - 0.02, top + 0.07, vz), Vector3(0.04, 0.1, 0.16), 0)
+	kit.cyl("metal", at + Vector3(-Dp - 0.1, top + 0.05, vz), 0.012, 0.012, 0.18, 6, 0, Basis(Vector3.BACK, PI * 0.5))
+	# on the bench: a toolbox, a tin of screws, a rag, a pistol half stripped
+	kit.box("tin_red", at + Vector3(-0.3, top + 0.08, 0.42), Vector3(0.22, 0.16, 0.4), 0)
+	kit.cyl("tin", at + Vector3(-0.42, top, -0.05), 0.05, 0.05, 0.08, 8, 0)
+	kit.box("cloth_white", at + Vector3(-0.38, top + 0.01, 0.12), Vector3(0.2, 0.015, 0.16), 0, Basis(Vector3.UP, 0.4))
+	kit.box("metal_dk", at + Vector3(-0.25, top + 0.025, -0.3), Vector3(0.12, 0.03, 0.2), 0)
+	# the pegboard behind it, and the tools on it
+	kit.box("plank", at + Vector3(-0.015, top + 0.55, 0), Vector3(0.02, 0.8, L - 0.1), 0)
+	for i in 6:
+		var z := -L * 0.5 + 0.25 + i * 0.22
+		var h := 0.12 + fmod(i * 0.37, 0.14)
+		kit.box("metal", at + Vector3(-0.04, top + 0.62, z), Vector3(0.02, 0.02, 0.02), 0)
+		kit.box("metal_dk" if i % 2 else "metal", at + Vector3(-0.045, top + 0.6 - h * 0.5, z), Vector3(0.02, h, 0.03 + (i % 3) * 0.015), 0)
+	kit.box("plank_dk", at + Vector3(-0.05, top + 0.38, -0.35), Vector3(0.06, 0.03, 0.5), 0)
+	_commit(kit, root, "Workbench")
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.85, 0.62)
+	l.light_energy = 0.35
+	l.omni_range = 2.0
+	l.shadow_enabled = false
+	root.add_child(l)
+	l.position = at + Vector3(-0.3, top + 0.8, 0)
+
 static func _medcab(root: Node3D, at: Vector3) -> void:
 	var kit := Frontier.Kit.new()
 	kit.box("paint_white", at + Vector3(0, 0.3, 0.08), Vector3(0.6, 0.6, 0.16), 0)
@@ -682,22 +725,39 @@ static func _armory(root: Node3D, at: Vector3) -> void:
 		kit.box("metal_dk", at + Vector3(-0.12, 1.25, z), Vector3(0.06, 0.9, 0.07), 0)
 		kit.box("plank", at + Vector3(-0.12, 0.88, z), Vector3(0.07, 0.25, 0.1), 0)
 		kit.box("metal", at + Vector3(-0.15, 1.08, z), Vector3(0.05, 0.08, 0.05), 0)
-	# the armour stand on the far side of the window from the rack, a vest on a post with a helmet on top
-	var st := at + Vector3(-0.4, 0, -2.75)
-	kit.box("plank_dk", st + Vector3(0, 0.04, 0), Vector3(0.45, 0.06, 0.45), 2)
-	kit.box("metal", st + Vector3(0, 0.75, 0), Vector3(0.05, 1.4, 0.05), 0)
-	kit.box("army", st + Vector3(0, 1.15, 0), Vector3(0.26, 0.55, 0.46), 0)
-	kit.box("army_dk", st + Vector3(0, 1.42, 0), Vector3(0.3, 0.08, 0.6), 0)
-	kit.cyl("army_dk", st + Vector3(0, 1.6, 0), 0.13, 0.15, 0.16, 10, 0)
+	# the armour stand on the far side of the window from the rack (build 32: a mannequin, not a box on a stick):
+	# a cross-footed stand, a post, a shoulder yoke with the vest hung on it front and back, a helmet on a head-block
+	var st := at + Vector3(-0.45, 0, -2.45)
+	for a in [0.0, PI * 0.5]:
+		kit.box("plank_dk", st + Vector3(0, 0.03, 0), Vector3(0.5, 0.05, 0.08), 2, Basis(Vector3.UP, a))
+	kit.box("metal", st + Vector3(0, 0.7, 0), Vector3(0.045, 1.3, 0.045), 0)
+	kit.box("metal", st + Vector3(0, 1.36, 0), Vector3(0.06, 0.05, 0.46), 0)
+	# the vest: a front and a back panel hanging off the yoke, shoulder straps over it, pouches on the front
+	kit.box("army", st + Vector3(-0.09, 1.08, 0), Vector3(0.04, 0.52, 0.4), 0)
+	kit.box("army", st + Vector3(0.09, 1.08, 0), Vector3(0.04, 0.52, 0.4), 0)
+	for zs in [-0.13, 0.13]:
+		kit.box("army_dk", st + Vector3(0, 1.36, zs), Vector3(0.22, 0.04, 0.09), 0)
+	for zs in [-0.12, 0.0, 0.12]:
+		kit.box("army_dk", st + Vector3(-0.125, 0.97, zs), Vector3(0.04, 0.12, 0.1), 0)
+	kit.box("plank", st + Vector3(0, 1.48, 0), Vector3(0.12, 0.16, 0.13), 0)
+	kit.cyl("army_dk", st + Vector3(0, 1.55, 0), 0.15, 0.12, 0.12, 10, 0)
+	kit.box("army_dk", st + Vector3(-0.1, 1.53, 0), Vector3(0.1, 0.02, 0.24), 0)
 	_commit(kit, root, "Armory")
 
 static func _purifier(root: Node3D, at: Vector3) -> void:
 	var kit := Frontier.Kit.new()
-	kit.cyl("steel_blue", at + Vector3(0, 0.6, 0), 0.32, 0.32, 1.2, 14, 2)
-	kit.cyl("metal_dk", at + Vector3(0, 1.22, 0), 0.34, 0.3, 0.06, 14, 0)
-	kit.box("metal", at + Vector3(0, 1.75, 0), Vector3(0.06, 1.0, 0.06), 0)
-	kit.box("metal", at + Vector3(0.3, 0.3, 0.2), Vector3(0.3, 0.04, 0.04), 0)
-	kit.box("brass", at + Vector3(0.42, 0.3, 0.2), Vector3(0.06, 0.08, 0.06), 0)
+	# (build 32) up on a frame with four legs and a drip tray under it, so it stands on the floor rather than hanging
+	for c in [Vector2(-0.24, -0.24), Vector2(0.24, -0.24), Vector2(-0.24, 0.24), Vector2(0.24, 0.24)]:
+		kit.box("metal_dk", at + Vector3(c.x, 0.17, c.y), Vector3(0.04, 0.34, 0.04), 0)
+	kit.box("metal_dk", at + Vector3(0, 0.33, 0), Vector3(0.56, 0.03, 0.56), 2)
+	kit.box("tin", at + Vector3(0, 0.04, 0), Vector3(0.5, 0.06, 0.5), 0)
+	kit.cyl("steel_blue", at + Vector3(0, 0.35, 0), 0.3, 0.3, 1.0, 14, 2)
+	kit.cyl("metal_dk", at + Vector3(0, 1.35, 0), 0.32, 0.28, 0.06, 14, 0)
+	for y in [0.6, 1.05]:
+		kit.cyl("metal_dk", at + Vector3(0, y, 0), 0.31, 0.31, 0.03, 14, 0)
+	kit.box("metal", at + Vector3(0, 1.85, 0), Vector3(0.06, 0.9, 0.06), 0)
+	kit.box("metal", at + Vector3(0.3, 0.45, 0.2), Vector3(0.3, 0.04, 0.04), 0)
+	kit.box("brass", at + Vector3(0.42, 0.45, 0.2), Vector3(0.06, 0.08, 0.06), 0)
 	kit.box("glass_green", at + Vector3(-0.28, 0.75, 0.2), Vector3(0.02, 0.5, 0.1), 0)
 	_commit(kit, root, "Purifier")
 
@@ -706,7 +766,7 @@ static func _planter(root: Node3D, at: Vector3) -> void:
 	kit.box("plank", at + Vector3(0, 0.2, 0), Vector3(0.9, 0.4, 0.55), 2)
 	kit.box("soil", at + Vector3(0, 0.39, 0), Vector3(0.82, 0.04, 0.47), 0)
 	for i in 5:
-		var p := at + Vector3(-0.3 + i * 0.15, 0.55, -0.1 + (i % 2) * 0.2)
+		var p := at + Vector3(-0.3 + i * 0.15, 0.41, -0.1 + (i % 2) * 0.2)
 		kit.cyl("leaf", p, 0.01, 0.09, 0.3, 6, 0)
 		kit.cyl("leaf", p + Vector3(0.03, 0.1, 0.0), 0.0, 0.07, 0.2, 6, 0)
 	kit.box("metal", at + Vector3(0, 1.3, -0.22), Vector3(0.04, 1.8, 0.04), 0)
