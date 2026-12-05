@@ -591,7 +591,36 @@ Keep every existing quest and line, then deepen them:
    floor with three real rifles in it. **Oddities:** six strange things about the valley to find (`Eggs`).
    **Memory:** the map pieces you've passed through are kept in memory (48), so walking back doesn't reread them.
    `--nearlist`, `--tridump`, `--sitnear`, `--beasts`, `--b34test`.
-33. **godot-35:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+33. **godot-35:** *Status: shipped as patches (to builds 34, 33 and 32).* **Nothing you walk through, surfaces that
+   hold up close, reloads done by hand, the Spire a town.** **Clipping:** the old map draws plenty it gave no
+   collision (the rubble mounds round the quarry shafts, wrecks, piles, rocks, boards): `tools/block/blockgen.py`
+   finds, per chunk, the drawn triangles no solid accounts for that stand above the knee in pieces big enough to stop
+   a body (118k triangles across the world) and the game loads them as collision only the player meets
+   (`Chunks.BLOCK_LAYER`; doorway slabs, tidied-away pieces and erased ones left out). Scrap heaps, rubble and the
+   broken towers' debris are laid as piles (`Kit.pile`: every piece rests on the ground or the pieces under it, never
+   through them; the rubble solid underfoot). Furniture is checked as each piece really stands, turned and offset
+   (`Furnish._obb`/`obb_hit`) and against the old map's own boxes: 75 pieces standing in others across the town's
+   rooms before, none now. Tumbleweeds sweep their whole ball against walls, drawn pieces and people. The porch
+   roofs are built on a beam and rafters (the sheet hung in the air showed as stripes across the front) and a hall's
+   sign is on its false front; neon lettering fits its frame with its glow. Tables carry real tins, bottles and
+   ammo, not cubes. **Surfaces:** one shared noise (`scripts/noise.gdshaderinc`: gradient noise, a sin-free hash,
+   octaves turned) in place of the value noise whose grid made every rust patch, stain and crack blocky; a new
+   Surface detail setting (Low to Ultra, the `gfx_detail` shader global) sums more octaves on High and Ultra, adds
+   a fine grain and its bump to every textured prop, and a near-field ground grain (Ultra: its bump too). The
+   sin() hashes left in the people's, vault's, signs' and scorch shaders are replaced (phones' GPUs break them up).
+   **Weathering:** loose props (cones, buckets, tyres, cans) and the kit's metal, paint and army pieces weather like
+   the rest; every frontier piece has a wear by where it stands (`Frontier.wear_of`: kept towns 0.55, the wastes and
+   ruins 1.0) for splashed dirt up its foot, streaks and settled dust. **Guns:** the reload is done by hand: the gun
+   rolls about its own barrel to show its well, the support hand strips the magazine, stows it, brings a fresh one
+   (seen in the hand), seats it and works the charging handle or racks the slide; shotguns and lever guns are fed
+   shell by shell and pumped; revolvers take a speed loader; energy guns swap cells. **You:** sitting down plays the
+   sitting pose on the seat in third person (it knelt through it); what you wear shows (each apparel its outfit,
+   colour, plate and pauldrons; the hands kept clear) and your first-person sleeves take its colour. **The Spire:**
+   four towers on its square open as a gunsmith, a bar, a clinic and a salvage yard (counters, shelves of real
+   stock, lamps), stalls, lights, a fire and benches on the square, ten Highrisers living there with their own
+   talk, four of them trading; the Duchess's crews can be talked to. `--safe`, `--wear`, `--rlpose`, `--beastd`,
+   `--b35test`.
+34. **godot-36:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

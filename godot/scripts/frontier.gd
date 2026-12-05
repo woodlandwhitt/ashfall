@@ -396,6 +396,8 @@ static func _north(L: Array) -> void:
 				continue                    # the Garage
 			if bx == 3 and bz == 2:
 				continue                    # the Spire
+			if (bx == 2 and bz == 2) or (bx == 4 and bz == 2) or (bx == 3 and bz == 1) or (bx == 3 and bz == 3):
+				continue                    # (build 35) the Spire's own street: shops round its square
 			var roll := rng.randf()
 			if roll < 0.18:
 				L.append(R("rubble", cx, cz, 0, {"w": 30.0, "d": 26.0, "seed": bx * 7 + bz}))
@@ -407,6 +409,7 @@ static func _north(L: Array) -> void:
 			if rng.randf() < 0.6:
 				L.append(R("kit", cx + rng.randf_range(-20, 20), cz + 21.5 + rng.randf_range(-1, 1), 0, {"id": ["k:q_Vehicle_Sports", "k:q_Vehicle_Pickup", "k:q_Vehicle_Truck"][rng.randi() % 3], "len": 5.0, "yaw": PI * 0.5 + rng.randf_range(-0.4, 0.4), "burnt": true}))
 	L.append(R("highrise", 445, -792.5, 2, {"w": 24, "d": 20, "h": 44.2, "seed": 99, "broken": false, "lobby": true, "sign": "THE SPIRE"}))
+	_spire_town(L)
 	L.append(R("cage", 438.5, -799.0, 0))
 	L.append(R("campfire", 452.0, -790.0, 0, {"s": 0.7}))
 	L.append(R("seat", 448.0, -796.6, 0, {"id": "ArmChair_01"}))
@@ -624,11 +627,25 @@ func build(d: Dictionary) -> Node3D:
 			fg.free()
 			return bn
 	var kit := Kit.new()
+	kit.wear = wear_of(d)
 	_shape(kit, d)
 	var root := Node3D.new()
 	root.name = "FR_" + k
 	kit.commit(root)
 	return root
+
+# (build 35) how weathered a piece is by where it stands: what people live in and look after gets less of it
+const KEPT := ["shack", "hall", "stall", "garden", "washline", "lamp", "table", "board", "lights", "canopy_town", "post", "sign", "tent", "longhouse", "tipi", "pier", "boat", "furnace", "bench", "chest"]
+const LEFT := ["ruin", "rubble", "remains", "highrise", "garage", "pump", "canopy", "blockhouse", "silo", "shards", "crater", "scrap", "kit", "wreck", "tower", "outhouse"]
+static func wear_of(d: Dictionary) -> float:
+	if d.has("wear"):
+		return float(d.wear)
+	var k := String(d.k)
+	if k in LEFT:
+		return 1.05 if bool(d.get("broken", true)) else 0.9
+	if k in KEPT:
+		return 0.55 if String(d.get("role", "")) != "" or k in ["stall", "garden", "lamp", "lights", "board"] else 0.7
+	return 0.8
 
 # things added once the building stands in the world: its furniture, lights, signs, people's seats
 # Loose things down onto the ground (build 24: a truck stood on the high side of a slope with its far wheels in the
@@ -758,7 +775,17 @@ func _sign_board(n: Node3D, d: Dictionary) -> void:
 	var role := String(d.get("role", ""))
 	var sd := hash(String(d.sign) + str(roundi(float(d.x))))
 	var y := h - (0.62 if d.k == "hall" else 0.42)
-	Signs.board(n, String(d.sign), Vector3(0, y, dd * 0.5 + 0.04), minf(w * 0.8, 4.2), Signs.style_for(role, String(d.sign), sd), sd)
+	var z := dd * 0.5 + 0.04
+	# (build 35) a tower's sign over its street door, not up at the roofline forty metres up
+	if d.k == "highrise":
+		y = 3.35
+		z = dd * 0.5 + 0.22
+	# (build 35) a hall's on its false front, over the porch roof (it was under the eaves, where the porch roof cut
+	# through it)
+	if d.k == "hall":
+		y = h + 0.72
+		z = dd * 0.5 + 0.11
+	Signs.board(n, String(d.sign), Vector3(0, y, z), minf(w * 0.8, 4.2), Signs.style_for(role, String(d.sign), sd), sd)
 	# and a little neon by the door of the places that keep late hours, on the side wall at the front corner
 	var accent := {"bar": "BAR", "snack": "EAT", "shop": "OPEN", "clinic": "+", "casino": "CAPS"}
 	if accent.has(role) and absi(sd) % 4 != 0:
@@ -946,6 +973,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"windmill": _windmill(kit)
 		"highrise": _highrise(kit, d)
 		"rubble": _rubble(kit, d)
+		"shopfit": _shopfit(kit, d)
 		"cage": _cage(kit)
 		"garage": _garage(kit, d)
 		"tent": _tent(kit)
@@ -1070,9 +1098,24 @@ static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 		kit.box("plank_dk", Vector3(0, h + 1.55, hd + 0.04), Vector3(w + 0.4, 0.12, 0.3), 0)
 		kit.box("plank_dk", Vector3(0, 0.08, hd + 1.1), Vector3(w, 0.16, 2.2), 1)
 		_door_ramp(kit, d, door, hd + 2.2, 2.0)
+		# (build 35) built like a porch: posts up to a beam across their tops, rafters from the beam back to the wall,
+		# and the tin laid on the rafters, falling away from the wall (it was a sheet hung in the air, seen edge on as a
+		# stripe across the front, with the posts poking up through it)
+		var tilt := 0.12
+		var roof_at := func(z: float) -> float: return 2.95 - (z - hd) * tan(tilt)
+		var bz := hd + 2.05
+		var by: float = roof_at.call(bz) - 0.12
 		for px in [-hw + 0.2, -hw * 0.33, hw * 0.33, hw - 0.2]:
-			kit.box("log", Vector3(px, 1.35, hd + 2.05), Vector3(0.16, 2.7, 0.16), 0)
-		kit.box(roof, Vector3(0, 2.72, hd + 1.15), Vector3(w + 0.3, 0.07, 2.5), 0, Basis(Vector3.RIGHT, 0.12))
+			kit.box("log", Vector3(px, by * 0.5, bz), Vector3(0.16, by, 0.16), 0)
+		kit.box("plank_dk", Vector3(0, by - 0.09, bz), Vector3(w + 0.1, 0.18, 0.18), 0)
+		for i in int(w / 1.5) + 1:
+			var rx := -hw + 0.1 + i * (w - 0.2) / maxf(1.0, int(w / 1.5))
+			var z0 := hd + 0.05
+			var z1 := bz + 0.25
+			var y0: float = roof_at.call(z0) - 0.07
+			var y1: float = roof_at.call(z1) - 0.07
+			kit.box("plank_dk", Vector3(rx, (y0 + y1) * 0.5, (z0 + z1) * 0.5), Vector3(0.08, 0.1, z1 - z0), 0, Basis(Vector3.RIGHT, tilt))
+		kit.box(roof, Vector3(0, roof_at.call(hd + 1.2) + 0.02, hd + 1.2), Vector3(w + 0.3, 0.05, 2.45), 0, Basis(Vector3.RIGHT, tilt))
 	else:
 		# a ramp of boards up to the door (build 20: the old decorative step had no collision, and the floor's edge
 		# stopped you in the doorway)
@@ -1634,9 +1677,10 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 				kit.box("facade", Vector3(x, top + 0.3 + hh * 0.5, zs * (hd - 0.2)), Vector3(2.0, hh, 0.4), 0)
 	if bool(d.get("broken", false)):
 		# what came down lies at the foot of the tower
+		kit.heap.clear()
 		for i in 10:
-			var p := Vector3(rng.randf_range(-hw - 4, hw + 4), 0.3, (hd + rng.randf_range(1.5, 5.0)) * (1.0 if i % 2 == 0 else -1.0))
-			kit.box("concrete_dk", p, Vector3(rng.randf_range(0.8, 2.6), rng.randf_range(0.3, 1.1), rng.randf_range(0.6, 2.0)), 0, Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)))
+			var p := Vector2(rng.randf_range(-hw - 4, hw + 4), (hd + rng.randf_range(1.5, 5.0)) * (1.0 if i % 2 == 0 else -1.0))
+			kit.pile("concrete_dk", p, 0.0, Vector3(rng.randf_range(0.8, 2.6), rng.randf_range(0.3, 1.1), rng.randf_range(0.6, 2.0)), rng.randf() * TAU, rng.randf_range(-0.12, 0.12), 2)
 	# the lobby inside: a ceiling, a desk, columns
 	kit.box("concrete_dk", Vector3(0, g - 0.1, 0), Vector3(w - 0.6, 0.2, dd - 0.6), 0)
 	for p in [Vector2(-hw * 0.5, -hd * 0.4), Vector2(hw * 0.5, -hd * 0.4), Vector2(-hw * 0.5, hd * 0.4), Vector2(hw * 0.5, hd * 0.4)]:
@@ -1645,15 +1689,154 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 		kit.box("plank_dk", Vector3(0, 0.55, -hd + 3.0), Vector3(6.0, 1.1, 0.8), 1)
 		kit.box("tin_red", Vector3(-hw + 0.25, 2.2, 0), Vector3(0.05, 2.0, 6.0), 0)
 
+# ---------------------------------------------------------------- build 35: the Spire, a town
+# The Highrisers don't just hold a tower: they live round it. Four towers on its square have their ground floors
+# opened up as places of business (a gunsmith, a bar, a clinic, a salvage yard), each lit, stocked and kept, with
+# someone behind the counter; the square between has stalls, lights strung over it, a fire, benches and a water tank,
+# and people about their day. (The towers' sizes and turns are fixed here: the story layer stands people at the
+# counters, tools/story/story35.mjs.)
+const SPIRE_SHOPS := [
+	[397.0, -792.5, 1, 18.0, 16.0, "arms", "SPIRE ARMS"],
+	[493.0, -792.5, 3, 18.0, 16.0, "bar", "THE PENTHOUSE"],
+	[445.0, -840.0, 0, 20.0, 14.0, "clinic", "DOC SABLE'S"],
+	[445.0, -745.0, 2, 20.0, 14.0, "salvage", "SKYLINE SALVAGE"],
+]
+static func _spire_town(L: Array) -> void:
+	for s in SPIRE_SHOPS:
+		L.append(R("highrise", s[0], s[1], s[2], {"w": s[3], "d": s[4], "h": 20.4 + float(s[3]), "seed": hash(s[6]) % 1000, "broken": false, "lobby": true,
+			"sign": s[6], "role": "", "wear": 0.6}))
+		L.append(R("shopfit", s[0], s[1], s[2], {"w": s[3], "d": s[4], "kind": s[5], "wear": 0.5}))
+	# the square: stalls along it, a water tank, benches round a fire, strings of lights across, a notice board
+	L.append(R("stall", 425.0, -770.0, 1, {"goods": "food"}))
+	L.append(R("stall", 465.0, -770.0, 3, {"goods": "cloth"}))
+	L.append(R("stall", 425.0, -815.0, 1, {"goods": "scrap"}))
+	L.append(R("watertank", 470.0, -815.0, 0, {"wear": 0.6}))
+	L.append(R("campfire", 445.0, -768.0, 0, {"s": 0.8}))
+	L.append(R("log_seat", 442.6, -766.2, 0, {"yaw": 0.6}))
+	L.append(R("log_seat", 447.6, -766.4, 0, {"yaw": -0.6}))
+	L.append(R("log_seat", 445.0, -770.8, 0, {"yaw": 0.0}))
+	L.append(R("lights", 445.0, -775.0, 0, {"len": 30.0}))
+	L.append(R("lights", 420.0, -792.5, 0, {"len": 18.0, "yaw": PI * 0.5}))
+	L.append(R("lights", 470.0, -792.5, 0, {"len": 18.0, "yaw": PI * 0.5}))
+	L.append(R("board", 455.0, -772.0, 0, {"yaw": PI}))
+	for lp in [Vector2(420, -770), Vector2(470, -770), Vector2(420, -816), Vector2(470, -816)]:
+		L.append(R("lamp", lp.x, lp.y, 0))
+	L.append(R("table", 432.0, -772.0, 0, {"yaw": 0.4}))
+	L.append(R("table", 458.0, -812.0, 0, {"yaw": -0.3}))
+	L.append(R("sign", 445, -700, 0, {"text": "THE SPIRE\nRENT DUE ON ARRIVAL\nBY ORDER OF THE DUCHESS"}))
+
+# the ground floor of a tower fitted out as a place of business (local: origin on the floor at the middle, the
+# street door at +z)
+static func _shopfit(kit: Kit, d: Dictionary) -> void:
+	var w := float(d.get("w", 18))
+	var dd := float(d.get("d", 16))
+	var hw := w * 0.5 - 0.4
+	var hd := dd * 0.5 - 0.4
+	var kind := String(d.get("kind", "arms"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind + "fit")
+	var cz := -hd + 2.6        # the counter, across the back third
+	var fl := 0.12
+	# a rug of boards on the concrete where people stand, so the place is a room and not a car park
+	kit.box("plank_dk", Vector3(0, fl + 0.01, 0.5), Vector3(w - 2.5, 0.02, dd - 4.0), 0)
+	# the counter: a run of crates and doors under a plank top
+	kit.box("plank_dk", Vector3(0, fl + 0.5, cz), Vector3(5.6, 1.0, 0.7), 2)
+	kit.box("plank", Vector3(0, fl + 1.03, cz), Vector3(5.8, 0.06, 0.82), 0)
+	kit.box("tin_red" if kind == "bar" else "tin", Vector3(0, fl + 0.5, cz + 0.36), Vector3(5.5, 0.9, 0.03), 0)
+	# shelves along the back wall behind the counter
+	var shelf_x := [-4.0, 0.0, 4.0]
+	for sx in shelf_x:
+		for ux in [-0.8, 0.8]:
+			kit.box("plank_dk", Vector3(sx + ux, fl + 1.1, -hd + 0.25), Vector3(0.06, 2.2, 0.4), 0)
+		for k in 4:
+			kit.box("plank", Vector3(sx, fl + 0.3 + k * 0.55, -hd + 0.25), Vector3(1.66, 0.04, 0.4), 0)
+		kit.solid_box(AABB(Vector3(sx - 0.85, 0, -hd + 0.05), Vector3(1.7, 2.3, 0.45)))
+	# what's on the shelves and the counter, by trade
+	var goods: Array = {"arms": ["ammo_9", "ammo_rifle", "shells", "ammo_44", "cell", "frag", "scrap_metal", "gears"],
+		"bar": ["rotgut", "moonshine", "sun_pop", "k_fizz", "rotgut", "purified_water", "glowshine", "lucky_sour"],
+		"clinic": ["stimpak", "radaway", "rad_tabs", "painkiller", "med_herbs", "purified_water", "super_stim", "rad_tabs"],
+		"salvage": ["scrap_metal", "copper_wire", "gears", "circuit", "duct_tape", "fuel_can", "scrap_metal", "bobby_pin"]}[kind]
+	for sx in shelf_x:
+		for k in 4:
+			var n := 2 + rng.randi() % 3
+			for i in n:
+				kit.item(goods[rng.randi() % goods.size()], Vector3(sx - 0.6 + i * (1.2 / maxf(1, n - 1)) + rng.randf_range(-0.05, 0.05), fl + 0.32 + k * 0.55, -hd + 0.25 + rng.randf_range(-0.06, 0.06)), rng.randf_range(-0.5, 0.5))
+	for i in 3:
+		kit.item(goods[rng.randi() % goods.size()], Vector3(-2.0 + i * 1.8 + rng.randf_range(-0.2, 0.2), fl + 1.06, cz + rng.randf_range(-0.15, 0.15)), rng.randf() * TAU)
+	# lit: two lamps over the floor, one over the counter
+	var warm := Color(1.0, 0.76, 0.48)
+	for lp in [Vector3(-hw * 0.5, 3.4, 1.0), Vector3(hw * 0.5, 3.4, 1.0), Vector3(0, 3.3, cz)]:
+		kit.lamps.append([lp, warm, 7.5])
+		kit.pole("metal", lp + Vector3(0, 0.5, 0), lp + Vector3(0, 0.12, 0), 0.008)
+		kit.cyl("metal_dk", lp + Vector3(0, -0.02, 0), 0.18, 0.05, 0.14, 10, 0)
+		kit.box("warm", lp + Vector3(0, -0.05, 0), Vector3(0.1, 0.08, 0.1), 0)
+	match kind:
+		"bar":
+			# tables with stools round them, a dartboard's worth of nonsense on the wall, a piano made of a crate
+			for tp in [Vector2(-hw * 0.5, 2.0), Vector2(hw * 0.5, 2.0), Vector2(0.0, hd - 2.0)]:
+				kit.cyl("plank_dk", Vector3(tp.x, fl, tp.y), 0.08, 0.08, 0.72, 8, 0)
+				kit.cyl("plank", Vector3(tp.x, fl + 0.72, tp.y), 0.55, 0.55, 0.05, 14, 0)
+				kit.solid_box(AABB(Vector3(tp.x - 0.55, 0, tp.y - 0.55), Vector3(1.1, 0.8, 1.1)))
+				for a in 3:
+					var ang := a * TAU / 3.0 + rng.randf() * 0.5
+					var sp: Vector2 = tp + Vector2(cos(ang), sin(ang)) * 0.95
+					kit.cyl("metal_dk", Vector3(sp.x, fl, sp.y), 0.03, 0.03, 0.6, 6, 0)
+					kit.cyl("plank_dk", Vector3(sp.x, fl + 0.6, sp.y), 0.19, 0.19, 0.06, 10, 0)
+				kit.item(["rotgut", "sun_pop", "moonshine"][rng.randi() % 3], Vector3(tp.x + 0.15, fl + 0.745, tp.y - 0.1), rng.randf() * TAU)
+			for i in 5:
+				var bx := -1.6 + i * 0.8
+				kit.cyl("metal_dk", Vector3(bx, fl, cz + 0.85), 0.03, 0.03, 0.75, 6, 0)
+				kit.cyl("plank_dk", Vector3(bx, fl + 0.75, cz + 0.85), 0.18, 0.18, 0.06, 10, 0)
+			kit.lamps.append([Vector3(0, 2.6, cz - 0.6), Color(1.0, 0.35, 0.25), 4.0])
+		"clinic":
+			# cots along one wall behind a sheet on a wire, a cabinet, a basin
+			for i in 3:
+				var bz := -1.0 + i * 2.2
+				kit.box("metal", Vector3(-hw + 1.0, fl + 0.3, bz), Vector3(0.8, 0.06, 1.9), 2)
+				for c in [Vector2(-0.36, -0.9), Vector2(0.36, -0.9), Vector2(-0.36, 0.9), Vector2(0.36, 0.9)]:
+					kit.box("metal", Vector3(-hw + 1.0 + c.x, fl + 0.15, bz + c.y), Vector3(0.05, 0.3, 0.05), 0)
+				kit.box("canvas", Vector3(-hw + 1.0, fl + 0.4, bz), Vector3(0.72, 0.14, 1.8), 0)
+			kit.pole("metal", Vector3(-hw + 1.9, fl + 2.0, -2.2), Vector3(-hw + 1.9, fl + 2.0, 4.0), 0.008)
+			kit.box("canvas", Vector3(-hw + 1.9, fl + 1.2, 0.9), Vector3(0.02, 1.6, 6.0), 0)
+			kit.box("paint_white", Vector3(hw - 0.4, fl + 0.9, 0.0), Vector3(0.6, 1.8, 1.2), 1)
+			kit.box("cloth_red", Vector3(hw - 0.08, fl + 1.5, 0.0), Vector3(0.02, 0.4, 0.12), 0)
+			kit.box("cloth_red", Vector3(hw - 0.08, fl + 1.5, 0.0), Vector3(0.02, 0.12, 0.4), 0)
+		"salvage":
+			# heaps of it, sorted after a fashion, and a bench to strip it on
+			kit.heap.clear()
+			for hp in [Vector2(-hw * 0.55, 2.2), Vector2(hw * 0.55, 2.2)]:
+				for i in 8:
+					var sz := Vector3(rng.randf_range(0.4, 1.2), rng.randf_range(0.03, 0.25), rng.randf_range(0.3, 0.9))
+					kit.pile(["tin", "metal", "tin_red", "metal_dk"][i % 4], hp + Vector2(rng.randf_range(-0.9, 0.9), rng.randf_range(-0.9, 0.9)), fl, sz, rng.randf() * TAU, rng.randf_range(-0.1, 0.1), 0)
+				kit.solid_box(AABB(Vector3(hp.x - 1.4, 0, hp.y - 1.4), Vector3(2.8, 0.8, 2.8)))
+			kit.box("plank_dk", Vector3(0, fl + 0.85, hd - 2.0), Vector3(2.4, 0.08, 0.9), 2)
+			for c in [Vector2(-1.1, -0.38), Vector2(1.1, -0.38), Vector2(-1.1, 0.38), Vector2(1.1, 0.38)]:
+				kit.box("metal_dk", Vector3(c.x, fl + 0.42, hd - 2.0 + c.y), Vector3(0.06, 0.84, 0.06), 0)
+			for i in 3:
+				kit.item(["gears", "circuit", "copper_wire"][i], Vector3(-0.7 + i * 0.7, fl + 0.89, hd - 2.0), rng.randf() * TAU)
+		_:
+			# a rack of long guns on the side wall, crates of rounds stacked by it
+			kit.box("plank_dk", Vector3(-hw + 0.1, fl + 1.3, 0.5), Vector3(0.06, 1.4, 3.0), 0)
+			kit.box("plank", Vector3(-hw + 0.25, fl + 0.5, 0.5), Vector3(0.3, 0.08, 3.0), 0)
+			kit.box("plank", Vector3(-hw + 0.25, fl + 1.7, 0.5), Vector3(0.3, 0.06, 3.0), 0)
+			for i in 3:
+				kit.box("army_dk", Vector3(hw - 0.6, fl + 0.25 + i * 0.5, 1.0 + (i % 2) * 0.1), Vector3(0.7, 0.48, 0.5), 1 if i == 0 else 0)
+
 static func _rubble(kit: Kit, d: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(d.get("seed", 3)) * 31 + 7
 	var w := float(d.get("w", 24))
 	var dd := float(d.get("d", 20))
+	# (build 35) slabs of floor and wall down in heaps, each lying on the ground or on the slabs under it, and
+	# each solid (you climbed into the middle of these): the heaps are walked over, not through
+	kit.heap.clear()
+	var slabs: Array = []
 	for i in 26:
-		var p := Vector3(rng.randf_range(-w * 0.45, w * 0.45), rng.randf_range(0.1, 0.9), rng.randf_range(-dd * 0.45, dd * 0.45))
-		var sz := Vector3(rng.randf_range(1.0, 4.0), rng.randf_range(0.4, 1.8), rng.randf_range(0.8, 3.0))
-		kit.box("concrete" if i % 3 else "concrete_dk", p, sz, 1 if sz.y > 1.2 and i % 2 == 0 else 0, Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.4, 0.4)))
+		slabs.append(Vector3(rng.randf_range(1.0, 4.0), rng.randf_range(0.3, 1.2), rng.randf_range(0.8, 3.0)))
+	slabs.sort_custom(func(a, b): return a.x * a.z > b.x * b.z)
+	for i in slabs.size():
+		var p := Vector2(rng.randf_range(-w * 0.42, w * 0.42), rng.randf_range(-dd * 0.42, dd * 0.42))
+		kit.pile("concrete" if i % 3 else "concrete_dk", p, _lifty(d, Vector3(p.x, 0, p.y)), slabs[i], rng.randf() * TAU, rng.randf_range(-0.15, 0.15), 2)
 	for i in 3:
 		var x := rng.randf_range(-w * 0.3, w * 0.3)
 		var hh := rng.randf_range(4.0, 9.0)
@@ -1814,8 +1997,12 @@ static func _table(kit: Kit, d: Dictionary) -> void:
 		var g := _lifty(d, b * p)
 		kit.box("plank_dk", b * Vector3(p.x, (g + 0.76) * 0.5, p.z), Vector3(0.07, 0.76 - g, 0.07), 0, b)
 	kit.box("plank", b * Vector3(0, 0.78, 0), Vector3(1.7, 0.05, 0.8), 0, b)
+	# (build 35) what's left on it: a tin, a bottle, a box of rounds, a roll of tape (they were three bare cubes)
+	var tr := RandomNumberGenerator.new()
+	tr.seed = hash(str(d.get("x", 0)) + str(d.get("z", 0)) + "table")
+	var things := ["cram", "rotgut", "ammo_9", "duct_tape", "stew", "dirty_water", "jerky", "sun_pop", "scrap_metal", "gears"]
 	for i in 3:
-		kit.box(["tin", "metal", "bone"][i], b * Vector3(-0.5 + i * 0.45, 0.85, 0.1 - i * 0.08), Vector3(0.12, 0.1 + i * 0.04, 0.12), 0, b)
+		kit.item(things[tr.randi() % things.size()], b * Vector3(-0.5 + i * 0.45, 0.805, 0.1 - i * 0.08), float(d.get("yaw", 0.0)) + tr.randf_range(-0.6, 0.6))
 	for sx in [-1.0, 1.0]:
 		var g := _lifty(d, b * Vector3(0, 0, sx * 0.75))
 		kit.box("plank", b * Vector3(0, g + 0.22, sx * 0.75), Vector3(0.45, 0.44, 0.4), 0, b)
@@ -1824,19 +2011,41 @@ static func _table(kit: Kit, d: Dictionary) -> void:
 		bs.size = Vector3(1.7, 0.8, 0.8)
 		kit.cols.append([bs, Transform3D(b, Vector3(0, 0.4, 0))])
 
+# (build 35: the sheets and boards lay through one another; now each one lies on the ground or on what's under it)
 static func _scrap(kit: Kit, d: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 900 + int(d.get("seed", 0))
+	kit.heap.clear()
+	# the biggest pieces first, at the bottom, the smaller thrown on top
+	var pieces: Array = []
 	for i in 9:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.0, 1.4)
-		var p := Vector3(cos(a) * r, 0, sin(a) * r)
-		var g := _lifty(d, p)
-		var sz := Vector3(rng.randf_range(0.5, 1.6), rng.randf_range(0.04, 0.4), rng.randf_range(0.4, 1.1))
-		var bb := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, rng.randf_range(-0.5, 0.5)) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
-		kit.box(["tin", "tin_red", "metal", "tin_teal", "plank_dk"][i % 5], p + Vector3(0, g + sz.y * 0.3 + (0.8 - r * 0.5) * 0.35, 0), sz, 0, bb)
-	kit.cyl("dark", Vector3(1.3, _lifty(d, Vector3(1.3, 0, 0.4)) + 0.18, 0.4), 0.38, 0.38, 0.2, 12, 0, Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.BACK, 0.3))
-	kit.solid_box(AABB(Vector3(-1.2, 0, -1.2), Vector3(2.4, 0.7, 2.4)))
+		var plank := i % 5 == 4
+		pieces.append(Vector3(rng.randf_range(0.6, 1.7), rng.randf_range(0.05, 0.09) if plank else rng.randf_range(0.02, 0.04), rng.randf_range(0.15, 0.3) if plank else rng.randf_range(0.5, 1.1)))
+	pieces.sort_custom(func(a, b): return a.x * a.z > b.x * b.z)
+	for i in pieces.size():
+		# a heap is low and spread: a piece goes where it won't stack higher than knee height
+		var best := Vector2.ZERO
+		var best_h := 1e9
+		for t in 5:
+			var a := rng.randf() * TAU
+			var r := rng.randf_range(0.1, 1.4)
+			var p := Vector2(cos(a) * r, sin(a) * r)
+			var hh := 0.0
+			for o in kit.heap:
+				if Furnish.obb_hit([p, Vector2(pieces[i].x, pieces[i].z) * 0.5, 0.0, -1000.0, 1000.0], [o[0], o[1], o[2], -1000.0, 1000.0]):
+					hh = maxf(hh, float(o[4]))
+			if hh < best_h:
+				best_h = hh
+				best = p
+		var g := _lifty(d, Vector3(best.x, 0, best.y))
+		var mat: String = ["tin", "tin_red", "metal", "tin_teal", "plank_dk"][i % 5]
+		kit.pile(mat, best, g, pieces[i], rng.randf() * TAU, rng.randf_range(-0.1, 0.1), 0)
+	# a tyre lying flat at the edge, on whatever's there
+	var tp := Vector2(1.45, 0.5)
+	var tg := kit.rest_at(tp, Vector2(0.36, 0.36), 0.0, _lifty(d, Vector3(tp.x, 0, tp.y)))
+	kit.cyl("dark", Vector3(tp.x, tg, tp.y), 0.36, 0.36, 0.2, 14, 0)
+	kit.cyl("burnt", Vector3(tp.x, tg + 0.005, tp.y), 0.2, 0.2, 0.2, 10, 0)
+	kit.solid_box(AABB(Vector3(-1.3, 0, -1.3), Vector3(2.6, 0.6, 2.6)))
 
 static func _lamp(kit: Kit, d: Dictionary) -> void:
 	kit.cyl("log", Vector3(0, -0.3, 0), 0.07, 0.06, 3.6, 6, 0)
@@ -2423,7 +2632,7 @@ static func _crater(kit: Kit, d: Dictionary) -> void:
 const SCORCH_SH := """shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
 varying vec3 lp;
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
 float fbm(vec2 p){ return vn(p) * 0.5 + vn(p * 2.3 + 7.0) * 0.3 + vn(p * 5.1 + 3.0) * 0.2; }
@@ -2866,6 +3075,24 @@ void fragment(){
 }
 """
 
+# (build 35) the material worn to a level (a few levels, shared): the frontier's own surfaces take wear_k, the
+# weathered metal and paint their weathering
+static func _mat_w(k: String, wear: float) -> Material:
+	var base := _mat(k)
+	var wq := snappedf(clampf(wear, 0.3, 1.2), 0.1)
+	if absf(wq - 0.8) < 0.01 or not (base is ShaderMaterial):
+		return base
+	var key := k + "@" + str(wq)
+	if _mats.has(key):
+		return _mats[key]
+	var sm := (base as ShaderMaterial).duplicate() as ShaderMaterial
+	if sm.shader == preload("res://scripts/builds.gdshader"):
+		sm.set_shader_parameter("wear_k", wq)
+	elif sm.shader == Weathering.shader:
+		sm.set_shader_parameter("wear", 0.85 * clampf(wq * 1.25, 0.3, 1.3))
+	_mats[key] = sm
+	return sm
+
 static func _mat(k: String) -> Material:
 	if _mats.has(k):
 		return _mats[k]
@@ -2934,6 +3161,10 @@ static func _mat(k: String) -> Material:
 			st.emission_enabled = true
 			st.emission = Color(1.0, 0.72, 0.38)
 			st.emission_energy_multiplier = 2.2
+		if k in ["metal", "metal_dk", "army", "army_dk", "brass", "steel_blue", "paint_white", "cloth_red", "cloth_white", "red", "ochre", "rock", "bone"]:
+			# (build 35) these weather like everything else: bleached, grimed, rust run down them, dust on top
+			_mats[k] = Weathering.material_for(st, 0.85, false, true)
+			return _mats[k]
 		if k == "crystal":
 			st.albedo_color = Color(0.45, 0.95, 0.85, 0.8)
 			st.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2965,6 +3196,38 @@ class Kit:
 	var solids: Array = []        # local AABBs standing on the ground (the region's solid list)
 	var cols: Array = []          # [shape, transform] colliders of their own
 	var solids_only := false
+	var items: Array = []         # (build 35) [item id, local transform]: the real thing (a tin, a bottle, a box of rounds)
+	var wear := 0.8               # (build 35) how hard the place has been used (the shader's wear_k)
+	var lamps: Array = []         # (build 35) [local position, colour, range]: a light hung there
+	var heap: Array = []          # (build 35) the turned boxes of a pile laid so far: [centre, half size, yaw, bottom, top]
+
+	# a thing you'd find lying about, its model from ItemModels, standing at p (local), turned by yaw
+	func item(id: String, p: Vector3, yaw := 0.0) -> void:
+		items.append([id, Transform3D(Basis(Vector3.UP, yaw), p)])
+
+	# (build 35) a piece of a pile set down where it rests: on the ground, or on top of the pieces already laid
+	# under it, never through them. Turned about the vertical any way, tipped only a little (and lifted by what the
+	# tip takes); col 2 gives it a collider of its own so you walk on the pile, not through it. Returns its top.
+	# how high a footprint would rest: the ground, or the top of the pile under it
+	func rest_at(p: Vector2, half: Vector2, yaw: float, ground: float) -> float:
+		var rest := ground
+		for o in heap:
+			if Furnish.obb_hit([p, half, yaw, -1000.0, 1000.0], [o[0], o[1], o[2], -1000.0, 1000.0]):
+				rest = maxf(rest, float(o[4]))
+		return rest
+
+	func pile(m: String, p: Vector2, ground: float, size: Vector3, yaw: float, tip := 0.0, col := 2) -> float:
+		var half := Vector2(size.x * 0.5, size.z * 0.5)
+		var me := [p, half, yaw, 0.0, 0.0]
+		var rest := ground
+		for o in heap:
+			if Furnish.obb_hit([p, half, yaw, -1000.0, 1000.0], [o[0], o[1], o[2], -1000.0, 1000.0]):
+				rest = maxf(rest, float(o[4]))
+		var lift := absf(sin(tip)) * maxf(size.x, size.z) * 0.5
+		var cy := rest + size.y * 0.5 + lift * 0.9
+		heap.append([p, half, yaw, rest, cy + size.y * 0.5 + lift * 0.5])
+		box(m, Vector3(p.x, cy, p.y), size, col, Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tip))
+		return cy + size.y * 0.5
 
 	func _s(m: String) -> SurfaceTool:
 		if not st.has(m):
@@ -3183,12 +3446,28 @@ class Kit:
 		Flora.tri(_s(m), [a, b, c], [n, n, n], [w, w, w])
 
 	func commit(root: Node3D) -> void:
+		for e in lamps:
+			var l := OmniLight3D.new()
+			l.position = e[0]
+			l.light_color = e[1]
+			l.omni_range = float(e[2])
+			l.light_energy = 1.3
+			l.omni_attenuation = 1.1
+			l.shadow_enabled = false
+			l.distance_fade_enabled = true
+			l.distance_fade_begin = 45.0
+			l.distance_fade_length = 12.0
+			root.add_child(l)
+		for e in items:
+			var n := ItemModels.build(String(e[0]))
+			n.transform = e[1]
+			root.add_child(n)
 		for m in st:
 			var s: SurfaceTool = st[m]
 			var mi := MeshInstance3D.new()
 			mi.name = "M_" + m
 			mi.mesh = s.commit()
-			mi.material_override = Frontier._mat(m)
+			mi.material_override = Frontier._mat_w(m, wear)
 			mi.visibility_range_end = 420.0
 			mi.visibility_range_end_margin = 20.0
 			root.add_child(mi)

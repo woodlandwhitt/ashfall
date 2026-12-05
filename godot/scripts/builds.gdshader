@@ -14,21 +14,24 @@ uniform bool two_sided = false;
 
 varying vec3 wp;
 varying vec3 wn;
+varying float ly;
+// (build 35) how hard the place has been used: a lived-in town 0.5, the open wastes and the ruins 1.0
+// (a material's own setting, one material per level of wear: per-instance values ran out of room on phones)
+uniform float wear_k = 0.8;
 
+#include "res://scripts/noise.gdshaderinc"
 // (build 28: a hash without sin(): sin of a big number falls apart on phones' GPUs, smearing the grain into blobs)
-float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.3) * 0.3 + vn(p * 5.1) * 0.15; }
+float hash(vec2 p) { return nz_hash1(p); }
+// (build 35: gradient noise in place of the value noise whose grid showed in every rust patch and stain)
+float vn(vec2 p) { return gn(p); }
+float fbm(vec2 p) { return gfbm(p, gfx_oct(2)); }
 
 void vertex() {
 	// world position, kept small (wrapped to the node's own 64 m tile) so the patterns keep their detail far out
 	// in the valley on a phone's GPU as well
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - floor(MODEL_MATRIX[3].xyz / 64.0) * 64.0;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	ly = VERTEX.y;
 }
 
 void fragment() {
@@ -76,7 +79,9 @@ void fragment() {
 		float k = uv.x * 6.2831 / 0.13;
 		// rust: patches that run down the sheet in streaks from the top and the seams (rain carries it), pitted
 		// at their edges, darker where it's thick, over galvanised sheet that's dulled and mottled
-		float r = fbm(vec2(uv.x * 1.1, uv.y * 0.45) + 3.0);
+		vec2 wq = vec2(uv.x * 1.1, uv.y * 0.45) + 3.0;
+		wq += vec2(gn(uv * 0.7 + 1.3), gn(uv * 0.7 + 8.1)) * 0.9 - 0.45;
+		float r = gfbm(wq, gfx_oct_px(3, px, 1.1));
 		float streak = vn(vec2(uv.x * 7.0, uv.y * 0.25)) * 0.6 + vn(vec2(uv.x * 19.0, uv.y * 0.6)) * 0.4;
 		float pit = mix(0.5, vn(uv * 23.0), fine);
 		float rv = r * 0.62 + streak * 0.42 + (pit - 0.5) * 0.12;
@@ -112,7 +117,7 @@ void fragment() {
 		col = base * (0.78 + n * 0.35);
 		float stain = smoothstep(0.5, 0.85, fbm(vec2(uv.x * 1.5, uv.y * 0.25) + 11.0));
 		col = mix(col, col * vec3(0.55, 0.5, 0.45), stain);
-		float crack = smoothstep(0.02, 0.0, abs(vn(uv * 1.7) - 0.5)) * step(0.55, vn(uv * 0.3));
+		float crack = smoothstep(0.008 + px * 0.5, 0.0, abs(vn(uv * 1.7) - 0.5)) * smoothstep(0.62, 0.74, vn(uv * 0.23 + 4.0));
 		col *= 1.0 - crack * 0.6 * mid;
 		rough = 0.95;
 	}
@@ -134,6 +139,19 @@ void fragment() {
 			nw = normalize(wn - vec3(0.0, 0.0, 0.0) * win);
 			rough = mix(0.95, 0.35, win * step(0.8, lost));
 		}
+	}
+	// (build 35) the weather on everything, by how hard the place has been used: dirt splashed up the bottom of
+	// every wall and post (higher in patches), streaks run down from the tops, dust settled on whatever faces the sky
+	float wk = clamp(wear_k, 0.0, 1.2);
+	if (mode != 6) {
+		float splash = 1.0 - smoothstep(0.0, 0.35 + gn(uv * 1.3 + 4.0) * 0.55, ly);
+		col = mix(col, col * vec3(0.62, 0.52, 0.42) + vec3(0.06, 0.045, 0.03), splash * (1.0 - an.y) * 0.75 * wk);
+		float run = gfbm(vec2(uv.x * 5.0, uv.y * 0.35), gfx_oct_px(1, px, 5.0));
+		col *= 1.0 - smoothstep(0.55, 0.85, run) * 0.22 * wk * (1.0 - an.y);
+		float dust = smoothstep(0.55, 0.95, wn.y) * smoothstep(0.3, 0.7, gfbm(wp.xz * 1.7, gfx_oct(1)));
+		col = mix(col, vec3(0.58, 0.5, 0.4), dust * 0.5 * wk);
+		rough = mix(rough, 0.95, dust * wk);
+		metal *= 1.0 - dust * wk;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

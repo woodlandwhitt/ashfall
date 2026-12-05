@@ -20,6 +20,9 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"Settings > Graphics > Surface detail: High and Ultra draw finer grain on walls, props and ground.",
+	"The Spire's square has a gunsmith, a bar, a doctor and a salvage yard. Mind the rent.",
+	"Watch your hands when you reload: you'll see the magazine come out and the new one go in.",
 	"Some odd things are left about the valley for those who look closely. The Pip-Boy keeps count.",
 	"A round goes where you aim it: through the gap under a sign, into the bark of a tree.",
 	"Every creature has a voice of its own. Learn the hounds' growl and you'll know they're coming.",
@@ -123,7 +126,7 @@ func _build() -> void:
 	sh.code = """shader_type canvas_item;
 uniform float t = 0.0;
 uniform float dim = 0.0;
-float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float n(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void fragment(){

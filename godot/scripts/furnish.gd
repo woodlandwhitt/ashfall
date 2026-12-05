@@ -221,6 +221,18 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	# shelves in one spot): the smaller of the two is taken away, its solid with it
 	var u0 := untangled.size()
 	_untangle(parent.get_tree().current_scene if parent.get_tree() else parent)
+	# (build 35) the old map's boxes standing in this room (not its walls: a piece goes against those)
+	room_solids.clear()
+	for s in Game.region.get("solids", []):
+		if float(s[4]) <= -900.0 or float(s[5]) < floor_y + 0.2 or float(s[4]) > floor_y + 2.5:
+			continue
+		var sr := Rect2(float(s[0]), float(s[2]), float(s[1]) - float(s[0]), float(s[3]) - float(s[2]))
+		if not sr.intersects(rect.grow(0.5)):
+			continue
+		# a wall: long and thin, or reaching the ceiling
+		if (maxf(sr.size.x, sr.size.y) > 3.0 and minf(sr.size.x, sr.size.y) < 0.5) or float(s[5]) > floor_y + 2.6:
+			continue
+		room_solids.append([sr.get_center(), sr.size * 0.5, 0.0, float(s[4]), float(s[5]), null, ""])
 	if untangled.size() > u0:
 		audit.append("%s: %d of the old pieces standing in others taken away (%s)" % [key, untangled.size() - u0, str(untangled.slice(u0))])
 	var t0 := Time.get_ticks_usec()
@@ -238,6 +250,21 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	audit.append("%s %s @%s: grid %s, %.1f ms; %d pieces; cut off %.2f m2 -> %.2f m2; took out %s; doorway cells %d; %s" % [key, kind, str(rect.get_center().round()),
 		("%dx%d" % [wg.nx, wg.nz]) if wg.has("nx") else "none", t_grid / 1000.0, pieces.size(), lost0, lost1, str(removed), int(wg.get("throats", 0)), String(wg.get("stat", "")) + " " + str(dropped)])
 	worst = maxf(worst, lost1)
+	# (build 35) anything standing in anything else (the old boxes included)
+	var clash: Array = []
+	var live: Array = obbs.filter(func(o): return is_instance_valid(o[5]))
+	for i in live.size():
+		for j in range(i + 1, live.size()):
+			var a: Array = live[i]
+			var b: Array = live[j]
+			if obb_hit(_shrunk(a), _shrunk(b)) and not ((String(a[6]) in TUCK and String(b[6]) in TABLES) or (String(b[6]) in TUCK and String(a[6]) in TABLES)):
+				clash.append("%s/%s" % [a[6], b[6]])
+		for s in room_solids:
+			if obb_hit(_shrunk(live[i]), s):
+				clash.append("%s/old box" % live[i][6])
+	clashes += clash.size()
+	if not clash.is_empty():
+		audit.append("%s: standing in each other: %s" % [key, str(clash)])
 	if wg.has("r0"):
 		rooms_checked += 1
 	_decor(K)
@@ -346,14 +373,42 @@ func _find_signs(top: Node, floor_y: float) -> void:
 
 # ---------------------------------------------------------------- placement checks
 func _footprint(id: String, pos: Vector2, yaw: float, pad := 0.05) -> Rect2:
+	# (build 35) the box round the piece as it really stands: turned however it's turned, and where its model
+	# actually is about its origin (a bookcase whose origin is its back edge stood half a metre out of its footprint,
+	# so a table could be put through it)
+	var o := _obb(id, pos, yaw, pad)
+	var c: Vector2 = o[0]
+	var ex := absf((o[1] as Vector2).x * cos(yaw)) + absf((o[1] as Vector2).y * sin(yaw))
+	var ez := absf((o[1] as Vector2).x * sin(yaw)) + absf((o[1] as Vector2).y * cos(yaw))
+	return Rect2(c - Vector2(ex, ez), Vector2(ex, ez) * 2.0)
+
+# [centre, half size, yaw, bottom, top] of a piece's own turned box on the floor plan
+func _obb(id: String, pos: Vector2, yaw: float, pad := 0.0, y := 0.0) -> Array:
 	var ab := Furniture.aabb(id)
-	var sx := ab.size.x
-	var sz := ab.size.z
-	if absf(sin(yaw)) > 0.7:
-		var t := sx
-		sx = sz
-		sz = t
-	return Rect2(pos - Vector2(sx, sz) * 0.5 - Vector2(pad, pad), Vector2(sx, sz) + Vector2(pad, pad) * 2.0)
+	var lc := Vector2(ab.get_center().x, ab.get_center().z)
+	return [pos + lc.rotated(-yaw), Vector2(ab.size.x * 0.5 + pad, ab.size.z * 0.5 + pad), yaw, y + ab.position.y, y + ab.end.y]
+
+# whether two turned boxes overlap on the floor plan (and in height)
+static func obb_hit(a: Array, b: Array) -> bool:
+	if float(a[4]) <= float(b[3]) + 0.02 or float(b[4]) <= float(a[3]) + 0.02:
+		return false
+	var axes := [Vector2(1, 0).rotated(-float(a[2])), Vector2(0, 1).rotated(-float(a[2])), Vector2(1, 0).rotated(-float(b[2])), Vector2(0, 1).rotated(-float(b[2]))]
+	var d: Vector2 = (b[0] as Vector2) - (a[0] as Vector2)
+	for ax in axes:
+		var ra := absf((a[1] as Vector2).x * axes[0].dot(ax)) + absf((a[1] as Vector2).y * axes[1].dot(ax))
+		var rb := absf((b[1] as Vector2).x * axes[2].dot(ax)) + absf((b[1] as Vector2).y * axes[3].dot(ax))
+		if absf(d.dot(ax)) >= ra + rb:
+			return false
+	return true
+
+var obbs: Array = []        # the turned boxes of everything placed, with the node they belong to last
+var room_solids: Array = [] # the old map's boxes in this room, as turned boxes (turned by nothing)
+const TUCK := ["SchoolChair_01", "GreenChair_01", "modern_bar_stool"]
+const TABLES := ["WoodenTable_01", "WoodenTable_02", "CoffeeTable_01", "modern_desk"]   # chairs whose seat goes in under a table
+var overlaps_refused := 0
+static var clashes := 0
+func _shrunk(o: Array) -> Array:
+	return [o[0], (o[1] as Vector2) - Vector2(0.05, 0.05), o[2], float(o[3]) + 0.05, o[4], o[5], o[6]]
 
 static var why := {}
 func _no(k: String) -> bool:
@@ -364,9 +419,21 @@ func _free(id: String, pos: Vector2, yaw: float, y: float, clear := true) -> boo
 	var fp := _footprint(id, pos, yaw)
 	if not rect.encloses(fp):
 		return _no("outside")
-	for r in taken:
-		if (r as Rect2).intersects(fp):
+	# (build 35) against every piece already standing, as each really stands: a chair's seat may go in under a
+	# table, but an ottoman or an armchair doesn't go into a dresser
+	var me := _obb(id, pos, yaw, 0.03, y)
+	for o in ([] if OS.get_cmdline_user_args().has("--oldfurn") else obbs):
+		if obb_hit(me, o):
+			if clear == false and id in TUCK and float(o[4]) > y + 0.6 and float(o[4]) < y + 0.95 and String(o[6]) in Furnish.TABLES:
+				continue
+			overlaps_refused += 1
 			return _no("taken")
+	# and against the old map's own boxes: a table of the old map's, a counter, a stack of crates
+	var mine := _obb(id, pos, yaw, -0.06, y + 0.08)
+	for s in ([] if OS.get_cmdline_user_args().has("--oldfurn") else room_solids):
+		if obb_hit(mine, s):
+			overlaps_refused += 1
+			return _no("solid")
 	if clear:
 		for r in keep_clear:
 			if (r as Rect2).intersects(fp):
@@ -395,6 +462,7 @@ func _put(id: String, pos: Vector2, yaw: float, y: float, lit := false) -> Node3
 	n.global_position = Vector3(pos.x, y, pos.y)
 	n.rotation.y = yaw
 	taken.append(_footprint(id, pos, yaw, 0.0))
+	obbs.append(_obb(id, pos, yaw, 0.0, y) + [n, id])
 	# what's tall enough to hide a picture behind it (build 26)
 	if y + Furniture.aabb(id).end.y > fy + 1.15:
 		tall.append(_footprint(id, pos, yaw, 0.0))
@@ -990,6 +1058,7 @@ func _take_out(pi: int) -> void:
 	if TownLife.inst:
 		TownLife.inst.spots = TownLife.inst.spots.filter(func(s): return s.node != n)
 	taken.erase(_footprint(String(pieces[pi][2]), Vector2(n.global_position.x, n.global_position.z), n.rotation.y, 0.0))
+	obbs = obbs.filter(func(o): return o[5] != n)
 	# gone from the physics now, not at the end of the frame
 	for b in n.find_children("*", "CollisionObject3D", true, false):
 		(b as CollisionObject3D).process_mode = Node.PROCESS_MODE_DISABLED

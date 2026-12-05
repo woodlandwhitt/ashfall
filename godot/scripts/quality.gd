@@ -6,13 +6,14 @@ extends RefCounted
 
 const NAMES := ["Low", "Medium", "High", "Ultra"]
 const P := [
-	{"scale": 0.6, "shadow": 0, "grass": 0.0, "small": 45.0, "radius": 1, "glow": false, "aa": 0, "big": 180.0, "fog": 1, "fps": 60, "lights": 0, "sharpen": 0},
-	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": true, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1},
-	{"scale": 1.0, "shadow": 2, "grass": 55.0, "small": 95.0, "radius": 2, "glow": true, "aa": 2, "big": 340.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1},
-	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 0, "lights": 2, "sharpen": 1},
+	{"scale": 0.6, "shadow": 0, "grass": 0.0, "small": 45.0, "radius": 1, "glow": false, "aa": 0, "big": 180.0, "fog": 1, "fps": 60, "lights": 0, "sharpen": 0, "tex": 0},
+	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": true, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 1},
+	{"scale": 1.0, "shadow": 2, "grass": 55.0, "small": 95.0, "radius": 2, "glow": true, "aa": 2, "big": 340.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 2},
+	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 0, "lights": 2, "sharpen": 1, "tex": 3},
 ]
 # every adjustable setting: [key, label, values, how each value reads]
 const OPTS := [
+	["tex", "Surface detail", [0, 1, 2, 3], ["Low", "Medium", "High", "Ultra"]],
 	["scale", "Render resolution", [0.5, 0.6, 0.7, 0.78, 0.85, 1.0], ["50%", "60%", "70%", "78%", "85%", "100%"]],
 	["radius", "View distance", [1, 2, 3], ["Near", "Far", "Furthest"]],
 	["big", "Building distance", [180.0, 260.0, 340.0, 450.0], ["180 m", "260 m", "340 m", "450 m"]],
@@ -30,7 +31,8 @@ const OPTS := [
 
 static var custom := {}     # per-setting overrides of the preset
 static var fov := 75.0
-static var haze := 1.0       # the Haze setting, applied over the weather's own fog (atmos.gd)
+static var haze := 1.0
+static var detail := 1       # Surface detail: 0 Low .. 3 Ultra       # the Haze setting, applied over the weather's own fog (atmos.gd)
 
 static func load_level() -> int:
 	var cf := ConfigFile.new()
@@ -74,6 +76,11 @@ static func apply(main: Node, l: int) -> void:
 	sun.directional_shadow_max_distance = [0.0, 40.0, 70.0, 90.0][sh]
 	RenderingServer.directional_shadow_atlas_set_size(4096 if sh == 3 else 2048, true)
 	main.env.glow_enabled = bool(q.glow)
+	# (build 35) how fine the walls', props' and ground's own detail is drawn (noise.gdshaderinc), and the texture
+	# filtering that keeps it sharp at a slant
+	var td := int(q.get("tex", 1))
+	RenderingServer.global_shader_parameter_set("gfx_detail", float(td))
+	detail = td
 	haze = [0.6, 1.0, 1.6][int(q.get("fog", 1))]
 	main.env.fog_density = 0.0045 * haze
 	main.chunks.configure(int(q.radius), float(q.small), float(q.big), float(q.grass))

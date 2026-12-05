@@ -4,6 +4,7 @@ class_name FingerCurl
 extends SkeletonModifier3D
 
 var bones: Array = []      # [bone, angle]
+var scale_k := 1.0         # (build 35) how far closed, of the set amounts (a hand opening to take a magazine)
 static var AXIS := Vector3(1, 0, 0)
 
 func setup(sk: Skeleton3D, side: String, amount := 1.5) -> void:
@@ -47,6 +48,6 @@ func _process_modification_with_delta(_d: float) -> void:
 	for e in bones:
 		var rest: Quaternion = sk.get_bone_rest(e[0]).basis.get_rotation_quaternion()
 		if e.size() > 2:
-			sk.set_bone_pose_rotation(e[0], rest * (e[2] as Quaternion) * Quaternion(AXIS, e[1]))
+			sk.set_bone_pose_rotation(e[0], rest * (e[2] as Quaternion) * Quaternion(AXIS, float(e[1]) * scale_k))
 		else:
-			sk.set_bone_pose_rotation(e[0], rest * Quaternion(AXIS, e[1]))
+			sk.set_bone_pose_rotation(e[0], rest * Quaternion(AXIS, float(e[1]) * scale_k))

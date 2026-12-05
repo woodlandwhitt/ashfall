@@ -236,6 +236,7 @@ class PProxy:
 			"stats": return Game.stats
 			"level": return Game.level
 			"hp": return Game.hp
+			"maxHp": return Game.hp_max
 			"name": return Game.player_name
 			"inv": return Game.inv
 			"day": return Game.day

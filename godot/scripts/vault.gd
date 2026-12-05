@@ -61,7 +61,7 @@ uniform vec3 door_c = vec3(0.0, -1000.0, 0.0);
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void fragment(){
 	// the old flat door painted into the exported wall: cut out, so the tunnel behind the wheel shows
 	if (length(wp.xy - door_c.xy) < 3.12 && wp.z > door_c.z - 0.3) discard;
@@ -156,7 +156,7 @@ void fragment(){
 	vec2 f = abs(fract(p) - 0.5);
 	float aw = max(fwidth(p.x), fwidth(p.y));
 	float seam = smoothstep(0.47 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
-	float n = fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453);
+	float n = fract((fract(vec3(floor(p).xyx) * 0.1031).x + dot(fract(vec3(floor(p).xyx) * 0.1031), fract(vec3(floor(p).xyx) * 0.1031).yzx + 33.33)) * (fract(vec3(floor(p).xyx) * 0.1031).z + dot(fract(vec3(floor(p).xyx) * 0.1031), fract(vec3(floor(p).xyx) * 0.1031).yzx + 33.33)));
 	vec3 c = base * (0.92 + n * 0.12);
 	c = mix(c, base * 0.45, seam);
 	float rivet = step(length(f - vec2(0.44, 0.44)), 0.025) * (1.0 - smoothstep(0.01, 0.03, aw));
@@ -176,7 +176,7 @@ void fragment(){
 	vec2 f = abs(fract(p) - 0.5);
 	float aw = max(fwidth(p.x), fwidth(p.y));
 	float seam = smoothstep(0.475 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
-	float n = fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453);
+	float n = fract((fract(vec3(floor(p).xyx) * 0.1137).x + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)) * (fract(vec3(floor(p).xyx) * 0.1137).z + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)));
 	float chk = mod(floor(p.x) + floor(p.y), 2.0);
 	vec3 c = mix(vec3(0.25, 0.26, 0.26), vec3(0.19, 0.21, 0.22), chk) * (0.94 + n * 0.08);
 	ALBEDO = mix(c, vec3(0.2), seam);
@@ -371,7 +371,7 @@ render_mode unshaded, cull_disabled;
 uniform float z0;
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float h(vec3 p){ vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 float n3(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
 		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }

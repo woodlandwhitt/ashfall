@@ -8,40 +8,66 @@ static var shader: Shader
 
 const CODE := """shader_type spatial;
 render_mode cull_disabled;
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+#include "res://scripts/noise.gdshaderinc"
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float wear = 1.0;
 uniform bool vcol = false;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal = false;
 varying vec3 wp;
 varying vec3 wn;
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-float fbm(vec2 p){ return vn(p) * 0.55 + vn(p * 2.3 + 7.1) * 0.3 + vn(p * 5.1 + 3.7) * 0.15; }
-void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void vertex(){
+	// (build 35) world position wrapped to the piece's own 64 m tile, so the patterns keep their detail far out
+	// in the valley on a phone's GPU
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - floor(MODEL_MATRIX[3].xyz / 64.0) * 64.0;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
 void fragment(){
 	vec3 c = texture(albedo_tex, UV).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
+	float W = wear;
+	float px = max(length(dFdx(wp)), length(dFdy(wp)));
 	// sun-bleached: the loud colours fade most
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-	c = mix(vec3(l), c, mix(0.75, 0.5, sat) * wear + (1.0 - wear)) * mix(1.0, 0.8, wear);
+	c = mix(vec3(l), c, mix(0.75, 0.5, sat) * W + (1.0 - W)) * mix(1.0, 0.8, W);
 	vec2 side = abs(wn.x) > abs(wn.z) ? wp.zy : wp.xy;
-	// patchy grime
-	float g = fbm(side * 1.6 + wp.xz * 0.7);
-	c *= mix(1.0, mix(0.68, 1.02, smoothstep(0.25, 0.8, g)), wear);
+	// patchy grime (build 35: gradient noise, warped, so the patches are organic, not stepped squares)
+	vec2 gq = side * 1.6 + wp.xz * 0.7;
+	gq += vec2(gn(gq * 0.5 + 2.1), gn(gq * 0.5 + 7.7)) * 0.8 - 0.4;
+	float g = gfbm(gq, gfx_oct_px(2, px, 1.6));
+	c *= mix(1.0, mix(0.68, 1.02, smoothstep(0.25, 0.8, g)), W);
 	// rust and dirt running down from the top
-	float st = fbm(vec2(side.x * 7.0, side.y * 0.6 + side.x * 0.3));
-	c = mix(c, vec3(0.3, 0.17, 0.08), smoothstep(0.6, 0.86, st) * 0.6 * wear);
+	float st = gfbm(vec2(side.x * 7.0, side.y * 0.6 + side.x * 0.3), gfx_oct_px(2, px, 7.0));
+	c = mix(c, vec3(0.3, 0.17, 0.08), smoothstep(0.6, 0.86, st) * 0.6 * W);
 	// chips and scratches showing bare, dark material
-	float ch = vn(side * 22.0 + wp.xz * 9.0);
-	c = mix(c, c * 0.45 + vec3(0.05, 0.045, 0.04), step(0.88, ch) * 0.7 * wear);
+	float ch = gn(side * 22.0 + wp.xz * 9.0);
+	c = mix(c, c * 0.45 + vec3(0.05, 0.045, 0.04), smoothstep(0.84, 0.9, ch) * 0.7 * wear * (1.0 - smoothstep(0.01, 0.04, px)));
 	// dust settled on everything that faces the sky
 	float up = smoothstep(0.35, 0.9, wn.y);
-	c = mix(c, vec3(0.6, 0.51, 0.39), up * smoothstep(0.25, 0.75, fbm(wp.xz * 2.5)) * 0.55 * wear);
+	c = mix(c, vec3(0.6, 0.51, 0.39), up * smoothstep(0.25, 0.75, gfbm(wp.xz * 2.5, gfx_oct(1))) * 0.55 * W);
+	// (build 35) High and Ultra: a fine grain over the texture (sharper than its pixels) and the surface's own
+	// small bumps from it, fading out far off
+	float fine = clamp(gfx_detail - 1.0, 0.0, 2.0) * 0.5 * (1.0 - smoothstep(0.004, 0.02, px));
+	float hgt = 0.0;
+	if (fine > 0.0) {
+		hgt = gfbm(side * 38.0 + wp.xz * 11.0, gfx_oct(0));
+		c *= 1.0 + (hgt - 0.5) * 0.16 * fine;
+	}
 	ALBEDO = c;
 	if (has_normal) { NORMAL_MAP = texture(normal_tex, UV).rgb; }
+	if (fine > 0.0) {
+		// bump from the grain's slope across the pixel (derivative bump mapping)
+		vec3 dpx = dFdx(VERTEX);
+		vec3 dpy = dFdy(VERTEX);
+		float dhx = dFdx(hgt);
+		float dhy = dFdy(hgt);
+		vec3 r1 = cross(dpy, NORMAL);
+		vec3 r2 = cross(NORMAL, dpx);
+		float det = dot(dpx, r1);
+		vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+		NORMAL = normalize(abs(det) * NORMAL - grad * 0.012 * fine);
+	}
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.25;
 }"""

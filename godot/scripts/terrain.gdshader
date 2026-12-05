@@ -18,11 +18,9 @@ varying vec3 wn;
 
 // (build 30: no sin() in the hash: on phones' GPUs sin of a big number loses its digits and the noise turns to blocks)
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vnoise(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
+#include "res://scripts/noise.gdshaderinc"
+// (build 35: gradient noise: the value noise's grid showed in every crack, wash and patch of gravel)
+float vnoise(vec2 p) { return gn(p); }
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -62,7 +60,7 @@ void fragment() {
 	vec2 dn = normalize(n0.xz + vec2(1e-4));
 	vec2 across = vec2(-dn.y, dn.x);
 	float ch = vnoise(vec2(dot(uvw, across) * 0.9, dot(uvw, dn) * 0.08));
-	float wash = smoothstep(0.08, 0.0, abs(ch - 0.5)) * smoothstep(0.98, 0.85, n0.y) * (1.0 - rW * 0.6);
+	float wash = smoothstep(0.05, 0.0, abs(ch - 0.5)) * smoothstep(0.98, 0.85, n0.y) * (1.0 - rW * 0.6);
 	alb = mix(alb, alb * vec3(0.72, 0.66, 0.6), wash * 0.55);
 	float grav = smoothstep(0.72, 0.9, vnoise(uvw * 2.3)) * smoothstep(0.995, 0.9, n0.y) * (1.0 - rW);
 	alb = mix(alb, vec3(0.42, 0.38, 0.33) * (0.8 + vnoise(uvw * 9.0) * 0.4), grav * 0.5);
@@ -70,7 +68,8 @@ void fragment() {
 	float roW = smoothstep(0.42, 0.6, mk.r + (aC.g - 0.4) * 1.1 * (1.0 - mk.r) * step(0.02, mk.r));
 	// the asphalt broken up: cracks across it, crazing where it's worst, patches of gravel where it's gone, and a
 	// crumbling edge of grit where it meets the dirt
-	float crk = smoothstep(0.035, 0.0, abs(vnoise(uvw * 0.9) - 0.5)) + smoothstep(0.02, 0.0, abs(vnoise(uvw * 2.7 + 9.0) - 0.5)) * 0.6;
+	float crk = (smoothstep(0.016, 0.0, abs(vnoise(uvw * 0.9) - 0.5)) + smoothstep(0.009, 0.0, abs(vnoise(uvw * 2.7 + 9.0) - 0.5)) * 0.6)
+		* smoothstep(0.42, 0.72, vnoise(uvw * 0.13 + 5.0));
 	float gone = smoothstep(0.62, 0.75, vnoise(uvw * 0.35 + 3.0));
 	vec3 asp = aC * vec3(1.0, 0.97, 0.93);
 	asp = mix(asp, asp * 0.55, clamp(crk, 0.0, 1.0) * 0.8);
@@ -79,11 +78,25 @@ void fragment() {
 	alb = mix(alb, asp, roW);
 	alb = mix(alb, vec3(0.5, 0.45, 0.39) * (0.75 + vnoise(uvw * 13.0) * 0.5), rim * 0.5);
 	alb *= 0.82 + mac * 0.36;
+	// (build 35) close by on High and Ultra: the grain of the ground itself, a finer sampling of the sand and
+	// dirt blended in under your feet (fading out a few metres off, so there's no tiling far away), and on Ultra
+	// its pebbles and grit in the lighting too
+	float px = max(length(dFdx(wp)), length(dFdy(wp)));
+	float near = clamp(gfx_detail - 1.0, 0.0, 1.0) * (1.0 - smoothstep(0.006, 0.03, px));
+	if (near > 0.0) {
+		vec3 fine = mix(texture(t_sand, ru / 1.37 + 0.71).rgb, texture(t_dirt, uvw / 1.21).rgb, gW);
+		float fl = dot(fine, vec3(0.33));
+		alb *= mix(1.0, 0.72 + fl * 0.75, near * 0.55 * (1.0 - roW * 0.5));
+	}
 	alb = mix(alb, alb * vec3(0.7, 1.08, 0.5), mk.b * 0.7);
 	ALBEDO = alb;
 	vec3 nS = texture(t_sand_n, uvw / 6.3).rgb;
 	vec3 nR = texture(t_rock_n, rsel / 8.3).rgb;
 	NORMAL_MAP = mix(nS, nR, rW);
+	if (gfx_detail > 2.5 && px < 0.03) {
+		vec3 nF = texture(t_sand_n, ru / 1.37 + 0.71).rgb;
+		NORMAL_MAP = mix(NORMAL_MAP, normalize(NORMAL_MAP * 2.0 - 1.0 + (nF * 2.0 - 1.0) * vec3(1.0, 1.0, 0.0)) * 0.5 + 0.5, (1.0 - smoothstep(0.006, 0.03, px)) * (1.0 - rW));
+	}
 	NORMAL_MAP_DEPTH = mix(0.9, 1.4, rW) * (1.0 - roW * 0.6);
 	ROUGHNESS = mix(0.95, 0.88, rW);
 	METALLIC = 0.0;

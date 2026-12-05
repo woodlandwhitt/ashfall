@@ -90,6 +90,10 @@ static func board(n: Node3D, text: String, at: Vector3, max_w: float, style: Str
 		# wide as the guess it used to be sized by, and ran off the board), and no taller than its share of the board
 		var fk := "marker" if style == "neon" or rng.randf() < 0.65 else "salt"
 		var size := fit(line, "stencil" if style == "scrap" else fk, 0.5 if li == 0 else 0.32, w - 0.22, h / maxf(1.0, lines.size()) * 0.8)
+		# (build 35) the neon's glow outline is drawn round the letters too: it has to fit on the frame as well
+		if style == "neon":
+			size = fit(line, fk, size, (w - 0.22) / (1.0 + 18.0 / 64.0 * 2.0 * size / maxf(0.01, w - 0.22) * 2.0), h / maxf(1.0, lines.size()) * 0.7)
+			size = minf(size, (w - 0.3) / maxf(1.0, (font(fk).get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x + 36.0) / 64.0))
 		if style == "scrap":
 			# letter by letter, each from a different sign
 			var adv := size * 0.66

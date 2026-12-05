@@ -120,10 +120,24 @@ func spawn_near(n: int) -> int:
 		k += 1
 	return k
 
-func _blocked(from: Vector3, mv: Vector3) -> bool:
-	q.from = from
-	q.to = from + mv
-	return not main.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+# (build 35) the whole ball swept along its way, not one thin ray from its middle (which went over anything lower
+# than the middle of the ball and through anything with no collision of its own): against walls and boxes, the
+# drawn pieces of the map, people and loose things
+var _sq := PhysicsShapeQueryParameters3D.new()
+var _sph := SphereShape3D.new()
+func _blocked(from: Vector3, mv: Vector3, r := 0.4) -> bool:
+	_sph.radius = r * 0.82
+	_sq.shape = _sph
+	_sq.transform = Transform3D(Basis(), from + Vector3.UP * r * 0.15)
+	_sq.motion = mv
+	_sq.collision_mask = 1 | 2 | 4 | Chunks.BLOCK_LAYER | Chunks.VIS_LAYER
+	var sp: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	# already touching where it stands (it spawned against something): only refuse moves further in
+	if not sp.intersect_shape(_sq, 1).is_empty():
+		_sq.transform = Transform3D(Basis(), from + Vector3.UP * r * 0.15 + mv)
+		return not sp.intersect_shape(_sq, 1).is_empty() and mv.length() > 0.0
+	var fr: PackedFloat32Array = sp.cast_motion(_sq)
+	return fr.size() > 0 and fr[0] < 1.0
 
 func tick(dt: float, pp: Vector3, wind: float, haze: float, outdoors: bool) -> void:
 	# the wind's way: the way the clouds are going
@@ -157,13 +171,13 @@ func tick(dt: float, pp: Vector3, wind: float, haze: float, outdoors: bool) -> v
 		vel = vel.lerp(target, clampf(dt * 0.9, 0.0, 1.0))
 		# caught on something: it stops, rocks, and in a while the wind takes it round
 		var step := vel * dt
-		if _blocked(p, step.normalized() * (r + 0.15)):
+		if _blocked(p, step.normalized() * 0.25, r):
 			w.stuck = float(w.stuck) + dt
 			vel = vel * 0.2 + wd.cross(Vector3.UP) * sin(float(w.ph) * 3.0) * 0.6
 			if float(w.stuck) > 4.0:
 				vel = wd.cross(Vector3.UP) * (1.0 if fmod(float(w.ph), 2.0) > 1.0 else -1.0) * 1.2
 			step = vel * dt
-			if _blocked(p, step.normalized() * (r + 0.1)):
+			if _blocked(p, step.normalized() * 0.2, r):
 				step = Vector3.ZERO
 		else:
 			w.stuck = maxf(0.0, float(w.stuck) - dt)

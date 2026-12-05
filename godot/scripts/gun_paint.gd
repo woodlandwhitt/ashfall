@@ -63,7 +63,7 @@ uniform float shine = 0.25;
 uniform float grime = 0.3;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
-float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float h(vec3 p){ vec3 p3 = fract(p * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
 void fragment() {
 	vec3 c = base.rgb;
 	if (use_tex) c *= texture(tex, UV).rgb;

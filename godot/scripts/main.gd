@@ -375,7 +375,7 @@ uniform float floor_y = -60.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
 void fragment(){
@@ -1214,6 +1214,10 @@ func _test_hooks() -> void:
 		Game.pending_pos = [float(v[0]), Game.height(float(v[0]), float(v[1])), float(v[1]), float(v[2]) if v.size() > 2 else 0.0]
 		restart_keep()
 		return
+	# build 35: --safe: nothing hurts you and nothing picks a fight (for looking round)
+	if args.has("safe"):
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
 	if args.has("at") and (not args.has("area") or Game.area == String(args.area)):
 		var v := String(args.at).split(",")
 		player.global_position = Vector3(float(v[0]), Game.height(float(v[0]), float(v[1])) + 0.1, float(v[1]))
@@ -1313,6 +1317,8 @@ func _test_hooks() -> void:
 		await _b33_test()
 	if args.has("b34test"):
 		await _b34_test()
+	if args.has("b35test"):
+		await _b35_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1479,7 +1485,7 @@ func _test_hooks() -> void:
 			var sd := fw.cross(Vector3.UP)
 			var kinds: Array = Beast.KINDS if String(args.beasts) == "" else String(args.beasts).split(",")
 			for i in kinds.size():
-				var at: Vector3 = pp + fw * 6.0 + sd * (i - (kinds.size() - 1) * 0.5) * 2.6
+				var at: Vector3 = pp + fw * float(args.get("beastd", 6.0)) + sd * (i - (kinds.size() - 1) * 0.5) * float(args.get("beastgap", 2.6))
 				var e = events._enemy(String(kinds[i]), at.x, at.z, false)
 				if e:
 					e.set_physics_process(false)
@@ -1787,6 +1793,38 @@ func _test_hooks() -> void:
 	if args.has("wx") and atmos:
 		atmos.set_weather(String(args.wx), true)
 		atmos.cur = Atmos.WX[String(args.wx)].duplicate()
+	# build 35: --wear=id: put that on; --rlpose=f: the reload frozen at that fraction of the way through
+	if args.has("wear"):
+		Game.give(String(args.wear), 1)
+		Game.armor = String(args.wear)
+	# build 35: --sitme: you sit in the seat nearest you (to see it in third person)
+	if args.has("sitme"):
+		get_tree().create_timer(4.0, true).timeout.connect(func():
+			if town == null:
+				print("SITME no town")
+				return
+			var st: Dictionary = {}
+			var bd := 1e9
+			for s in town.spots:
+				if String(s.kind) == "sit" and s.get("who") == null:
+					var dd: float = (s.at as Vector3).distance_to(player.global_position)
+					if dd < bd:
+						bd = dd
+						st = s
+			if st.is_empty():
+				print("SITME none")
+				return
+			player.global_position = Vector3(st.at.x, player.global_position.y, st.at.z)
+			player.sit(st)
+			print("SITME ", st.at, " ", st.node.name if st.node else "-", " seat ", st.seat_h))
+	if args.has("rlpose"):
+		get_tree().create_timer(2.0, true).timeout.connect(func():
+			Game.mag = 0
+			player.vm.reload(1000.0)
+			if player.vm.rl_tw:
+				player.vm.rl_tw.kill()
+			var f := float(args.rlpose)
+			get_tree().process_frame.connect(func(): player.vm._rl(f)))
 	if args.has("weapon"):
 		if String(args.weapon) != "none":
 			Game.give(String(args.weapon), 1)
@@ -2214,6 +2252,7 @@ func _furn_test() -> void:
 	var hf := {}
 	for k in Furnish.hung_fixed:
 		hf[Furnish.hung_fixed[k].split(" ")[0]] = int(hf.get(Furnish.hung_fixed[k].split(" ")[0], 0)) + 1
+	print("FURN pieces standing in each other or in the old map's boxes: %d%s" % [Furnish.clashes, "" if Furnish.clashes == 0 else " (fail)"])
 	print("FURN old pictures and signs set right: ", hf, "; doors ", doors.summary() if doors else "-")
 	print("FURN %d rooms furnished, %d mapped for the way through; the most floor left cut off anywhere %.2f m2 (%s)" % [Furnish.audit.size(), Furnish.rooms_checked, Furnish.worst, "ok" if Furnish.worst < 1.0 else "FAIL"])
 	get_tree().quit()
@@ -7383,4 +7422,134 @@ func _b34_test() -> void:
 	out.append("random shots round Dustwell: %d struck something; %d would have struck an old box, %d of them in the air in front of what's drawn; %d struck a box now%s" % [n_hit, n_box, n_air, n_bad, "" if n_bad == 0 and n_hit > 100 else " (fail)"])
 	for l in out:
 		print("B34TEST ", l)
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- build 35 checks
+func _b35_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the quarry's rubble (drawn, with no collision in the old map) stops you now
+	await _tp(150.0, 352.0)
+	var wq := 0
+	while not chunks.vis_q.is_empty() and wq < 900:
+		await _wait(5)
+		wq += 5
+	var nb := 0
+	for k in chunks.loaded:
+		nb += (chunks.loaded[k] as Node).find_children("Block", "StaticBody3D", true, false).size()
+	out.append("drawn pieces with no collision of their own that now stop you: %d triangles in %d pieces of map loaded round the quarry%s" % [chunks.block_tris, nb, "" if nb > 0 and chunks.block_tris > 50 else " (fail)"])
+	# walk into each mound round the shaft: the player stays outside it
+	var inside := 0
+	var tried := 0
+	var sp := get_world_3d().direct_space_state
+	for a in 8:
+		var dir := Vector3(cos(a * TAU / 8.0), 0, sin(a * TAU / 8.0))
+		player.global_position = Vector3(150.0, Game.height(150.0, 352.0) + 0.2, 352.0)
+		player.velocity = Vector3.ZERO
+		for f in 40:
+			player.velocity = Vector3(dir.x * 4.0, player.velocity.y, dir.z * 4.0)
+			player.move_and_slide()
+			await get_tree().physics_frame
+		tried += 1
+		var q := PhysicsShapeQueryParameters3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 0.25
+		cap.height = 1.2
+		q.shape = cap
+		q.transform = Transform3D(Basis(), player.global_position + Vector3.UP * 0.9)
+		q.collision_mask = Chunks.BLOCK_LAYER
+		if not sp.intersect_shape(q, 1).is_empty():
+			inside += 1
+	out.append("walked into the rubble round Shaft 3 from %d sides: ended up inside it %d times%s" % [tried, inside, "" if inside == 0 else " (fail)"])
+	# ---- the reload: the support hand leaves the gun, works, and comes back
+	Game.give("service_rifle", 1)
+	Game.weapon = "service_rifle"
+	player.weapon_changed()
+	await _wait(10)
+	var vm = player.vm
+	vm.reload(100.0)
+	if vm.rl_tw:
+		vm.rl_tw.kill()
+	var rest: Vector3 = vm.l_tgt0
+	var far := 0.0
+	var prop_seen := false
+	for i in 21:
+		vm._rl(i / 20.0)
+		far = maxf(far, (vm.ik_tgt.position as Vector3).distance_to(rest))
+		prop_seen = prop_seen or vm.rl_prop.visible
+	vm._rl_end()
+	var back: float = (vm.ik_tgt.position as Vector3).distance_to(rest)
+	out.append("a rifle reload: the support hand travels %.2f (gun-space units) from the handguard with a magazine in it %s, and is back on it after (%.3f)%s" % [far, str(prop_seen), back, "" if far > 0.1 and prop_seen and back < 0.001 else " (fail)"])
+	# ---- what you wear shows, and keeps clear of the hands
+	player.tp.set_on(true)
+	Game.give("raider_armor", 1)
+	Game.armor = "raider_armor"
+	player.tp.update(0.016)
+	await _wait(3)
+	var vest := 0
+	var hands_covered := 0
+	for mi in player.tp.body.find_children("*", "MeshInstance3D", true, false):
+		var n := String(mi.name)
+		if (mi as MeshInstance3D).material_override is ShaderMaterial:
+			vest += 1
+		if n.contains("Hand") or n.contains("Glove") or n.contains("Gauntlet"):
+			hands_covered += 1
+	out.append("raider armour on you in third person: %d plate pieces, %d things over the hands%s" % [vest, hands_covered, "" if vest > 0 and hands_covered == 0 else " (fail)"])
+	Game.armor = ""
+	player.tp.set_on(false)
+	# ---- the Spire: shops, people, and its crews talk now
+	await _tp(445.0, -772.0)
+	await _wait(60)
+	# ---- sitting down, seen from behind
+	player.tp.set_on(true)
+	await _tp(816.0, -58.0)
+	await _wait(60)
+	var seat := {}
+	var sbd := 1e9
+	if town:
+		for s in town.spots:
+			if String(s.kind) == "sit" and s.get("who") == null and (s.at as Vector3).distance_to(player.global_position) < sbd:
+				sbd = (s.at as Vector3).distance_to(player.global_position)
+				seat = s
+	if not seat.is_empty():
+		player.global_position = seat.at
+		player.sit(seat)
+		player.tp.update(0.016)
+		await _wait(3)
+		var off: float = player.tp.body.position.y
+		out.append("sat down in third person: the body set %.2f on the seat (%.2f high), in the sitting pose %s%s" % [off, float(seat.seat_h), str(player.tp.ap.current_animation.begins_with("Sitting")), "" if absf(off - (float(seat.seat_h) - 0.44)) < 0.01 and player.tp.ap.current_animation.begins_with("Sitting") else " (fail)"])
+		player.stand_up()
+	else:
+		out.append("sat down in third person: no seat in reach to try (skipped)")
+	player.tp.set_on(false)
+	await _tp(445.0, -772.0)
+	await _wait(60)
+	var here: Array = []
+	for n in npcs:
+		if String(n.id).begins_with("hr_"):
+			here.append(String(n.id))
+	var talk := 0
+	for id in ["hr0", "hr1", "hr2", "hr3", "hr4"]:
+		if Game.DIALOGUE.has(id):
+			talk += 1
+	out.append("the Spire: %d of its people about (%s), %d crews you can talk to, %d shops stocked%s" % [here.size(), str(here), talk, ["hr_kit", "hr_mo", "hr_sable", "hr_jun"].filter(func(v): return not Game.vendor(v).is_empty()).size(), "" if here.size() >= 8 and talk == 5 else " (fail)"])
+	# ---- weathered things: a cone's paint is the weathering shader's
+	var cone_w := false
+	for b in get_tree().get_nodes_in_group("havoc"):
+		for mi in (b as Node).find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).material_override is ShaderMaterial:
+				cone_w = true
+	out.append("loose props weathered: %s" % ("yes" if cone_w else "none loaded to check"))
+	out.append("surface detail by the Graphics setting: %d" % Quality.detail)
+	for l in out:
+		print("B35TEST ", l)
 	get_tree().quit()

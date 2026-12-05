@@ -147,6 +147,8 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 	# fingers along +Y, thumb side +Z, palm towards -X), the palm's centre on the grip point
 	var vm_from_sk: Transform3D = rig.transform * sk
 	var grip_vm: Vector3 = vm_from_sk * (mg * Humanoid.grip_fit(bb, fit, gf))
+	grip_g = Humanoid.grip_fit(bb, fit, gf)
+	gun_bb = bb
 	var hy := Vector3(-0.22, 0.12 if long else 0.18, -1.0).normalized()
 	var hx := Vector3(1.0, 0.0, -0.15)
 	hx = (hx - hy * hx.dot(hy)).normalized()
@@ -679,6 +681,20 @@ func shoot() -> void:
 	kick_tw.tween_property(kick, "position", k_back * 0.045 + k_up * 0.012, 0.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	kick_tw.tween_property(kick, "position", Vector3.ZERO, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
+var grip_g := Vector3.ZERO     # (build 35) the grip, in the gun's own space
+var gun_bb := AABB()
+var rl_tw: Tween
+var rl_m0 := Transform3D()
+var rl_kind := ""
+var rl_prop: MeshInstance3D    # what the support hand brings: a magazine, a shell, a cell
+var rl_n := 1
+var rl_axis := Vector3(0, 0, -1)
+
+# (build 35) a reload as it's done: the gun tips over to show its side, the support hand leaves it, strips the empty
+# magazine and stows it, comes back with a full one, seats it with the heel of the hand and works the action, and
+# goes back to its place; a shotgun is fed shell by shell into the loading port and pumped; a revolver takes a
+# speed loader into its cylinder; an energy gun has its cell pulled and a fresh one pushed home. The right hand never
+# leaves the grip. (The old reload only dipped the gun with both hands stuck to it.)
 func reload(dur: float) -> void:
 	if not can_reload:
 		return
@@ -687,17 +703,188 @@ func reload(dur: float) -> void:
 		ap.play("Pistol_Reload", 0.1, a.length / dur)
 		state = "reload"
 		return
-	# dip the gun and tip it towards you, work it, bring it back up
 	if kick_tw:
 		kick_tw.kill()
-	var m0 := mount.transform
-	var tipped := Transform3D(Basis(k_back.normalized(), -0.5) * Basis(k_right.normalized(), 0.35), Vector3.ZERO) * m0
-	tipped.origin = m0.origin - k_up * 0.1 + k_back * 0.04
-	kick_tw = create_tween()
-	kick_tw.tween_property(mount, "transform", tipped, dur * 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	kick_tw.tween_property(kick, "position", -k_up * 0.02, dur * 0.2)
-	kick_tw.tween_property(kick, "position", Vector3.ZERO, dur * 0.15)
-	kick_tw.tween_property(mount, "transform", m0, dur * 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	if rl_tw:
+		rl_tw.kill()
+		_rl_end()
+	rl_m0 = mount.transform
+	# the barrel's line in the gun's own space (grip to muzzle)
+	rl_axis = (muzzle.position - grip_g).normalized() if muzzle and muzzle.get_parent() == gun else Vector3(0, 0, -1)
+	var it := Game.item(Game.weapon)
+	var ammo := String(it.get("ammo", ""))
+	rl_kind = "shells" if ammo == "shells" else ("cell" if ammo == "cell" else ("wheel" if ammo == "ammo_44" and not l_long else "mag"))
+	if ammo == "ammo_44" and l_long:
+		rl_kind = "shells"      # a lever gun is fed through its gate like a shotgun
+	rl_n = clampi(Game.mag_size - Game.mag, 1, 4) if rl_kind == "shells" else 1
+	if rl_prop == null:
+		rl_prop = MeshInstance3D.new()
+		rl_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rl_prop)
+	var pm := StandardMaterial3D.new()
+	match rl_kind:
+		"shells":
+			var c := CylinderMesh.new()
+			c.top_radius = 0.0095
+			c.bottom_radius = 0.0095
+			c.height = 0.066
+			rl_prop.mesh = c
+			pm.albedo_color = Color(0.6, 0.12, 0.1) if ammo == "shells" else Color(0.8, 0.62, 0.3)
+			pm.metallic = 0.3 if ammo == "shells" else 0.9
+		"cell":
+			var c2 := CylinderMesh.new()
+			c2.top_radius = 0.02
+			c2.bottom_radius = 0.02
+			c2.height = 0.1
+			rl_prop.mesh = c2
+			pm.albedo_color = Color(0.35, 0.4, 0.45)
+			pm.metallic = 0.8
+			pm.emission_enabled = true
+			pm.emission = Color(0.1, 0.5, 0.8)
+		"wheel":
+			var c3 := CylinderMesh.new()
+			c3.top_radius = 0.022
+			c3.bottom_radius = 0.022
+			c3.height = 0.03
+			rl_prop.mesh = c3
+			pm.albedo_color = Color(0.25, 0.25, 0.26)
+			pm.metallic = 0.85
+		_:
+			var b := BoxMesh.new()
+			var long_mag := l_long and ammo == "ammo_rifle"
+			b.size = Vector3(0.028, 0.15 if long_mag else 0.11, 0.06 if long_mag else 0.035)
+			rl_prop.mesh = b
+			pm.albedo_color = Color(0.13, 0.13, 0.14)
+			pm.metallic = 0.6
+			pm.roughness = 0.5
+	pm.roughness = 0.45
+	rl_prop.material_override = pm
+	rl_prop.visible = false
+	rl_tw = create_tween()
+	rl_tw.tween_method(_rl, 0.0, 1.0, dur)
+	rl_tw.tween_callback(_rl_end)
+
+# the support hand's target back where it lives, the gun back on its mount
+func _rl_end() -> void:
+	if ik_tgt:
+		ik_tgt.position = l_tgt0
+	if mount:
+		mount.transform = rl_m0
+	if rl_prop:
+		rl_prop.visible = false
+	if l_curl:
+		l_curl.scale_k = 1.0
+
+# camera-space offset to the support hand's target space
+func _lv(v: Vector3) -> Vector3:
+	return vm2l * v
+
+func _rl(t: float) -> void:
+	if mount == null or ik_tgt == null:
+		return
+	# the gun: tipped over (top toward the left, muzzle up a touch) and brought in, then back
+	var tip := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.86, 1.0, t))
+	# (rolled about the gun's own barrel, through the grip, so its underside and the magazine well turn to you; the
+	# muzzle up a little; the whole gun lifted toward the middle of the view, where you can see your hands work)
+	var roll := 0.6 if rl_kind != "shells" else -0.7
+	var pitch := 0.22 if rl_kind != "wheel" else 0.45
+	var gx: Transform3D = rl_m0 * gun.transform
+	var gp: Vector3 = gx * grip_g
+	var ax: Vector3 = (gx.basis * rl_axis).normalized()
+	var rot := Basis(k_right.normalized(), pitch * tip) * Basis(ax, roll * tip)
+	var tipped := Transform3D(rot, gp - rot * gp) * rl_m0
+	tipped.origin += (k_up * 0.045 - k_right * 0.07 - k_back * 0.01) * tip
+	mount.transform = tipped
+	# where the support hand goes, in its own target's space
+	var g: Vector3 = l_tgt0
+	var grip_l: Vector3 = grip_g if l_long else (gun.transform * grip_g)
+	var well: Vector3
+	var stow := g + _lv(Vector3(-0.18, -0.42, 0.12))
+	var act: Vector3
+	match rl_kind:
+		"shells":
+			well = grip_l.lerp(g, 0.3) + _lv(Vector3(0.0, -0.06, 0.0))
+			act = g
+		"wheel":
+			well = grip_l + _lv(Vector3(-0.03, 0.05, -0.07))
+			act = well
+		"cell":
+			well = grip_l.lerp(g, 0.45) + _lv(Vector3(-0.02, -0.05, 0.0)) if l_long else grip_l + _lv(Vector3(0.0, -0.1, 0.0))
+			act = well
+		_:
+			well = grip_l.lerp(g, 0.3) + _lv(Vector3(0.0, -0.075, 0.0)) if l_long else grip_l + _lv(Vector3(0.0, -0.105, 0.015))
+			# the charging handle on a rifle (top of the receiver), the slide's rear on a pistol
+			act = grip_l.lerp(g, 0.12) + _lv(Vector3(-0.045, 0.07, 0.0)) if l_long else grip_l + _lv(Vector3(-0.01, 0.075, 0.05))
+	var below := well + _lv(Vector3(0.0, -0.13, 0.0))
+	var at := g
+	var prop_on := false
+	var curl := 1.0
+	if rl_kind == "shells":
+		# shell after shell from the belt into the port, then a pump
+		var span := 0.74 / float(rl_n)
+		if t < 0.1:
+			at = g.lerp(stow, smoothstep(0.02, 0.1, t))
+		elif t < 0.1 + span * rl_n:
+			var k := fposmod((t - 0.1) / span, 1.0)
+			if k < 0.4:
+				at = stow.lerp(below, smoothstep(0.0, 0.4, k))
+			elif k < 0.6:
+				at = below.lerp(well, smoothstep(0.4, 0.6, k))
+			else:
+				at = well.lerp(stow, smoothstep(0.6, 1.0, k))
+			prop_on = k < 0.58
+			curl = 0.7
+		else:
+			# back to the forend and rack it
+			var k2 := (t - 0.84) / 0.16
+			var back := g + _lv(Vector3(0.0, 0.0, 0.075))
+			at = stow.lerp(g, smoothstep(0.0, 0.35, k2))
+			if k2 > 0.35:
+				at = g.lerp(back, smoothstep(0.35, 0.6, k2)) if k2 < 0.6 else back.lerp(g, smoothstep(0.6, 0.85, k2))
+	else:
+		# 0-.14 to the old one; .14-.3 strip it and stow it; .3-.42 a fresh one from the belt; .42-.6 up under the
+		# well; .6-.68 seat it; .68-.86 work the action; .86-1 back to its place
+		var ins := well.lerp(below, 0.0)
+		if t < 0.14:
+			at = g.lerp(well, smoothstep(0.02, 0.14, t))
+			curl = 0.6
+		elif t < 0.3:
+			at = well.lerp(stow, smoothstep(0.14, 0.3, t))
+			prop_on = rl_kind != "wheel"
+		elif t < 0.42:
+			at = stow
+			prop_on = true
+		elif t < 0.6:
+			at = stow.lerp(below, smoothstep(0.42, 0.6, t))
+			prop_on = true
+		elif t < 0.68:
+			at = below.lerp(ins, smoothstep(0.6, 0.66, t))
+			prop_on = t < 0.66
+			# the heel of the hand slapping it home: a jolt through the gun
+			if t > 0.64:
+				mount.transform.origin += k_up * 0.012 * (1.0 - smoothstep(0.64, 0.68, t))
+		elif t < 0.86:
+			if rl_kind == "mag":
+				var k3 := (t - 0.68) / 0.18
+				var pull := act + _lv(Vector3(0.0, 0.0, 0.06))
+				at = ins.lerp(act, smoothstep(0.0, 0.35, k3)) if k3 < 0.35 else (act.lerp(pull, smoothstep(0.35, 0.6, k3)) if k3 < 0.6 else pull.lerp(act, smoothstep(0.6, 0.8, k3)))
+				curl = 0.75
+			else:
+				at = ins.lerp(g, smoothstep(0.68, 0.86, t))
+		else:
+			var from := act if rl_kind == "mag" else g
+			at = from.lerp(g, smoothstep(0.86, 0.98, t))
+	ik_tgt.position = at
+	if l_curl:
+		l_curl.scale_k = curl if not (t < 0.02 or t > 0.98) else 1.0
+	# what the hand holds rides in the palm
+	rl_prop.visible = prop_on
+	if prop_on:
+		# (the hand's target, where the arm's IK puts the wrist this frame: the bone's own pose isn't solved yet here)
+		var hb: Transform3D = ik_tgt.global_transform
+		var gb: Basis = (skel.global_transform * Transform3D(mount.transform.basis * gun.transform.basis, Vector3.ZERO)).basis.orthonormalized()
+		var palm := hb.origin + hb.basis.orthonormalized() * Vector3(0.0, 0.075, 0.0)
+		rl_prop.global_transform = Transform3D(gb, palm)
 
 var dbg_t := 0
 var ik_tgt: Node3D
@@ -709,8 +896,33 @@ func _follow_hand() -> void:
 		var in_mount: Transform3D = (kick.transform * mount.transform).affine_inverse() * hb
 		melee_holder.transform = in_mount * melee_off
 
+# (build 35) your sleeves are whatever you're wearing: the jacket's leather, the suit's blue, the plate's grey
+var worn := "-"
+func _tint_sleeves() -> void:
+	worn = Game.armor
+	if skel == null:
+		return
+	var look: Array = ThirdPerson.ARMOR_LOOK.get(Game.armor, ThirdPerson.ARMOR_LOOK[""])
+	var col: Color = look[1]
+	for mi in skel.find_children("*", "MeshInstance3D", false, false):
+		var m := mi as MeshInstance3D
+		if not m.visible or m.mesh == null:
+			continue
+		for s in m.mesh.get_surface_count():
+			var mat := m.get_surface_override_material(s) as StandardMaterial3D
+			var src := m.mesh.surface_get_material(s)
+			if mat == null or (src and String(src.resource_name).begins_with("MI_Regular")) or mat.albedo_texture and String(mat.albedo_texture.resource_path).contains("T_Regular"):
+				continue
+			if not mat.has_meta("own"):
+				mat = mat.duplicate() as StandardMaterial3D
+				mat.set_meta("own", true)
+				m.set_surface_override_material(s, mat)
+			mat.albedo_color = col
+
 func _process(_d: float) -> void:
 	dbg_t += 1
+	if worn != Game.armor:
+		_tint_sleeves()
 	if dbg_t == 15 and melee_holder and OS.get_cmdline_user_args().has("--ikdbg"):
 		var hb2 := skel.global_transform * skel.get_bone_global_pose(melee_hand)
 		var ua2 := skel.global_transform * skel.get_bone_global_pose(skel.find_bone("upperarm_r"))

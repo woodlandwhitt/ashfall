@@ -29,10 +29,52 @@ static func save_on(v: bool) -> void:
 	cf.set_value("view", "third", v)
 	cf.save("user://settings.cfg")
 
+# (build 35) what you're wearing shows on you: each apparel's outfit, its colour, and the plate, pauldrons, bracers
+# or gorget that go with it (on the body and the upper arms only: the hands and the forearms where the gun is held
+# stay clear, so nothing comes between the grip and the hand)
+const ARMOR_LOOK := {
+	"": ["Male_Peasant", Color(0.2, 0.33, 0.62), [], false],
+	"vault_suit": ["Male_Peasant", Color(0.2, 0.33, 0.62), [], false],
+	"leather_jacket": ["Male_Ranger", Color(0.34, 0.23, 0.15), ["Male_Ranger_Body_Belt_1"], false],
+	"road_leathers": ["Male_Ranger", Color(0.27, 0.19, 0.13), ["Male_Ranger_Body_Belt_2", "Male_Ranger_Acc_Pauldron"], false],
+	"hazmat": ["Male_Peasant", Color(0.72, 0.62, 0.22), ["Male_Noble_Acc_Gorget"], false],
+	"scrap_armor": ["Male_Ranger", Color(0.36, 0.33, 0.29), ["Male_Ranger_Body_Belt_1", "Male_Knight_Acc_Pauldron_Spike"], true],
+	"raider_armor": ["Male_Ranger", Color(0.4, 0.29, 0.2), ["Male_Ranger_Body_Belt_2", "Male_Knight_Acc_Pauldron_Spike"], true],
+	"warden_armor": ["Male_Ranger", Color(0.3, 0.34, 0.27), ["Male_Ranger_Body_Belt_1", "Male_Noble_Acc_Pauldron", "Male_Noble_Acc_Gorget"], true],
+	"duster": ["Male_Noble", Color(0.44, 0.35, 0.25), ["Male_Noble_Body_Belt"], false],
+	"kevlar": ["Male_Peasant", Color(0.26, 0.28, 0.23), ["Male_Ranger_Body_Belt_1"], true],
+	"riot_gear": ["Male_Knight_Cloth", Color(0.16, 0.16, 0.18), ["Male_Noble_Acc_Pauldron", "Male_Noble_Acc_Gorget"], true],
+	"lamp_robes": ["Male_Wizard", Color(0.56, 0.46, 0.3), ["Male_Wizard_Body_Belt"], false],
+	"prewar_suit": ["Male_Noble", Color(0.19, 0.19, 0.23), [], false],
+	"sentinel_plate": ["Male_Knight_Cloth", Color(0.42, 0.44, 0.47), ["Male_Noble_Acc_Pauldron", "Male_Noble_Acc_Gorget", "Male_Ranger_Body_Belt_1"], true],
+}
+var worn := "-"
+
 func setup(player) -> void:
 	p = player
-	body = Humanoid.build("Male_Peasant", Color(0.2, 0.33, 0.62), Color(0.95, 0.8, 0.68))
+	_dress()
+
+func _dress() -> void:
+	worn = Game.armor
+	var look: Array = ARMOR_LOOK.get(Game.armor, ARMOR_LOOK[""])
+	var was_visible := body != null and body.visible
+	if body:
+		# what was in its hands goes with it, and is put back on the new body
+		held_id = ""
+		if held:
+			if held.get_parent() is BoneAttachment3D:
+				held.get_parent().queue_free()
+			else:
+				held.queue_free()
+			held = null
+		aim = null
+		body.queue_free()
+	body = Humanoid.build(String(look[0]), look[1], Color(0.95, 0.8, 0.68), true, {"acc": look[2], "nohood": true})
 	Humanoid.add_hair(body, Humanoid.HAIR_M[1], Color(0.25, 0.18, 0.12))
+	if bool(look[3]):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(Game.armor)
+		Humanoid.armour_vest(body, rng)
 	add_child(body)
 	body.rotation.y = PI
 	ap = body.get_node("AnimationPlayer")
@@ -41,7 +83,7 @@ func setup(player) -> void:
 		lt = LegTwist.new()
 		sk.add_child(lt)
 		lt.setup(sk)
-	body.visible = false
+	body.visible = was_visible
 
 func set_on(v: bool) -> void:
 	on = v
@@ -87,6 +129,8 @@ var _ball: SphereShape3D
 func update(d: float) -> void:
 	if not on:
 		return
+	if worn != Game.armor:
+		_dress()
 	_weapon()
 	# the camera, over the right shoulder, pitched with your aim, pulled in where a wall would be in the way
 	var pivot := Vector3(0, p.eye_h - 0.05, 0)
@@ -116,6 +160,24 @@ func update(d: float) -> void:
 	var hs := Vector2(v.x, v.z).length()
 	var armed: bool = held != null
 	var a := "Idle"
+	# (build 35) sat down: the sitting pose, on the seat (its hips a third of a metre behind its origin, as for
+	# anyone sitting: TownLife's seat point allows for it), the gun away, the legs not twisted
+	var seated: bool = not p.seat.is_empty()
+	body.position.y = (float(p.seat.seat_h) - 0.44) if seated else 0.0
+	if seated:
+		armed = false
+		if held:
+			held.visible = false
+		if aim:
+			aim.target_w = 0.0
+		if held and held.has_meta("iks"):
+			for ik in held.get_meta("iks"):
+				(ik as ArmIK).active = false
+		if lt:
+			lt.target = 0.0
+		var sa := "Sitting_Idle" if ap.has_animation("Sitting_Idle") else ("Sitting_Idle_Loop" if ap.has_animation("Sitting_Idle_Loop") else "Idle")
+		Humanoid.play(ap, sa, 1.0)
+		return
 	if p.crouch:
 		a = "Crouch_Fwd" if hs > 0.4 else "Crouch_Idle"
 	elif not p.is_on_floor():

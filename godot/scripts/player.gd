@@ -34,7 +34,7 @@ func _ready() -> void:
 	floor_snap_length = 0.45
 	floor_max_angle = deg_to_rad(48.0)
 	collision_layer = 1
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Chunks.BLOCK_LAYER
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.36
@@ -255,7 +255,7 @@ func _physics_process(d: float) -> void:
 		velocity = velocity.lerp(fv, 1.0 - exp(-8.0 * d))
 		global_position += velocity * d
 		return
-	collision_mask = 1
+	collision_mask = 1 | Chunks.BLOCK_LAYER
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
 	var want := (right * iv.x - fwd * iv.y) * spd
@@ -373,7 +373,7 @@ func stand_up() -> void:
 	var p: Vector3 = seat.p
 	seat.who = null
 	seat = {}
-	collision_mask = 1 | 4
+	collision_mask = 1 | 4 | Chunks.BLOCK_LAYER
 	global_position = Vector3(p.x, global_position.y + 0.05, p.z)
 	Sfx.play("k_cloth1", -10.0)
 

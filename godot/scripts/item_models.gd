@@ -19,10 +19,9 @@ uniform vec4 glow : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float alpha = 1.0;
 varying vec3 lp;
 varying vec3 wp;
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-void vertex(){ lp = VERTEX; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return gn(p); }
+void vertex(){ lp = VERTEX; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - floor(MODEL_MATRIX[3].xyz / 64.0) * 64.0; }
 void fragment(){
 	vec3 c = base.rgb;
 	float lab = step(band_y.x, lp.y) * step(lp.y, band_y.y);

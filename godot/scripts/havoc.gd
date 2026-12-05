@@ -118,7 +118,7 @@ static func _lift(kind: String, rot: Vector3) -> float:
 	return 0.2
 
 # ---------------------------------------------------------------- the things themselves
-func _mat(key: String, col: Color, rough: float, metal := 0.0, emissive := 0.0) -> StandardMaterial3D:
+func _mat(key: String, col: Color, rough: float, metal := 0.0, emissive := 0.0) -> Material:
 	if not mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
@@ -128,7 +128,9 @@ func _mat(key: String, col: Color, rough: float, metal := 0.0, emissive := 0.0) 
 			m.emission_enabled = true
 			m.emission = col
 			m.emission_energy_multiplier = emissive
-		mats[key] = m
+		# (build 35) nothing out here is new: the paint bleached by years of sun, grime and rust streaked down,
+		# dust on the top, the edges chipped (the cones were showroom orange)
+		mats[key] = Weathering.material_for(m, 0.95, false, true)
 	return mats[key]
 
 func _mi(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot := Vector3.ZERO) -> MeshInstance3D:
