@@ -620,7 +620,23 @@ Keep every existing quest and line, then deepen them:
    stock, lamps), stalls, lights, a fire and benches on the square, ten Highrisers living there with their own
    talk, four of them trading; the Duchess's crews can be talked to. `--safe`, `--wear`, `--rlpose`, `--beastd`,
    `--b35test`.
-34. **godot-36:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+34. **godot-36:** *Status: shipped as patches (to builds 35, 34 and 33).* **Voices that sound like people, hands
+   that hold the gun.** **Voices:** all 1,106 spoken lines re-recorded with Kokoro (`tools/voice/kgen.py`, the
+   82M-parameter model run locally in place of Piper): each of the 153 speakers is a blend of two Kokoro voices with
+   their own pace and accent (US or British), the old mood and effect filters (radio, the core, the Ferryman, the
+   Committee) kept on top; `tools/voice/voices_kokoro.json` lists each speaker's blend. **Grips:** the clip audit
+   had cleared the gun hand out of every long gun by leaving it open beside the receiver, fingers flat along it. A
+   wrap audit (`--wrapaudit`, then `--wrapfine`) searches where the hand sits so its three lower fingers meet the
+   grip well round their curl (not at once, against the gun's side, nor never, a fist under it) with the palm
+   clear, closes each finger to just short of the grip, lays the trigger finger along the guard and brings the
+   thumb over; kept only where the hand comes out at least as clean as before. 21 long guns took it (the Homestead
+   and lever rifle set by eye); 28 guns now hold their grip closed, 17 before. **Reloads:** what the hand brings is
+   shaped like the real thing: a curved ribbed rifle magazine with its baseplate, a pistol's slim raked one with a
+   round at the lips, an SMG's stick, a shell with its brass head, a cell with its glowing band, a speed-loader of
+   six rounds, a rocket. **Books:** the encyclopedia set (no textures of its own) has cloth covers in a set's
+   colour, gilt bands and a title block on the spine, ruled cream page edges. `--prop`, `--rn`/`--fr`,
+   `--b36test`.
+35. **godot-37:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

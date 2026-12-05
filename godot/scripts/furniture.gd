@@ -94,6 +94,67 @@ static func _local_xf(n: Node3D, root: Node3D) -> Transform3D:
 	return t
 
 # a placed piece: model, collision (if it's something you'd bump into), its lamp if it's a light
+const BOOK_CODE := """shader_type spatial;
+#include "res://scripts/noise.gdshaderinc"
+uniform vec4 cover : source_color = vec4(0.4, 0.1, 0.08, 1.0);
+uniform bool paper = false;
+uniform vec3 lo = vec3(0.0);
+uniform vec3 hi = vec3(1.0);
+varying vec3 lp;
+varying vec3 ln;
+void vertex(){ lp = VERTEX; ln = NORMAL; }
+void fragment(){
+	vec3 t = clamp((lp - lo) / max(hi - lo, vec3(0.001)), 0.0, 1.0);
+	if (paper) {
+		// page edges: fine lines across the thickness, yellowed toward the outside
+		float ln2 = sin(t.x * 260.0) * 0.5 + 0.5;
+		vec3 c = mix(vec3(0.86, 0.8, 0.66), vec3(0.72, 0.64, 0.48), ln2 * 0.25 + (1.0 - smoothstep(0.0, 0.2, min(t.y, 1.0 - t.y))) * 0.3);
+		ALBEDO = c;
+		ROUGHNESS = 0.9;
+	} else {
+		vec3 c = cover.rgb * (0.8 + gn(lp.yz * 90.0) * 0.2);
+		// the spine is the face toward +z (the page edges face -z): gilt bands near head and foot, a title block between
+		float spine = smoothstep(0.6, 0.9, ln.z);
+		float band = (smoothstep(0.1, 0.11, t.y) - smoothstep(0.125, 0.135, t.y)) + (smoothstep(0.865, 0.875, t.y) - smoothstep(0.89, 0.9, t.y));
+		float title = step(0.62, t.y) * step(t.y, 0.78) * step(0.18, t.x) * step(t.x, 0.82);
+		vec3 gilt = vec3(0.78, 0.6, 0.26);
+		c = mix(c, gilt, clamp(band + title * 0.85, 0.0, 1.0) * spine);
+		// worn corners and scuffed edges
+		float edge = 1.0 - smoothstep(0.0, 0.06, min(min(t.y, 1.0 - t.y), min(t.z, 1.0 - t.z)));
+		c = mix(c, c * 0.65 + vec3(0.08, 0.06, 0.04), edge * 0.6);
+		ALBEDO = c;
+		ROUGHNESS = 0.7;
+		METALLIC = clamp(band + title, 0.0, 1.0) * spine * 0.6;
+	}
+}"""
+static var _book_shader: Shader
+const BOOK_COLS := [Color(0.26, 0.06, 0.05), Color(0.07, 0.15, 0.1), Color(0.07, 0.09, 0.2), Color(0.22, 0.13, 0.06), Color(0.1, 0.08, 0.07), Color(0.26, 0.2, 0.09)]
+static func _books(m: Node3D) -> void:
+	if _book_shader == null:
+		_book_shader = Shader.new()
+		_book_shader.code = BOOK_CODE
+	var i := 0
+	for c in m.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var ab := mi.mesh.get_aabb()
+		var paper := false
+		var src := mi.mesh.surface_get_material(0)
+		if src and String(src.resource_name).contains("paper"):
+			paper = true
+		var sm := ShaderMaterial.new()
+		sm.shader = _book_shader
+		sm.set_shader_parameter("paper", paper)
+		sm.set_shader_parameter("lo", ab.position)
+		sm.set_shader_parameter("hi", ab.end)
+		# a set: mostly one colour, the odd odd volume out
+		var h := absi(hash(String(mi.name).get_slice("_", 0)))
+		var col: Color = BOOK_COLS[0 if h % 7 != 0 else h % BOOK_COLS.size()]
+		sm.set_shader_parameter("cover", col.lerp(Color(0.5, 0.45, 0.4), float(h % 5) * 0.03))
+		mi.material_override = sm
+		i += 1
+
 static func make(id: String, lit := true, solid_override := -1) -> Node3D:
 	var root := Node3D.new()
 	root.name = "f_" + id
@@ -105,6 +166,10 @@ static func make(id: String, lit := true, solid_override := -1) -> Node3D:
 	# build 25: the old chests were glossy gold-trimmed things; they've been through a war since
 	if id == "treasure_chest":
 		Scorch.apply(m, float(randi() % 4), true)
+	# (build 36) books came without their textures (flat coloured blocks): cloth and leather covers in their own
+	# colours, gilt bands and a title block on the spine, the pages' edges ruled cream
+	if id.begins_with("book_"):
+		_books(m)
 	# nothing out here is showroom-new: every piece is aged, the painted junk most of all
 	Weathering.apply(m, 0.8 if id.begins_with("k:") else 0.45, false, true)
 	for c in m.find_children("*", "MeshInstance3D", true, false):

@@ -250,6 +250,15 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 	vm2l = lpb.inverse() * sk_from_vm.basis
 	vm2r = mount.transform.basis.inverse() * sk_from_vm.basis
 	var fx: Dictionary = grip_fix().get(String(gf.get("id", Game.weapon)), {})
+	# (build 36) --rn=x,y,z / --fr=i,m,r,p,t[,tz,ty,isw]: try the gun hand somewhere else, its fingers closed otherwise
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--rn="):
+			var v := a.trim_prefix("--rn=").split(",")
+			fx = fx.duplicate()
+			fx["r"] = [float(v[0]), float(v[1]), float(v[2])]
+		if a.begins_with("--fr="):
+			fx = fx.duplicate()
+			fx["fr"] = Array(a.trim_prefix("--fr=").split(",")).map(func(s): return float(s))
 	if not fx.is_empty():
 		nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)), fx.get("fl", []), fx.get("fr", []))
 
@@ -721,48 +730,111 @@ func reload(dur: float) -> void:
 		rl_prop = MeshInstance3D.new()
 		rl_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(rl_prop)
-	var pm := StandardMaterial3D.new()
-	match rl_kind:
-		"shells":
-			var c := CylinderMesh.new()
-			c.top_radius = 0.0095
-			c.bottom_radius = 0.0095
-			c.height = 0.066
-			rl_prop.mesh = c
-			pm.albedo_color = Color(0.6, 0.12, 0.1) if ammo == "shells" else Color(0.8, 0.62, 0.3)
-			pm.metallic = 0.3 if ammo == "shells" else 0.9
-		"cell":
-			var c2 := CylinderMesh.new()
-			c2.top_radius = 0.02
-			c2.bottom_radius = 0.02
-			c2.height = 0.1
-			rl_prop.mesh = c2
-			pm.albedo_color = Color(0.35, 0.4, 0.45)
-			pm.metallic = 0.8
-			pm.emission_enabled = true
-			pm.emission = Color(0.1, 0.5, 0.8)
-		"wheel":
-			var c3 := CylinderMesh.new()
-			c3.top_radius = 0.022
-			c3.bottom_radius = 0.022
-			c3.height = 0.03
-			rl_prop.mesh = c3
-			pm.albedo_color = Color(0.25, 0.25, 0.26)
-			pm.metallic = 0.85
-		_:
-			var b := BoxMesh.new()
-			var long_mag := l_long and ammo == "ammo_rifle"
-			b.size = Vector3(0.028, 0.15 if long_mag else 0.11, 0.06 if long_mag else 0.035)
-			rl_prop.mesh = b
-			pm.albedo_color = Color(0.13, 0.13, 0.14)
-			pm.metallic = 0.6
-			pm.roughness = 0.5
-	pm.roughness = 0.45
-	rl_prop.material_override = pm
+	# (build 36) what the hand brings is shaped like the real thing: a curved, ribbed rifle magazine with its
+	# baseplate, a pistol's slim raked one with a round showing at the lips, a submachine gun's long stick, a
+	# shell with its brass head, a cell with its glowing band, a speed-loader's cylinder of rounds, a rocket
+	rl_prop.material_override = null
+	rl_prop.mesh = _rl_mesh(rl_kind, ammo)
 	rl_prop.visible = false
 	rl_tw = create_tween()
 	rl_tw.tween_method(_rl, 0.0, 1.0, dur)
 	rl_tw.tween_callback(_rl_end)
+
+static var _rl_cache := {}
+static func _rl_mat(col: Color, metal: float, rough: float, glow := Color.BLACK) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metal
+	m.roughness = rough
+	if glow != Color.BLACK:
+		m.emission_enabled = true
+		m.emission = glow
+		m.emission_energy_multiplier = 1.6
+	return m
+
+# parts: [PrimitiveMesh, Transform3D, material] each becomes a surface of one mesh
+static func _rl_build(parts: Array) -> ArrayMesh:
+	var am := ArrayMesh.new()
+	for pt in parts:
+		var st := SurfaceTool.new()
+		st.append_from(pt[0], 0, pt[1])
+		st.commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, pt[2])
+	return am
+
+static func _bx(sz: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = sz
+	return b
+
+static func _cy(r: float, h: float, r2 := -1.0, seg := 12) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r if r2 < 0.0 else r2
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+func _rl_mesh(kind: String, ammo: String) -> ArrayMesh:
+	var key := kind + ":" + ammo + (":l" if l_long else "")
+	if _rl_cache.has(key):
+		return _rl_cache[key]
+	var steel := _rl_mat(Color(0.11, 0.11, 0.12), 0.65, 0.5)
+	var worn := _rl_mat(Color(0.2, 0.19, 0.18), 0.7, 0.42)
+	var brass := _rl_mat(Color(0.78, 0.58, 0.3), 0.9, 0.35)
+	var parts := []
+	match kind:
+		"shells":
+			if ammo == "shells":
+				parts.append([_cy(0.0095, 0.05), Transform3D(Basis(), Vector3(0, 0.008, 0)), _rl_mat(Color(0.55, 0.1, 0.08), 0.1, 0.6)])
+				parts.append([_cy(0.0099, 0.016), Transform3D(Basis(), Vector3(0, -0.025, 0)), brass])
+			else:
+				# a rifle cartridge for the lever gun: case and bullet
+				parts.append([_cy(0.0062, 0.04), Transform3D(Basis(), Vector3(0, -0.008, 0)), brass])
+				parts.append([_cy(0.003, 0.016, 0.0058), Transform3D(Basis(), Vector3(0, 0.02, 0)), _rl_mat(Color(0.55, 0.35, 0.25), 0.8, 0.4)])
+		"cell":
+			parts.append([_cy(0.02, 0.09, -1.0, 16), Transform3D(), _rl_mat(Color(0.3, 0.33, 0.36), 0.8, 0.4)])
+			parts.append([_cy(0.0205, 0.018, -1.0, 16), Transform3D(Basis(), Vector3(0, 0.015, 0)), _rl_mat(Color(0.1, 0.4, 0.6), 0.2, 0.3, Color(0.15, 0.6, 1.0))])
+			parts.append([_cy(0.008, 0.012, -1.0, 10), Transform3D(Basis(), Vector3(0, 0.051, 0)), worn])
+		"wheel":
+			# a speed-loader: the knob and six rounds standing in it
+			parts.append([_cy(0.021, 0.012, -1.0, 12), Transform3D(Basis(), Vector3(0, -0.012, 0)), steel])
+			parts.append([_cy(0.008, 0.014, -1.0, 8), Transform3D(Basis(), Vector3(0, -0.025, 0)), worn])
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				parts.append([_cy(0.0055, 0.03, -1.0, 8), Transform3D(Basis(), Vector3(cos(a) * 0.013, 0.008, sin(a) * 0.013)), brass])
+		_:
+			if ammo == "ammo_rocket":
+				parts.append([_cy(0.03, 0.22, -1.0, 12), Transform3D(), _rl_mat(Color(0.25, 0.28, 0.18), 0.3, 0.6)])
+				parts.append([_cy(0.0, 0.09, 0.03, 12), Transform3D(Basis(), Vector3(0, 0.155, 0)), _rl_mat(Color(0.3, 0.3, 0.28), 0.6, 0.5)])
+			elif ammo == "ammo_rifle" and l_long:
+				# curved: five ribbed segments, each turned a little further forward (-z) as it goes down
+				var p := Vector3(0, 0.06, 0)
+				var ang := 0.0
+				for i in 5:
+					var b := Basis(Vector3.RIGHT, ang)
+					parts.append([_bx(Vector3(0.026, 0.034, 0.058 + float(i) * 0.002)), Transform3D(b, p), steel if i % 2 == 0 else worn])
+					p += b * Vector3(0, -0.031, 0)
+					ang += 0.09
+				var bb := Basis(Vector3.RIGHT, ang - 0.09)
+				parts.append([_bx(Vector3(0.03, 0.012, 0.07)), Transform3D(bb, p + bb * Vector3(0, 0.012, 0)), worn])
+				parts.append([_cy(0.0045, 0.012), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.08, -0.008)), brass])
+			elif l_long:
+				# a straight stick, long, with a ridge down its face
+				parts.append([_bx(Vector3(0.022, 0.18, 0.032)), Transform3D(), steel])
+				parts.append([_bx(Vector3(0.024, 0.15, 0.006)), Transform3D(Basis(), Vector3(0, -0.005, -0.016)), worn])
+				parts.append([_bx(Vector3(0.026, 0.01, 0.036)), Transform3D(Basis(), Vector3(0, -0.093, 0)), worn])
+				parts.append([_cy(0.0042, 0.01), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.092, -0.004)), brass])
+			else:
+				# a pistol's: slim, raked back, with the floorplate wider than the body and a round at the lips
+				var rk := Basis(Vector3.RIGHT, -0.18)
+				parts.append([_bx(Vector3(0.022, 0.11, 0.032)), Transform3D(rk, Vector3.ZERO), steel])
+				parts.append([_bx(Vector3(0.026, 0.012, 0.038)), Transform3D(rk, rk * Vector3(0, -0.058, 0.002)), worn])
+				parts.append([_cy(0.0045, 0.012), Transform3D(rk * Basis(Vector3.RIGHT, PI * 0.5), rk * Vector3(0, 0.057, -0.004)), brass])
+	var am := _rl_build(parts)
+	_rl_cache[key] = am
+	return am
 
 # the support hand's target back where it lives, the gun back on its mount
 func _rl_end() -> void:

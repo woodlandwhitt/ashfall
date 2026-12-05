@@ -22,6 +22,8 @@ func _init() -> void:
 const TIPS := [
 	"Settings > Graphics > Surface detail: High and Ultra draw finer grain on walls, props and ground.",
 	"The Spire's square has a gunsmith, a bar, a doctor and a salvage yard. Mind the rent.",
+	"Watch your hands on a reload: the old magazine comes out, a fresh one goes in, and the action gets worked.",
+	"Everybody out here sounds like somebody now. Listen to how they talk; it tells you who they've been.",
 	"Watch your hands when you reload: you'll see the magazine come out and the new one go in.",
 	"Some odd things are left about the valley for those who look closely. The Pip-Boy keeps count.",
 	"A round goes where you aim it: through the gap under a sign, into the bark of a tree.",
