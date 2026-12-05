@@ -1307,6 +1307,8 @@ func _test_hooks() -> void:
 		await _b31_test()
 	if args.has("b32test"):
 		await _b32_test()
+	if args.has("b33test"):
+		await _b33_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1605,6 +1607,9 @@ func _test_hooks() -> void:
 			env.tonemap_white = float(args.white)
 	if args.has("tod"):
 		Game.time = float(args.tod)
+	# build 33: --weather=name (a look at it)
+	if args.has("weather") and atmos:
+		get_tree().create_timer(0.5, false).timeout.connect(func(): atmos.set_weather(String(args.weather), true))
 	# build 32: --hide=pat[,pat]: every node whose name matches is hidden a moment after loading (finding what draws what)
 	if args.has("hide"):
 		get_tree().create_timer(1.0, false).timeout.connect(func():
@@ -6349,7 +6354,58 @@ func clip_audit(path: String, only := "") -> String:
 		var fr: Array = fx.get("fr", [])
 		var m0: Dictionary = await _clip_eval(ca, l, r, c, fl, fr)
 		var m := m0
-		if write and (int(m.l) > 0 or int(m.r) > 0):
+		# (build 33) --indexonly: the right trigger finger swung out at the knuckle, and curled, over the fixes as they stand
+		if write and OS.get_cmdline_user_args().has("--indexonly"):
+			var fr7: Array = fr.duplicate()
+			while fr7.size() < 7:
+				fr7.append(0.0)
+			var n0 := _clip_part(m0.by, "r", "index")
+			if n0 > 0:
+				var bt: Array = fr7 + [0.0]
+				var bn := n0
+				for sw in [-0.15, 0.15, -0.3, 0.3, -0.45, 0.45]:
+					for cu in [float(fr7[0]), float(fr7[0]) - 0.2, float(fr7[0]) + 0.2, 0.0]:
+						var tr: Array = fr7.duplicate()
+						tr[0] = cu
+						tr.append(sw)
+						var t4: Dictionary = await _clip_eval(ca, l, r, c, fl, tr)
+						var n := _clip_part(t4.by, "r", "index")
+						if n < bn and int(t4.r) < int(m0.r):
+							bn = n
+							bt = tr
+						if bn == 0:
+							break
+					if bn == 0:
+						break
+				if bt.size() > 7 and float(bt[7]) != 0.0:
+					fr = bt
+			m = await _clip_eval(ca, l, r, c, fl, fr)
+			var e2: Dictionary = fx.duplicate(true)
+			e2["fr"] = fr
+			fixes[wid] = e2
+		# (build 33) --thumbonly: only the right thumb's swing searched, over the fixes as they stand
+		elif write and OS.get_cmdline_user_args().has("--thumbonly"):
+			if _clip_part(m0.by, "r", "thumb") > 0 and fr.size() >= 5:
+				var bt: Array = fr.slice(0, 5) + [0.0, 0.0]
+				var bn := _clip_part(m0.by, "r", "thumb")
+				for sz in [-0.35, 0.35, -0.7, 0.7, 0.0]:
+					for sy in [0.0, -0.35, 0.35, -0.7, 0.7]:
+						var tr: Array = fr.slice(0, 5) + [sz, sy]
+						var t3: Dictionary = await _clip_eval(ca, l, r, c, fl, tr)
+						var n := _clip_part(t3.by, "r", "thumb")
+						if n < bn and int(t3.r) < int(m0.r):
+							bn = n
+							bt = tr
+						if bn == 0:
+							break
+					if bn == 0:
+						break
+				fr = bt
+			m = await _clip_eval(ca, l, r, c, fl, fr)
+			var e1: Dictionary = fx.duplicate(true)
+			e1["fr"] = fr
+			fixes[wid] = e1
+		elif write and (int(m.l) > 0 or int(m.r) > 0):
 			# each hand on its own: moved the least way that takes its palm and arm out of the gun and leaves every
 			# finger some curl at which it's outside; each finger then closes as far as it can and stay out
 			fl = [1.0, 1.0, 1.0, 1.0, 1.0] if vm.l_long else [0.85, 0.85, 0.85, 0.85, 0.85]
@@ -6407,6 +6463,23 @@ func clip_audit(path: String, only := "") -> String:
 					fl = best
 				else:
 					fr = best
+			# (build 33) the right thumb, still in the grip: swung out at its root, every way a little and a lot,
+			# keeping the swing that leaves least of it inside
+			if _clip_part((await _clip_eval(ca, l, r, c, fl, fr)).by, "r", "thumb") > 0:
+				var bt: Array = fr.slice(0, 5) + [0.0, 0.0]
+				var bn := 1 << 30
+				for sz in [0.0, -0.35, 0.35, -0.7, 0.7]:
+					for sy in [0.0, -0.35, 0.35, -0.7, 0.7]:
+						var tr: Array = fr.slice(0, 5) + [sz, sy]
+						var n := _clip_part((await _clip_eval(ca, l, r, c, fl, tr)).by, "r", "thumb")
+						if n < bn:
+							bn = n
+							bt = tr
+						if n == 0:
+							break
+					if bn == 0:
+						break
+				fr = bt
 			m = await _clip_eval(ca, l, r, c, fl, fr)
 			# a hand that came out no better is left as it was
 			var e0 := {}
@@ -6895,3 +6968,146 @@ func _hitch(spec: String) -> void:
 		for k in f[2]:
 			parts.append("%s %.1f" % [k, int(f[2][k]) / 1000.0])
 		print("HITCH frame %.1f ms at %.1f s: %s" % [f[0], f[1], ", ".join(parts)])
+
+# build 33: every console command and every page of the dev menu; companions keeping up; faces; far trees
+func _b33_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	await _tp(-104.0, 97.0)
+	await _wait(60)
+	unpause.call()
+	var dv: DevMenu = hud.dev
+	var near_id := ""
+	for n in npcs:
+		if is_instance_valid(n) and not n.follow and n.global_position.distance_to(player.global_position) < 40.0:
+			near_id = String(n.id)
+			break
+	var cmds := ["help", "god", "god", "noclip", "noclip", "ammo", "ammo", "ai off", "ai on", "give stimpak 2", "kit meds", "items stim",
+		"caps 10", "xp 10", "heal", "clean", "set str 6", "locs", "pos", "time 12", "timescale 1", "weather clear", "spawn raider 1", "enemies",
+		"killall", "quest walts_crate start", "quests", "flag devtest 1", "reveal", "buggy", "event trader", "say cass Hello there.",
+		"recruit biscuit", "umbral 2", "thing crate 2", "thing any 3", "tumble 3", "ragdoll", "npcs", "bring " + near_id, "goto " + near_id,
+		"follow", "wait", "follow", "party", "party bring", "chats", "chat", "day 5", "karma 10", "rep dustwell 3", "fps", "fps", "fov 75", "hud", "hud",
+		"quality 1", "hitch 2", "navshow", "navshow", "unstuck", "home dustwell", "gun pipe_pistol", "cue new", "save devtest", "update",
+		"eclipse lunar", "wipe", "talk " + near_id]
+	var bad: Array = []
+	var ran := 0
+	for c in cmds:
+		var r: String = dv.run(c)
+		ran += 1
+		if r.begins_with("Unknown") or (r == "" and not c in ["clear"]):
+			bad.append("%s -> \"%s\"" % [c, r.left(60)])
+		await _wait(3)
+		unpause.call()
+		if in_dialog():
+			end_dialog()
+	await _wait(150)
+	var known: Array = DevMenu.HELP.keys()
+	var untested: Array = known.filter(func(k): return not cmds.any(func(c): return String(c).split(" ")[0] == k))
+	out.append("console: %d commands run, %d gave nothing or weren't known%s; not run here: %s" % [ran, bad.size(), "" if bad.is_empty() else " (fail) " + str(bad), ", ".join(untested)])
+	var umb := enemies.filter(func(e): return is_instance_valid(e) and String(e.type) == "umbral").size()
+	out.append("Umbrals spawned from the console: %d" % umb)
+	# every page of the menu builds
+	var pages_ok := 0
+	for p in DevMenu.PAGES:
+		dv.visible = true
+		dv.show_page(p)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if dv.body.get_child_count() > 0:
+			pages_ok += 1
+	dv.visible = false
+	out.append("dev menu pages that build: %d of %d%s" % [pages_ok, DevMenu.PAGES.size(), "" if pages_ok == DevMenu.PAGES.size() else " (fail)"])
+	unpause.call()
+	# ---- company: Biscuit and one other walk with you through Dustwell, round corners; you turn on the spot
+	for e in enemies.duplicate():
+		if is_instance_valid(e) and e.hostile:
+			e.hit(99999.0, e.global_position + Vector3.UP, Vector3.FORWARD)
+	for n in party.duplicate():
+		dismiss(String(n.id), true)
+	await _wait(5)
+	recruit("biscuit", true)
+	recruit("jory", true)
+	# (out on open ground east of Dustwell: you walk where they can walk; in town the test walked you through houses)
+	await _tp(-60.0, 60.0)
+	await _wait(40)
+	unpause.call()
+	var route := [Vector2(-60, 60), Vector2(-35, 60), Vector2(-35, 90), Vector2(-65, 90), Vector2(-65, 70), Vector2(-85, 70)]
+	var far_max := 0.0
+	var dsum := 0.0
+	var nfr := 0
+	for i in route.size() - 1:
+		var a: Vector2 = route[i]
+		var b: Vector2 = route[i + 1]
+		var L := a.distance_to(b)
+		var dirv := (b - a) / L
+		var t := 0.0
+		while t * 5.0 < L:
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			var p := a + dirv * t * 5.0
+			player.global_position = Vector3(p.x, maxf(Game.height(p.x, p.y), Frontier.floor_at(p.x, p.y)) + 0.05, p.y)
+			player.velocity = Vector3(dirv.x, 0, dirv.y) * 5.0
+			player.yaw = atan2(-dirv.x, -dirv.y)
+			if Engine.get_physics_frames() % 30 == 0 and OS.get_cmdline_user_args().has("--followdbg"):
+				for n in party:
+					print("FOLLOWDBG %s t %.1f dist %.1f v %.1f path %d stall %.1f pv %.1f fps %d" % [String(n.id), t, n.global_position.distance_to(player.global_position), Vector2(n.velocity.x, n.velocity.z).length(), n._f_path.size(), n._f_stall, player.velocity.length(), Engine.get_frames_per_second()])
+			for n in party:
+				var dd: float = n.global_position.distance_to(player.global_position)
+				far_max = maxf(far_max, dd)
+				dsum += dd
+				nfr += 1
+	var cu := 0
+	for n in party:
+		cu += int(n.f_catchups)
+	out.append("company on a walk across open ground (130 m, four corners): %s; on average %.1f m from you, at most %.1f, caught you up out of sight %d time(s)%s" % [", ".join(party.map(func(n): return String(n.display_name))), dsum / maxf(1, nfr), far_max, cu, "" if dsum / maxf(1, nfr) < 6.0 else " (fail)"])
+	# standing still and turning round: they should stay put
+	player.velocity = Vector3.ZERO
+	await _wait(120)
+	var p0: Array = party.map(func(n): return n.global_position)
+	for k in 90:
+		player.yaw += 0.07
+		player.velocity = Vector3.ZERO
+		await get_tree().physics_frame
+	var moved := 0.0
+	for i in party.size():
+		moved = maxf(moved, (party[i].global_position as Vector3).distance_to(p0[i]))
+	out.append("you turn round on the spot: the most any of them moved %.1f m%s" % [moved, "" if moved < 1.0 else " (fail)"])
+	# ---- faces: the men's mouths open on the face, not under the chin
+	var mouths := 0
+	var men := 0
+	for n in npcs:
+		if is_instance_valid(n) and n.face and n.face.mouth and n.face.mouth.mesh:
+			mouths += 1
+			if float(n.face.mouth.mesh.get_meta("band", 0.0)) > 0.5:
+				men += 1
+	out.append("mouths: %d people (%d on the men's head)%s" % [mouths, men, "" if men > 0 else " (fail)"])
+	# ---- the far trees stand on the far ground
+	var worst := 0.0
+	var nt := 0
+	for k in chunks.coarse:
+		var mi: MeshInstance3D = chunks.coarse[k]
+		var ft := mi.get_node_or_null("FarTrees") as MultiMeshInstance3D
+		if ft == null:
+			continue
+		for j in mini(ft.multimesh.instance_count, 6):
+			var tr := ft.global_transform * ft.multimesh.get_instance_transform(j)
+			Flora.coarse_step = 8.0
+			var gh := Flora.coarse_h(tr.origin.x, tr.origin.z)
+			Flora.coarse_step = 0.0
+			worst = maxf(worst, absf(tr.origin.y + 0.15 - gh))
+			nt += 1
+		if nt > 400:
+			break
+	out.append("far trees checked %d: the most any stands off its ground %.2f m%s" % [nt, worst, "" if worst < 0.05 else " (fail)"])
+	for l in out:
+		print("B33TEST ", l)
+	get_tree().quit()

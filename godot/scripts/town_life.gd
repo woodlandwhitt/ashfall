@@ -76,6 +76,11 @@ static func _mesh() -> NavigationMesh:
 	nm.agent_max_slope = 40.0
 	nm.region_min_size = 4.0
 	nm.edge_max_error = 1.6
+	# (build 33) fewer, larger polygons on open ground: each new tile put on the map was a 100 ms stall in the
+	# navigation step on the test walk
+	nm.region_merge_size = 30.0
+	nm.detail_sample_distance = 8.0
+	nm.detail_sample_max_error = 1.5
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1
 	return nm

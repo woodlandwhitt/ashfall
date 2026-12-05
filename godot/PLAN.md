@@ -540,7 +540,29 @@ Keep every existing quest and line, then deepen them:
    with the words over the speaker's head when you're near; they meet, face each other, look at whoever's talking.
    Three, overheard, start quests: Walt's Crate (Dustwell), The Halloran Wagon (Cinder Gap), The Drop (Lantern Row).
    `--b32test`, `--hitch`, `--roomshots`, `--hide`.
-31. **godot-33:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+31. **godot-33:** *Status: shipped as patches (to builds 32, 31 and 30).* **Company that keeps up, faces that talk, a fuller dev menu.**
+   **Following** rewritten (`NPC._follow`): the place they walk to is beside and behind you by the way you're going,
+   not the way you look (turning the camera sent them running round you); standing still, they stay put within a few
+   metres and never crowd you; paths on the townspeople's map where it's baked (it is round you, with company) or
+   the hunters' map, else straight; a pace that matches yours at your side and eases in and out; held up, they try
+   round the side; stuck out of sight or left far behind, they catch you up out of sight. Biscuit (no agent of her
+   own) walks the same way. On the test walk (130 m, four corners): on average 4.7 m from you (it was 11). **Mouths:**
+   the men's heads took their necks for their chins, so the mouth opened under the jaw; the chin is now found down
+   the middle of the face, and on those heads the teeth are a band under the lip, not one fang. Faces at rest no
+   longer reset their blend shapes every frame; the mouth's shell is hidden while it's shut. **Tumbleweeds** drawn by
+   a shader of their own (on phones the plain material drew them as solid brown discs). **Far trees** stand on the
+   far (8 m) ground as it's drawn, not on the true ground a metre or three off it. **Stutter:** the townspeople's
+   map in fewer, larger polygons (each new tile was a 100 ms stall in the navigation step); worst frame on the walk
+   183 ms to 115, frames over 100 ms 9 to 1. **Guns:** the right thumb swung out at its root and the trigger finger
+   at its knuckle where they sat in the gun (hand-in-gun points 4,402 to 2,836, five guns clean); on pistols the gun
+   hand's thumb wraps the grip and the support thumb lies along the frame (no thumbs-up). **Dev menu:** a PEOPLE page
+   (your company: follow, wait, bring; recruit; start any of the towns' conversations; everyone within 40 m: talk,
+   bring, go to), Umbrals and loose things to spawn, tumbleweeds, a ragdoll, a 10-second stutter profile. The
+   console has 32 more commands (umbral, thing, tumble, ragdoll, wipe, npcs, talk, bring, goto, follow, wait, party,
+   chat, chats, eclipse, day, karma, rep, fps, fov, hud, quality, hitch, navshow, unstuck, home, gun, cue, save,
+   update...); `--b33test` runs 69 of them and builds every page. **Updates:** RESTART NOW on the title screen when a
+   download finishes. `--weather=`, `--facedbg`, `--followdbg`, `--thumbonly`, `--indexonly`.
+32. **godot-34:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

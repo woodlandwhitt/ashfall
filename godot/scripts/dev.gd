@@ -15,7 +15,7 @@ var con_in: LineEdit
 var hist: Array = []
 var perf_l: Label
 
-const PAGES := ["CHEATS", "PLAYER", "WORLD", "SPAWN", "QUESTS", "AREAS", "VOICES", "RENDER", "CONSOLE"]
+const PAGES := ["CHEATS", "PLAYER", "PEOPLE", "WORLD", "SPAWN", "QUESTS", "AREAS", "VOICES", "RENDER", "CONSOLE"]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -93,6 +93,7 @@ func show_page(p: String) -> void:
 	match p:
 		"CHEATS": _cheats()
 		"PLAYER": _player()
+		"PEOPLE": _people()
 		"WORLD": _world()
 		"SPAWN": _spawn()
 		"QUESTS": _quests()
@@ -220,6 +221,33 @@ func _player() -> void:
 	for k in Game.L.get("companions", {}):
 		_btn(g, String(Game.L.companions[k].get("n", k)).to_upper(), func(): Game.main.recruit(k))
 
+# build 33: who's about, and the company you keep
+func _people() -> void:
+	var g := _row("Company", "Everyone with you now: %s" % (", ".join(Game.main.party.map(func(n): return String(n.display_name))) if not Game.main.party.is_empty() else "nobody"))
+	_btn(g, "ALL FOLLOW", func(): run("follow"))
+	_btn(g, "ALL WAIT", func(): run("wait"))
+	_btn(g, "BRING THEM TO ME", func(): run("party bring"))
+	g = _row("Recruit", "Join you on the spot")
+	for k in Game.L.companions:
+		_btn(g, String(Game.L.companions[k].get("n", k)).to_upper(), func(): Game.main.recruit(k); _refresh())
+	g = _row("Overheard", "Start one of the towns' conversations, if both people are near (within 60 m of you)")
+	_btn(g, "THE NEAREST", func(): Game.msg(run("chat")))
+	for c in Chatter.convos():
+		_btn(g, String(c.id).to_upper() + (" (QUEST)" if c.has("quest") else ""), func(): Game.msg(run("chat " + String(c.id))))
+	g = _row("Nearby people", "Within 40 m: talk to them, bring them to you, or go to them")
+	var near: Array = []
+	for n in Game.main.npcs:
+		if is_instance_valid(n) and n.global_position.distance_to(Game.player.global_position) < 40.0:
+			near.append(n)
+	near.sort_custom(func(a, b): return a.global_position.distance_to(Game.player.global_position) < b.global_position.distance_to(Game.player.global_position))
+	for n in near.slice(0, 12):
+		var r := _row(String(n.display_name), "%s · %.0f m%s" % [String(n.id), n.global_position.distance_to(Game.player.global_position), " · with you" if n.follow else ""])
+		_btn(r, "TALK", func(): Game.msg(run("talk " + String(n.id))))
+		_btn(r, "BRING", func(): Game.msg(run("bring " + String(n.id))))
+		_btn(r, "GO TO", func(): Game.msg(run("goto " + String(n.id))))
+	if near.is_empty():
+		_label("Nobody within 40 m.")
+
 func _world() -> void:
 	var g := _row("Time of day", Game.main.hud.pip._clock() + ", day %d" % Game.day)
 	for t in [["DAWN", 6.6], ["MORNING", 9.0], ["NOON", 12.0], ["DUSK", 17.6], ["NIGHT", 23.0]]:
@@ -327,6 +355,7 @@ func _world() -> void:
 			Game.main.hud.screens.open_trade(k))
 
 func _spawn() -> void:
+	Heavens.register_umbral()
 	var g := _row("Hostile, ahead of you", "Tap to spawn one; the x3 row spawns three")
 	var types: Array = Game.region.etypes.keys()
 	types.sort()
@@ -340,6 +369,17 @@ func _spawn() -> void:
 	for k in ["raider", "ox"]:
 		if Game.region.etypes.has(k):
 			_btn(g, k.to_upper(), func(): run("spawn %s 1 friendly" % k))
+	g = _row("Umbrals", "The eclipse things, out of the dark, any time of day")
+	_btn(g, "UMBRAL", func(): run("umbral 1"))
+	_btn(g, "UMBRAL x3", func(): run("umbral 3"))
+	g = _row("Loose things, in front of you", "Shoot them, kick them, pick them up (USE) and throw them (FIRE)")
+	for k in ["crate", "cone", "bucket", "tyre", "can", "fuelcan"]:
+		_btn(g, k.to_upper(), func(): run("thing %s 1" % k))
+	_btn(g, "A PILE (10)", func(): run("thing any 10"))
+	g = _row("Weather and the dead", "")
+	_btn(g, "TUMBLEWEEDS", func(): run("tumble 4"))
+	_btn(g, "A RAIDER, DEAD (RAGDOLL)", func(): run("ragdoll"))
+	_btn(g, "CLEAR THE DEAD", func(): run("wipe"))
 
 func _quests() -> void:
 	var g := _row("Preview an ending", "Shows the ending screen; doesn't change your save")
@@ -451,6 +491,9 @@ func _render() -> void:
 		get_tree().debug_collisions_hint = not get_tree().debug_collisions_hint
 		Game.msg("Applies to things loaded from now on."))
 	_btn(g, "PRINT POSITION", func(): run("pos"))
+	g = _row("Stutter", "Times the next 10 seconds of frames and says what the slowest ones were spent on (in the console)")
+	_btn(g, "PROFILE 10 S", func(): run("hitch 10"))
+	_btn(g, "TOWNSPEOPLE'S NAVMESH " + ("ON" if TownLife.debug_on else "OFF"), func(): run("navshow"); _refresh(), TownLife.debug_on)
 
 func _label(t: String) -> void:
 	var l := Label.new()
@@ -521,6 +564,16 @@ const HELP := {
 	"event": "event <caravan|trader|stranger|scav|radstorm>", "khole": "khole [hole|black]", "area": "area <world|vault|cell N>",
 	"forge": "toggle forge mode", "timescale": "timescale <0.1-8>", "say": "say <who> <text>: speak a line in a character's voice",
 	"clean": "clear chems, crashes and addictions", "clear": "clear the console",
+	"umbral": "umbral [n]: Umbrals out of nowhere, eclipse or not", "thing": "thing <crate|barrel|cone|bucket|tyre|can|drum|any> [n]",
+	"tumble": "tumble [n]: tumbleweeds rolling past you", "rep": "rep <faction> <n>", "ragdoll": "a raider ahead, shot dead (to watch him fall)", "wipe": "clear away the dead",
+	"npcs": "npcs [radius]: who's near", "talk": "talk <npc>: open their conversation", "bring": "bring <npc>: them, to you", "goto": "goto <npc>: you, to them",
+	"follow": "all companions follow", "wait": "all companions wait here", "party": "party [bring]: your company (bring: here, now)",
+	"chat": "chat [id]: start a conversation between townspeople near you", "chats": "list the towns' conversations",
+	"eclipse": "eclipse <solar|lunar>: the next one, now", "day": "day <n>", "karma": "karma <n>",
+	"fps": "toggle the performance overlay", "fov": "fov <degrees>", "hud": "toggle the HUD", "quality": "quality <0-3>",
+	"hitch": "hitch [seconds]: time the frames and say what the slow ones were spent on", "navshow": "show or hide the townspeople's navmesh",
+	"unstuck": "onto the nearest walkable ground", "home": "home <town>: give that house", "gun": "gun <id>: give it and hold it",
+	"cue": "cue <new|update|done>: play a quest sound", "save": "save [slot]", "update": "what the updater found",
 }
 const KITS := {"meds": [["stimpak", 10], ["super_stim", 5], ["radaway", 6], ["rad_tabs", 4]], "mats": [["scrap_metal", 30], ["duct_tape", 20], ["circuit", 12], ["gears", 12]],
 	"keys": [["keycard", 1], ["buggy_key", 1], ["lattice_key", 1], ["vip_marker", 1], ["bobby_pin", 20]]}
@@ -769,11 +822,225 @@ func run(line: String) -> String:
 			if a.size() < 3:
 				return "say <who> <text>"
 			Game.main.speak(" ".join(a.slice(2)), arg.call(1))
-			return ""
+			return "%s says it" % arg.call(1)
 		"clear":
 			hist.clear()
 			return ""
+		"umbral":
+			Heavens.register_umbral()
+			var n := clampi(int(arg.call(1, "1")), 1, 10)
+			var pp: Vector3 = Game.player.global_position
+			for i in n:
+				var an: float = Game.player.yaw + randf_range(-0.5, 0.5)
+				var dd := randf_range(8.0, 12.0)
+				var e = Game.main.events._enemy("umbral", pp.x - sin(an) * dd, pp.z - cos(an) * dd, true)
+				if e:
+					e.state = "chase"
+			return "%d Umbral%s" % [n, "" if n == 1 else "s"]
+		"thing":
+			var kk := String(arg.call(1, "crate"))
+			var hv = Game.main.get_node_or_null("Havoc")
+			if hv == null:
+				return "no loose things in this area"
+			var kinds := ["crate", "cone", "bucket", "tyre", "can", "fuelcan"]
+			if kk != "any" and not kk in kinds:
+				return "things: " + " ".join(kinds)
+			var n := clampi(int(arg.call(2, "1")), 1, 30)
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			var fw: Vector3 = -Game.player.cam.global_basis.z
+			fw.y = 0.0
+			fw = fw.normalized()
+			var made := 0
+			for i in n:
+				var k: String = kinds[rng.randi() % kinds.size()] if kk == "any" else kk
+				var b = hv.make(k, rng)
+				if b == null:
+					continue
+				Game.main.add_child(b)
+				var p: Vector3 = Game.player.global_position + fw * (2.2 + i * 0.35) + fw.cross(Vector3.UP) * rng.randf_range(-0.8, 0.8)
+				b.global_position = Vector3(p.x, Game.height(p.x, p.z) + 0.6 + i * 0.25, p.z)
+				made += 1
+			return "%d thing%s in front of you" % [made, "" if made == 1 else "s"]
+		"tumble":
+			if Game.main.atmos == null or Game.main.atmos.tumble == null:
+				return "no tumbleweeds here (outdoors only)"
+			var n := clampi(int(arg.call(1, "3")), 1, 7)
+			return "%d tumbleweed%s" % [Game.main.atmos.tumble.spawn_near(n), "" if n == 1 else "s"]
+		"ragdoll":
+			var pp: Vector3 = Game.player.global_position
+			var fw: Vector3 = -Game.player.cam.global_basis.z
+			fw.y = 0.0
+			fw = fw.normalized()
+			var at := pp + fw * 6.0
+			var e = Game.main.events._enemy("raider", at.x, at.z, false)
+			if e == null:
+				return "couldn't place him"
+			Game.main.get_tree().create_timer(0.4, false).timeout.connect(func():
+				if is_instance_valid(e):
+					e.hit(9999.0, e.global_position + Vector3.UP * 1.3, fw))
+			return "watch him"
+		"wipe":
+			var n := 0
+			for e in Game.main.enemies.duplicate():
+				if is_instance_valid(e) and e.dead:
+					Game.main.enemies.erase(e)
+					e.queue_free()
+					n += 1
+			return "%d cleared" % n
+		"npcs":
+			var r := float(arg.call(1, "40"))
+			var out: Array = []
+			for n in Game.main.npcs:
+				if is_instance_valid(n) and n.global_position.distance_to(Game.player.global_position) < r:
+					out.append("%s (%s) %.0f m%s" % [String(n.id), String(n.display_name), n.global_position.distance_to(Game.player.global_position), " [with you]" if n.follow else ""])
+			return "\n".join(out) if not out.is_empty() else "nobody within %.0f m" % r
+		"talk", "bring", "goto":
+			var who := String(arg.call(1))
+			var nn = null
+			for n in Game.main.npcs:
+				if is_instance_valid(n) and (String(n.id) == who or (who != "" and who.to_lower() in String(n.display_name).to_lower())):
+					nn = n
+					break
+			if nn == null:
+				return "nobody here by that name (npcs lists them)"
+			if c == "talk":
+				if visible:
+					Game.main.hud.toggle_dev()
+				Game.main.start_dialog(nn, String(nn.id))
+				return "talking to " + String(nn.display_name)
+			if c == "bring":
+				var fw: Vector3 = -Game.player.cam.global_basis.z
+				fw.y = 0.0
+				var p: Vector3 = Game.player.global_position + fw.normalized() * 2.0
+				nn.global_position = Vector3(p.x, Game.height(p.x, p.z) + 0.1, p.z)
+				nn.face_yaw = atan2(-fw.x, -fw.z)
+				return String(nn.display_name) + " is here"
+			var q: Vector3 = nn.global_position + Vector3(sin(nn.face_yaw), 0, cos(nn.face_yaw)) * 2.0
+			_tp(q.x, q.z)
+			return "at " + String(nn.display_name)
+		"follow", "wait":
+			for n in Game.main.party:
+				n.cstate = c
+			return "%d told to %s" % [Game.main.party.size(), c]
+		"party":
+			if arg.call(1) == "bring":
+				var i := 0
+				for n in Game.main.party:
+					var ang: float = Game.player.yaw + PI + (i - 0.5) * 0.8
+					var p: Vector3 = Game.player.global_position + Vector3(-sin(ang), 0, -cos(ang)) * 2.5
+					n.global_position = Vector3(p.x, Game.height(p.x, p.z) + 0.1, p.z)
+					i += 1
+				return "%d brought" % i
+			return "\n".join(Game.main.party.map(func(n): return "%s: %s, %d/%d hp, %.0f m" % [String(n.display_name), String(n.cstate), int(n.hp), int(n.maxhp), n.global_position.distance_to(Game.player.global_position)])) if not Game.main.party.is_empty() else "nobody with you"
+		"chat":
+			return Game.main.chatter.force(String(arg.call(1)))
+		"chats":
+			return "\n".join(Chatter.convos().map(func(cv): return "%s: %s and %s%s" % [String(cv.id), String(cv.a), String(cv.b), " (quest)" if cv.has("quest") else ""]))
+		"eclipse":
+			Heavens.jump(String(arg.call(1, "solar")))
+			return "the next %s eclipse: day %d" % [String(arg.call(1, "solar")), Game.day]
+		"day":
+			Game.day = maxi(1, int(arg.call(1, str(Game.day))))
+			return "day %d" % Game.day
+		"karma":
+			Game.karma = int(arg.call(1, str(Game.karma)))
+			return "karma %d (%s)" % [Game.karma, Game.karma_title(Game.karma)]
+		"rep":
+			var f := String(arg.call(1))
+			if f == "" or not Game.STORY.get("factions", {}).has(f):
+				return "factions: " + " ".join(Game.STORY.get("factions", {}).keys())
+			Game.rep(f, int(arg.call(2, "0")) - Game.rep_of(f))
+			return "%s %d" % [f, Game.rep_of(f)]
+		"fps":
+			Game.dev["perf"] = not Game.dev.get("perf", false)
+			perf_l.visible = Game.dev.perf
+			return "performance overlay " + ("on" if Game.dev.perf else "off")
+		"fov":
+			var f := clampf(float(arg.call(1, "75")), 50.0, 110.0)
+			Quality.fov = f
+			Game.player.cam.fov = f
+			return "fov %d" % int(f)
+		"hud":
+			Game.dev["hud"] = not Game.dev.get("hud", true)
+			Game.main.hud.set_hud_visible(Game.dev.hud)
+			return "HUD " + ("shown" if Game.dev.hud else "hidden")
+		"quality":
+			var qn := clampi(int(arg.call(1, "1")), 0, Quality.NAMES.size() - 1)
+			var guard := 0
+			while Game.main.quality != qn and guard < 10:
+				Game.main.cycle_quality()
+				guard += 1
+			return "quality " + Quality.NAMES[Game.main.quality]
+		"hitch":
+			_hitch_run(clampf(float(arg.call(1, "10")), 2.0, 60.0))
+			return "timing frames for %d s..." % int(clampf(float(arg.call(1, "10")), 2.0, 60.0))
+		"navshow":
+			if Game.main.town:
+				Game.main.town.show_debug(not TownLife.debug_on)
+			return "townspeople's navmesh " + ("shown" if TownLife.debug_on else "hidden")
+		"unstuck":
+			var p: Vector3 = Game.player.global_position
+			var q := p
+			if Game.main.town and Game.main.town.ready_at(p):
+				q = Game.main.town.closest(p)
+			else:
+				var wm: RID = Game.main.get_world_3d().navigation_map
+				if NavigationServer3D.map_get_iteration_id(wm) > 0:
+					q = NavigationServer3D.map_get_closest_point(wm, p)
+			_tp(q.x, q.z)
+			return "on solid ground at %.0f, %.0f" % [q.x, q.z]
+		"home":
+			var t := String(arg.call(1)).to_lower()
+			for hid in Homes.HOMES:
+				if t != "" and (t in String(hid).to_lower() or t in String(Homes.HOMES[hid].town).to_lower()):
+					Homes.S().owned[hid] = {"up": {}}
+					return "the house in %s is yours" % String(Homes.HOMES[hid].town)
+			return "homes: " + " ".join(Homes.HOMES.keys())
+		"gun":
+			var g := _find(Game.DB.items, String(arg.call(1)))
+			if g == "" or String(Game.DB.items[g].get("t", "")) != "weapon":
+				return "no gun called that (items gun lists them)"
+			Game.give(g, 1)
+			Game.weapon = g
+			Game.player.weapon_changed()
+			return "holding " + Game.iname(g)
+		"cue":
+			Sfx.cue("q_" + String(arg.call(1, "new")))
+			return "q_" + String(arg.call(1, "new"))
+		"save":
+			Game.save_game(String(arg.call(1, "auto")))
+			return "saved (%s)" % String(arg.call(1, "auto"))
+		"update":
+			return "this is build %s" % str(ProjectSettings.get_setting("application/config/version", "?"))
 	return "Unknown command \"%s\". Type help." % c
+
+# the stutter, timed from here: each frame's length and what the game's own parts spent in it (Prof)
+func _hitch_run(secs: float) -> void:
+	Prof.on = true
+	Prof.take()
+	var frames: Array = []
+	var t0 := Time.get_ticks_msec()
+	var last := Time.get_ticks_usec()
+	while Time.get_ticks_msec() - t0 < secs * 1000.0:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		frames.append([(now - last) / 1000.0, Prof.take()])
+		last = now
+	Prof.on = false
+	var ms: Array = frames.map(func(f): return f[0])
+	ms.sort()
+	var lines: Array = ["%d frames: median %.1f ms, 95%% %.1f, worst %.1f; over 33 ms: %d" % [frames.size(), ms[ms.size() / 2], ms[int(ms.size() * 0.95)], ms.back(), ms.filter(func(m): return m > 33.0).size()]]
+	frames.sort_custom(func(x, y): return x[0] > y[0])
+	for f in frames.slice(0, 5):
+		var parts: Array = []
+		for k in f[1]:
+			parts.append("%s %.1f" % [k, int(f[1][k]) / 1000.0])
+		lines.append("  %.1f ms: %s" % [f[0], ", ".join(parts) if not parts.is_empty() else "(drawing, physics or the engine)"])
+	hist.append("\n".join(lines))
+	if con_out and is_instance_valid(con_out):
+		con_out.text = "\n".join(hist.slice(-200))
+	Game.msg(lines[0])
 
 func to_quest() -> String:
 	var q := Game.quest_spot()

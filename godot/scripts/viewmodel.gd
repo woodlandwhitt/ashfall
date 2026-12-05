@@ -284,9 +284,22 @@ func nudge(l: Vector3, r: Vector3, curl := -1.0, fl: Array = [], fr: Array = [])
 		r_tgt.position = r_tgt0 + vm2r * r
 	if curl >= 0.0 and is_instance_valid(l_curl):
 		l_curl.setup(skel, "l", curl)
-	if fl.size() == 5 and is_instance_valid(l_curl):
+	if fl.size() >= 5 and is_instance_valid(l_curl):
+		# (build 33) the support thumb on a pistol lies along the frame, not straight up in the air: where the audit
+		# found it clear only nearly straight, it's curled round anyway (a little of it in the slide reads better
+		# than a thumbs-up)
+		if not l_long and float(fl[4]) < 0.75 and not Array(OS.get_cmdline_user_args()).any(func(a): return String(a).begins_with("--clipaudit")):
+			fl = fl.duplicate()
+			fl[4] = 0.75
 		l_curl.setup_each(skel, "l", fl)
-	if fr.size() == 5:
+	if fr.size() >= 5:
+		# (and the gun hand's thumb on a pistol round the grip, never stuck up beside the slide)
+		if not l_long and not Array(OS.get_cmdline_user_args()).any(func(a): return String(a).begins_with("--clipaudit")):
+			fr = fr.duplicate()
+			fr[4] = maxf(float(fr[4]), 0.6)
+			if fr.size() > 6:
+				fr[5] = 0.0
+				fr[6] = 0.0
 		if r_curl == null:
 			r_curl = FingerCurl.new()
 			skel.add_child(r_curl)

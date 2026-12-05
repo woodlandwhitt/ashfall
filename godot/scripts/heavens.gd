@@ -216,6 +216,13 @@ func _eclipse_news() -> void:
 	told = k
 
 # ---------------------------------------------------------------- the Umbrals
+# the Umbral's kind on the books (for the dev menu and the console, eclipse or not)
+static func register_umbral() -> void:
+	if not Game.region.etypes.has("umbral"):
+		Game.region.etypes["umbral"] = umbral_type()
+	if not Game.DB.enemies.has("umbral"):
+		Game.DB.enemies["umbral"] = {"drops": [["shade_ash", 1, 2, 0.85]]}
+
 static func umbral_type() -> Dictionary:
 	return {"hp": 95, "name": "Umbral", "dmg": 15, "speed": 5.4, "range": 2.2, "xp": 75, "ranged": false, "quad": false, "scale": 1}
 
@@ -230,10 +237,7 @@ func _umbrals(dt: float) -> void:
 		if not umbrals.is_empty():
 			_clear_umbrals(true)
 		return
-	if not Game.region.etypes.has("umbral"):
-		Game.region.etypes["umbral"] = umbral_type()
-	if not Game.DB.enemies.has("umbral"):
-		Game.DB.enemies["umbral"] = {"drops": [["shade_ash", 1, 2, 0.85]]}
+	register_umbral()
 	spawn_t -= dt
 	var alive := umbrals.filter(func(u): return is_instance_valid(u) and not u.dead)
 	var want := 3 + int(Game.level / 4.0)

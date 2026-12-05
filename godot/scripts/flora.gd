@@ -127,11 +127,34 @@ static func far(mi: MeshInstance3D, i: int, j: int, size: float, mask: Image) ->
 		return
 	var centre := Vector3(Game.x0 + (i + 0.5) * size, 0, Game.z0 + (j + 0.5) * size)
 	centre.y = Game.height(centre.x, centre.z)
+	coarse_step = 8.0
 	var mmi := _multimesh(sp, _mesh(0, true), centre)
+	coarse_step = 0.0
 	mmi.name = "FarTrees"
 	mmi.position = centre
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_child(mmi)
+
+# the height of the coarse (8 m) ground at x, z as its mesh draws it: the far trees stand on that, not on the true
+# ground (on a ridge or in a hollow the two part by a metre or three, and the trees floated or sank; build 33)
+static var coarse_step := 0.0
+static func coarse_h(x: float, z: float) -> float:
+	var st := coarse_step
+	var gx := (x - Game.x0) / st
+	var gz := (z - Game.z0) / st
+	var ix := floorf(gx)
+	var iz := floorf(gz)
+	var fx := gx - ix
+	var fz := gz - iz
+	var x0 := Game.x0 + ix * st
+	var z0 := Game.z0 + iz * st
+	var h00 := Game.height(x0, z0)
+	var h10 := Game.height(x0 + st, z0)
+	var h01 := Game.height(x0, z0 + st)
+	var h11 := Game.height(x0 + st, z0 + st)
+	if fx + fz <= 1.0:
+		return h00 + (h10 - h00) * fx + (h01 - h00) * fz
+	return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz)
 
 static func _multimesh(list: Array, mesh: Mesh, centre: Vector3) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -147,7 +170,7 @@ static func _multimesh(list: Array, mesh: Mesh, centre: Vector3) -> MultiMeshIns
 		var bs := Basis(Vector3.UP, float(s[4])).scaled(Vector3(sc, sc, sc))
 		# a little lean, more on dead ones
 		bs = Basis(Vector3(1, 0, 0), sin(x * 1.7) * (0.06 if int(s[2]) == 1 else 0.02)) * bs
-		var p := Vector3(x, Game.height(x, z) - 0.15, z) - centre
+		var p := Vector3(x, (coarse_h(x, z) if coarse_step > 0.0 else Game.height(x, z)) - 0.15, z) - centre
 		buf.append_array([bs.x.x, bs.y.x, bs.z.x, p.x, bs.x.y, bs.y.y, bs.z.y, p.y, bs.x.z, bs.y.z, bs.z.z, p.z])
 		var t := float(s[5])
 		buf.append_array([t, t * (0.95 + sin(z) * 0.05), t * 0.95, 1.0])

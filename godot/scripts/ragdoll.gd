@@ -101,10 +101,11 @@ static func go(model: Node3D, dir: Vector3, push := 3.0) -> bool:
 
 # leave it lying as it is: its pose kept on the skeleton, the bodies let go
 static func freeze(e: Array) -> void:
+	# (the dead may have been cleared away already: nothing to keep then)
+	if e.size() < 2 or not is_instance_valid(e[0]) or not is_instance_valid(e[1]):
+		return
 	var sim: PhysicalBoneSimulator3D = e[0]
 	var sk: Skeleton3D = e[1]
-	if not is_instance_valid(sim) or not is_instance_valid(sk):
-		return
 	var inv := sk.global_transform.affine_inverse()
 	var g := {}
 	for c in sim.get_children():
@@ -129,9 +130,9 @@ static func freeze(e: Array) -> void:
 # a blast: every limp body in reach thrown outward and up
 static func blast(at: Vector3, r: float, force: float) -> void:
 	for e in live:
-		var sim: PhysicalBoneSimulator3D = e[0]
-		if not is_instance_valid(sim):
+		if not is_instance_valid(e[0]):
 			continue
+		var sim: PhysicalBoneSimulator3D = e[0]
 		for c in sim.get_children():
 			var pb := c as PhysicalBone3D
 			if pb == null:

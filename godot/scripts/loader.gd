@@ -20,6 +20,7 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"Your company keeps to your side as you go, and stays put when you stop. Lost one? They'll catch up.",
 	"Stand near two people talking and listen. Some of what you overhear is worth following up.",
 	"Neon by a door means somebody's open late.",
 	"Watch their faces: people nod when they agree, shake their heads when they won't, and fold their arms when you've annoyed them.",

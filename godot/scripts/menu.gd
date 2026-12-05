@@ -534,12 +534,23 @@ func _update_row() -> void:
 				st.text = m
 				st.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if ok else Color(0.95, 0.55, 0.45))
 			if is_instance_valid(btn):
-				btn.disabled = ok)
+				btn.disabled = ok
+			# (build 33) straight into the new build: the game restarts itself (Android brings it back up on its own)
+			if ok and is_instance_valid(update_box):
+				st.text = "Build %d is ready." % b
+				_item(update_box, "RESTART NOW", func(): restart_game(), "", 20))
 	if not updater.newest.is_empty():
 		show_offer.call(int(updater.newest.build), float(updater.newest.size) / 1048576.0)
 	elif not updater.found.is_connected(show_offer):
 		updater.found.connect(show_offer, CONNECT_ONE_SHOT)
 		updater.check()
+
+# close and open again on the new build. Godot restarts itself on exit where it can (on Android it relaunches its
+# activity); a save is never at stake here, this is the title menu
+static func restart_game() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	OS.set_restart_on_exit(true, OS.get_cmdline_user_args())
+	tree.quit()
 
 # ---------------------------------------------------------------- the valley behind it
 const VISTAS := [[0.0, 26.0, 11.0, 0.05], [2.1, 34.0, 15.0, -0.04], [4.2, 22.0, 7.0, 0.06]]

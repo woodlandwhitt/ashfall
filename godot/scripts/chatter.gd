@@ -53,6 +53,30 @@ func _npc(id: String):
 func _free(n) -> bool:
 	return n != null and is_instance_valid(n) and not n.follow and not n.hostile and not n.talking and n.get("agent") != null and n.life == "home"
 
+# (dev) start one now: that one, or the nearest that can be had; both people within 60 m of you
+func force(id: String) -> String:
+	if not live.is_empty():
+		_end(false)
+	var pp: Vector3 = Game.player.global_position
+	var best = null
+	var bd := 1e9
+	for c in convos():
+		if id != "" and String(c.id) != id:
+			continue
+		var a = _npc(String(c.a))
+		var b = _npc(String(c.b))
+		if a == null or b == null or not _free(a) or not _free(b):
+			continue
+		var d: float = ((a.global_position + b.global_position) * 0.5).distance_to(pp)
+		if d < 60.0 and d < bd:
+			bd = d
+			best = [c, a, b]
+	if best == null:
+		return "nobody to have that conversation near you" if id != "" else "no two people free to talk near you"
+	cool.erase(String(best[0].id))
+	start(best[0], best[1], best[2])
+	return "%s and %s are going to talk (%s)" % [String(best[1].display_name), String(best[2].display_name), String(best[0].id)]
+
 func _ok(c: Dictionary) -> bool:
 	if c.get("once", false) and Game.flags.get("chat_" + String(c.id), 0):
 		return false

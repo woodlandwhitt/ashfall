@@ -738,6 +738,144 @@ func hurt(dmg: float) -> void:
 	elif hp < maxhp * 0.4 and bark_t > 9.0:
 		say("hurt")
 
+# ---------------------------------------------------------------- following you (build 33)
+# Where they walk: a place at your side and a little behind, taken from the way you're going (not the way you're
+# looking: turning the camera used to send them running round you). Standing still, they stay where they are if
+# that's within a few metres, and come no closer than arm's length. They find their way on the townspeople's map
+# where it's baked, else the hunters' map round you, else straight; if they make no headway they try round the side,
+# and if they're stuck out of your sight, or left far behind, they catch you up out of sight.
+var _f_path := PackedVector3Array()
+var _f_i := 0
+var _f_repath := 0.0
+var _f_goal := Vector3.INF
+var _f_head := Vector3.FORWARD
+var _f_best := INF
+var _f_stall := 0.0
+var _f_side_t := 0.0
+var _f_side := Vector3.ZERO
+var _f_slot := Vector3.INF
+var f_catchups := 0
+var _f_prev := Vector3.ZERO
+var _f_want := 0.0          # (tests) how many times they've caught you up out of sight
+
+func _follow(d: float, P, pp: Vector3, cspd: float) -> Array:
+	var dog: bool = comp.get("dog", false)
+	var pv := Vector3(P.velocity.x, 0, P.velocity.z)
+	var moving_p := pv.length() > 1.0
+	if moving_p:
+		_f_head = _f_head.lerp(pv.normalized(), minf(1.0, d * 3.0)).normalized()
+	var right := _f_head.cross(Vector3.UP).normalized()
+	var me := global_position
+	var to_p := pp - me
+	to_p.y = 0
+	var dist_p := to_p.length()
+	# which side: theirs (by who they are), the dog to the left and a touch ahead
+	var side := (-1.0 if dog else 1.0) * (1.0 if hash(id) % 2 == 0 or dog else -1.0)
+	var slot := Vector3.ZERO
+	if moving_p:
+		slot = pp - _f_head * (0.6 if dog else 2.2) + right * side * (1.6 if dog else 1.4)
+		_f_slot = slot
+	else:
+		# standing: stay put if near enough, else come to a few metres short of you along the way they're coming
+		if dist_p < 4.5 and dist_p > 1.2:
+			_f_path = PackedVector3Array()
+			_f_stall = 0.0
+			_f_want = 0.0
+			return [Vector3.ZERO, 0.0]
+		if dist_p <= 1.2:
+			# too close: a step back
+			_f_want = 0.0
+			return [-to_p / maxf(0.01, dist_p), 1.2]
+		slot = pp - to_p / dist_p * 2.6
+	var to := slot - me
+	to.y = 0
+	var dd := to.length()
+	# left well behind, or out of sight and far: catch you up, out of sight, on ground you could walk
+	var cam: Camera3D = P.cam
+	var seen := false
+	if cam:
+		var fwd := -cam.global_basis.z
+		seen = fwd.dot((me + Vector3.UP - cam.global_position).normalized()) > 0.45 and dist_p < 60.0
+	if dist_p > 55.0 or (dist_p > 28.0 and not seen) or (_f_stall > 4.0 and not seen and dist_p > 8.0):
+		var behind := pp - _f_head * 4.0 + right * side * 1.5
+		var c := _nav_point(behind)
+		global_position = Vector3(c.x, maxf(c.y, Game.height(c.x, c.z)) + 0.15, c.z)
+		_f_path = PackedVector3Array()
+		_f_stall = 0.0
+		_f_stall = 0.0
+		f_catchups += 1
+		_f_want = 0.0
+		_f_prev = global_position
+		return [Vector3.ZERO, 0.0]
+	if dd < 0.5:
+		_f_want = 0.0
+		return [Vector3.ZERO, 0.0]
+	# a path to the slot, renewed every half second or when the slot has moved a fair way
+	_f_repath -= d
+	if _f_repath <= 0.0 or _f_goal.distance_to(slot) > 1.5:
+		_f_repath = 0.5
+		_f_goal = slot
+		_f_path = _nav_path(me, slot)
+		_f_i = 1
+	var dirv := to / dd
+	if _f_path.size() >= 2:
+		while _f_i < _f_path.size() - 1 and Vector2(_f_path[_f_i].x - me.x, _f_path[_f_i].z - me.z).length() < 0.6:
+			_f_i += 1
+		var nx: Vector3 = _f_path[mini(_f_i, _f_path.size() - 1)] - me
+		nx.y = 0
+		if nx.length() > 0.05:
+			dirv = nx.normalized()
+	# headway: by how far they actually got for the pace they were going (the place they're making for moves with
+	# you, so 'no nearer to it' says nothing); held up for a second and a half, try round the side for a moment
+	var got := Vector2(me.x - _f_prev.x, me.z - _f_prev.z).length()
+	if _f_want > 1.0 and got < _f_want * d * 0.3:
+		_f_stall += d
+	else:
+		_f_stall = maxf(0.0, _f_stall - d * 2.0)
+	_f_prev = me
+	if _f_stall > 1.5 and _f_side_t <= 0.0:
+		_f_side_t = 0.8
+		_f_side = dirv.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+		_f_stall = 0.9
+		_f_path = PackedVector3Array()
+		_f_repath = 0.0
+	if _f_side_t > 0.0:
+		_f_side_t -= d
+		dirv = (dirv * 0.35 + _f_side).normalized()
+	# the pace: matching yours when they're at your side, quicker to catch up, slowing as they arrive
+	var ps := pv.length()
+	var spd := clampf((dd - 0.4) * 1.6, 0.0, cspd * 1.25)
+	if moving_p and dd < 3.0:
+		spd = clampf(ps * (0.85 + dd * 0.12), 0.0, cspd * 1.25)
+	elif dd > 4.0:
+		spd = maxf(spd, minf(ps + 1.5, cspd * 1.35))
+	_f_want = spd
+	return [dirv, spd]
+
+# a path on whichever map has ground here: the townspeople's (fine, round furniture), else the hunters' round you
+func _nav_path(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var tl = Game.main.town if Game.main else null
+	if tl and tl.ready_at(a) and tl.ready_at(b):
+		return NavigationServer3D.map_get_path(tl.map, tl.closest(a), tl.closest(b), true)
+	var wm := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(wm) > 0:
+		var ca := NavigationServer3D.map_get_closest_point(wm, a)
+		var cb := NavigationServer3D.map_get_closest_point(wm, b)
+		if ca.distance_to(a) < 2.0 and cb.distance_to(b) < 3.0:
+			return NavigationServer3D.map_get_path(wm, ca, cb, true)
+	return PackedVector3Array()
+
+func _nav_point(p: Vector3) -> Vector3:
+	var tl = Game.main.town if Game.main else null
+	if tl and tl.ready_at(p):
+		return tl.closest(p)
+	var wm := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(wm) > 0:
+		var c := NavigationServer3D.map_get_closest_point(wm, p)
+		if c.distance_to(p) < 4.0:
+			return c
+	return Vector3(p.x, Game.height(p.x, p.z), p.z)
+
 func _companion(d: float) -> void:
 	bark_t += d
 	var P = Game.player
@@ -810,26 +948,26 @@ func _companion(d: float) -> void:
 				Sfx.play_at("o_bark2", global_position + Vector3.UP * 0.5, 0.0)
 				tgt.hit(float(comp.get("dmg", 15)) * randf_range(0.85, 1.15), tgt.global_position + Vector3.UP * 0.6, to / ad)
 	elif cstate == "follow":
-		var side := -1.0 if comp.get("dog", false) else 1.0
-		var fwd := Vector3(-sin(P.yaw), 0, -cos(P.yaw))
-		var right := Vector3(cos(P.yaw), 0, -sin(P.yaw))
-		var goal: Vector3 = pp - fwd * 2.4 + right * side * 1.5
-		var to := goal - global_position
-		to.y = 0
-		var dd := to.length()
-		if dd > 40.0:
-			global_position = Vector3(goal.x, Game.height(goal.x, goal.z) + 0.2, goal.z)
-		elif dd > 1.1:
-			mv = _path_dir(goal, to / dd)
-			spd = cspd if dd > 6.0 else (cspd * 0.7 if dd > 2.5 else cspd * 0.4)
-			face_yaw = atan2(mv.x, mv.z)
+		var fr := _follow(d, P, pp, cspd)
+		mv = fr[0]
+		spd = fr[1]
+		if spd > 0.3:
+			face_yaw = lerp_angle(face_yaw, atan2(mv.x, mv.z), minf(1.0, d * 9.0))
 		else:
 			var tp := pp - global_position
-			face_yaw = lerp_angle(face_yaw, atan2(tp.x, tp.z), minf(1.0, d * 2.0))
+			if Vector2(tp.x, tp.z).length() < 7.0:
+				face_yaw = lerp_angle(face_yaw, atan2(tp.x, tp.z), minf(1.0, d * 2.0))
 		if bark_t > 95.0 and randf() < d * 0.01 and not comp.get("dog", false):
 			say("idle")
-	velocity.x = mv.x * spd
-	velocity.z = mv.z * spd
+	# (build 33) eased into and out of a pace, not snapped between three
+	var want_v := Vector3(mv.x * spd, 0, mv.z * spd)
+	var acc_k := minf(1.0, d * (10.0 if want_v.length() > Vector2(velocity.x, velocity.z).length() else 7.0))
+	velocity.x = lerpf(velocity.x, want_v.x, acc_k)
+	velocity.z = lerpf(velocity.z, want_v.z, acc_k)
+	if want_v.length() < 0.05 and Vector2(velocity.x, velocity.z).length() < 0.25:
+		velocity.x = 0.0
+		velocity.z = 0.0
+	spd = Vector2(velocity.x, velocity.z).length()
 	velocity.y = -6.0 if not is_on_floor() else -0.5
 	move_and_slide()
 	model.rotation.y = face_yaw

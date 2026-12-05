@@ -30,10 +30,27 @@ static func _geo(v: PackedVector3Array) -> Geo:
 		if absf(p.x) < 0.015 and p.y > 1.45 and p.z > nose.z:
 			nose = p
 	g.nose_y = nose.y
-	var chin := 1e9
+	# the chin: down the middle of the face from the nose, slice by slice, to where the front falls away (build 33:
+	# the lowest forward point anywhere took the male head's neck for its chin, and its mouth went on under the jaw)
+	var prof := {}
 	for p in v:
-		if absf(p.x) < 0.02 and p.z > nose.z - 0.06 and p.y < nose.y and p.y < chin:
-			chin = p.y
+		if absf(p.x) < 0.012 and p.y < nose.y and p.y > nose.y - 0.2:
+			var k := int(floor(p.y / 0.004))
+			if not prof.has(k) or p.z > prof[k]:
+				prof[k] = p.z
+	var chin := nose.y - 0.08
+	var k0 := int(floor(nose.y / 0.004))
+	var miss := 0
+	for k in range(k0, k0 - 50, -1):
+		if not prof.has(k):
+			miss += 1
+			if miss > 3:
+				break
+			continue
+		miss = 0
+		if float(prof[k]) < nose.z - 0.07:
+			break
+		chin = k * 0.004
 	g.chin_y = chin
 	g.mouth_y = nose.y - 0.42 * (nose.y - chin)
 	var mz := -1e9
@@ -93,6 +110,17 @@ static func head_meshes(src: ArrayMesh) -> Array:
 	if v.is_empty() or idx.is_empty():
 		return res
 	var g := _geo(v)
+	if OS.get_cmdline_user_args().has("--facedbg"):
+		var prof := {}
+		for p in v:
+			if absf(p.x) < 0.01 and p.y > 1.45 and p.y < 1.72:
+				var k := int(floor(p.y / 0.005))
+				if not prof.has(k) or p.z > prof[k]:
+					prof[k] = p.z
+		var ks := prof.keys()
+		ks.sort()
+		print("FACEDBG nose %.3f chin %.3f mouth %.3f mz %.3f verts %d" % [g.nose_y, g.chin_y, g.mouth_y, g.mouth_z, v.size()])
+		print("FACEDBG prof ", " ".join(ks.map(func(k): return "%.3f:%.3f" % [k * 0.005, prof[k]])))
 	if g.mouth_z < 0.0 or g.chin_y > 2.0:
 		return res
 	var fmt := src.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
@@ -187,6 +215,7 @@ static func head_meshes(src: ArrayMesh) -> Array:
 	mo.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ma, mbl, {}, fmt)
 	if mo.get_surface_count() > 0:
 		res[1] = mo
+		mo.set_meta("band", 1.0 if g.nose_y > 1.64 else 0.0)      # the men's heads: teeth in a band (see the shader)
 	return res
 
 # the eyes, with a blink; the brows, raised and knit
@@ -264,6 +293,7 @@ render_mode blend_mix, depth_draw_never, cull_back, diffuse_lambert, specular_di
 uniform float open = 0.0;
 uniform float wide = 0.0;
 uniform float round_ = 0.0;
+uniform float band = 0.0;
 void fragment() {
 	// the gap between the lips: on the mouth line (rest UV v = 0), as wide as the mouth, as tall as the jaw is open
 	float hw = 0.78 + wide * 0.22 - round_ * 0.3;
@@ -276,7 +306,9 @@ void fragment() {
 	// the tongue lies low in the middle
 	float t = (UV.y + 0.03 + h) / max(2.0 * h, 1e-4);
 	float front = 1.0 - smoothstep(0.45, 0.7, abs(u));
-	float teeth = smoothstep(0.5, 0.56, t) * front * smoothstep(0.12, 0.25, open);
+	// (build 33) a band at a set height under the lip line, straight across, not the upper half of each column (which
+	// on the men's heads, with the upper lip hiding the corners, showed as one fang in the middle)
+	float teeth = mix(smoothstep(0.5, 0.56, t), smoothstep(-0.075, -0.06, UV.y), band) * front * smoothstep(0.12, 0.25, open);
 	vec3 col = mix(vec3(0.2, 0.045, 0.045), vec3(0.3, 0.08, 0.07), front);
 	col = mix(col, vec3(0.5, 0.16, 0.15), smoothstep(0.34, 0.18, t) * front * 0.9);
 	col = mix(col, vec3(0.82, 0.78, 0.7) * (0.75 + 0.25 * front), teeth);
@@ -369,9 +401,11 @@ static func attach(root: Node3D, npc: Node3D) -> Face:
 				mo.mesh = hm[1]
 				mo.skin = m.skin
 				mo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mo.visible = false
 				sk.add_child(mo)
 				mo.skeleton = NodePath("..")
 				f._mmat = mouth_mat().duplicate()
+				f._mmat.set_shader_parameter("band", float(mo.mesh.get_meta("band", 0.0)) if mo.mesh else 0.0)
 				mo.material_override = f._mmat
 				f.mouth = mo
 		elif nm == "Eyes" and m.mesh is ArrayMesh:
@@ -391,7 +425,8 @@ func _bs(mi: MeshInstance3D, shape: String, w: float) -> void:
 	if mi == null:
 		return
 	var i := mi.find_blend_shape_by_name(shape)
-	if i >= 0:
+	# (build 33) only when it changes: a face at rest, set the same every frame, still cost a blend pass a frame
+	if i >= 0 and absf(mi.get_blend_shape_value(i) - w) > 0.004:
 		mi.set_blend_shape_value(i, w)
 
 func speaking() -> bool:
@@ -400,6 +435,7 @@ func speaking() -> bool:
 		return true
 	return m != null and m.speaker == who and m.voice_player != null and m.voice_player.playing
 
+var _m_last := Vector3(-1, -1, -1)
 func _process(d: float) -> void:
 	if who == null or not is_instance_valid(who):
 		return
@@ -424,10 +460,14 @@ func _process(d: float) -> void:
 	_bs(mouth, "jaw", w_jaw * 0.85)
 	_bs(mouth, "wide", w_wide * 0.8)
 	_bs(mouth, "round", w_rnd * 0.8)
-	if _mmat:
+	if _mmat and (absf(w_jaw - _m_last.x) > 0.004 or absf(w_wide - _m_last.y) > 0.004 or absf(w_rnd - _m_last.z) > 0.004):
+		_m_last = Vector3(w_jaw, w_wide, w_rnd)
 		_mmat.set_shader_parameter("open", w_jaw)
 		_mmat.set_shader_parameter("wide", w_wide)
 		_mmat.set_shader_parameter("round_", w_rnd)
+	# (and the mouth's own shell hidden while it's shut: nothing of it shows then)
+	if mouth:
+		mouth.visible = w_jaw > 0.06
 	# blinking: every few seconds, now and then twice
 	_blink -= d
 	if _blink <= 0.0:

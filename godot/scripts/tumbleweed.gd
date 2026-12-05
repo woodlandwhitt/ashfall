@@ -10,7 +10,7 @@ var main
 var atmos
 var weeds: Array = []        # [{node, r, vel, ang, axis, ph, stuck}]
 var meshes: Array = []
-var mat: StandardMaterial3D
+var mat: ShaderMaterial
 var t_spawn := 0.0
 var q: PhysicsRayQueryParameters3D
 
@@ -18,12 +18,8 @@ func setup(m, a) -> void:
 	main = m
 	atmos = a
 	name = "Tumbleweeds"
-	mat = StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.albedo_color = Color(1, 1, 1)
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat = ShaderMaterial.new()
+	mat.shader = preload("res://scripts/tumbleweed.gdshader")
 	for i in 3:
 		meshes.append(_ball(1000 + i * 77))
 	q = PhysicsRayQueryParameters3D.new()
@@ -99,6 +95,30 @@ func _spawn(pp: Vector3, wd: Vector3) -> void:
 	mi.global_position = Vector3(at.x, gy + r, at.z)
 	weeds.append({"n": mi, "r": r, "vel": wd * 1.5, "ang": randf() * TAU, "axis": side.normalized(),
 		"ph": randf() * TAU, "stuck": 0.0, "hop": 0.0, "vy": 0.0, "basis": Basis(Vector3(randf(), randf(), randf()).normalized(), randf() * TAU)})
+
+# (dev) a few rolling past you now, whatever the wind
+func spawn_near(n: int) -> int:
+	var pp: Vector3 = main.player.global_position
+	var wv := Vector2(1.0, 0.35)
+	var wd := Vector3(wv.x, 0, wv.y).normalized()
+	var k := 0
+	for i in n:
+		if weeds.size() >= MAX + 4:
+			break
+		var side := wd.cross(Vector3.UP)
+		var at := pp - wd * randf_range(6.0, 12.0) + side * randf_range(-6.0, 6.0)
+		var gy := Game.height(at.x, at.z)
+		var mi := MeshInstance3D.new()
+		mi.mesh = meshes[randi() % meshes.size()]
+		mi.material_override = mat
+		var r := randf_range(0.28, 0.48)
+		mi.scale = Vector3.ONE * r
+		add_child(mi)
+		mi.global_position = Vector3(at.x, gy + r, at.z)
+		weeds.append({"n": mi, "r": r, "vel": wd * 1.5, "ang": randf() * TAU, "axis": side.normalized(),
+			"ph": randf() * TAU, "stuck": 0.0, "hop": 0.0, "vy": 0.0, "basis": Basis(Vector3(randf(), randf(), randf()).normalized(), randf() * TAU)})
+		k += 1
+	return k
 
 func _blocked(from: Vector3, mv: Vector3) -> bool:
 	q.from = from
