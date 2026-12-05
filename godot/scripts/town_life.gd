@@ -302,8 +302,12 @@ func add_piece(key: String, id: String, node: Node3D) -> void:
 		var seat := Furniture.surface_at(id, Vector2(ab.get_center().x, ab.get_center().z + ab.size.z * 0.1), ab.position.y + 0.75)
 		if seat == -INF:
 			seat = 0.45
+		# (build 34) the sitting pose has the hips a third of a metre behind the body's origin and the knees over it:
+		# the origin goes that far forward of where the hips belong (a little back of the middle on a chair with a
+		# back, dead centre on a stool), or the person sat inside the chair's back with their legs through the seat
+		var backed := not (id in ["Ottoman_01", "modern_bar_stool"])
 		spots.append({"key": key, "kind": "sit", "node": node, "yaw": yaw, "seat_h": seat,
-			"at": base + fwd * (ab.get_center().z + 0.02), "p": base + fwd * (ab.end.z + 0.45), "anim": "Sitting_Idle", "who": null})
+			"at": base + fwd * (ab.get_center().z + (0.27 if backed else 0.33)), "p": base + fwd * (ab.end.z + 0.45), "anim": "Sitting_Idle", "who": null})
 	elif USE.has(id):
 		var reach := ab.end.z + 0.42
 		spots.append({"key": key, "kind": "use", "node": node, "yaw": yaw + PI, "seat_h": 0.0,

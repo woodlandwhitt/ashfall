@@ -70,7 +70,9 @@ void fragment(){
 	vec2 p = vec2(u / 1.5, y / 1.2);
 	vec2 cell = floor(p);
 	vec2 f = abs(fract(p) - 0.5);
-	float seam = smoothstep(0.475, 0.5, max(f.x, f.y));
+	// (build 34) seams and rivets fade to their average as they shrink under a pixel (no crawling lines far off)
+	float aw = max(fwidth(p.x), fwidth(p.y));
+	float seam = smoothstep(0.475 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = h(cell);
 	vec3 c = paint * (0.9 + n * 0.12);
 	// a lighter cap rail at shoulder height, grime collecting low down
@@ -78,7 +80,7 @@ void fragment(){
 	c *= mix(0.78, 1.0, smoothstep(0.0, 1.4, y));
 	c = mix(c, paint * 0.42, seam);
 	float rivet = 1.0 - step(0.022, length(vec2(abs(fract(p.x) - 0.5) - 0.44, abs(fract(p.y) - 0.5) - 0.42) * vec2(1.5, 1.2)));
-	c = mix(c, paint * 0.6, rivet);
+	c = mix(c, paint * 0.6, rivet * (1.0 - smoothstep(0.01, 0.03, aw)));
 	ALBEDO = c;
 	METALLIC = 0.25;
 	ROUGHNESS = 0.65 + n * 0.15;
@@ -152,11 +154,12 @@ void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wp.xz / vec2(1.2, 2.4);
 	vec2 f = abs(fract(p) - 0.5);
-	float seam = smoothstep(0.47, 0.5, max(f.x, f.y));
+	float aw = max(fwidth(p.x), fwidth(p.y));
+	float seam = smoothstep(0.47 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453);
 	vec3 c = base * (0.92 + n * 0.12);
 	c = mix(c, base * 0.45, seam);
-	float rivet = step(length(f - vec2(0.44, 0.44)), 0.025);
+	float rivet = step(length(f - vec2(0.44, 0.44)), 0.025) * (1.0 - smoothstep(0.01, 0.03, aw));
 	ALBEDO = mix(c, base * 0.7, rivet);
 	METALLIC = 0.25;
 	ROUGHNESS = 0.6;
@@ -171,7 +174,8 @@ void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	vec2 p = wp.xz / 1.0;
 	vec2 f = abs(fract(p) - 0.5);
-	float seam = smoothstep(0.475, 0.5, max(f.x, f.y));
+	float aw = max(fwidth(p.x), fwidth(p.y));
+	float seam = smoothstep(0.475 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453);
 	float chk = mod(floor(p.x) + floor(p.y), 2.0);
 	vec3 c = mix(vec3(0.25, 0.26, 0.26), vec3(0.19, 0.21, 0.22), chk) * (0.94 + n * 0.08);
@@ -224,18 +228,29 @@ func _doors() -> void:
 	var leaf := mat(Color(0.36, 0.5, 0.5), 0.45, 0.45)
 	var stripe := mat(Color(0.85, 0.68, 0.2), 0.2, 0.6)
 	var dark := mat(Color(0.16, 0.17, 0.18), 0.5, 0.5)
+	var dark_leaf := mat(Color(0.24, 0.32, 0.32), 0.45, 0.5)
+	var glass := mat(Color(0.05, 0.08, 0.09), 0.2, 0.15)
 	for d in DOORWAYS:
 		var c := P(float(d[0]), 0, float(d[1]))
 		var halves: Array = []
+		# (build 34) each leaf a framed plate with a raised panel, a wired port and the hazard band; no grab bars at
+		# the meeting edge any more (two of them side by side read as one black bar down the middle of every door)
 		for s in [-1.0, 1.0]:
 			var h := Node3D.new()
 			add_child(h)
 			h.position = c + Vector3(0, 0, s * 0.4)
-			box(Vector3(0.08, 2.36, 0.8), Vector3(0, 1.18, 0), leaf, h)
-			box(Vector3(0.1, 0.12, 0.8), Vector3(0, 1.25, 0), stripe, h)
-			box(Vector3(0.1, 0.5, 0.06), Vector3(0, 1.2, -s * 0.37), dark, h)
+			box(Vector3(0.07, 2.36, 0.795), Vector3(0, 1.18, 0), dark_leaf, h)
+			box(Vector3(0.09, 2.12, 0.66), Vector3(0, 1.1, s * 0.01), leaf, h)
+			box(Vector3(0.1, 0.12, 0.795), Vector3(0, 1.0, 0), stripe, h)
+			box(Vector3(0.1, 0.3, 0.2), Vector3(0, 1.62, s * 0.06), glass, h)
+			box(Vector3(0.096, 0.36, 0.26), Vector3(0, 1.62, s * 0.06), dark, h)
 			halves.append(h)
-		doors.append({"l": halves[0], "r": halves[1], "c": c, "open": 0.0})
+		# a status lamp over the opening: red shut, green open
+		var lm := StandardMaterial3D.new()
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lm.albedo_color = Color(1.4, 0.25, 0.15)
+		var lamp := box(Vector3(0.16, 0.08, 0.26), c + Vector3(-signf(float(d[0])) * 0.1, 2.5, 0), lm)
+		doors.append({"l": halves[0], "r": halves[1], "c": c, "open": 0.0, "lamp": lm})
 
 # the security locker with your gear in it (the original drew it separately, so it never reached the export)
 func _locker() -> void:
@@ -331,6 +346,9 @@ func _process(dt: float) -> void:
 		if want > d.open and d.open == 0.0:
 			Sfx.play_at("o_hatch_open", d.c + Vector3.UP, -10.0, 1.3)
 		d.open = move_toward(d.open, want, dt * 2.2)
+		var lc := Color(0.25, 1.3, 0.4) if d.open > 0.05 else Color(1.4, 0.25, 0.15)
+		if (d.lamp as StandardMaterial3D).albedo_color != lc:
+			(d.lamp as StandardMaterial3D).albedo_color = lc
 		var o: float = d.open * 0.78
 		d.l.position.z = d.c.z - 0.4 - o
 		d.r.position.z = d.c.z + 0.4 + o

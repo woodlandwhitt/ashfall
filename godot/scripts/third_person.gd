@@ -83,6 +83,7 @@ func _weapon() -> void:
 				held = Humanoid.hold_gun(body, load(mdl[0]), mdl[1], mdl[2])
 			GunMods.attach(held, mdl[1], Game.weapon)
 
+var _ball: SphereShape3D
 func update(d: float) -> void:
 	if not on:
 		return
@@ -92,12 +93,22 @@ func update(d: float) -> void:
 	var off: Vector3 = Basis(Vector3.RIGHT, p.pitch) * OFFSET
 	var from: Vector3 = p.global_transform * pivot
 	var to: Vector3 = p.global_transform * (pivot + off)
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
-	q.exclude = [p.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	# (build 34) a ball the size of the lens swept out from the head, against the walls and against what's drawn (an
+	# old roof has no collision of its own: a thin ray went up through it and the view showed the roof's inside as a
+	# black band); the camera stays in the room with you
+	if _ball == null:
+		_ball = SphereShape3D.new()
+		_ball.radius = 0.24
+	var pq := PhysicsShapeQueryParameters3D.new()
+	pq.shape = _ball
+	pq.transform = Transform3D(Basis(), from)
+	pq.motion = to - from
+	pq.collision_mask = 1 | Chunks.VIS_LAYER
+	pq.exclude = [p.get_rid()]
+	var fr: PackedFloat32Array = get_world_3d().direct_space_state.cast_motion(pq)
 	var want := OFFSET.length()
-	if not hit.is_empty():
-		want = maxf(0.4, from.distance_to(hit.position) - 0.25)
+	if fr.size() > 0 and fr[0] < 1.0:
+		want = maxf(0.3, OFFSET.length() * fr[0] - 0.04)
 	cam_d = lerpf(cam_d, want, 1.0 - exp(-(20.0 if want < cam_d else 4.0) * d))
 	p.cam.position = pivot + off.normalized() * cam_d
 	# the body: what it's doing

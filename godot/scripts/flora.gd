@@ -108,7 +108,35 @@ static func plant(root: Node3D, i: int, j: int, size: float, mask: Image) -> voi
 	var body := StaticBody3D.new()
 	body.name = "TreeBody"
 	body.collision_layer = 1
+	# (build 34) a 4 m post you walk into; a round goes past it and into the trunk as drawn, tapering as it rises,
+	# so the hole sits in the bark (it used to hang in the air beside the thinner upper trunk)
+	body.set_meta("approx", true)
 	node.add_child(body)
+	var vis := StaticBody3D.new()
+	vis.name = "TreeVis"
+	vis.set_meta("surf_wood", true)
+	vis.collision_layer = Chunks.VIS_LAYER
+	vis.collision_mask = 0
+	node.add_child(vis)
+	for s in sp:
+		var x := float(s[0])
+		var z := float(s[1])
+		var sc := float(s[3])
+		var bs := Basis(Vector3(1, 0, 0), sin(x * 1.7) * (0.06 if int(s[2]) == 1 else 0.02)) * Basis(Vector3.UP, float(s[4])).scaled(Vector3(sc, sc, sc))
+		var r0 := 0.3 if int(s[2]) == 0 else 0.24
+		var r1 := 0.07 if int(s[2]) == 0 else 0.05
+		var th := 8.0 if int(s[2]) == 0 else 6.5
+		var pts := PackedVector3Array()
+		for k in 7:
+			var a := k * TAU / 7.0
+			pts.append(bs * Vector3(cos(a) * r0, 0.0, sin(a) * r0))
+			pts.append(bs * Vector3(cos(a) * r1, th, sin(a) * r1))
+		var cv := ConvexPolygonShape3D.new()
+		cv.points = pts
+		var vcs := CollisionShape3D.new()
+		vcs.shape = cv
+		vcs.position = Vector3(x, Game.height(x, z) - 0.15, z) - centre
+		vis.add_child(vcs)
 	for s in sp:
 		var cs := CollisionShape3D.new()
 		var cyl := CylinderShape3D.new()

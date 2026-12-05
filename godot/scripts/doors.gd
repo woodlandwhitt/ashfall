@@ -278,64 +278,73 @@ static func cut(root: Node) -> void:
 			m.visible = false
 			inst.cut_tris += 1
 			continue
-		var xf := m.global_transform
-		var src := m.mesh as ArrayMesh
-		var out := ArrayMesh.new()
-		var removed := 0
-		for si in src.get_surface_count():
-			var arr := src.surface_get_arrays(si)
-			if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
-				out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
-				out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
-				continue
-			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var idx := PackedInt32Array()
-			if arr[Mesh.ARRAY_INDEX] != null:
-				idx = arr[Mesh.ARRAY_INDEX]
-			else:
-				idx.resize(verts.size())
-				for v in verts.size():
-					idx[v] = v
-			var gv := PackedVector3Array()
-			gv.resize(verts.size())
-			for v in verts.size():
-				gv[v] = xf * verts[v]
-			var keep := PackedInt32Array()
-			for tt in idx.size() / 3:
-				var i0 := idx[tt * 3]
-				var i1 := idx[tt * 3 + 1]
-				var i2 := idx[tt * 3 + 2]
-				var gone := false
-				# (the floor under it stays)
-				var floor_tri := false
-				for b in boxes:
-					var fy: float = (b as AABB).position.y + 0.05
-					if gv[i0].y < fy and gv[i1].y < fy and gv[i2].y < fy:
-						floor_tri = true
-				for b in boxes:
-					if floor_tri:
-						break
-					var bb := b as AABB
-					if bb.has_point(gv[i0]) and bb.has_point(gv[i1]) and bb.has_point(gv[i2]):
-						gone = true
-						break
-				if gone:
-					removed += 1
-				else:
-					keep.append(i0)
-					keep.append(i1)
-					keep.append(i2)
-			arr[Mesh.ARRAY_INDEX] = keep
-			if keep.size() > 0:
-				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-				out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+		var removed := cut_mesh(m, boxes, true)
 		if removed > 0:
-			# surface overrides follow the surfaces they were set on; materials live on the mesh here
-			for s in m.get_surface_override_material_count():
-				if s >= out.get_surface_count():
-					break
-			m.mesh = out
 			inst.cut_tris += removed
+
+# build 34: the triangles of one mesh that lie wholly inside any of the boxes (world space) taken out of it; the floor
+# under a box stays when keep_floor. How many went.
+static func cut_mesh(m: MeshInstance3D, boxes: Array, keep_floor := false) -> int:
+	var xf := m.global_transform
+	var src := m.mesh as ArrayMesh
+	var out := ArrayMesh.new()
+	var removed := 0
+	for si in src.get_surface_count():
+		var arr := src.surface_get_arrays(si)
+		if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+			out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
+			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+			continue
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx := PackedInt32Array()
+		if arr[Mesh.ARRAY_INDEX] != null:
+			idx = arr[Mesh.ARRAY_INDEX]
+		else:
+			idx.resize(verts.size())
+			for v in verts.size():
+				idx[v] = v
+		var gv := PackedVector3Array()
+		gv.resize(verts.size())
+		for v in verts.size():
+			gv[v] = xf * verts[v]
+		var keep := PackedInt32Array()
+		for tt in idx.size() / 3:
+			var i0 := idx[tt * 3]
+			var i1 := idx[tt * 3 + 1]
+			var i2 := idx[tt * 3 + 2]
+			var gone := false
+			# (the floor under it stays)
+			var floor_tri := false
+			for b in (boxes if keep_floor else []):
+				var fy: float = (b as AABB).position.y + 0.05
+				if gv[i0].y < fy and gv[i1].y < fy and gv[i2].y < fy:
+					floor_tri = true
+			for b in boxes:
+				if floor_tri:
+					break
+				var bb := b as AABB
+				if bb.has_point(gv[i0]) and bb.has_point(gv[i1]) and bb.has_point(gv[i2]):
+					gone = true
+					break
+			if gone:
+				removed += 1
+			else:
+				keep.append(i0)
+				keep.append(i1)
+				keep.append(i2)
+		arr[Mesh.ARRAY_INDEX] = keep
+		if keep.size() > 0:
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+	if removed > 0:
+		# surface overrides follow the surfaces they were set on; materials live on the mesh here
+		for s in m.get_surface_override_material_count():
+			if s >= out.get_surface_count():
+				break
+		m.mesh = out
+		if m.has_node("Vis"):
+			Chunks.vis_shape(m)
+	return removed
 
 # ---------------------------------------------------------------- the door itself
 static func _yaw_of(e: Vector3) -> float:

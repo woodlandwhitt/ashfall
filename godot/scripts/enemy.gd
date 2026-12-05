@@ -162,8 +162,12 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			model = Vulture.model()
 			add_child(model)
 		else:
-			var ps: PackedScene = load(Game.char_path("enemy_" + type + ".glb"))
-			model = ps.instantiate()
+			# (build 34) the ox, the boars and the hounds as animals, not the old build's stacks of boxes
+			if Beast.has(type):
+				model = Beast.make(type, hash(eid + str(d.x)))
+			else:
+				var ps: PackedScene = load(Game.char_path("enemy_" + type + ".glb"))
+				model = ps.instantiate()
 			add_child(model)
 			rig = Rig.new(model, quad)
 			_fit_shape(cs)
@@ -277,7 +281,7 @@ func _fly(d: float) -> void:
 		collision_mask = 0
 	if hostile and state != "chase" and dist < float(Game.DB.enemies.get(type, {}).get("detect", 42)) and stun <= 0.0:
 		state = "chase"
-		Sfx.play_at("o_creature2", global_position, 2.0, 1.6)
+		voice("alert", 2.0)
 	var want := Vector3.ZERO
 	var flap := 0.1
 	var spd := 7.5 * (0.4 if slow > 0.0 else 1.0)
@@ -371,7 +375,7 @@ func hit(amount: float, at: Vector3, dir: Vector3) -> void:
 		Sfx.play_at("k_metal_click", at, -2.0, randf_range(1.2, 1.6))
 	else:
 		Game.main.blood(at, dir)
-	Sfx.play_at(("o_bark2" if quad else ["o_mhurt1", "o_mhurt2"][randi() % 2]), at, 0.0, randf_range(0.9, 1.1))
+	voice("hurt", 0.0, at)
 	if hp <= 0.0 and essential:
 		if hostile:
 			Game.main.npc_yield(self)
@@ -437,14 +441,14 @@ func die(dir: Vector3) -> void:
 	state = "dead"
 	if fly:
 		collision_layer = 0
-		Sfx.play_at("o_creature2", global_position, 0.0, 1.3)
+		voice("die")
 		_fall_from_sky()
 		Game.on_kill(type, eid)
 		if you_hit or not town_hit:
 			Game.add_xp(int(def.get("xp", 24)) if def.get("xp") != null else 24)
 		return
 	collision_layer = 0
-	Sfx.play_at("o_creature2" if quad else ["o_mdie1", "o_mdie2"][randi() % 2], global_position + Vector3.UP)
+	voice("die")
 	# the pose helpers stop holding the body up: the aim on the arms, the twist through the hips and legs
 	# (left running, they kept some of the dead standing - build 17 report)
 	if aim_hold:
@@ -631,7 +635,7 @@ func _physics_process(d: float) -> void:
 				alert()
 				if bark_cd <= 0.0:
 					bark_cd = 4.0
-					Sfx.play_at("o_bark1" if quad else "o_creature1", global_position + Vector3.UP, -2.0)
+					voice("alert", -2.0)
 		"chase":
 			if dist > 70.0:
 				state = "idle"
@@ -955,9 +959,7 @@ func _attack(dist: float, moving := 0.0) -> void:
 	# build 23: its muzzle flashes and smokes, and a miss kicks up whatever it lands in behind you
 	GunFX.muzzle_at(Game.main, from, to - from, 1.0)
 	if not hit_it:
-		var q := PhysicsRayQueryParameters3D.create(from, from + (to - from).normalized() * 60.0, 1)
-		q.exclude = [get_rid(), Game.player.get_rid()]
-		var mh := get_world_3d().direct_space_state.intersect_ray(q)
+		var mh: Dictionary = Game.main.shot_ray(from, from + (to - from).normalized() * 60.0, 1, [get_rid(), Game.player.get_rid()])
 		if mh:
 			GunFX.impact(Game.main, mh.position, mh.normal, GunFX.surface(mh), mh.collider)
 			Havoc.shot(mh.collider, mh.position, to - from, 0.8)
@@ -989,3 +991,34 @@ func body_pos() -> Vector3:
 	if sk and dead and ap and not ap.active and sk.find_bone("pelvis") >= 0:
 		return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("pelvis")).origin
 	return global_position
+
+
+# ---------------------------------------------------------------- build 34: a voice of its own
+# Each kind of creature has its own cries (tools/sfx/creaturegen.py: the ox bellows, a boar squeals, a hound yelps,
+# a scorpion chitters, a ghoul rasps); people grunt and gasp when they're hit, the way you do, each at the pitch of
+# their own voice, and a woman higher. what: hurt, die or alert
+var _vp := 0.0
+func voice(what: String, vol := 0.0, at = null) -> void:
+	var p: Vector3 = at if at is Vector3 else global_position + Vector3.UP
+	if _vp == 0.0:
+		_vp = 0.86 + float(absi(hash(eid + type + str(home))) % 100) / 100.0 * 0.3
+		if model and model.has_meta("fem"):
+			_vp *= 1.3
+	var key := "c_%s_%s" % [type, what]
+	if what == "hurt":
+		key += str(1 + randi() % 2)
+	if Sfx.stream(key):
+		Sfx.play_at(key, p, vol, _vp * randf_range(0.95, 1.05))
+		return
+	if def.get("robot", false) or type in MACHINES:
+		Sfx.play_at("c_sentry_" + ("hurt1" if what == "hurt" else what), p, vol, _vp)
+		return
+	match what:
+		"hurt":
+			# a grunt like yours, or a cry
+			var pool := ["p_hurt1", "p_hurt2", "p_hurt3", "p_hurt4", "p_hurt5", "o_mhurt1", "o_mhurt2"]
+			Sfx.play_at(pool[randi() % pool.size()], p, vol, _vp * randf_range(0.94, 1.06))
+		"die":
+			Sfx.play_at(["o_mdie1", "o_mdie2"][randi() % 2], p, vol, _vp)
+		_:
+			Sfx.play_at("o_creature1" if not quad else "o_bark1", p, vol - 4.0, _vp)

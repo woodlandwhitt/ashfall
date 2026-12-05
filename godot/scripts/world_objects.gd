@@ -30,6 +30,10 @@ func setup(m) -> void:
 		_add("point", p)
 	if W.get("door") != null:
 		_add("door", W.door)
+	# build 34: the oddities
+	if Game.area == "world":
+		for e in Eggs.all():
+			_add("egg", e)
 
 # objects that come and go (a road event's dead scavenger)
 func add_dynamic(o: Dictionary) -> void:
@@ -53,6 +57,15 @@ func _add(k: String, o: Dictionary) -> void:
 # ---------------------------------------------------------------- pickups shown while their chunk is loaded
 func spawn_chunk(key: String) -> void:
 	for o in grid.get(key, []):
+		if o._k == "egg" and not egg_nodes.has(o.id):
+			var en := Eggs.model(o)
+			add_child(en)
+			var ey := Game.height(float(o.x), float(o.z))
+			en.global_position = Vector3(float(o.x), ey - (0.12 if String(o.egg) == "boots" else 0.0), float(o.z))
+			en.rotation.y = float(absi(hash(o.id)) % 628) / 100.0
+			o["y"] = ey
+			egg_nodes[o.id] = en
+			continue
 		if o._k != "pickup" or Game.looted.has("pk_" + String(o.id)) or pickup_nodes.has(o.id):
 			continue
 		# the thing itself: a tin, a bottle, a syringe, the gun...
@@ -69,12 +82,89 @@ func spawn_chunk(key: String) -> void:
 		# resting on whatever is under it (the table or shelf it was left on, or the floor): never floating
 		var gy := Game.height(float(o.x), float(o.z))
 		var y := float(o.y) if o.has("y") and float(o.y) > gy - 0.3 else gy
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(float(o.x), y + 0.6, float(o.z)), Vector3(float(o.x), y - 1.5, float(o.z)), 1))
+		# (build 34: onto the drawn top of the table, not the old map's box round it, once that piece's shapes are in)
+		var hit: Dictionary = main.shot_ray(Vector3(float(o.x), y + 0.6, float(o.z)), Vector3(float(o.x), y - 1.5, float(o.z)), 1)
 		if not hit.is_empty():
 			y = maxf(hit.position.y, gy) if not Game.interior() else hit.position.y
 		mi.global_position = Vector3(float(o.x), y + 0.005, float(o.z))
 		mi.rotation.y = hash(o.id) % 628 / 100.0
 		pickup_nodes[o.id] = mi
+
+# build 34: once a piece of the map's drawn shapes are in, what's lying in it is set down on them again (it was put
+# down on the old boxes, which can stand proud of the table they stand for), and a little more is found lying about:
+# a tin on a counter, a roll of tape on a crate, a box of rounds on a shelf. The same things in the same places every
+# time; taken, they stay taken
+const LOOSE := [["scrap_metal", 7], ["duct_tape", 3], ["copper_wire", 3], ["gears", 3], ["circuit", 2], ["cram", 4],
+	["stew", 2], ["sun_pop", 3], ["dirty_water", 4], ["purified_water", 2], ["jerky", 3], ["ammo_9", 3], ["shells", 2],
+	["ammo_rifle", 1], ["stimpak", 1], ["rad_tabs", 1], ["painkiller", 1], ["bobby_pin", 3], ["fuel_can", 1],
+	["med_herbs", 2], ["k_fizz", 2], ["rotgut", 2], ["ammo_44", 1], ["frag", 1], ["molotov", 1]]
+var _scattered := {}
+var loose_n := 0
+func vis_ready(k: String) -> void:
+	for o in grid.get(k, []):
+		if o._k == "pickup" and pickup_nodes.has(o.id) and is_instance_valid(pickup_nodes[o.id]):
+			var mi: Node3D = pickup_nodes[o.id]
+			var p := mi.global_position
+			var hit: Dictionary = main.shot_ray(p + Vector3.UP * 0.6, p + Vector3.DOWN * 1.2, 1)
+			if not hit.is_empty() and absf(float(hit.position.y) - p.y) < 0.8:
+				mi.global_position.y = float(hit.position.y) + 0.005
+	_scatter(k)
+
+func _scatter(k: String) -> void:
+	if _scattered.has(k) or Game.region.is_empty():
+		return
+	_scattered[k] = true
+	var ij := k.split("_")
+	if ij.size() < 2:
+		return
+	var x0 := Game.x0 + int(ij[0]) * CH
+	var z0 := Game.z0 + int(ij[1]) * CH
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Game.area + k + "loose")
+	var tops: Array = []
+	var sols: Array = Game.region.get("solids", [])
+	for si in mini(Game.solids_orig, sols.size()):
+		var s: Array = sols[si]
+		var cx := (float(s[0]) + float(s[1])) * 0.5
+		var cz := (float(s[2]) + float(s[3])) * 0.5
+		if cx < x0 or cx >= x0 + CH or cz < z0 or cz >= z0 + CH or float(s[4]) <= -900.0:
+			continue
+		var area := (float(s[1]) - float(s[0])) * (float(s[3]) - float(s[2]))
+		var g := float(s[4]) if Game.interior() else Game.height(cx, cz)
+		var up := float(s[5]) - g
+		# a table, a counter, a crate, a low shelf: waist high and not much bigger than a bed
+		if up < 0.5 or up > 1.3 or area < 0.2 or area > 6.0:
+			continue
+		tops.append(s)
+	var total := 0
+	for e in LOOSE:
+		total += int(e[1])
+	var n := 0
+	for s in tops:
+		if rng.randf() > 0.45 or n >= 7:
+			continue
+		var p := Vector3(rng.randf_range(float(s[0]) + 0.15, maxf(float(s[0]) + 0.16, float(s[1]) - 0.15)), float(s[5]),
+			rng.randf_range(float(s[2]) + 0.15, maxf(float(s[2]) + 0.16, float(s[3]) - 0.15)))
+		var hit: Dictionary = main.shot_ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 0.5, 1)
+		# only on a real flat top where the box says one is
+		if hit.is_empty() or absf(float(hit.position.y) - p.y) > 0.25 or Vector3(hit.normal).y < 0.8:
+			continue
+		var r := rng.randi() % total
+		var item := "scrap_metal"
+		for e in LOOSE:
+			r -= int(e[1])
+			if r < 0:
+				item = e[0]
+				break
+		if not Game.DB.items.has(item):
+			continue
+		var qty := rng.randi_range(6, 14) if item.begins_with("ammo") or item == "shells" else 1
+		var id := "lx_%s_%s_%d" % [Game.area, k, n]
+		n += 1
+		if Game.looted.has("pk_" + id):
+			continue
+		add_pickup_now({"id": id, "item": item, "qty": qty, "x": p.x, "z": p.z, "y": float(hit.position.y)})
+		loose_n += 1
 
 # a pickup added after its chunk was built gets its model straight away
 var _added := {}
@@ -86,8 +176,12 @@ func add_pickup_now(o: Dictionary) -> void:
 	_add("pickup", o)
 	spawn_chunk(key_of(float(o.x), float(o.z)))
 
+var egg_nodes := {}
 func despawn_chunk(key: String) -> void:
 	for o in grid.get(key, []):
+		if o._k == "egg" and egg_nodes.has(o.id):
+			egg_nodes[o.id].queue_free()
+			egg_nodes.erase(o.id)
 		if o._k == "pickup" and pickup_nodes.has(o.id):
 			pickup_nodes[o.id].queue_free()
 			pickup_nodes.erase(o.id)
@@ -127,6 +221,8 @@ func label_of(o: Dictionary) -> Variant:
 			return "Enter the core chamber" if Game.flags.get("doorOpen") else "Open core chamber"
 		"point":
 			return point_label(o)
+		"egg":
+			return Eggs.label(o)
 	return null
 
 func best(pp: Vector3, fwd: Vector3, bd: float) -> Dictionary:
@@ -215,6 +311,7 @@ func use(o: Dictionary) -> void:
 		"ldoor": _ldoor(o)
 		"door": _core_door(o)
 		"point": point_use(o)
+		"egg": Eggs.use(o)
 
 func _chest_empty(o: Dictionary) -> bool:
 	var st = Game.opened.get(String(o.id))

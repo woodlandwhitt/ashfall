@@ -650,10 +650,31 @@ func cell_name(i: int) -> String:
 		w.append(part.substr(0, 1).to_upper() + part.substr(1))
 	return " ".join(w)
 
+# build 34: pieces of the old maps taken out, drawn and solid (world-space boxes per area). The vault's security office
+# had a run of cell bars standing loose in the middle of the floor, in front of the guard
+const ERASE := {
+	"vault": [AABB(Vector3(-8.8, -60.02, 610.5), Vector3(3.6, 3.0, 1.0))],
+}
+
+var solids_orig := 0     # build 34: how many of region.solids came with the old map (the rest are added by the game)
+
 # the region, heightmap and world objects of an area (the valley or an interior); main rebuilds the scene after
 func load_area(a: String) -> void:
 	area = a
 	region = _json(dir() + "region.json")
+	# (build 34) the old game's posts where each person stood (sky to ground, 0.6 m across) went on standing after
+	# they'd walked off: invisible pillars, like the one by Officer Dunn in the vault. People have bodies of their own
+	var npc_at: Array = region.get("npcs", []).map(func(n): return Vector2(float(n.x), float(n.z)))
+	var keep: Array = []
+	for s in region.get("solids", []):
+		if float(s[4]) <= -900.0 and float(s[1]) - float(s[0]) < 0.8 and npc_at.any(func(q): return q.distance_to(Vector2((float(s[0]) + float(s[1])) * 0.5, (float(s[2]) + float(s[3])) * 0.5)) < 0.6):
+			continue
+		var sb := AABB(Vector3(float(s[0]), float(s[4]), float(s[2])), Vector3(float(s[1]) - float(s[0]), float(s[5]) - float(s[4]), float(s[3]) - float(s[2])))
+		if ERASE.get(a, []).any(func(e): return (e as AABB).grow(0.05).encloses(sb)):
+			continue
+		keep.append(s)
+	region["solids"] = keep
+	solids_orig = keep.size()
 	var hf := FileAccess.open(dir() + "height.f32", FileAccess.READ)
 	hm = hf.get_buffer(hf.get_length()).to_float32_array()
 	hw = int(region.heightSize[0])

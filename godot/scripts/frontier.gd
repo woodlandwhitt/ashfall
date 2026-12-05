@@ -80,8 +80,11 @@ static func R(k: String, x: float, z: float, r := 0, extra := {}) -> Dictionary:
 	d.merge(extra, true)
 	return d
 
+static var _unc := false
 static func layout() -> Array:
 	if not _list.is_empty():
+		if not _unc:
+			_unclutter(_list)
 		return _list
 	var L: Array = []
 	# Cinder Gap: a main street along the east road, the trading post, the Ember Room, the doctor, the town hall,
@@ -173,7 +176,10 @@ static func layout() -> Array:
 	L.append(R("chest", 674.0, 220.0, 0, {"id": "di_safe", "tier": "uncommon"}))
 	L.append(R("campfire", 701.0, 226.0, 0, {"s": 0.7}))
 	_north(L)
+	var d0 := L.size()
 	_dress(L)
+	for i in range(d0, L.size()):
+		L[i]["dress"] = true
 	_ruins20(L)
 	# ---------------------------------------------------------------- build 17
 	# Lantern Row: a trading street east of Saltreach on the Kettle road, lamps on every post. The Lantern is its bar;
@@ -242,8 +248,93 @@ static func layout() -> Array:
 	# build 17: the Meridian reactor opens through its north wall into a containment hall (Reactor does the rest)
 	L.append(R("reactor_hall", 15, -221, 0, {"y": 5.218, "w": 16.0, "d": 14.0}))
 	L.append(R("reactor_dress", 15, -207, 0, {"y": 5.218}))
+	_unclutter(L)
 	_list = L
 	return L
+
+# build 34 ("sandbags clipping into a table"): the lived-in dressing set down where nothing already stands. Each piece
+# is checked against the old map's own furniture and walls, the buildings and the pieces set down before it; one
+# that would stand in something is moved to the nearest clear ground within a few metres, or left out
+const DRESS_R := {"sandbags": 0.0, "crates": 1.0, "table": 0.95, "scrap": 1.2, "watertank": 1.3, "lamp": 0.3, "tarp": 1.6,
+	"generator": 0.85, "board": 0.6, "tripod": 0.6, "log_seat": 0.55, "antenna": 0.35, "garden": 0.0, "kit": 0.0, "washline": 0.3}
+static var unclutter_moved := 0
+static var unclutter_dropped := 0
+static func _foot(d: Dictionary) -> float:
+	match String(d.k):
+		"sandbags":
+			return float(d.get("len", 4.0)) * 0.5 + 0.3
+		"garden":
+			return maxf(float(d.get("w", 3.0)), float(d.get("d", 2.0))) * 0.5
+		"kit":
+			return float(d.get("len", 1.0)) * 0.5
+	return float(DRESS_R.get(String(d.k), 0.8))
+
+static func _unclutter(L: Array) -> void:
+	if Game.area != "world" or Game.region.is_empty():
+		return
+	_unc = true
+	var ut0 := Time.get_ticks_msec()
+	var sols: Array = Game.region.get("solids", [])
+	var n0: int = mini(Game.solids_orig, sols.size()) if Game.solids_orig > 0 else sols.size()
+	var taken: Array = []        # [centre, radius] of what's already down
+	for d in L:
+		if d.get("dress", false):
+			continue
+		match String(d.k):
+			"shack", "hall", "longhouse":
+				taken.append([Vector2(float(d.x), float(d.z)), maxf(float(d.get("w", 6)), float(d.get("d", 5))) * 0.55])
+			"campfire", "water_tower", "tower", "stall", "well":
+				taken.append([Vector2(float(d.x), float(d.z)), 1.6])
+	var near: Array = []
+	var clear := func(p: Vector2, r: float) -> bool:
+		for t in taken:
+			if p.distance_to(t[0]) < r + float(t[1]):
+				return false
+		var g := Game.height(p.x, p.y)
+		for s in near:
+			if float(s[4]) <= -900.0 or float(s[5]) < g + 0.25 or float(s[4]) > g + 1.6:
+				continue
+			# (the old map's solid nearest the point, against the piece's reach)
+			var q := Vector2(clampf(p.x, float(s[0]), float(s[1])), clampf(p.y, float(s[2]), float(s[3])))
+			if q.distance_to(p) < r:
+				return false
+		return true
+	var out: Array = []
+	for d in L:
+		if not d.get("dress", false):
+			out.append(d)
+			continue
+		var r := _foot(d)
+		var p := Vector2(float(d.x), float(d.z))
+		near.clear()
+		for si in n0:
+			var s: Array = sols[si]
+			if float(s[1]) > p.x - 7.0 - r and float(s[0]) < p.x + 7.0 + r and float(s[3]) > p.y - 7.0 - r and float(s[2]) < p.y + 7.0 + r:
+				near.append(s)
+		var ok: bool = clear.call(p, r)
+		if not ok:
+			# out in rings, nearest first
+			for ring in range(1, 9):
+				var rr := ring * 0.5
+				for k in 12:
+					var a := k * TAU / 12.0 + ring * 0.4
+					var c := p + Vector2(cos(a), sin(a)) * rr
+					if clear.call(c, r):
+						d.x = c.x
+						d.z = c.y
+						ok = true
+						unclutter_moved += 1
+						break
+				if ok:
+					break
+		if not ok:
+			unclutter_dropped += 1
+			continue
+		taken.append([Vector2(float(d.x), float(d.z)), r])
+		out.append(d)
+	L.clear()
+	L.append_array(out)
+	print("UNCLUTTER %d ms, moved %d, dropped %d" % [Time.get_ticks_msec() - ut0, unclutter_moved, unclutter_dropped])
 
 # build 16: the north. Stillwater on its reservoir, the ruins of Old Meridian and the Highrisers' Spire, the Garage
 # market, the Children of the Glass on the crater rim, and Silo 9 at the bottom of the Glass Bowl
@@ -619,18 +710,27 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		var sizes: Array = []
 		var total := 0.0
 		for i in lines.size():
-			var ps := minf(0.0075 if i == 0 else 0.0058, 2.15 / (maxf(1.0, float(lines[i].length())) * 0.62 * 56.0))
+			# (build 34) by the width the line really takes in its hand (the rough script ran off the board)
+			var lh := Signs.fit(lines[i], "marker" if i == 0 else "salt", 0.0075 * 56.0 if i == 0 else 0.0058 * 56.0, 2.1, 1.0)
+			var ps := lh / 64.0
 			sizes.append(ps)
-			total += ps * 56.0 * 1.18
+			total += ps * Signs.font("marker" if i == 0 else "salt").get_ascent(64) * 1.05
 		var fit := minf(1.0, 0.98 / maxf(0.01, total))
+		var bl := RandomNumberGenerator.new()
+		bl.seed = hash(str(d.x) + "blood")
+		if bl.randf() < 0.35:
+			Signs.splatter(n, Vector3(bl.randf_range(-0.6, 0.6), 1.75 + bl.randf_range(-0.2, 0.2), 0.076), bl.randf_range(0.5, 0.9), bl)
 		for side in [0.0, PI]:
 			var y := 1.75 + total * fit * 0.5
 			for i in lines.size():
 				var ps: float = sizes[i] * fit
-				y -= ps * 56.0 * 1.18 * 0.5
+				var fnt := Signs.font("marker" if i == 0 else "salt")
+				# (set on its baseline: the rough script's long tails hang below it, the capitals stand above)
+				y -= ps * fnt.get_ascent(64) * 1.05
 				var lb := Label3D.new()
+				lb.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 				lb.text = lines[i]
-				lb.font_size = 56
+				lb.font_size = 64
 				lb.pixel_size = ps
 				# (build 32) painted on by hand
 				lb.font = Signs.font("marker" if i == 0 else "salt")
@@ -639,11 +739,10 @@ func _after(n: Node3D, d: Dictionary) -> void:
 				lb.double_sided = false
 				lb.modulate = Color(0.12, 0.09, 0.07)
 				lb.outline_size = 0
-				lb.position = Basis(Vector3.UP, side) * Vector3(0, y, 0.075)
+				lb.position = Basis(Vector3.UP, side) * Vector3(0, y - ps * fnt.get_descent(64), 0.075)
 				lb.rotation.y = side
 				lb.visibility_range_end = 45.0
 				n.add_child(lb)
-				y -= ps * 56.0 * 1.18 * 0.5
 		return
 	if d.has("sign"):
 		_sign_board(n, d)
@@ -3093,6 +3192,9 @@ class Kit:
 			mi.visibility_range_end = 420.0
 			mi.visibility_range_end_margin = 20.0
 			root.add_child(mi)
+			# (build 34) what a round strikes and the third-person camera stops at: the boards as built
+			if Game.main and Game.main.get("chunks") and not ("glow" in m or "neon" in m or "flame" in m or "glass" in m):
+				Game.main.chunks.kit_q.append(mi)
 		if cols.is_empty():
 			return
 		var body := StaticBody3D.new()

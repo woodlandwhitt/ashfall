@@ -718,13 +718,18 @@ static func _medcab(root: Node3D, at: Vector3) -> void:
 
 static func _armory(root: Node3D, at: Vector3) -> void:
 	var kit := Frontier.Kit.new()
-	# a pegboard rack on the wall with three long guns, and an armour stand beside it
-	kit.box("plank_dk", at + Vector3(-0.04, 1.25, 0), Vector3(0.06, 1.0, 1.4), 0)
-	for i in 3:
-		var z := -0.45 + i * 0.45
-		kit.box("metal_dk", at + Vector3(-0.12, 1.25, z), Vector3(0.06, 0.9, 0.07), 0)
-		kit.box("plank", at + Vector3(-0.12, 0.88, z), Vector3(0.07, 0.25, 0.1), 0)
-		kit.box("metal", at + Vector3(-0.15, 1.08, z), Vector3(0.05, 0.08, 0.05), 0)
+	# (build 34) a gun rack standing on the floor against the side wall, built like one: a plinth with a padded tray
+	# the butts stand in, two uprights and a back board to the wall, a notched rail the barrels lean in, and three
+	# real long guns in it (it was a board hung on the wall with three sticks floating in front of it)
+	kit.box("plank_dk", at + Vector3(-0.2, 0.06, 0), Vector3(0.42, 0.12, 1.36), 2)
+	kit.box("army_dk", at + Vector3(-0.2, 0.135, 0), Vector3(0.36, 0.03, 1.28), 0)
+	kit.box("plank", at + Vector3(-0.03, 0.82, 0), Vector3(0.04, 1.5, 1.36), 0)
+	for zs in [-0.66, 0.66]:
+		kit.box("plank_dk", at + Vector3(-0.2, 0.8, zs), Vector3(0.42, 1.6, 0.05), 0)
+	kit.box("plank_dk", at + Vector3(-0.12, 1.32, 0), Vector3(0.18, 0.05, 1.32), 0)
+	for i in 4:
+		kit.box("plank_dk", at + Vector3(-0.18, 1.36, -0.48 + i * 0.32), Vector3(0.06, 0.06, 0.05), 0)
+	kit.box("metal", at + Vector3(-0.21, 1.25, 0), Vector3(0.01, 0.01, 1.3), 0)
 	# the armour stand on the far side of the window from the rack (build 32: a mannequin, not a box on a stick):
 	# a cross-footed stand, a post, a shoulder yoke with the vest hung on it front and back, a helmet on a head-block
 	var st := at + Vector3(-0.45, 0, -2.45)
@@ -743,6 +748,30 @@ static func _armory(root: Node3D, at: Vector3) -> void:
 	kit.cyl("army_dk", st + Vector3(0, 1.55, 0), 0.15, 0.12, 0.12, 10, 0)
 	kit.box("army_dk", st + Vector3(-0.1, 1.53, 0), Vector3(0.1, 0.02, 0.24), 0)
 	_commit(kit, root, "Armory")
+	# the guns: muzzle up, sights to the room, butt in the tray, leaning back a little into the rail's notches
+	var gi := 0
+	for g in ["Rifle_Battle_West", "Shotgun_Pump_West", "Sniper_Rifle_West"]:
+		var ps := load("res://guns/" + g + ".glb") as PackedScene
+		if ps == null:
+			continue
+		var gun := ps.instantiate() as Node3D
+		var ab := AABB()
+		var first := true
+		for mi in gun.find_children("*", "MeshInstance3D", true, false):
+			var b: AABB = (mi as MeshInstance3D).transform * (mi as MeshInstance3D).get_aabb()
+			ab = b if first else ab.merge(b)
+			first = false
+		var s := 1.02 / maxf(0.2, ab.size.z)
+		var bs := Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5)
+		bs = Basis(Vector3.BACK, -0.09) * bs
+		bs = bs.scaled(Vector3.ONE * s)
+		var z := -0.32 + gi * 0.32
+		var lo: AABB = Transform3D(bs, Vector3.ZERO) * ab
+		gun.transform = Transform3D(bs, at + Vector3(-0.2, 0.15 - lo.position.y, z) - Vector3(lo.get_center().x + 0.0, 0, lo.get_center().z))
+		gun.position.x = at.x - 0.2 - lo.get_center().x
+		gun.name = "Rack_" + g
+		root.add_child(gun)
+		gi += 1
 
 static func _purifier(root: Node3D, at: Vector3) -> void:
 	var kit := Frontier.Kit.new()

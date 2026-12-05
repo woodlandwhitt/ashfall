@@ -1,6 +1,7 @@
 # World streaming. The map is a grid of 64 m chunks. Every chunk always has a coarse 8 m ground mesh (cheap, for
 # the horizon). Chunks near the player also get a detailed 2 m ground mesh, grass, their buildings and props (one
 # GLB each, loaded on a worker thread) and their people (spawned by main). Chunks that fall out of range are freed.
+class_name Chunks
 extends Node3D
 
 const SIZE := 64.0
@@ -287,6 +288,79 @@ func _load_now(p: Vector3, near_only := false) -> void:
 		queue.erase(k)
 		_build(k, ps)
 
+var erased := 0
+
+# ---------------------------------------------------------------- what a bullet hits (build 34)
+# The old map's collision is boxes: a box round a sign on two posts, a box round a cone, a box round a table. A round
+# that struck one hit the air in front of the thing (a hole left hanging under the sign) or never touched the thing in
+# the box at all (a hole in the ground through the cone). Bullets now go through those boxes (they're for walking into)
+# and strike the drawn surfaces themselves: each piece of the map gets a shape of its own triangles, on a layer only
+# shots look at.
+const VIS_LAYER := 1 << 9
+var vis_q: Array = []
+var kit_q: Array = []
+var vis_left: Dictionary = {}
+var on_vis: Callable     # chunk key -> its pieces still waiting for their shapes
+# whether a chunk's drawn pieces all have their shapes yet (until then a round stops at the old boxes, as before)
+func vis_ready(k: String) -> bool:
+	return loaded.has(k) and int(vis_left.get(k, 0)) <= 0
+static func _shootable(m: MeshInstance3D) -> bool:
+	if m.mesh == null:
+		return false
+	for si in m.mesh.get_surface_count():
+		var mat: Material = m.get_active_material(si)
+		var nm := (String(mat.resource_name) if mat else "").to_lower()
+		for w in ["shrub", "branch", "leaf", "flame", "glass", "light_", "basic"]:
+			if w in nm:
+				return false
+	return true
+
+# (a big merged piece of the map is thousands of triangles: its shape goes in in slices, one or two a frame)
+const VIS_SLICE := 2400
+static func vis_shape(m: MeshInstance3D) -> void:
+	var old: Node = m.get_node_or_null("Vis")
+	if old:
+		old.free()
+	m.remove_meta("vis_faces")
+	var ch = Game.main.chunks if Game.main else null
+	if ch:
+		for e in ch.vis_q:
+			if e[0] == m:
+				return
+		ch.vis_q.append([m, ""])
+
+# one slice of a piece's shape; true when the piece is done
+static func _vis_step(m: MeshInstance3D) -> bool:
+	if m.mesh == null or not m.is_inside_tree():
+		return true
+	if not m.has_meta("vis_faces"):
+		m.set_meta("vis_faces", m.mesh.get_faces())
+		m.set_meta("vis_at", 0)
+		return false
+	var f: PackedVector3Array = m.get_meta("vis_faces")
+	var at: int = m.get_meta("vis_at")
+	var sb := m.get_node_or_null("Vis") as StaticBody3D
+	if sb == null:
+		sb = StaticBody3D.new()
+		sb.name = "Vis"
+		sb.collision_layer = VIS_LAYER
+		sb.collision_mask = 0
+		sb.set_meta("vis", true)
+		m.add_child(sb)
+	var end := mini(f.size(), at + VIS_SLICE * 3)
+	if end > at:
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(f.slice(at, end))
+		var cs := CollisionShape3D.new()
+		cs.shape = sh
+		sb.add_child(cs)
+	if end >= f.size():
+		m.remove_meta("vis_faces")
+		m.remove_meta("vis_at")
+		return true
+	m.set_meta("vis_at", end)
+	return false
+
 func _build(k: String, ps: PackedScene) -> void:
 	if loaded.has(k):
 		return
@@ -323,6 +397,19 @@ func _build(k: String, ps: PackedScene) -> void:
 	coarse[k].visible = false
 	# build 26: a doorway's old slab is cut out of the room; its door swings in its place
 	Doors.cut(root)
+	if ps:
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			if (mi.name.begins_with("b_") or mi.name.begins_with("s_")) and _shootable(mi as MeshInstance3D):
+				vis_q.append([mi, k])
+				vis_left[k] = int(vis_left.get(k, 0)) + 1
+		if int(vis_left.get(k, 0)) == 0 and on_vis.is_valid():
+			on_vis.call_deferred(k)
+	var er: Array = Game.ERASE.get(Game.area, [])
+	if ps and not er.is_empty():
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m.mesh is ArrayMesh and er.any(func(b): return (m.global_transform * m.get_aabb()).intersects(b)):
+				erased += Doors.cut_mesh(m, er, true)
 	_tune(root)
 	if on_enter.is_valid():
 		on_enter.call(k)
@@ -460,7 +547,22 @@ func _tune(n: Node) -> void:
 		gr.visible = grass_range > 0.0
 		gr.visibility_range_end = grass_range
 
+# (build 34) the pieces of map you've passed through stay loaded in memory (a phone has the room): walking back is
+# building them again, not reading them off storage again
+var scene_cache: Dictionary = {}
+var cache_order: Array = []
+const CACHE_N := 48
+func _remember(k: String, ps: PackedScene) -> void:
+	if ps == null:
+		return
+	scene_cache[k] = ps
+	cache_order.erase(k)
+	cache_order.append(k)
+	while cache_order.size() > CACHE_N:
+		scene_cache.erase(cache_order.pop_front())
+
 func _unload(k: String) -> void:
+	vis_left.erase(k)
 	if on_leave.is_valid():
 		on_leave.call(k)
 	loaded[k].queue_free()
@@ -472,6 +574,32 @@ func _process(d: float) -> void:
 	if not coarse_todo.is_empty():
 		var behind := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
 		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 5)
+	# (build 34) the shapes bullets strike, a few a frame
+	var vt0 := Time.get_ticks_usec()
+	while not vis_q.is_empty() and Time.get_ticks_usec() - vt0 < 2000:
+		var ve: Array = vis_q[0]
+		var vm = ve[0]
+		if not is_instance_valid(vm) or _vis_step(vm):
+			vis_q.pop_front()
+			if String(ve[1]) != "":
+				vis_left[ve[1]] = int(vis_left.get(ve[1], 1)) - 1
+				if int(vis_left[ve[1]]) <= 0 and loaded.has(ve[1]) and on_vis.is_valid():
+					on_vis.call(String(ve[1]))
+	# then the settlements' boards and tin, those near you first (far ones wait till you come)
+	if vis_q.is_empty() and not kit_q.is_empty() and Game.player:
+		var pp: Vector3 = Game.player.global_position
+		var tries := mini(24, kit_q.size())
+		while tries > 0 and Time.get_ticks_usec() - vt0 < 2000:
+			tries -= 1
+			var km = kit_q.pop_front()
+			if not is_instance_valid(km) or not km.is_inside_tree():
+				continue
+			if (km as Node3D).global_position.distance_to(pp) > 140.0:
+				kit_q.append(km)
+				continue
+			if not _vis_step(km):
+				kit_q.push_front(km)
+	Prof.add("vis_shape", Time.get_ticks_usec() - vt0)
 	# one chunk is built per frame, so streaming never costs more than one chunk's work in a frame
 	if not queue.is_empty():
 		var k: String = queue.pop_front()
@@ -482,6 +610,7 @@ func _process(d: float) -> void:
 				return
 			var pt0 := Time.get_ticks_usec()
 			_build(k, ready_scenes.get(k))
+			_remember(k, ready_scenes.get(k))
 			Prof.add("chunk_build", Time.get_ticks_usec() - pt0)
 			ready_scenes.erase(k)
 	var pp0 := Time.get_ticks_usec()
@@ -496,7 +625,9 @@ func _process(d: float) -> void:
 	for k in wanted(p):
 		if loaded.has(k) or queue.has(k):
 			continue
-		if files.has(k) and not pending.has(k) and not ready_scenes.has(k):
+		if scene_cache.has(k) and not ready_scenes.has(k):
+			ready_scenes[k] = scene_cache[k]
+		elif files.has(k) and not pending.has(k) and not ready_scenes.has(k):
 			pending[k] = files[k]
 			ResourceLoader.load_threaded_request(files[k], "PackedScene", true)
 		queue.append(k)

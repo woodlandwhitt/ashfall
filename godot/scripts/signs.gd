@@ -86,10 +86,13 @@ static func board(n: Node3D, text: String, at: Vector3, max_w: float, style: Str
 	for li in lines.size():
 		var y := (float(lines.size() - 1) * 0.5 - li) * (h / maxf(1.0, lines.size())) * 0.9
 		var line: String = lines[li]
-		var size := minf(0.5 if li == 0 else 0.32, (w - 0.2) / maxf(1.0, line.length() * 0.6))
+		# (build 34) sized by the line as the hand that wrote it would set it out (the rough script runs half again as
+		# wide as the guess it used to be sized by, and ran off the board), and no taller than its share of the board
+		var fk := "marker" if style == "neon" or rng.randf() < 0.65 else "salt"
+		var size := fit(line, "stencil" if style == "scrap" else fk, 0.5 if li == 0 else 0.32, w - 0.22, h / maxf(1.0, lines.size()) * 0.8)
 		if style == "scrap":
 			# letter by letter, each from a different sign
-			var adv := size * 0.62
+			var adv := size * 0.66
 			var x0 := -adv * (line.length() - 1) * 0.5
 			for ci in line.length():
 				var ch := line[ci]
@@ -101,8 +104,12 @@ static func board(n: Node3D, text: String, at: Vector3, max_w: float, style: Str
 				lb.rotation.z = rng.randf_range(-0.16, 0.16)
 				root.add_child(lb)
 		else:
-			var lb := _label(line, "marker" if style == "neon" or rng.randf() < 0.65 else "salt", size)
-			lb.position = Vector3(rng.randf_range(-0.03, 0.03), y, face_z)
+			var lb := _label(line, fk, size)
+			# (on its baseline, the capitals centred on the line: the rough script's deep tails used to drag it low)
+			var fo := font(fk)
+			lb.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			var yb := y - size * ((fo.get_ascent(64) * 0.37 + fo.get_descent(64)) / 64.0 if fo else 0.5)
+			lb.position = Vector3(rng.randf_range(-0.03, 0.03), yb, face_z)
 			lb.rotation.z = rng.randf_range(-0.035, 0.035)
 			if style == "neon":
 				var c: Color = NEON[rng.randi() % NEON.size()]
@@ -127,7 +134,67 @@ static func board(n: Node3D, text: String, at: Vector3, max_w: float, style: Str
 				lb.modulate = PAINT[rng.randi() % PAINT.size()]
 				# a darker board takes the light paint, a light one the dark
 			root.add_child(lb)
+	# a few have seen trouble: blood thrown across the board and run down it
+	if style != "neon" and rng.randf() < 0.3:
+		splatter(root, Vector3(rng.randf_range(-w * 0.3, w * 0.3), rng.randf_range(-h * 0.2, h * 0.15), face_z + 0.004), rng.randf_range(0.45, 0.8), rng)
 	return root
+
+# the largest letter height (up to 'want') at which a line of 'fk' lettering fits w by h metres
+static func fit(line: String, fk: String, want: float, w: float, h: float) -> float:
+	var f := font(fk)
+	if f == null or line.strip_edges() == "":
+		return minf(want, w / maxf(1.0, line.length() * 0.75))
+	var px := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 64)
+	# a Label3D's letters stand pixel_size (size / 64) a pixel: the line's width is px.x * size / 64
+	var by_w := w * 64.0 / maxf(1.0, px.x)
+	var by_h := h * 64.0 / maxf(1.0, px.y)
+	return minf(want, minf(by_w, by_h))
+
+static var _blood: StandardMaterial3D
+static func splatter(parent: Node3D, at: Vector3, s: float, rng: RandomNumberGenerator) -> void:
+	if _blood == null:
+		var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
+		var r := RandomNumberGenerator.new()
+		r.seed = 1312
+		var blob := func(cx: float, cy: float, rad: float, a: float):
+			for y in range(maxi(0, int(cy - rad - 1)), mini(128, int(cy + rad + 2))):
+				for x in range(maxi(0, int(cx - rad - 1)), mini(128, int(cx + rad + 2))):
+					var d := Vector2(x - cx, y - cy).length() / maxf(0.5, rad)
+					if d < 1.0:
+						var o := img.get_pixel(x, y)
+						var na := maxf(o.a, a * clampf((1.0 - d) * 3.0, 0.0, 1.0))
+						img.set_pixel(x, y, Color(0.32, 0.03, 0.02, na))
+		blob.call(64.0, 58.0, 17.0, 0.92)
+		for i in 22:
+			var ang := r.randf() * TAU
+			var dist := r.randf_range(14.0, 56.0)
+			blob.call(64.0 + cos(ang) * dist, 58.0 + sin(ang) * dist * 0.8, r.randf_range(1.0, 5.0) * (1.0 - dist / 80.0), 0.9)
+		# runs down from the middle
+		for i in 4:
+			var x := 52.0 + r.randf() * 24.0
+			var len2 := r.randf_range(20.0, 55.0)
+			var yy := 62.0
+			while yy < 62.0 + len2 and yy < 126.0:
+				blob.call(x, yy, 1.6 * (1.0 - (yy - 62.0) / (len2 + 8.0)) + 0.6, 0.85)
+				yy += 1.0
+			blob.call(x, yy, 2.2, 0.85)
+		img.generate_mipmaps()
+		_blood = StandardMaterial3D.new()
+		_blood.albedo_texture = ImageTexture.create_from_image(img)
+		_blood.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_blood.roughness = 0.35
+		_blood.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(s, s)
+	q.mesh = qm
+	q.material_override = _blood
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	q.position = at
+	q.rotation.z = rng.randf_range(-0.4, 0.4)
+	q.visibility_range_end = 60.0
+	parent.add_child(q)
 
 static func _label(t: String, fk: String, size: float) -> Label3D:
 	var lb := Label3D.new()

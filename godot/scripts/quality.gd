@@ -7,7 +7,7 @@ extends RefCounted
 const NAMES := ["Low", "Medium", "High", "Ultra"]
 const P := [
 	{"scale": 0.6, "shadow": 0, "grass": 0.0, "small": 45.0, "radius": 1, "glow": false, "aa": 0, "big": 180.0, "fog": 1, "fps": 60, "lights": 0, "sharpen": 0},
-	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": false, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1},
+	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": true, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1},
 	{"scale": 1.0, "shadow": 2, "grass": 55.0, "small": 95.0, "radius": 2, "glow": true, "aa": 2, "big": 340.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1},
 	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 0, "lights": 2, "sharpen": 1},
 ]

@@ -562,7 +562,36 @@ Keep every existing quest and line, then deepen them:
    chat, chats, eclipse, day, karma, rep, fps, fov, hud, quality, hitch, navshow, unstuck, home, gun, cue, save,
    update...); `--b33test` runs 69 of them and builds every page. **Updates:** RESTART NOW on the title screen when a
    download finishes. `--weather=`, `--facedbg`, `--followdbg`, `--thumbonly`, `--indexonly`.
-32. **godot-34:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+32. **godot-34:** *Status: shipped as patches (to builds 33, 32 and 31).* **Shots that land where they hit, animals with
+   bodies, a vault put right.** **Shooting:** the old map's collision is boxes roughly round what's drawn; a round
+   that struck one hit the air in front of a sign or never touched the cone inside it. Every drawn piece of the map
+   (and every settlement's boards and tin) now has a shape of its own triangles on a layer only shots and the
+   third-person camera see, built a slice a frame as the map streams in (`Chunks.vis_shape`); `Main.shot_ray` passes
+   through the old boxes, and anything drawn that's been taken away, once a piece's shapes are in (until then the
+   boxes stop rounds as before). Trees take holes in the bark of a tapering trunk, not a 4 m post. On the test
+   (240 shots round Dustwell) none strikes a box. **Vault:** the cell bars standing loose in the security office and
+   their posts taken out of the map (`Game.ERASE`, triangles cut and solids dropped); the old invisible pillars where
+   each person once stood gone; the blast doors rebuilt (framed leaves, a hazard band, wired ports, a status lamp
+   red shut and green open) without the two grab bars that read as one black bar down the middle. **Sitting:** the
+   pose's hips are a third of a metre behind its origin, so people sat in the chair's back with their legs through
+   the seat; they sit on the seat now. **Faces:** settlers' bandanas go round the neck (only raiders mask up), and a
+   beard moves with the jaw. **Signs:** lettering sized by its real width in its hand (the rough script runs half
+   again as wide as it was sized for) and set on its baseline; blood thrown across some boards. **Camera:** the
+   third-person camera is a ball swept out from the head against walls and drawn roofs, so it stays in the room.
+   **Flicker:** the boards', tin's, canvas's and vault plate's fine detail fades to its average as it shrinks under
+   a pixel; the sun's shadow acne biased off, its cascades blended. **Light:** every lamp's pool reaches half again
+   as far and fades out instead of stopping at a ring; glow on from medium up, wider and softer, stronger at night.
+   **Animals:** the ox, boar, tusker and hound grown from rounded flesh (`Beast`: hide shader with a darker spine,
+   pale belly and mange; horns, tusks, ribs, ears, tails), on the same limb pivots. **Voices:** every creature its
+   own hurt, death and alert cries (`tools/sfx/creaturegen.py`: bellow, squeal, yelp, growl, chitter, rasp, screech,
+   roar, machine whine); people grunt when hit like you do, each at their own pitch. **Settlements:** the dressing
+   (sandbags, crates, tables, scrap, tanks) is set down clear of the old map's furniture and the buildings (7
+   moved). **Loot:** things lying about on tables, counters and crates in every piece of the map (40 round
+   Dustwell), set on the drawn tops; pickups re-seated on them. **Homes:** the armory a gun rack standing on the
+   floor with three real rifles in it. **Oddities:** six strange things about the valley to find (`Eggs`).
+   **Memory:** the map pieces you've passed through are kept in memory (48), so walking back doesn't reread them.
+   `--nearlist`, `--tridump`, `--sitnear`, `--beasts`, `--b34test`.
+33. **godot-35:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

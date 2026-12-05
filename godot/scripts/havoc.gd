@@ -39,6 +39,7 @@ func _process(d: float) -> void:
 			live.erase(k)
 
 # ---------------------------------------------------------------- what's lying about, and where
+var _room := BoxShape3D.new()
 func _scatter(site: String, s: Array) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new()
@@ -80,6 +81,15 @@ func _scatter(site: String, s: Array) -> Array:
 			if kind == "cone":
 				at += Vector3(cos(yaw), 0, sin(yaw)) * i * 1.4
 				at.y = Game.height(at.x, at.z)
+			# (build 34: "I shoot it and it doesn't move": a cone set down against one of the old map's invisible
+			# boxes was wedged there; each one now needs clear room round it, or it isn't put down)
+			_room.size = Vector3(0.9, 0.7, 0.9)
+			var rq := PhysicsShapeQueryParameters3D.new()
+			rq.shape = _room
+			rq.transform = Transform3D(Basis(), at + Vector3.UP * 0.55)
+			rq.collision_mask = 1
+			if (i == 0 or kind == "cone") and not space.intersect_shape(rq, 1).is_empty():
+				continue
 				if rng.randf() < 0.2:
 					rot = Vector3(PI * 0.5, yaw, 0)   # one knocked over already
 			elif kind == "tyre":

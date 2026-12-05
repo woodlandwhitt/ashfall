@@ -494,6 +494,9 @@ static func add_hair(root: Node3D, style: String, col: Color) -> void:
 		skel.add_child(mi)
 		(mi as MeshInstance3D).skeleton = NodePath("..")
 		(mi as MeshInstance3D).material_override = m
+		# (build 34) a beard or a moustache goes with the jaw when they talk (Face gives it the shape)
+		if "Beard" in style or "Moustache" in style:
+			mi.set_meta("facial", true)
 	h.free()
 
 # simple hats on the head bone: a wide-brimmed hat, the sheriff's, a cap, a steel helmet
@@ -890,6 +893,8 @@ static func enemy_person(type: String, p: Array, seed: int) -> Node3D:
 	if type in ["ghoul", "glowhusk"]:
 		# wasted to the bone
 		model.scale = Vector3(hh * 0.88, hh * 0.98, hh * 0.88)
+	if fem:
+		model.set_meta("fem", true)
 	return model
 
 # ---------------------------------------------------------------- build 24: wasteland gear and faces of their own
@@ -981,7 +986,7 @@ static func gear(root: Node3D, rng: RandomNumberGenerator, kind: String, hatted 
 		sm.radial_segments = 14
 		sm.rings = 8
 		_piece(parent, sm, mat, pos, rot, rad)
-	if hp and (face < 0.55):
+	if hp and (face < 0.55) and kind == "raider":
 		# a mask or a bandana over the face: no beard poking through it
 		for mi in (root.find_child("Skeleton3D", true, false) as Skeleton3D).get_children():
 			var nm := String(mi.name).to_lower()
@@ -999,10 +1004,14 @@ static func gear(root: Node3D, rng: RandomNumberGenerator, kind: String, hatted 
 				_piece(hp, _cyl(0.024, 0.026, 0.026), rubber, Vector3(sx, 0.085, 0.095) * k, Vector3(PI * 0.5, 0, 0))
 				_piece(hp, _cyl(0.019, 0.019, 0.028), lens, Vector3(sx, 0.085, 0.097) * k, Vector3(PI * 0.5, 0, 0))
 			ring.call(hp, 0.1 * k, 0.012, rubber, Vector3(0, 0.08, -0.005) * k, Vector3(0.15, 0, 0), Vector3(1, 1, 1.12))
-		elif face < 0.55:
+		elif face < 0.55 and kind == "raider":
 			# a bandana pulled up over nose and mouth, knotted behind
 			blob.call(hp, Vector3(0.074, 0.046, 0.066) * k, cloth, Vector3(0, 0.032, 0.042) * k)
 			blob.call(hp, Vector3(0.026, 0.018, 0.018) * k, cloth, Vector3(0, 0.05, -0.068) * k)
+		elif face < 0.55:
+			# (build 34) townsfolk talk to you: their bandana is pulled down round the neck, not over a mouth that
+			# moved underneath it like a beard with a life of its own
+			blob.call(hp, Vector3(0.078, 0.03, 0.07) * k, cloth, Vector3(0, -0.035, 0.012) * k)
 		if rng.randf() < (0.45 if kind == "raider" else 0.15) and face >= 0.28 and not hatted:
 			# goggles pushed up on the forehead, on their strap
 			ring.call(hp, 0.1 * k, 0.01, leather, Vector3(0, 0.15, 0.0) * k, Vector3(-0.12, 0, 0), Vector3(1, 1, 1.1))

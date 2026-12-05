@@ -576,9 +576,9 @@ func _ray(dmg: float, rng: float, spread: float, energy: bool) -> void:
 	var from := cam.global_position
 	var b := cam.global_transform.basis
 	var dir := (-b.z + b.x * sp.x + b.y * sp.y).normalized()
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * rng, 1 | 2 | 4)
-	q.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var hit: Dictionary = Game.main.shot_ray(from, from + dir * rng, 1 | 2 | 4, [get_rid()])
+	if OS.get_cmdline_user_args().has("--shotdbg"):
+		print("SHOTDBG from ", from.snapped(Vector3.ONE * 0.01), " dir ", dir.snapped(Vector3.ONE * 0.01), " hit ", (hit.collider as Node).get_path() if hit else "-", " at ", hit.position.snapped(Vector3.ONE * 0.01) if hit else "-")
 	var it := Game.item(Game.weapon)
 	if energy:
 		Game.main.tracer(vm.muzzle_pos(), hit.position if hit else from + dir * rng, Color(String(it.beam)) if it.has("beam") else Color(0.4, 0.85, 1.0))

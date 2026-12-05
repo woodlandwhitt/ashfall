@@ -149,6 +149,7 @@ static func head_meshes(src: ArrayMesh) -> Array:
 		return res
 	out.surface_set_material(0, src.surface_get_material(0))
 	res[0] = out
+	_geo_of[out] = g
 	# the mouth: the skin round the lips, copied a hair outward, with its rest place on the face as UV
 	var keep := {}
 	var tris := PackedInt32Array()
@@ -215,6 +216,7 @@ static func head_meshes(src: ArrayMesh) -> Array:
 	mo.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ma, mbl, {}, fmt)
 	if mo.get_surface_count() > 0:
 		res[1] = mo
+		res.append(g)
 		mo.set_meta("band", 1.0 if g.nose_y > 1.64 else 0.0)      # the men's heads: teeth in a band (see the shader)
 	return res
 
@@ -380,6 +382,43 @@ var w_wide := 0.0
 var w_rnd := 0.0
 var _mmat: ShaderMaterial
 
+var beards: Array = []
+static var _geo_of := {}      # the head (with its shapes) -> where its nose, mouth and chin are
+
+# a beard with a "jaw" shape: what hangs below the mouth line turns down about the same hinge as the chin
+static func beard_mesh(src: ArrayMesh, g: Geo) -> ArrayMesh:
+	var key := [src, "beard"]
+	if _cache.has(key):
+		return _cache[key]
+	_cache[key] = src
+	if src.get_blend_shape_count() > 0:
+		return src
+	var out := ArrayMesh.new()
+	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	out.add_blend_shape("jaw")
+	for si in src.get_surface_count():
+		var arr := src.surface_get_arrays(si)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var pv := PackedVector3Array()
+		pv.resize(v.size())
+		var piv := Vector3(0, g.mouth_y + 0.012, g.mouth_z - 0.075)
+		for i in v.size():
+			var p := v[i]
+			var w := smoothstep(g.mouth_y + 0.004, g.mouth_y - 0.02, p.y) * smoothstep(0.1, 0.055, absf(p.x))
+			pv[i] = piv + (p - piv).rotated(Vector3.RIGHT, 0.2 * w) if w > 0.0 else p
+		var b := []
+		b.resize(Mesh.ARRAY_MAX)
+		b[Mesh.ARRAY_VERTEX] = pv
+		b[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
+		if arr[Mesh.ARRAY_TANGENT] != null:
+			b[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
+		for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			arr[c] = null
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [b], {}, src.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+	_cache[key] = out
+	return out
+
 static func attach(root: Node3D, npc: Node3D) -> Face:
 	var sk := root.find_child("Skeleton3D", true, false) as Skeleton3D
 	if sk == null:
@@ -408,12 +447,20 @@ static func attach(root: Node3D, npc: Node3D) -> Face:
 				f._mmat.set_shader_parameter("band", float(mo.mesh.get_meta("band", 0.0)) if mo.mesh else 0.0)
 				mo.material_override = f._mmat
 				f.mouth = mo
+		elif m.has_meta("facial") and m.mesh is ArrayMesh:
+			f.beards.append(m)
 		elif nm == "Eyes" and m.mesh is ArrayMesh:
 			m.mesh = eyes_mesh(m.mesh)
 			f.eyes = m
 		elif nm == "Eyebrows" and m.mesh is ArrayMesh:
 			m.mesh = brows_mesh(m.mesh)
 			f.brows = m
+	# the beard: the part below the mouth swings down with the chin
+	if f.head:
+		var g2 = _geo_of.get(f.head.mesh)
+		for b in f.beards:
+			if g2 != null:
+				b.mesh = beard_mesh(b.mesh, g2)
 	f.look = HeadLook.new()
 	f.look.name = "HeadLook"
 	sk.add_child(f.look)
@@ -458,6 +505,8 @@ func _process(d: float) -> void:
 	_bs(head, "wide", w_wide * 0.8)
 	_bs(head, "round", w_rnd * 0.8)
 	_bs(mouth, "jaw", w_jaw * 0.85)
+	for b in beards:
+		_bs(b, "jaw", w_jaw * 0.85)
 	_bs(mouth, "wide", w_wide * 0.8)
 	_bs(mouth, "round", w_rnd * 0.8)
 	if _mmat and (absf(w_jaw - _m_last.x) > 0.004 or absf(w_wide - _m_last.y) > 0.004 or absf(w_rnd - _m_last.z) > 0.004):

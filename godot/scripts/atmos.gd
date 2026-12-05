@@ -221,6 +221,11 @@ func _process(dt: float) -> void:
 	indoor_k = move_toward(indoor_k, 1.0 if enclosed else 0.0, dt * 1.5)
 	# a little less fill and a little more sun than before: shadows that read, the light with a direction to it
 	env.ambient_light_energy = (0.3 + 0.52 * day) * (1.0 - 0.55 * indoor_k)
+	# (build 34) after dark the lamps' glow carries further into the night air, and indoors round the lamp
+	var gi := 0.6 + 0.45 * maxf(night, indoor_k * 0.6)
+	if absf(env.glow_intensity - gi) > 0.01:
+		env.glow_intensity = gi
+		env.glow_bloom = 0.04 + 0.05 * night
 	if sm:
 		var top_d := Color(0.36, 0.47, 0.6).lerp(Color(0.5, 0.5, 0.5), cover * 0.5)
 		var hor_d := Color(0.86, 0.74, 0.58).lerp(Color(0.95, 0.6, 0.35), low * 0.6)

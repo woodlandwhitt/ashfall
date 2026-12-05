@@ -20,6 +20,9 @@ func _init() -> void:
 	_build()
 
 const TIPS := [
+	"Some odd things are left about the valley for those who look closely. The Pip-Boy keeps count.",
+	"A round goes where you aim it: through the gap under a sign, into the bark of a tree.",
+	"Every creature has a voice of its own. Learn the hounds' growl and you'll know they're coming.",
 	"Your company keeps to your side as you go, and stays put when you stop. Lost one? They'll catch up.",
 	"Stand near two people talking and listen. Some of what you overhear is worth following up.",
 	"Neon by a door means somebody's open late.",

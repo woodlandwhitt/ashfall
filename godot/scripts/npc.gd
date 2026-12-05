@@ -93,6 +93,8 @@ func setup(d: Dictionary) -> void:
 	cs.position.y = 0.88
 	add_child(cs)
 	look = d.get("look", {})
+	if OS.get_cmdline_user_args().has("--lookdbg"):
+		print("LOOKDBG ", id, " ", look)
 	if id == "biscuit" and ResourceLoader.exists("res://chars/dog/dog.gltf"):
 		# build 17: a real dog, rigged and animated (the low-poly fox of the glTF samples, recoated as a scruffy
 		# tan mutt), in place of the old block model
@@ -346,7 +348,7 @@ func _life(d: float) -> float:
 						collision_layer = 0
 						var tw := create_tween()
 						tw.tween_property(self, "global_position", Vector3(spot.at.x, global_position.y, spot.at.z), 0.5)
-						model.position.y = float(spot.seat_h) - 0.5
+						model.position.y = float(spot.seat_h) - 0.44
 				else:
 					life = "home"
 					stuck_n = 0

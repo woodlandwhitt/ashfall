@@ -60,6 +60,7 @@ var town: TownLife
 var frontier: Frontier
 func _ready() -> void:
 	Game.main = self
+	get_tree().node_added.connect(_soften_light)
 	var R: Dictionary = Game.region
 	town = TownLife.new()
 	add_child(town)
@@ -156,6 +157,7 @@ func _ready() -> void:
 		add_child(silo)
 	chunks.on_enter = _spawn_chunk
 	chunks.on_leave = _despawn_chunk
+	chunks.on_vis = func(k: String): objects.vis_ready(k)
 	player = preload("res://scripts/player.gd").new()
 	player.position = start_pos
 	player.yaw = start_yaw
@@ -1309,6 +1311,8 @@ func _test_hooks() -> void:
 		await _b32_test()
 	if args.has("b33test"):
 		await _b33_test()
+	if args.has("b34test"):
+		await _b34_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1467,6 +1471,21 @@ func _test_hooks() -> void:
 				hud.casino.dc.point = 6
 				hud.casino.dc.hist = [8, 4, 6]
 				hud.casino._render()
+	# build 34: --beasts: one of each animal stood in a row in front of you, side on (the new bodies)
+	if args.has("beasts"):
+		get_tree().create_timer(1.0, true).timeout.connect(func():
+			var pp: Vector3 = player.global_position
+			var fw := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+			var sd := fw.cross(Vector3.UP)
+			var kinds: Array = Beast.KINDS if String(args.beasts) == "" else String(args.beasts).split(",")
+			for i in kinds.size():
+				var at: Vector3 = pp + fw * 6.0 + sd * (i - (kinds.size() - 1) * 0.5) * 2.6
+				var e = events._enemy(String(kinds[i]), at.x, at.z, false)
+				if e:
+					e.set_physics_process(false)
+					e.global_position.y = Game.height(at.x, at.z)
+					e.model.rotation.y = player.yaw + PI * 0.5
+					print("BEAST ", kinds[i], " ", e.global_position))
 	if args.has("dev"):
 		hud.toggle_dev()
 		hud.dev.show_page(String(args.dev))
@@ -1529,7 +1548,7 @@ func _test_hooks() -> void:
 			if not g.is_visible_in_tree():
 				continue
 			var ab: AABB = g.global_transform * g.get_aabb()
-			if Vector2(ab.get_center().x - c.x, ab.get_center().z - c.z).length() < float(v[2]) and ab.size.length() < 30.0:
+			if Vector2(ab.get_center().x - c.x, ab.get_center().z - c.z).length() < float(v[2]) and ab.size.length() < 400.0 and ab.position.y > -61.0 and ab.position.y < -50.0 and ab.size.y > 2.0:
 				var col := ""
 				if g is MeshInstance3D and (g as MeshInstance3D).mesh:
 					var m = g.material_override if g.material_override else (g as MeshInstance3D).get_active_material(0)
@@ -1639,6 +1658,74 @@ func _test_hooks() -> void:
 					seen[key] = int(seen.get(key, 0)) + 1
 			for k in seen:
 				print("CHUNKKID ", k, " x", seen[k]))
+	# --near=x,z,r: what's drawn there (names, sizes)
+	if args.has("nearlist"):
+		get_tree().create_timer(3.0, true).timeout.connect(func():
+			var v := String(args.nearlist).split(",")
+			var c := Vector2(float(v[0]), float(v[1]))
+			for mi in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+				var gi := mi as GeometryInstance3D
+				if not gi.is_visible_in_tree():
+					continue
+				var ab: AABB = gi.global_transform * gi.get_aabb()
+				var cc := ab.get_center()
+				if ab.intersects(AABB(Vector3(c.x - float(v[2]), -1000, c.y - float(v[2])), Vector3(float(v[2]) * 2, 2000, float(v[2]) * 2))) and ab.size.length() < 400.0 and ab.position.y > -61.0 and ab.position.y < -50.0 and ab.size.y > 2.0:
+					print("NEAR ", gi.get_path(), " ", ab.position.snapped(Vector3.ONE * 0.1), " ", ab.size.snapped(Vector3.ONE * 0.01)))
+	# build 34: --sitnear=id: that person sat down in the seat nearest them (the sitting pose against its chair)
+	if args.has("sitnear"):
+		get_tree().create_timer(2.5, true).timeout.connect(func():
+			for n in npcs:
+				if n.id != String(args.sitnear) or town == null:
+					continue
+				var best = null
+				for s in town.spots:
+					if String(s.kind) == "sit" and (best == null or (s.at as Vector3).distance_to(n.global_position) < (best.at as Vector3).distance_to(n.global_position)):
+						best = s
+				if best == null:
+					print("SITNEAR none")
+					return
+				n.spot = best
+				best.who = n
+				n.life = "act"
+				n.life_t = 999.0
+				n.collision_layer = 0
+				n.global_position = Vector3(best.at.x, n.global_position.y, best.at.z)
+				n.model.position.y = float(best.seat_h) - 0.44
+				n.face_yaw = float(best.yaw)
+				print("SITNEAR ", n.id, " at ", best.at, " seat ", best.seat_h, " ", best.node.name if best.node else "-")
+				get_tree().create_timer(3.0, true).timeout.connect(func():
+					var sk := n.model.find_child("Skeleton3D", true, false) as Skeleton3D
+					print("SITANIM ", n.ap.current_animation if n.ap else "-")
+					for bn in ["pelvis", "thigh_l", "calf_l", "foot_l", "ball_l", "spine_03", "head"]:
+						var bi := sk.find_bone(bn)
+						if bi >= 0:
+							var gp: Vector3 = n.model.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(bi).origin)
+							print("SITBONE ", bn, " ", gp.snapped(Vector3.ONE * 0.01))))
+	if args.has("tridump"):
+		get_tree().create_timer(3.0, true).timeout.connect(func():
+			var v := String(args.tridump).split(",")
+			var c := Vector3(float(v[0]), float(v[1]), float(v[2]))
+			for gi in get_child(4).find_children("*", "GeometryInstance3D", true, false):
+				print("TRIGEO ", gi.get_path(), " ", gi.get_class(), " vis=", gi.is_visible_in_tree())
+				if not (gi is MeshInstance3D) or (gi as MeshInstance3D).mesh == null:
+					continue
+				var m: Mesh = (gi as MeshInstance3D).mesh
+				for si in m.get_surface_count():
+					var arr := m.surface_get_arrays(si)
+					var vv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+					var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+					var n := 0
+					for t in ix.size() / 3:
+						var a: Vector3 = gi.global_transform * vv[ix[t * 3]]
+						var b: Vector3 = gi.global_transform * vv[ix[t * 3 + 1]]
+						var d: Vector3 = gi.global_transform * vv[ix[t * 3 + 2]]
+						var ce := (a + b + d) / 3.0
+						if absf(ce.x - c.x) < 2.0 and absf(ce.z - c.z) < 1.0 and ce.y > c.y:
+							n += 1
+							if n < 4:
+								print("TRI ", gi.name, " s", si, " ", a.snapped(Vector3.ONE * 0.01), b.snapped(Vector3.ONE * 0.01), d.snapped(Vector3.ONE * 0.01))
+					if n > 0:
+						print("TRIN ", gi.name, " s", si, " ", n, " prim ", m.surface_get_primitive_type(si)))
 	if args.has("listtop"):
 		get_tree().create_timer(1.5, false).timeout.connect(func():
 			for c in get_children():
@@ -4539,6 +4626,12 @@ func _environment() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
+	# (build 34) lamps, neon and fire bloom out into a soft haze round them: the wider levels on, a lower threshold
+	env.glow_hdr_threshold = 0.85
+	env.glow_hdr_scale = 2.2
+	for lv in 7:
+		env.set_glow_level(lv, [0.0, 1.0, 0.9, 0.8, 0.6, 0.0, 0.0][lv])
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.9
 	env.adjustment_contrast = 1.05
@@ -4552,6 +4645,11 @@ func _environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 80.0
 	sun.shadow_blur = 1.2
+	# (build 34) shadow acne off: surfaces facing the sun at a glancing angle crawled with flickering bands of their
+	# own shadow as the sun and the view moved; and the two cascades blended where they meet instead of a seam
+	sun.shadow_normal_bias = 2.2
+	sun.shadow_bias = 0.08
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	if Game.area == "khole":
 		KHole.environment(env, sun)
@@ -4609,6 +4707,32 @@ func _environment() -> void:
 		add_child(vault_dress)
 		vault_dress.setup(self)
 		_furnish_vault.call_deferred()
+
+# build 34: every lamp's light spreads and dims away instead of stopping at a ring ("the light cuts off"): its pool
+# reaches half again as far; the light of a shot or a spark (small, short) is left as it is
+func _soften_light(n: Node) -> void:
+	if not (n is OmniLight3D or n is SpotLight3D) or n.has_meta("soft"):
+		return
+	n.set_meta("soft", true)
+	_soften_now.call_deferred(n)
+
+func _soften_now(n: Node) -> void:
+	if not is_instance_valid(n):
+		return
+	if n is OmniLight3D:
+		var o := n as OmniLight3D
+		if o.omni_range < 2.5 or o.has_meta("no_soften"):
+			return
+		# (the light's own fall with distance as it was; only the window that closes it off at its range moves out,
+		# so the last of it fades over a long way instead of a ring)
+		o.omni_range *= 1.5
+		o.omni_attenuation = maxf(o.omni_attenuation, 1.0)
+	elif n is SpotLight3D:
+		var s := n as SpotLight3D
+		if s.spot_range < 2.5:
+			return
+		s.spot_range *= 1.35
+		s.spot_angle_attenuation = maxf(s.spot_angle_attenuation, 1.6)
 
 # every chunk's meshes: wide flat pieces high off the ground with nothing under them (roofs that float)
 func _floatscan() -> void:
@@ -4979,13 +5103,23 @@ func cycle_quality() -> String:
 func _colliders() -> void:
 	var bodies := {}
 	solid_shapes.clear()
-	for s in Game.region.solids:
-		var k: String = chunks.key_of(Vector3((s[0] + s[1]) * 0.5, 0, (s[2] + s[3]) * 0.5))
+	approx_rids.clear()
+	var sols: Array = Game.region.solids
+	for si in sols.size():
+		var s: Array = sols[si]
+		# (build 34) the old map's own boxes are only roughly the shape of what they stand for: shots go through
+		# them and strike what's drawn (Chunks.vis_shape); the boxes the game adds are its own buildings' walls
+		var approx: bool = si < Game.solids_orig
+		var k: String = chunks.key_of(Vector3((s[0] + s[1]) * 0.5, 0, (s[2] + s[3]) * 0.5)) + ("~" if approx else "")
 		if not bodies.has(k):
 			var nb := StaticBody3D.new()
 			nb.collision_layer = 1
 			add_child(nb)
 			bodies[k] = nb
+			if approx:
+				nb.set_meta("approx", true)
+				nb.set_meta("chunk", k.trim_suffix("~"))
+				approx_rids.append(nb.get_rid())
 		var cs := CollisionShape3D.new()
 		var b := BoxShape3D.new()
 		var y0 := float(s[4])
@@ -5956,6 +6090,37 @@ func _puff(pos: Vector3, normal: Vector3, col: Color, n: int, spd: float) -> voi
 	p.emitting = true
 	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
+# build 34: where a round fired from 'from' toward 'to' strikes. It passes through the old map's rough collision boxes
+# and anything drawn that's been taken away (a doorway's slab, a piece tidied out of a room), and strikes the drawn
+# surface instead. mask: what else it can hit (people 2/4, the world 1)
+var approx_rids: Array = []
+func shot_ray(from: Vector3, to: Vector3, mask: int, exclude: Array = []) -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var ex: Array = exclude.duplicate()
+	# (the old boxes of a piece of map whose drawn shapes aren't all in yet still stop a round)
+	for rid in approx_rids:
+		var ob = instance_from_id(PhysicsServer3D.body_get_object_instance_id(rid))
+		if ob == null or chunks.vis_ready(String((ob as Node).get_meta("chunk", ""))):
+			ex.append(rid)
+	var a := from
+	for i in 5:
+		var q := PhysicsRayQueryParameters3D.create(a, to, mask | Chunks.VIS_LAYER)
+		q.exclude = ex
+		var h := space.intersect_ray(q)
+		if h.is_empty():
+			return h
+		var c: Object = h.collider
+		if c is Node and (c as Node).has_meta("approx") and (not (c as Node).has_meta("chunk") or chunks.vis_ready(String((c as Node).get_meta("chunk")))):
+			ex.append((c as CollisionObject3D).get_rid())
+			continue
+		if c is Node and (c as Node).has_meta("vis"):
+			var mi := (c as Node).get_parent() as MeshInstance3D
+			if mi == null or not mi.is_visible_in_tree() or mi.mesh == null:
+				ex.append((c as CollisionObject3D).get_rid())
+				continue
+		return h
+	return {}
+
 func impact(pos: Vector3, normal: Vector3, kind := "", on: Object = null) -> void:
 	# build 23: by what was hit (dirt, stone, wood or metal), with a hole left behind
 	if kind == "":
@@ -6770,7 +6935,14 @@ func _b32_test() -> void:
 	var found: Array = []
 	for b in get_tree().get_nodes_in_group("havoc"):
 		if b is RigidBody3D and String(b.get_meta("kind", "")) in ["cone", "bucket", "tyre"] and (b as Node3D).global_position.distance_to(player.global_position) < 400.0:
-			found.append(b)
+			# (build 34: not one in a stack of tyres or a run of cones: the round meets the one on top, or the last one
+			# shot lands against the next, and the test watched the other)
+			var stacked := false
+			for o in get_tree().get_nodes_in_group("havoc"):
+				if o != b and (o as Node3D).global_position.distance_to((b as Node3D).global_position) < 2.6:
+					stacked = true
+			if not stacked:
+				found.append(b)
 	found.sort_custom(func(a, c): return a.global_position.distance_to(player.global_position) < c.global_position.distance_to(player.global_position))
 	var moved := 0
 	for b in found.slice(0, 4):
@@ -6788,6 +6960,8 @@ func _b32_test() -> void:
 		player.fire()
 		await _wait(40)
 		var d: float = b.global_position.distance_to(bp)
+		if OS.get_cmdline_user_args().has("--shotdbg"):
+			print("SHOTDBG target ", b.get_path(), " ", String(b.get_meta("kind", "")), " at ", bp.snapped(Vector3.ONE * 0.01), " moved ", d)
 		if d > 0.2:
 			moved += 1
 		out.append("the %s at %s: shot, moved %.2f m (frozen %s, sleeping %s, layer %d)" % [String(b.get_meta("kind", "")), str(bp.snapped(Vector3.ONE * 0.1)), d, str(b.freeze), str(b.sleeping), b.collision_layer])
@@ -7110,4 +7284,103 @@ func _b33_test() -> void:
 	out.append("far trees checked %d: the most any stands off its ground %.2f m%s" % [nt, worst, "" if worst < 0.05 else " (fail)"])
 	for l in out:
 		print("B33TEST ", l)
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- build 34 checks
+func _b34_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	await _tp(-104.0, 97.0)
+	await _wait(150)
+	unpause.call()
+	# ---- shots strike what's drawn, not the old map's boxes round it
+	var nvis := 0
+	for k in chunks.loaded:
+		nvis += (chunks.loaded[k] as Node).find_children("Vis", "StaticBody3D", true, false).size()
+	out.append("shootable shapes in the loaded map: %d (queue %d)%s" % [nvis, chunks.vis_q.size(), "" if nvis > 20 else " (fail)"])
+	var space := get_world_3d().direct_space_state
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 34
+	var n_box := 0
+	var n_air := 0
+	var n_bad := 0
+	var n_hit := 0
+	for spot in [Vector2(-104, 97), Vector2(-95, 85), Vector2(-110, 110), Vector2(-90, 120)]:
+		await _tp(spot.x, spot.y)
+		await _wait(30)
+		var wq := 0
+		while not chunks.vis_q.is_empty() and wq < 900:
+			await _wait(5)
+			wq += 5
+		for i in 60:
+			var from: Vector3 = player.global_position + Vector3.UP * 1.6
+			var a := rng.randf() * TAU
+			var dir := Vector3(cos(a), rng.randf_range(-0.35, 0.1), sin(a)).normalized()
+			var q := PhysicsRayQueryParameters3D.create(from, from + dir * 40.0, 1 | 2 | 4)
+			q.exclude = [player.get_rid()]
+			var old := space.intersect_ray(q)
+			var nw := shot_ray(from, from + dir * 40.0, 1 | 2 | 4, [player.get_rid()])
+			if not nw.is_empty():
+				n_hit += 1
+				if (nw.collider as Node).has_meta("approx"):
+					n_bad += 1
+			if not old.is_empty() and (old.collider as Node).has_meta("approx"):
+				n_box += 1
+				var d0: float = from.distance_to(old.position)
+				var d1: float = from.distance_to(nw.position) if not nw.is_empty() else 40.0
+				if d1 - d0 > 0.3:
+					n_air += 1
+	# ---- the animals' new bodies, their voices, the signs' lettering, the oddities, the lamps
+	var bad_b: Array = []
+	for k in Beast.KINDS:
+		var bm := Beast.make(k, 7)
+		var nm := bm.find_children("*", "MeshInstance3D", true, false).size()
+		var has_rig := bm.find_child("legL", true, false) != null and bm.find_child("armR", true, false) != null and bm.find_child("head", true, false) != null
+		if nm < 6 or not has_rig:
+			bad_b.append(k)
+		bm.free()
+	out.append("animals grown from flesh, not boxes: %d kinds, with the limbs the walk swings%s" % [Beast.KINDS.size(), "" if bad_b.is_empty() else " (fail: %s)" % str(bad_b)])
+	var miss_v: Array = []
+	for k in ["ox", "boar", "tusker", "hound", "stalker", "scuttler", "radscorp", "vulture", "ghoul", "glowhusk", "brute", "sentry", "scavdrone"]:
+		for w in ["hurt1", "hurt2", "die", "alert"]:
+			if Sfx.stream("c_%s_%s" % [k, w]) == null:
+				miss_v.append("%s_%s" % [k, w])
+	out.append("a voice for every creature: %s" % ("all there" if miss_v.is_empty() else "missing %s (fail)" % str(miss_v)))
+	var over: Array = []
+	for t in ["HAVEN 12", "CAMP OF THE DOOR", "WATER BY RATION", "CINDER GAP", "TRADERS WELCOME", "RAIDERS ARE NOT", "ASHBORN LAND  BEYOND", "THE EMBER ROOM", "PIKE'S GOODS"]:
+		for fk in ["marker", "salt", "stencil"]:
+			var sz := Signs.fit(t, fk, 0.5, 2.1, 0.5)
+			var w: float = Signs.font(fk).get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x * sz / 64.0
+			if w > 2.11:
+				over.append("%s/%s %.2f m" % [t, fk, w])
+	out.append("sign lettering inside its board: %s" % ("every line fits" if over.is_empty() else str(over) + " (fail)"))
+	var eggs := 0
+	for key in objects.grid:
+		for o in objects.grid[key]:
+			if o._k == "egg":
+				eggs += 1
+	out.append("oddities about the valley: %d%s" % [eggs, "" if eggs == Eggs.LIST.size() else " (fail)"])
+	var soft := 0
+	var lamps := 0
+	for l in find_children("*", "OmniLight3D", true, false):
+		if (l as OmniLight3D).omni_range >= 2.5:
+			lamps += 1
+			if l.has_meta("soft"):
+				soft += 1
+	out.append("lamps whose light spreads and fades: %d of %d%s" % [soft, lamps, "" if soft >= lamps - 2 else " (fail)"])
+	out.append("loose things found lying about on tables and counters: %d%s" % [objects.loose_n, "" if objects.loose_n > 3 else " (fail)"])
+	out.append("settlement dressing: %d pieces moved clear of what stood there, %d left out" % [Frontier.unclutter_moved, Frontier.unclutter_dropped])
+	out.append("random shots round Dustwell: %d struck something; %d would have struck an old box, %d of them in the air in front of what's drawn; %d struck a box now%s" % [n_hit, n_box, n_air, n_bad, "" if n_bad == 0 and n_hit > 100 else " (fail)"])
+	for l in out:
+		print("B34TEST ", l)
 	get_tree().quit()
