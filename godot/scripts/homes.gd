@@ -28,6 +28,11 @@ const HOMES := {
 	# round), held by the Climbers' Guild
 	"spire": {"n": "The Spire Loft", "town": "The Spire", "fac": "highrisers", "price": 900, "x": 452.0, "z": -787.0, "r": 2,
 		"seller": "Wren Halloway", "quest": "off_the_ledge", "qcut": 0.3},
+	# build 40: the two new towns
+	"scrapjaw": {"n": "The Teal House", "town": "Scrapjaw", "fac": "scrapjaw", "price": 480, "x": 718.0, "z": -637.5, "r": 2,
+		"seller": "Magda Kettering", "quest": "rust_choir", "qcut": 0.3},
+	"greenreach": {"n": "The Pump House", "town": "Greenreach", "fac": "greenreach", "price": 560, "x": 1207.0, "z": -88.0, "r": 1,
+		"seller": "Sister Juniper", "quest": "blight_roots", "qcut": 0.35},
 }
 const W := 8.0
 const D := 7.0

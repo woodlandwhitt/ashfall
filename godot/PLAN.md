@@ -704,6 +704,25 @@ Keep every existing quest and line, then deepen them:
    lamps, the launch crew's room and their log) and Haven 7's halls, both set deep under their sites with their
    own colliders; the never-fall-through-the-world catch knows them, and below ground the sun, sky and haze go.
    All voiced. `--tour`, `--roadaudit`, `--senselog`, `--b39test`.
-38. **godot-40:** carried over: real road meshes and terrain shape (washes and rock shelves in the heightmap
+38. **godot-40:** *Status: shipped as patches (to builds 39, 38 and 37).* **Up the Spire on your own feet, animals that
+   move like animals, two more towns.** **From the photos:** the "plank" across the Spire square was the steps and
+   posts of the halls upstairs, run down forty metres to the street (anything standing on a floor now stands on that
+   floor); the Spire's floors had no stairs you could climb (a prompt in a lobby corner): a steel fire escape now
+   goes up its side, a landing every storey, two lanes for headroom, a rail with a collider, doors in at the fourth
+   and tenth floors, and the roof at the top. Gearhead Garage's truck is parked in the lane between its columns. The
+   kit's concrete floors and ceilings were camouflage: broad gentle mottling now, slab joints, faint stains, dust in
+   drifts. The crash pod lies along the slope under it (tipped and rolled to the ground at its ends and sides), its
+   lid likewise, its scorch laid in patches on the ground. **Mobs:** the hounds, the dust stalkers and the wild ox
+   are Quaternius's animated animals (Ultimate Animated Animals, CC0: chars/fauna/), smooth-shaded, with a skin of
+   our own (fur laid along the body, dark back, pale belly, mange, scars, dirt up the legs, blood at a hound's mouth,
+   glowing sores on stalkers), each a little different, and their own idle, walk, gallop, bite, flinch and death
+   (Fauna). **Stutter:** the procedural beasts are built once per variant and copied; the first impact, splash,
+   blood and muzzle flash are made once at load, out of sight and hearing. **Towns:** Scrapjaw (junkers walled in
+   with wrecks, the Boss's Yard, Teeth & Tailpipes, the Oil Can, Patch-Up, the Smelter; quest The Rust Choir; the
+   Teal House for sale) and Greenreach (three glasshouses, the Root Hall, Seed Exchange, the Herbalist; quest Blight
+   in the Roots; the Pump House for sale), with their people, vendors and chatter, all voiced. `--cam`, `--camrel`,
+   `--bigprops`, `--b40test`.
+39. **godot-41:** carried over: real road meshes and terrain shape (washes and rock shelves in the heightmap
    itself), the old map's towns' own props looked over one by one (the Grange Ranch corral across its road), more
-   GitHub character models for townspeople, the Spire's other floors, a Forge tidy-up, and the WebView build retired.
+   animated models (boars, the scuttlers and the people), a stutter profile on the phone itself, the Spire's other
+   floors, a Forge tidy-up, and the WebView build retired.

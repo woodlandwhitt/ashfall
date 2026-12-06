@@ -8,6 +8,7 @@ var hp := 40.0
 var hp_max := 40.0
 var model: Node3D
 var rig: Rig
+var fap: AnimationPlayer     # (build 40) an animated animal's own animations (Fauna)
 var agent: NavigationAgent3D
 var home := Vector3.ZERO
 var state := "idle"
@@ -163,13 +164,17 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			add_child(model)
 		else:
 			# (build 34) the ox, the boars and the hounds as animals, not the old build's stacks of boxes
-			if Beast.has(type):
-				model = Beast.make(type, hash(eid + str(d.x)))
+			if Fauna.has(type):
+				model = Fauna.make(type, hash(eid + str(d.x)))
+				fap = Fauna.anim(model)
+			elif Beast.has(type):
+				model = Beast.make_cached(type, hash(eid + str(d.x)))
 			else:
 				var ps: PackedScene = load(Game.char_path("enemy_" + type + ".glb"))
 				model = ps.instantiate()
 			add_child(model)
-			rig = Rig.new(model, quad)
+			if fap == null:
+				rig = Rig.new(model, quad)
 			_fit_shape(cs)
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
 		(mi as GeometryInstance3D).visibility_range_end = 150.0
@@ -363,6 +368,8 @@ func hit(amount: float, at: Vector3, dir: Vector3) -> void:
 	hp -= amount
 	since_hit = 0.0
 	flash = 0.12
+	if fap and hp > 0.0 and act_t <= 0.0 and windup <= 0.0:
+		act_t = minf(Fauna.one_shot(fap, ["Idle_HitReact1", "Idle_HitReact2"] if randf() < 0.5 else ["Idle_HitReact2", "Idle_HitReact1"]), 0.45)
 	if Game.main and Game.main.town_shot:
 		town_hit = true
 	else:
@@ -471,6 +478,15 @@ func die(dir: Vector3) -> void:
 		if you_hit or not town_hit:
 			Game.add_xp(int(def.get("xp", 40)) if def.get("xp") != null else 40)
 		return
+	if fap:
+		# (build 40) an animal falls the way it falls: its own death, held at the end
+		fap.active = true
+		var dl := Fauna.one_shot(fap, ["Death"])
+		get_tree().create_timer(maxf(0.1, dl - 0.05)).timeout.connect(func(): if is_instance_valid(fap): fap.pause())
+		Game.on_kill(type, eid)
+		if you_hit or not town_hit:
+			Game.add_xp(int(def.get("xp", 25)) if def.get("xp") != null else 25)
+		return
 	var tw := create_tween()
 	var side := 1.0 if randf() < 0.5 else -1.0
 	tw.tween_property(model, "rotation:z", side * PI / 2.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -565,6 +581,8 @@ func _physics_process(d: float) -> void:
 			model.rotation.y = face_yaw
 		if rig:
 			rig.animate(d, 0.4 + 0.4 * sin(t * 1.7), t, false)
+		elif fap:
+			Fauna.drive(fap, 0.6, t)
 		return
 	if stun > 0.0:
 		# reeling: no shooting, no chasing, a stagger on the spot
@@ -603,6 +621,9 @@ func _physics_process(d: float) -> void:
 	if ap and is_near != near:
 		near = is_near
 		ap.active = near
+	elif fap and is_near != near:
+		near = is_near
+		fap.active = near
 	if dist > 90.0 and state != "chase":
 		return
 	act_t -= d
@@ -691,8 +712,10 @@ func _physics_process(d: float) -> void:
 				var tp: Vector3 = (foe.global_position if foe else Game.player.global_position) + Vector3.UP * 1.2
 				var fp := global_position + Vector3.UP * 1.4
 				aim_hold.pitch = atan2(tp.y - fp.y, Vector2(tp.x - fp.x, tp.z - fp.z).length()) if fighting else 0.0
-		else:
+		elif rig:
 			rig.animate(d, spd, t, aim)
+		elif fap and act_t <= 0.0:
+			Fauna.drive(fap, spd, t)
 
 # ---------------------------------------------------------------- fighting
 # Animals and brawlers come at you from different sides, circle out of reach between bites and wind up each blow
@@ -765,6 +788,8 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 			_face(pp, d)
 		if atk_cd <= 0.0 and dist <= reach and sees:
 			windup = 0.32 if quad else 0.4
+			if fap:
+				act_t = minf(Fauna.one_shot(fap, ["Attack", "Attack_Headbutt"]), 0.9)
 			if not quad:
 				_one_shot("Zombie_Scratch" if type in ["ghoul", "glowhusk", "umbral"] and ap.has_animation("Zombie_Scratch") else ["Punch_Jab", "Punch_Cross"][randi() % 2], 0.6)
 			Sfx.play_at("o_bark1" if quad else "k_cloth1", global_position + Vector3.UP, -3.0, randf_range(0.9, 1.1))

@@ -113,12 +113,18 @@ void fragment() {
 		rough = 0.95;
 		nw = normalize(wn + ax * (strip - 0.5) * 0.5 * mid);
 	} else if (mode == 5) {
-		float n = fbm(uv * 1.3);
-		col = base * (0.78 + n * 0.35);
+		// (build 40: the floors and ceilings read as camouflage) on what faces up or down the mottling is gentle and
+		// broad, the slabs have their joints, and the stains are fainter
+		float upf = smoothstep(0.5, 0.9, abs(wn.y));
+		float n = fbm(uv * mix(1.3, 0.45, upf));
+		col = base * (mix(0.78, 0.86, upf) + n * mix(0.35, 0.16, upf));
 		float stain = smoothstep(0.5, 0.85, fbm(vec2(uv.x * 1.5, uv.y * 0.25) + 11.0));
-		col = mix(col, col * vec3(0.55, 0.5, 0.45), stain);
+		col = mix(col, col * vec3(0.55, 0.5, 0.45), stain * mix(1.0, 0.35, upf));
+		vec2 jf = abs(fract(wp.xz / 2.4) - 0.5);
+		float joint = smoothstep(0.484, 0.494, max(jf.x, jf.y)) * (1.0 - smoothstep(0.01, 0.04, px));
+		col *= 1.0 - joint * 0.28 * step(0.5, wn.y);
 		float crack = smoothstep(0.008 + px * 0.5, 0.0, abs(vn(uv * 1.7) - 0.5)) * smoothstep(0.62, 0.74, vn(uv * 0.23 + 4.0));
-		col *= 1.0 - crack * 0.6 * mid;
+		col *= 1.0 - crack * 0.3 * mid;
 		rough = 0.95;
 	}
 	if (mode == 6) {
@@ -148,8 +154,9 @@ void fragment() {
 		col = mix(col, col * vec3(0.62, 0.52, 0.42) + vec3(0.06, 0.045, 0.03), splash * (1.0 - an.y) * 0.75 * wk);
 		float run = gfbm(vec2(uv.x * 5.0, uv.y * 0.35), gfx_oct_px(1, px, 5.0));
 		col *= 1.0 - smoothstep(0.55, 0.85, run) * 0.22 * wk * (1.0 - an.y);
-		float dust = smoothstep(0.55, 0.95, wn.y) * smoothstep(0.3, 0.7, gfbm(wp.xz * 1.7, gfx_oct(1)));
-		col = mix(col, vec3(0.58, 0.5, 0.4), dust * 0.5 * wk);
+		// (build 40) dust in broad drifts a few metres across and a fine powder, not the dappling it was
+		float dust = smoothstep(0.55, 0.95, wn.y) * (0.12 + 0.3 * smoothstep(0.3, 0.8, gfbm(wp.xz * 0.3 + 7.0, gfx_oct(1))));
+		col = mix(col, vec3(0.58, 0.5, 0.4), dust * 0.6 * wk);
 		rough = mix(rough, 0.95, dust * wk);
 		metal *= 1.0 - dust * wk;
 	}

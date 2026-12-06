@@ -61,9 +61,10 @@ func play(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 			p.play()
 			return
 
+var hush := false     # (build 40) while the effects are made once at load, out of hearing
 func play_at(name: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	var s := stream(name)
-	if s == null or not is_inside_tree():
+	if s == null or not is_inside_tree() or hush:
 		return
 	var root := get_tree().current_scene
 	if root == null:

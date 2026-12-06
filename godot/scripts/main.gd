@@ -215,6 +215,30 @@ func _ready() -> void:
 	if not Game.booted and OS.get_cmdline_user_args().is_empty():
 		hud.screens.open_title.call_deferred()
 	_test_hooks.call_deferred()
+	_warm_fx.call_deferred()
+
+# (build 40: the stutter) the first shot into dirt, the first splash, the first blood and the first muzzle flash
+# each made its materials and the GPU its pipelines in the middle of a fight; they're made once now as the place
+# loads, out of sight behind the ground ahead
+func _warm_fx() -> void:
+	if Game.area != "world":
+		return
+	for i in 3:
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if not is_inside_tree() or player == null or Game.area != "world":
+		return
+	var f := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+	var p: Vector3 = player.global_position + f * 30.0
+	p.y = Game.height(p.x, p.z) - 4.0
+	Sfx.hush = true
+	for k in ["dirt", "metal", "wood", "concrete", "flesh"]:
+		GunFX.impact(self, p, Vector3.UP, k)
+	GunFX.muzzle_at(self, p, f, 1.0)
+	GunFX.splash(self, p, f)
+	blood(p, f)
+	Sfx.hush = false
 
 # ---------------------------------------------------------------- Haven 12
 func _opening() -> void:
@@ -1327,6 +1351,8 @@ func _test_hooks() -> void:
 		await _b38_test()
 	if args.has("b39test"):
 		await _b39_test()
+	if args.has("b40test"):
+		await _b40_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2121,6 +2147,45 @@ func _test_hooks() -> void:
 		get_tree().quit()
 	# build 39: --tour=DIR [--only=a,b]: every settlement from above at 45 degrees and from a low corner, for a look
 	# over the dressing (two pictures a place, the HUD off)
+	# (build 40) --cam=x,y,z,tx,ty,tz --camout=PATH: a picture from anywhere, looking at anything (the HUD off)
+	if args.has("cam"):
+		var cv := String(args.cam).split(",")
+		var cp := Vector3(float(cv[0]), float(cv[1]), float(cv[2]))
+		var ct := Vector3(float(cv[3]), float(cv[4]), float(cv[5]))
+		if args.has("camrel"):
+			cp.y += Game.height(cp.x, cp.z)
+			ct.y += Game.height(ct.x, ct.z)
+		player.global_position = Vector3(ct.x, Game.height(ct.x, ct.z) + 0.2, ct.z)
+		await _wait(int(args.get("camwait", "100")))
+		hud.visible = false
+		var cc := Camera3D.new()
+		add_child(cc)
+		cc.fov = float(args.get("camfov", "65"))
+		cc.far = 900.0
+		cc.global_position = cp
+		cc.look_at(ct, Vector3.UP)
+		cc.current = true
+		await _wait(15)
+		get_viewport().get_texture().get_image().save_png(String(args.camout))
+		get_tree().quit()
+		return
+	if args.has("bigprops"):
+		var bp := String(args.bigprops).split(",")
+		var c0 := Vector2(float(bp[0]), float(bp[1]))
+		await _wait(30)
+		for n in frontier.get_children():
+			if not n is Node3D or Vector2(n.global_position.x, n.global_position.z).distance_to(c0) > float(bp[2]):
+				continue
+			var bb := AABB()
+			var first := true
+			for mi in n.find_children("*", "MeshInstance3D", true, false):
+				var b2: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+				bb = b2 if first else bb.merge(b2)
+				first = false
+			if not first and (bb.size.x > 9.0 or bb.size.z > 9.0 or bb.size.y > 7.0):
+				print("BIGPROP %s at %s size %s" % [str(n.get_meta("k", "?")), str(n.global_position.snappedf(0.1)), str(bb.size.snappedf(0.1))])
+		get_tree().quit()
+		return
 	if args.has("roadaudit"):
 		for k in Game.region.get("locs", {}):
 			var L: Dictionary = Game.region.locs[k]
@@ -8148,7 +8213,7 @@ func _b37_test() -> void:
 	out.append("traders: Bo's shelf has duct tape %s, a fuel can %s; shelves holding what their keeper wants of you: %d%s" % [str(bo.stock.has("duct_tape")), str(bo.stock.has("fuel_can")), bad.size(), "" if bad.is_empty() and not bo.stock.has("duct_tape") else " (fail) " + str(bad.slice(0, 5))])
 	# ---- every conversation voiced
 	var vc: Array = await _voice_check(false)
-	out.append("voices: %d openings and replies checked, %d without a recording (the dog, the machines and the house prices are the rest), %d of 4 conversations heard as they open%s" % [vc[0], vc[1], vc[2], "" if vc[1] <= 12 and vc[2] == 4 else " (fail)"])
+	out.append("voices: %d openings and replies checked, %d without a recording (the dog, the machines and the house prices are the rest), %d of 4 conversations heard as they open%s" % [vc[0], vc[1], vc[2], "" if vc[1] <= 14 and vc[2] == 4 else " (fail)"])
 	# ---- the Spire's market: its keepers about, their shelves stocked
 	await _tp(445.0, -790.0)
 	await _wait(90)
@@ -8423,4 +8488,112 @@ func _b39_test() -> void:
 	out.append("act four: %s%s" % [str(chain), "" if act_ok else " (fail)"])
 	for l in out:
 		print("B39TEST ", l)
+	get_tree().quit()
+
+# ---------------------------------------------------------------- build 40
+func _b40_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- things on an upper floor stay on it (the "plank" across the Spire square was a hall's steps to the street)
+	var deep := 0
+	var upper := 0
+	for n in frontier.get_children():
+		if not n is Node3D or not n.has_meta("k"):
+			continue
+		var gy: float = (n as Node3D).global_position.y
+		if gy - Game.height((n as Node3D).global_position.x, (n as Node3D).global_position.z) < 6.0:
+			continue
+		upper += 1
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			var bb: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+			if bb.position.y < gy - 2.5:
+				deep += 1
+				break
+	out.append("upstairs pieces reaching down to the street: %d of %d%s" % [deep, upper, "" if deep == 0 and upper > 10 else " (fail)"])
+	# ---- the Spire's fire escape: something to stand on at the street, the 4th floor door, the 10th, the roof
+	await _tp(431.0, -796.0)
+	await _wait(80)
+	var sg := Frontier.spire_ground()
+	var lands: Array = []
+	for k in [0, 1, 4, 7, 9, 13]:
+		var lp := Frontier.spire_at(12.0 + 1.35, Frontier.FIRE_DOOR_Z - 0.1)
+		var want: float = sg + (0.12 if k == 0 else (Frontier.SPIRE_HALL_Y0 + 0.16 if k == 4 else (Frontier.SPIRE_HALL2_Y0 + 0.16 if k == 9 else (44.2 + 0.32 if k == 13 else k * 3.4 + 0.16))))
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(lp.x, want + 1.2, lp.y), Vector3(lp.x, want - 1.0, lp.y)))
+		lands.append(snappedf(float(hit.position.y) - want, 0.01) if hit else 99.0)
+	var mid := Frontier.spire_at(12.0 + 0.75, Frontier.FIRE_DOOR_Z - 2.6)
+	var fh := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(mid.x, sg + 3.0, mid.y), Vector3(mid.x, sg - 0.5, mid.y)))
+	var fe_ok: bool = lands.all(func(v): return absf(float(v)) < 0.15) and fh and float(fh.position.y) > sg + 0.4 and float(fh.position.y) < sg + 1.6
+	out.append("the Spire's fire escape: landings (street, 1st, 4th-floor door, 7th, 10th-floor door, roof) off by %s m; the first flight underfoot at %.2f m%s" % [str(lands), (float(fh.position.y) - sg) if fh else -1.0, "" if fe_ok else " (fail)"])
+	# ---- the garage's truck between its columns
+	var truck: Node3D = null
+	var garage: Node3D = null
+	for n in frontier.get_children():
+		if n is Node3D and n.has_meta("k") and (n as Node3D).global_position.distance_to(Vector3(545, (n as Node3D).global_position.y, -790.5)) < 0.5 and String(n.get_meta("k")) == "kit":
+			truck = n
+		if n is Node3D and String(n.get_meta("k", "")) == "garage":
+			garage = n
+	var clash := 0
+	if truck and garage:
+		var tb := AABB()
+		var first := true
+		for mi in truck.find_children("*", "MeshInstance3D", true, false):
+			var b2: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+			tb = b2 if first else tb.merge(b2)
+			first = false
+		for ix in 5:
+			for iz in 4:
+				var pl := Vector3(-9.0 + 1.0 + ix * 16.0 / 4.0, 1.0, -7.0 + 1.0 + iz * 12.0 / 3.0)
+				var pw: Vector3 = garage.global_transform * pl
+				if tb.grow(-0.1).has_point(Vector3(pw.x, tb.get_center().y, pw.z)):
+					clash += 1
+	out.append("Gearhead Garage: the truck through %d columns%s" % [clash, "" if truck and clash == 0 else " (fail)"])
+	# ---- the animals: their own skeletons and moves, each a little different
+	await _tp(60.0, 120.0)
+	await _wait(30)
+	var fa: Array = []
+	for k in ["hound", "stalker", "ox"]:
+		var e = events._enemy(k, 62.0 + fa.size() * 3.0, 124.0, false)
+		await _wait(5)
+		if e == null:
+			fa.append(k + " none")
+			continue
+		var ap: AnimationPlayer = e.fap
+		e.velocity = Vector3(0, 0, 4.0)
+		Fauna.drive(ap, 4.5, 1.0)
+		var running := ap.current_animation if ap else ""
+		e.hit(9999.0, e.global_position + Vector3.UP, Vector3.FORWARD)
+		await _wait(4)
+		fa.append("%s %s/%s" % [k, running, ap.current_animation if ap else "-"])
+	var fa_ok := fa.all(func(s): return String(s).contains("Gallop/Death"))
+	out.append("animals: %s%s" % [str(fa), "" if fa_ok else " (fail)"])
+	# ---- the bugs built once and copied: they share their meshes, their legs still keep step
+	var b1 := Beast.make_cached("scuttler", 5)
+	var b2 := Beast.make_cached("scuttler", 11)
+	var m1: Array = b1.find_children("*", "MeshInstance3D", true, false)
+	var m2: Array = b2.find_children("*", "MeshInstance3D", true, false)
+	var shared := m1.size() > 0 and m1.size() == m2.size() and (m1[0] as MeshInstance3D).mesh == (m2[0] as MeshInstance3D).mesh
+	var lfs: Array = b2.find_children("*", "LimbFollow", true, false)
+	var follow := lfs.filter(func(l): return (l as LimbFollow).src != null and (l as LimbFollow).src.is_ancestor_of(l) == false and b2.is_ancestor_of((l as LimbFollow).src))
+	out.append("beasts copied: meshes shared %s, %d limbs following their own legs of %d%s" % [str(shared), follow.size(), lfs.size(), "" if shared and follow.size() > 0 else " (fail)"])
+	b1.free()
+	b2.free()
+	# ---- the new towns: people in their houses, the houses for sale, the quests
+	var ppl: Array = []
+	for id in ["sj_magda", "sj_ollie", "sj_dutch", "sj_doc", "gr_juniper", "gr_mott", "gr_ada"]:
+		for d in Game.STORY.npcs:
+			if String(d.id) == id:
+				var fl := Frontier.floor_at(float(d.x), float(d.z))
+				ppl.append("%s %s" % [id, "in" if fl > -INF else "out"])
+	var towns_ok: bool = ppl.size() == 7 and ppl.all(func(s): return String(s).ends_with(" in")) and Homes.HOMES.has("scrapjaw") and Homes.HOMES.has("greenreach") and Game.STORY.quests.has("rust_choir") and Game.STORY.quests.has("blight_roots")
+	out.append("Scrapjaw and Greenreach: %s; houses for sale, quests%s" % [str(ppl), "" if towns_ok else " (fail)"])
+	for l in out:
+		print("B40TEST ", l)
 	get_tree().quit()

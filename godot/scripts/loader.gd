@@ -29,6 +29,8 @@ const TIPS := [
 	"Watch your step in the scrub. Ash vipers rattle before they bite. Usually.",
 	"The Spire's stairs keep going. The tenth floor is the Duchess's own, and the Updraft pours the highest drink in the valley.",
 	"Silo 9's cap has a stair in it. Whatever is at the bottom has been waiting a long time.",
+	"The Spire has a fire escape up its west face. Every landing has a view; two have doors.",
+	"Scrapjaw buys anything with a bolt in it. Greenreach feeds anyone who plants what they take.",
 	"The Spire's market rows run off every corner of its square. Peg's and Abel's are honest. Count your change at the rest.",
 	"Watch your hands when you reload: you'll see the magazine come out and the new one go in.",
 	"Some odd things are left about the valley for those who look closely. The Pip-Boy keeps count.",

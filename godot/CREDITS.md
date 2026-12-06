@@ -43,3 +43,6 @@ All third-party assets are free and need no sign-up.
 - **Quest cues** (sfx/q_new, q_update, q_done, build 32): plucked-string stingers made for this game
   (tools/sfx/questgen.py).
 - **Engine:** Godot Engine 4.5, MIT licence.
+- **Animals** (chars/fauna/: the hounds, dust stalkers and wild ox, build 40): Quaternius "Ultimate Animated Animals",
+  CC0 1.0 (chars/fauna/LICENSE_Quaternius_Animals.txt), obtained via Dustyluc123/goblo on GitHub; reskinned in our
+  own shader (scripts/fauna.gd).

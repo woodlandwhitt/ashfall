@@ -139,6 +139,28 @@ static func _new_st() -> SurfaceTool:
 	return st
 
 # ---------------------------------------------------------------- the animals
+# (build 40: the stutter) building a beast is a lot of mesh work in one frame, every time one comes into the world;
+# six of each kind are built once and copied after (a copy shares their meshes)
+static var _cache := {}
+static func make_cached(kind: String, seed: int) -> Node3D:
+	var key := "%s/%d" % [kind, absi(seed) % 6]
+	if not _cache.has(key):
+		_cache[key] = make(kind, absi(seed) % 6 * 7919 + 13)
+	var tpl: Node3D = _cache[key]
+	var dup: Node3D = tpl.duplicate()
+	# (a copy doesn't carry the limbs' settings, which aren't stored properties: put them back, pointed at its own legs)
+	for lf in tpl.find_children("*", "LimbFollow", true, false):
+		var mine := dup.get_node_or_null(tpl.get_path_to(lf)) as LimbFollow
+		if mine == null:
+			continue
+		var o := lf as LimbFollow
+		mine.mode = o.mode
+		mine.i = o.i
+		mine.k = o.k
+		if o.src:
+			mine.src = dup.get_node_or_null(tpl.get_path_to(o.src)) as Node3D
+	return dup
+
 static func make(kind: String, seed: int) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
