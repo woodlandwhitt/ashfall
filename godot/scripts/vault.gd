@@ -185,11 +185,12 @@ void fragment(){
 }"""
 	var fm := ShaderMaterial.new()
 	fm.shader = fsh
+	# (build 41: flickering) the overlays stand clear of what they cover by more than the depth buffer can blur
 	box(Vector3(54.0, 0.004, 76.0), P(0, 0.003, 38.0), fm)
 	box(Vector3(24.4, 0.004, 17.6), P(0, 0.003, 83.6), fm)
 	# rooms and corridor under one 3.6 m ceiling; the entry atrium is twice as tall
-	box(Vector3(54.0, 0.04, 76.0), P(0, WH - 0.03, 38.0), cm)
-	box(Vector3(24.4, 0.04, 17.6), P(0, 7.17, 83.6), cm)
+	box(Vector3(54.0, 0.04, 76.0), P(0, WH - 0.06, 38.0), cm)
+	box(Vector3(24.4, 0.04, 17.6), P(0, 7.14, 83.6), cm)
 
 # ---------------------------------------------------------------- strip lights (main.js light(): VAULT.lights)
 const LIGHTS := [[-14, 9], [-14, 21], [-14, 32], [-14, 44, 1], [-14, 56, 1], [-14, 68], [10, 8], [18, 8], [14, 16, 1], [14, 28], [14, 38],
@@ -331,7 +332,9 @@ func _atrium_walls() -> void:
 func _shell() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(0.2, 0.23, 0.22)
+	# (build 41: "black dots still present when looking in certain areas": the cracks showed this shell, darker
+	# than the walls; it's the walls' own lit colour now, so a crack is a crack in paint, not a hole)
+	m.albedo_color = Color(0.33, 0.38, 0.37)
 	m.cull_mode = BaseMaterial3D.CULL_FRONT
 	box(Vector3(56.0, 8.4, 104.6), P(0, 3.9, 50.7), m).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

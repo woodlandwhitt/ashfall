@@ -21,7 +21,7 @@ static func set_flag(k: String, v: bool) -> void:
 	cf.save("user://settings.cfg")
 
 # build 21: sliders from the main menu's OPTIONS: look sensitivity, and the volume of everything and of the radio
-static var nums := {"sens": 1.0, "vol": 1.0, "radio": 1.0}
+static var nums := {"sens": 1.0, "vol": 1.0, "radio": 1.0, "difficulty": 1.0}
 static var _nums_read := false
 
 static func num(k: String) -> float:

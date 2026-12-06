@@ -99,10 +99,11 @@ void fragment() {
 		col *= mix(mix(0.85, 0.55, mid), 1.0, smoothstep(0.0, 0.02 + px / 0.9 * 1.5, pj));
 		nw = normalize(wn + ax * cos(k) * 0.45 * corr);
 	} else if (mode == 3) {
-		float n = fbm(uv * 2.5);
-		col = base * (0.82 + n * 0.3);
-		float stain = smoothstep(0.55, 0.8, fbm(uv * 0.5 + 7.0));
-		col = mix(col, alt, stain * 0.6);
+		// (build 41: the canvas was camouflage) a fine, even weave with faint watermarks and weathering, not blotches
+		float n = fbm(uv * 6.0);
+		col = base * (0.88 + n * 0.16);
+		float stain = smoothstep(0.6, 0.85, fbm(uv * 0.7 + 7.0));
+		col = mix(col, mix(base, alt, 0.5), stain * 0.25);
 		float weave = sin(uv.x * 400.0) * sin(uv.y * 400.0) * 0.03 * (1.0 - smoothstep(0.002, 0.006, px));
 		col += weave;
 		rough = 0.95;

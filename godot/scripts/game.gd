@@ -662,9 +662,44 @@ func cell_name(i: int) -> String:
 
 # build 34: pieces of the old maps taken out, drawn and solid (world-space boxes per area). The vault's security office
 # had a run of cell bars standing loose in the middle of the floor, in front of the guard
-const ERASE := {
+var ERASE := {
 	"vault": [AABB(Vector3(-8.8, -60.02, 610.5), Vector3(3.6, 3.0, 1.0))],
 }
+# (build 41: "remove the bar in between the doors") the old export left a post standing in the middle of every
+# doorway off the vault's corridor, where its two door slabs had met; the sliding doors are ours now, so it goes
+var _vault_erased := false
+func _vault_doorways() -> void:
+	if _vault_erased:
+		return
+	_vault_erased = true
+	var VO: Dictionary = L.consts.VAULT_O
+	var O := Vector3(float(VO.x), -60.0, float(VO.z))
+	for d in VaultDress.DOORWAYS:
+		var sx := signf(float(d[0]))
+		ERASE["vault"].append(AABB(O + Vector3(minf(sx * 1.5, sx * 2.5), -0.05, float(d[1]) - 0.45), Vector3(1.0, 3.8, 0.9)))
+	# (build 41) in the reclamation hall: a pipe hung in the air at head height between two tanks, touching nothing,
+	# with nothing to stop you walking into it; and a bare slab beside the engineer's door, black on one phone, brown
+	# on another, part of nothing
+	ERASE["vault"].append(AABB(O + Vector3(12.6, 1.25, 40.4), Vector3(0.8, 0.75, 9.2)))
+	ERASE["vault"].append(AABB(O + Vector3(19.6, -0.05, 45.1), Vector3(2.8, 2.25, 1.8)))
+	# ("signs being covered by lockers": the HAVEN FOR TOMORROW poster in the west hall had a locker stood against
+	# its lower half, an open box of four sides with no back, pushed into the corner)
+	ERASE["vault"].append(AABB(O + Vector3(-25.92, -0.05, 9.02), Vector3(1.05, 2.15, 0.76)))
+
+# (build 41: "glow fungus still stays after picking it up, make it look like a fungus, not a cylinder") the old map
+# drew each patch of glow fungus as a green glowing capsule of its own, which stayed when the fungus was picked; ours
+# is the fungus now, so the capsules go
+var _world_erased := false
+func _world_erase() -> void:
+	if _world_erased:
+		return
+	_world_erased = true
+	if not ERASE.has("world"):
+		ERASE["world"] = []
+	var w0 = _json("res://data/world.json")
+	for p in (w0.get("pickups", []) if w0 is Dictionary else []):
+		if String(p.get("item", "")) == "glow_fungus" and p.has("y"):
+			ERASE["world"].append(AABB(Vector3(float(p.x) - 0.35, float(p.y) - 0.15, float(p.z) - 0.35), Vector3(0.7, 0.75, 0.7)))
 
 var solids_orig := 0     # build 34: how many of region.solids came with the old map (the rest are added by the game)
 
@@ -672,6 +707,10 @@ var solids_orig := 0     # build 34: how many of region.solids came with the old
 func load_area(a: String) -> void:
 	area = a
 	region = _json(dir() + "region.json")
+	if a == "vault":
+		_vault_doorways()
+	if a == "world":
+		_world_erase()
 	# (build 34) the old game's posts where each person stood (sky to ground, 0.6 m across) went on standing after
 	# they'd walked off: invisible pillars, like the one by Officer Dunn in the vault. People have bodies of their own
 	var npc_at: Array = region.get("npcs", []).map(func(n): return Vector2(float(n.x), float(n.z)))
@@ -963,6 +1002,36 @@ func current_objective() -> Dictionary:
 		return {}
 	return {"q": q, "title": String(qdef(q).t), "text": stage_text(String(q))}
 
+# the thing a quest wants within reach of the place it names: the nearest to you of the glinting points round it
+var _qthing := ["", 0, Vector3.INF]
+func _quest_thing(key: String, c: Vector3, r: float) -> Vector3:
+	var now := Time.get_ticks_msec()
+	if String(_qthing[0]) == key and now - int(_qthing[1]) < 1000:
+		return _qthing[2]
+	var best := Vector3.INF
+	var objs = main.get("objects") if main else null
+	if objs != null and player != null:
+		var pp: Vector3 = player.global_position
+		var bd := INF
+		var k0x := floori((c.x - r - x0) / objs.CH)
+		var k1x := floori((c.x + r - x0) / objs.CH)
+		var k0z := floori((c.z - r - z0) / objs.CH)
+		var k1z := floori((c.z + r - z0) / objs.CH)
+		for kx in range(k0x, k1x + 1):
+			for kz in range(k0z, k1z + 1):
+				for ob in objs.grid.get(str(kx) + "_" + str(kz), []):
+					if not QuestGlint.wanted(ob):
+						continue
+					var at := Vector3(float(ob.x), float(ob.y) if ob.has("y") else height(float(ob.x), float(ob.z)), float(ob.z))
+					if Vector2(at.x - c.x, at.z - c.z).length() > r:
+						continue
+					var dd := Vector2(at.x - pp.x, at.z - pp.z).length()
+					if dd < bd:
+						bd = dd
+						best = at
+	_qthing = [key, now, best]
+	return best
+
 # where the tracked quest points: a stage's own spot (a function of the game) or the place it names
 func quest_target() -> Variant:
 	var o := current_objective()
@@ -977,6 +1046,18 @@ func quest_target() -> Variant:
 	if p is Dictionary and p.has("x") and p.has("z"):
 		var x := float(p.x)
 		var z := float(p.z)
+		var ty := INF
+		if p.has("y"):
+			ty = float(p.y)
+		# (build 41: "quest markers do not appear to match where the item is") a stage that names a whole place
+		# pointed at the middle of it; when something there is what the quest wants (it glints), point at that
+		if not st.has("pos") and area == String(p.get("area", "world")):
+			var hit := _quest_thing(String(o.q) + str(stage(o.q)), Vector3(x, 0, z), float(p.get("r", 40.0)) + 30.0)
+			if hit != Vector3.INF:
+				x = hit.x
+				z = hit.z
+				ty = hit.y
+				return Vector3(x, ty, z)
 		# a target inside a building: on the street, point at its front door; inside, at the way out
 		var ci := cell_at(x, z)
 		if area == "world" and ci >= 0 and CELLS[ci].get("out"):
@@ -987,7 +1068,7 @@ func quest_target() -> Variant:
 			if mine >= 0 and ci != mine:
 				x = float(CELLS[mine].ox)
 				z = float(CELLS[mine].oz) + float(CELLS[mine].D2) / 2.0 - 1.3
-		return Vector3(x, height(x, z), z)
+		return Vector3(x, ty if ty != INF and ci < 0 else height(x, z), z)
 	return null
 
 # where the current objective really is (build 26, for DEV's "to quest marker"): {area, x, z}, not the door the marker

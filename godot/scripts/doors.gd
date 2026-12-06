@@ -316,7 +316,13 @@ static func cut_mesh(m: MeshInstance3D, boxes: Array, keep_floor := false) -> in
 			# (the floor under it stays)
 			var floor_tri := false
 			for b in (boxes if keep_floor else []):
-				var fy: float = (b as AABB).position.y + 0.05
+				var fb := b as AABB
+				var fy: float = fb.position.y + 0.05
+				# (build 41: the floor under that box, not every triangle in the world lower than some box anywhere)
+				var cx := (gv[i0].x + gv[i1].x + gv[i2].x) / 3.0
+				var cz := (gv[i0].z + gv[i1].z + gv[i2].z) / 3.0
+				if cx < fb.position.x - 0.1 or cz < fb.position.z - 0.1 or cx > fb.end.x + 0.1 or cz > fb.end.z + 0.1:
+					continue
 				if gv[i0].y < fy and gv[i1].y < fy and gv[i2].y < fy:
 					floor_tri = true
 			for b in boxes:

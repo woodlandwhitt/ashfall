@@ -495,6 +495,8 @@ func reload() -> void:
 	Sfx.play("k_draw", -4.0)
 
 const SND := {"energy": "carbine"}
+const BLADES := ["combat_knife", "machete", "buzzsaw", "ripper"]
+var melee_landed := false
 func fire() -> void:
 	if fire_cd > 0.0 or reload_t > 0.0 or Game.hp <= 0:
 		return
@@ -515,8 +517,14 @@ func fire() -> void:
 	if kind == "melee":
 		fire_cd = cd
 		vm.shoot()
-		Sfx.play("k_slice", -2.0, randf_range(0.9, 1.1))
+		# (build 41: "when punching, it makes a knife sound") a blade slices the air; a fist or a club swooshes, and
+		# lands with a thud
+		var blade := Game.weapon in BLADES
+		Sfx.play("k_slice" if blade else "k_swoosh", -2.0 if blade else -6.0, randf_range(0.9, 1.1))
+		melee_landed = false
 		_ray(weapon_damage(), float(it.get("range", 2.6)), 0.0, false)
+		if melee_landed and not blade:
+			Sfx.play("p_hit%d" % (1 + randi() % 4), -3.0, randf_range(0.8, 0.95))
 		return
 	if Game.mag <= 0:
 		fire_cd = 0.3
@@ -556,7 +564,7 @@ func shot_fx(kind: String) -> void:
 	var it := Game.item(Game.weapon)
 	vm.shoot()
 	if kind == "melee":
-		Sfx.play("k_slice", -2.0, randf_range(0.9, 1.1))
+		Sfx.play("k_slice" if Game.weapon in BLADES else "k_swoosh", -2.0 if Game.weapon in BLADES else -6.0, randf_range(0.9, 1.1))
 		return
 	recoil = clampf(float(it.get("dmg", 15)) / 25.0, 0.6, 2.0)
 	var quiet: bool = it.get("quiet", false)
@@ -610,6 +618,7 @@ func _ray(dmg: float, rng: float, spread: float, energy: bool) -> void:
 			var ion := float(it.get("ion", 1.0)) if machine else 1.0
 			if round_kind != "":
 				ion *= Ammo.mult("x_" + round_kind, machine)
+			melee_landed = true
 			c.hit(dmg * ion * randf_range(0.9, 1.1) * (2.0 if crit else 1.0) * ((2.25 if Game.perks.has("sniper") else 1.5) if head else 1.0), hit.position, dir)
 			_stranger(c)
 			if it.has("burn") and c.get("bleed") != null and c.get("dead") == false:

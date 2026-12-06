@@ -370,6 +370,20 @@ func _find_signs(top: Node, floor_y: float) -> void:
 		var g := r.grow_individual(1.1 if ab.size.x <= ab.size.z else 0.0, 1.1 if ab.size.x > ab.size.z else 0.0, 1.1 if ab.size.x <= ab.size.z else 0.0, 1.1 if ab.size.x > ab.size.z else 0.0)
 		keep_clear.append(g)
 		signs.append(g)
+		# (build 41: "signs being covered by lockers") an old piece standing in front of it, taller than a table, is
+		# taken away
+		for c2 in top.find_children("*", "MeshInstance3D", true, false):
+			var o2 := c2 as MeshInstance3D
+			var nm2 := String(o2.name)
+			if o2 == mi or not (nm2.begins_with("s_") or nm2.begins_with("b_")) or not o2.visible or not o2.is_inside_tree():
+				continue
+			var ob: AABB = o2.global_transform * o2.get_aabb()
+			if ob.size.y < 0.9 or ob.size.y > 2.6 or ob.size.x > 2.6 or ob.size.z > 2.6 or absf(ob.position.y - floor_y) > 0.4:
+				continue
+			if not g.intersects(Rect2(ob.position.x, ob.position.z, ob.size.x, ob.size.z).grow(-0.05)) or ob.end.y < ab.position.y + 0.1:
+				continue
+			_drop_old(o2, ob)
+			untangled.append(nm2 + " (before a sign)")
 
 # ---------------------------------------------------------------- placement checks
 func _footprint(id: String, pos: Vector2, yaw: float, pad := 0.05) -> Rect2:
@@ -830,25 +844,29 @@ func _untangle(top: Node) -> void:
 			kept.append(e)
 			continue
 		var mi: MeshInstance3D = e[0]
-		mi.visible = false
-		untangled.append(String(mi.name))
-		# its solid: a box shape standing where it stood
-		var q := PhysicsShapeQueryParameters3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = ab.size * 0.6
-		q.shape = bs
-		q.transform = Transform3D(Basis(), ab.get_center())
-		q.collision_mask = 1
-		for h in space.intersect_shape(q, 8):
-			var co := h.collider as CollisionObject3D
-			if co == null or not (co is StaticBody3D):
-				continue
-			var ow := co.shape_owner_get_owner(co.shape_find_owner(int(h.shape))) as CollisionShape3D
-			if ow == null or not (ow.shape is BoxShape3D):
-				continue
-			var sz: Vector3 = (ow.shape as BoxShape3D).size
-			if ab.grow(0.1).has_point(ow.global_position) and sz.x < ab.size.x + 0.3 and sz.z < ab.size.z + 0.3 and sz.y < ab.size.y + 0.3:
-				ow.set_deferred("disabled", true)
+		_drop_old(mi, ab)
+
+# (a piece of the old map's taken away: hidden, and its solid with it)
+func _drop_old(mi: MeshInstance3D, ab: AABB) -> void:
+	mi.visible = false
+	untangled.append(String(mi.name))
+	# its solid: a box shape standing where it stood
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = ab.size * 0.6
+	q.shape = bs
+	q.transform = Transform3D(Basis(), ab.get_center())
+	q.collision_mask = 1
+	for h in space.intersect_shape(q, 8):
+		var co := h.collider as CollisionObject3D
+		if co == null or not (co is StaticBody3D):
+			continue
+		var ow := co.shape_owner_get_owner(co.shape_find_owner(int(h.shape))) as CollisionShape3D
+		if ow == null or not (ow.shape is BoxShape3D):
+			continue
+		var sz: Vector3 = (ow.shape as BoxShape3D).size
+		if ab.grow(0.1).has_point(ow.global_position) and sz.x < ab.size.x + 0.3 and sz.z < ab.size.z + 0.3 and sz.y < ab.size.y + 0.3:
+			ow.set_deferred("disabled", true)
 
 func _prop_key(h: Dictionary) -> String:
 	var co := h.collider as CollisionObject3D

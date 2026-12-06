@@ -244,7 +244,7 @@ func _ready() -> void:
 				pause_panel.visible = true)], ["Settings", _open_settings],
 		["Developer", func(): toggle_pause(); toggle_dev()], ["Forge mode", func(): toggle_pause(); Game.main.forge.toggle()],
 		["Main menu", func(): toggle_pause(); screens.open_title()]])
-	settings_panel = _center_panel("Settings", [["Graphics", _open_gfx], ["Camera: first / third person", func(): Game.player.toggle_view(); _settings_labels()],
+	settings_panel = _center_panel("Settings", [["Graphics", _open_gfx], ["Difficulty", func(): Difficulty.set_level((Difficulty.level() + 1) % Difficulty.NAMES.size()); _settings_labels()], ["Camera: first / third person", func(): Game.player.toggle_view(); _settings_labels()],
 		["DEV button on screen", func(): _flip_setting("dev")], ["FORGE button on screen", func(): _flip_setting("forge")], ["Back", func(): settings_panel.visible = false; pause_panel.visible = true]])
 	settings_panel.offset_top = -260
 	settings_panel.offset_bottom = 260
@@ -660,6 +660,9 @@ func _settings_labels() -> void:
 	var g := _panel_button(settings_panel, "Graphics")
 	if g and Game.main:
 		g.text = "Graphics: " + Quality.label(Game.main.quality) + "  (more)"
+	var df := _panel_button(settings_panel, "Difficulty")
+	if df:
+		df.text = "Difficulty: " + Difficulty.name() + "  (tap to change)"
 	var c := _panel_button(settings_panel, "Camera")
 	if c and Game.player:
 		c.text = "Camera: " + ("third person" if Game.player.tp and Game.player.tp.on else "first person")
@@ -972,8 +975,24 @@ class Compass extends Control:
 			var a := fposmod(atan2(to.x, -to.z), TAU)
 			var dx := wrapf(a - heading, -PI, PI)
 			var x := w * 0.5 + clampf(dx / 1.2, -1.0, 1.0) * w * 0.5
-			draw_colored_polygon(PackedVector2Array([Vector2(x, 4), Vector2(x - 6, -4), Vector2(x + 6, -4)]), Color(1.0, 0.55, 0.2))
-			draw_string(f, Vector2(x - 20, 50), str(roundi(Vector2(to.x, to.z).length())) + "m", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.7, 0.4))
+			# (build 41: "make it more accurate on the compass") a fine line through the whole strip at the exact bearing,
+			# the pointer above it; off the strip, an arrow at the edge the way to turn. Under it how far, and whether
+			# it's above you or below (a floor up, a cellar, a ledge)
+			var flat := Vector2(to.x, to.z).length()
+			var col := Color(1.0, 0.55, 0.2)
+			if absf(dx) < 1.2:
+				draw_line(Vector2(x, 0), Vector2(x, size.y), Color(1.0, 0.6, 0.25, 0.9), 2.0)
+				draw_colored_polygon(PackedVector2Array([Vector2(x, 7), Vector2(x - 7, -3), Vector2(x + 7, -3)]), col)
+			else:
+				var ex := 8.0 if dx < 0.0 else w - 8.0
+				var sg := -1.0 if dx < 0.0 else 1.0
+				draw_colored_polygon(PackedVector2Array([Vector2(ex + sg * 6, 17), Vector2(ex - sg * 4, 9), Vector2(ex - sg * 4, 25)]), col)
+				x = ex
+			var label := "here" if flat < 3.0 else str(roundi(flat)) + "m"
+			var dy: float = to.y
+			if absf(dy) > 3.0 and flat < 60.0:
+				label += ("  ▲" if dy > 0.0 else "  ▼") + str(roundi(absf(dy))) + "m"
+			draw_string(f, Vector2(clampf(x - 20, 0, w - 70), 50), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.7, 0.4))
 
 # ---------------------------------------------------------------- touch controls: stick on the left, look anywhere else
 class TouchPad extends Control:

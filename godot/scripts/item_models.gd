@@ -212,8 +212,27 @@ static func build(id: String) -> Node3D:
 			_mesh(root, _box(Vector3(0.2, 0.26, 0.1)), Vector3(0, 0.13, 0), _m("jerry", {"base": Color(0.55, 0.14, 0.1), "metal": 0.5, "rough": 0.5, "rust": 0.7}))
 			_mesh(root, _cyl(0.018, 0.04), Vector3(0.06, 0.28, 0), _m("jerry", {}))
 		"glow_fungus":
-			for i in 4:
-				_mesh(root, _sph(0.025 + rng.randf() * 0.015, 0.03), Vector3(rng.randf_range(-0.04, 0.04), 0.02 + rng.randf() * 0.02, rng.randf_range(-0.04, 0.04)), _m("fungus", {"base": Color(0.5, 0.85, 0.4), "rough": 0.6, "rust": 0.0, "glow": Color(0.2, 0.7, 0.2)}))
+			# (build 41: "make it look like a fungus, not a cylinder") a clump of glowing caps on pale stalks, the
+			# tallest in the middle, out of a pad of dark moss
+			_mesh(root, _sph(0.075, 0.03), Vector3(0, 0.008, 0), _m("fungus_moss", {"base": Color(0.16, 0.2, 0.1), "rough": 0.95, "rust": 0.0}))
+			for i in 6:
+				var a := i * TAU / 6.0 + rng.randf() * 0.6
+				var rr := 0.0 if i == 0 else 0.025 + rng.randf() * 0.035
+				var hh := (0.09 if i == 0 else 0.035 + rng.randf() * 0.04)
+				var cr := (0.032 if i == 0 else 0.016 + rng.randf() * 0.012)
+				var at := Vector3(cos(a) * rr, 0, sin(a) * rr)
+				var lean := Vector3(sin(a) * rr * 4.0, 0, -cos(a) * rr * 4.0)
+				var stalk := _mesh(root, _cyl(cr * 0.22, hh, cr * 0.17, 8), at + Vector3(0, hh * 0.5, 0), _m("fungus_stalk", {"base": Color(0.72, 0.78, 0.62), "rough": 0.7, "rust": 0.0, "glow": Color(0.08, 0.2, 0.06)}), lean)
+				var cap := SphereMesh.new()
+				cap.radius = cr
+				cap.height = cr * 0.9
+				cap.is_hemisphere = true
+				cap.radial_segments = 14
+				cap.rings = 5
+				var top := at + stalk.basis * Vector3(0, hh * 0.5, 0) + Vector3(0, hh * 0.5, 0)
+				_mesh(root, cap, top - Vector3(0, cr * 0.05, 0), _m("fungus", {"base": Color(0.45, 0.9, 0.35), "rough": 0.5, "rust": 0.0, "glow": Color(0.25, 0.85, 0.2)}), lean)
+				# the gills under the cap, brighter
+				_mesh(root, _cyl(cr * 0.95, 0.003, cr * 0.95, 12), top - Vector3(0, cr * 0.04, 0), _m("fungus_gill", {"base": Color(0.7, 1.0, 0.5), "rough": 0.6, "rust": 0.0, "glow": Color(0.5, 1.0, 0.35)}), lean)
 		"spur_chip", "medal":
 			_mesh(root, _cyl(0.022, 0.006, -1.0, 18), Vector3(0, 0.003, 0), _m("coin" + id, {"base": Color(0.82, 0.82, 0.85) if id == "spur_chip" else Color(0.85, 0.65, 0.25), "metal": 0.95, "rough": 0.25, "rust": 0.15}))
 		"bobby_pin":

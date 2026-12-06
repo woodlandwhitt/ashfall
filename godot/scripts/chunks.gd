@@ -474,6 +474,10 @@ func _build(k: String, ps: PackedScene) -> void:
 			on_vis.call_deferred(k)
 		if files.has(k):
 			vis_q.append([root, "", "block", k])
+	if Game.area == "world":
+		Game._world_erase()
+	elif Game.area == "vault":
+		Game._vault_doorways()
 	var er: Array = Game.ERASE.get(Game.area, [])
 	if ps and not er.is_empty():
 		for mi in root.find_children("*", "MeshInstance3D", true, false):

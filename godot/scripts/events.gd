@@ -175,6 +175,11 @@ func _npc(id: String, x: float, z: float):
 func _enemy(type: String, x: float, z: float, hostile: bool):
 	if not Game.region.etypes.has(type):
 		type = "raider"
+	# (build 41) the wild sends what suits your level
+	if hostile and not " ".join(OS.get_cmdline_user_args()).contains("lineup"):
+		var gt := Difficulty.gate(type)
+		if gt != "":
+			type = gt
 	var e = preload("res://scripts/enemy.gd").new()
 	main.add_child(e)
 	amb_n += 1

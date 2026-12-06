@@ -66,8 +66,7 @@ func _ready() -> void:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.vertex_color_use_as_albedo = true
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		GunFX.soften(m)
-		q.material = m
+		q.material = GunFX.softmat(m)
 		tr.mesh = q
 		var g := Gradient.new()
 		g.set_color(0, Color(1.0, 0.8, 0.4, 0.9))
@@ -541,9 +540,8 @@ class Cloud extends Node3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.vertex_color_use_as_albedo = true
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if kind != "smoke" else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		GunFX.soften(m)
-		m.albedo_texture = FireFX._tex(false)
-		q.material = m
+		m.albedo_texture = GunFX._soft()
+		q.material = GunFX.softmat(m)
 		parts.mesh = q
 		var g := Gradient.new()
 		g.set_color(0, Color(col.r, col.g, col.b, 0.0))

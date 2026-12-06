@@ -70,7 +70,7 @@ func spawn_chunk(key: String) -> void:
 			continue
 		# the thing itself: a tin, a bottle, a syringe, the gun...
 		var mi := ItemModels.build(String(o.item))
-		mi.scale = Vector3.ONE * (1.25 if int(o.get("qty", 1)) == 1 else 1.4)
+		mi.scale = Vector3.ONE * (1.25 if int(o.get("qty", 1)) == 1 else 1.4) * (1.6 if String(o.item) == "glow_fungus" else 1.0)
 		if o.has("glow"):
 			var gl := OmniLight3D.new()
 			gl.light_color = Color.hex(int(o.glow) << 8 | 0xff)
@@ -744,6 +744,10 @@ func _board() -> void:
 	var list: Array = Game.L.get("bounties", [])
 	if list.is_empty():
 		return
+	# (build 41) only bounties on what's out there at your level
+	var fit: Array = list.filter(func(x): return Difficulty.gate(String(x[0])) == String(x[0]))
+	if not fit.is_empty():
+		list = fit
 	var b: Array = list[randi() % list.size()]
 	var type := String(b[0])
 	var pay := roundi(float(b[2]) * (1.0 + Game.level * 0.06))

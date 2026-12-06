@@ -101,13 +101,69 @@ static func _hole() -> Texture2D:
 # dithered instead: its alpha decides how many of its pixels draw, which every GPU does the same way, and the 2x MSAA
 # smooths the dither. Additive sprites (flashes, sparks, flames) keep their blend
 static func soften(m: BaseMaterial3D) -> void:
-	if m.blend_mode == BaseMaterial3D.BLEND_MODE_ADD:
-		return
-	if OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--hashfx"):
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
-		m.alpha_hash_scale = 1.4
+	# (build 41) no longer dithered: the hash made the smoke a spray of dots ("clipping in the sky"); see softmat
+	pass
 
-static func _mat(key: String, tex: Texture2D, add: bool, col := Color.WHITE, billboard := BaseMaterial3D.BILLBOARD_PARTICLES) -> StandardMaterial3D:
+# (build 41: "fix the particles of fire and smoke, make it more realistic"; the dust and blood came out as hard discs
+# and squares on the phone, and then, dithered, as clouds of dots.) A puff is no longer a texture: its shape is worked
+# out in the shader, a soft round falloff broken by noise that drifts as it rises, so there's no texture format for a
+# phone to get wrong. Smoke, dust and blood are lit (dark at night, not glowing white over the lamps); flame is
+# added light. (shape 0 a puff, 1 a tongue of flame)
+const PUFF := """
+shader_type spatial;
+render_mode BLEND, depth_draw_never, cull_disabled, shadows_disabled LIT;
+#include "res://scripts/noise.gdshaderinc"
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float shape = 0.0;
+uniform float wisp = 0.5;
+varying vec3 seed;
+void vertex() {
+	mat4 mw = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);
+	mw = mw * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mw;
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	seed = MODEL_MATRIX[3].xyz * 0.7 + vec3(INSTANCE_CUSTOM.x * 3.1);
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float a;
+	if (shape < 0.5) {
+		float n = gn(q * 1.7 + seed.xz) * 0.6 + gn(q * 3.9 - seed.zy) * 0.4;
+		float d = length(q) + (n - 0.5) * wisp;
+		a = clamp(1.0 - d, 0.0, 1.0);
+		a = a * a * (3.0 - 2.0 * a);
+	} else {
+		// a tongue: wide at the bottom, licking up to a point, its edge torn
+		vec2 f = vec2(q.x / (1.05 - (q.y * 0.5 + 0.5) * 0.85), q.y);
+		float n = gn(vec2(q.x * 2.3, q.y * 1.5 - TIME * 2.2) + seed.xy);
+		float d = length(vec2(f.x, max(0.0, -f.y) * 1.4 + max(0.0, f.y) * 0.75)) + (n - 0.5) * 0.55;
+		a = clamp(1.0 - d, 0.0, 1.0);
+		a *= a;
+	}
+	ALBEDO = COLOR.rgb * tint.rgb * (shape > 0.5 ? 1.8 : 1.0);
+	ALPHA = a * COLOR.a * tint.a;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}
+"""
+static var _puff_sh := {}
+static func softmat(m: BaseMaterial3D) -> Material:
+	var add := m.blend_mode == BaseMaterial3D.BLEND_MODE_ADD
+	if m.billboard_mode != BaseMaterial3D.BILLBOARD_PARTICLES:
+		return m
+	var key := "add" if add else "mix"
+	if not _puff_sh.has(key):
+		var sh := Shader.new()
+		sh.code = PUFF.replace("BLEND", "blend_add" if add else "blend_mix").replace(" LIT", ", unshaded" if add else "")
+		_puff_sh[key] = sh
+	var sm := ShaderMaterial.new()
+	sm.shader = _puff_sh[key]
+	sm.set_shader_parameter("tint", m.albedo_color)
+	sm.set_shader_parameter("shape", 1.0 if add and m.albedo_texture != null and m.albedo_texture != _soft() else 0.0)
+	return sm
+
+static func _mat(key: String, tex: Texture2D, add: bool, col := Color.WHITE, billboard := BaseMaterial3D.BILLBOARD_PARTICLES) -> Material:
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
@@ -122,9 +178,8 @@ static func _mat(key: String, tex: Texture2D, add: bool, col := Color.WHITE, bil
 	m.billboard_keep_scale = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.no_depth_test = false
-	soften(m)
-	_mats[key] = m
-	return m
+	_mats[key] = softmat(m) if tex == _soft() else m
+	return _mats[key]
 
 # ---------------------------------------------------------------- particles
 static func _burst(parent: Node, at: Vector3, dir: Vector3, n: int, life: float, v: Vector2, spread: float, grav: Vector3,

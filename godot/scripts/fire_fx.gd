@@ -103,7 +103,7 @@ static func _tex(flame: bool) -> Texture2D:
 		smoke_tex = tx
 	return tx
 
-func _mat(flame: bool, additive: bool) -> StandardMaterial3D:
+func _mat(flame: bool, additive: bool) -> Material:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -113,8 +113,7 @@ func _mat(flame: bool, additive: bool) -> StandardMaterial3D:
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = _tex(flame)
 	m.disable_receive_shadows = true
-	GunFX.soften(m)
-	return m
+	return GunFX.softmat(m)
 
 func _ramp(stops: Array) -> Gradient:
 	var g := Gradient.new()
@@ -146,7 +145,8 @@ func _parts(n: int, life: float, quad: Vector2, flame: bool, additive: bool) -> 
 func _ready() -> void:
 	var s := size
 	# the flames: many, short-lived, rising and narrowing, yellow to orange to deep red
-	var fl := _parts(int(26 * s), 0.75, Vector2(0.32, 0.5) * s, true, true)
+	# (build 41) fewer and bigger: each one a torn tongue of flame drawn in the shader, not a blob of texture
+	var fl := _parts(int(14 * s) + 2, 0.7, Vector2(0.42, 0.72) * s, true, true)
 	fl.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	fl.emission_sphere_radius = 0.16 * s
 	fl.direction = Vector3.UP
@@ -159,7 +159,7 @@ func _ready() -> void:
 	fl.scale_amount_curve = _curve(0.7, 1.0, 0.15)
 	fl.color_ramp = _ramp([[0.0, Color(1.0, 0.85, 0.5, 0.0)], [0.12, Color(1.0, 0.78, 0.38, 0.85)], [0.45, Color(1.0, 0.42, 0.08, 0.65)], [0.8, Color(0.6, 0.12, 0.03, 0.25)], [1.0, Color(0.2, 0.05, 0.02, 0.0)]])
 	# the white-hot core low in the fire
-	var core := _parts(int(10 * s), 0.4, Vector2(0.24, 0.3) * s, true, true)
+	var core := _parts(int(5 * s) + 1, 0.4, Vector2(0.3, 0.36) * s, true, true)
 	core.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	core.emission_sphere_radius = 0.1 * s
 	core.direction = Vector3.UP
@@ -168,7 +168,7 @@ func _ready() -> void:
 	core.color_ramp = _ramp([[0.0, Color(1.0, 0.95, 0.75, 0.0)], [0.2, Color(1.0, 0.92, 0.65, 0.9)], [1.0, Color(1.0, 0.6, 0.2, 0.0)]])
 	# smoke: slow, spreading, drifting downwind, fading out high up
 	if get_meta("smoke", true):
-		var sm := _parts(int(9 * s), 3.6, Vector2(0.7, 0.7) * s, false, false)
+		var sm := _parts(int(7 * s) + 1, 4.0, Vector2(0.9, 0.9) * s, false, false)
 		sm.position.y = 0.55 * s
 		sm.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 		sm.emission_sphere_radius = 0.12 * s

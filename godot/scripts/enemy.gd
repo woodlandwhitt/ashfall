@@ -8,6 +8,7 @@ var hp := 40.0
 var hp_max := 40.0
 var model: Node3D
 var rig: Rig
+var calm := 1.0             # (build 41) how far off it notices you, of its kind's usual (dozing ones near the vault)
 var fap: AnimationPlayer     # (build 40) an animated animal's own animations (Fauna)
 var agent: NavigationAgent3D
 var home := Vector3.ZERO
@@ -108,6 +109,10 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 	speed = (float(td.speed) if td.get("speed") != null else 3.2) * (1.0 if quad else 0.85)
 	speed = clampf(speed, 2.2, 6.5)
 	dmg = float(td.dmg) if td.get("dmg") != null else 8.0
+	# (build 41) the difficulty, and your level: how much it takes, how hard it hits
+	hp_max *= Difficulty.hp_mul()
+	hp = hp_max
+	dmg *= Difficulty.dmg_mul()
 	hostile = bool(d.get("hostile", true))
 	eid = String(d.get("id", "")) if d.get("id") != null else ""
 	group = String(d.get("group", "")) if d.get("group") != null else ""
@@ -284,7 +289,7 @@ func _fly(d: float) -> void:
 		fly_a = randf() * TAU
 		global_position = home + Vector3.UP * randf_range(9.0, 14.0)
 		collision_mask = 0
-	if hostile and state != "chase" and dist < float(Game.DB.enemies.get(type, {}).get("detect", 42)) and stun <= 0.0:
+	if hostile and state != "chase" and dist < float(Game.DB.enemies.get(type, {}).get("detect", 42)) * calm and stun <= 0.0:
 		state = "chase"
 		voice("alert", 2.0)
 	var want := Vector3.ZERO
@@ -363,6 +368,7 @@ func _twist_setup() -> void:
 func hit(amount: float, at: Vector3, dir: Vector3) -> void:
 	if dead:
 		return
+	calm = 1.0
 	if Game.dev.onehit:
 		amount = maxf(amount, hp + 1.0)
 	hp -= amount
@@ -438,6 +444,11 @@ func die(dir: Vector3) -> void:
 		for e in Game.main.enemies:
 			if e != self and is_instance_valid(e):
 				e._morale_hit(global_position)
+	# (build 41) a body bleeds out where it falls
+	if Game.main and not def.get("robot", false) and not type in MACHINES:
+		Game.main.blood(global_position + Vector3.UP * 0.9, dir if dir.length() > 0.1 else Vector3.UP, true)
+		var gp := global_position
+		get_tree().create_timer(0.8).timeout.connect(func(): if Game.main: Game.main.splat(gp + Vector3.UP * 0.3, 1.6, true))
 	if Game.perks.has("bloody_mess") and Game.main and not def.get("robot", false):
 		for i in 4:
 			Game.main.blood(global_position + Vector3(randf() - 0.5, 0.6 + randf(), randf() - 0.5), Vector3(randf() - 0.5, 0.8, randf() - 0.5).normalized())
@@ -721,9 +732,34 @@ func _physics_process(d: float) -> void:
 # Animals and brawlers come at you from different sides, circle out of reach between bites and wind up each blow
 # (step back and it misses). Gunmen keep a working distance, strafe while they shoot in bursts, back off when you
 # close in, duck behind cover to recover when hurt, and break and run when nearly dead.
+# (build 41: "they don't swarm you all at once") only so many come at you at a time, the nearest; the rest keep
+# off at fifteen metres or so, edging round, and come in as a place opens up
+static var _turns := {}
+static var _turns_f := -1
+func _my_turn(dist: float) -> bool:
+	var f := Engine.get_physics_frames()
+	if f - _turns_f > 15:
+		_turns_f = f
+		_turns.clear()
+		var near: Array = []
+		for e in Game.main.enemies:
+			if is_instance_valid(e) and not e.dead and e.hostile and e.state == "chase" and e.foe == null:
+				near.append([e.global_position.distance_to(Game.player.global_position), e])
+		near.sort_custom(func(a, b): return a[0] < b[0])
+		for i in near.size():
+			_turns[near[i][1].get_instance_id()] = i < Difficulty.at_once()
+	return bool(_turns.get(get_instance_id(), true)) or dist < 6.0
+
 func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 	var spd := 0.0
 	var aim := false
+	if foe == null and hostile and Game.main and not _my_turn(dist):
+		# waiting for a gap: hold off, circle, watch
+		var away := (global_position - pp)
+		away.y = 0.0
+		var hold := pp + away.normalized() * 15.0 + Vector3(-away.z, 0, away.x).normalized() * sin(t * 0.4 + slot) * 4.0
+		_face(pp, d)
+		return [_move_to(hold, speed * 0.45, d), false]
 	tac_t -= d
 	var sees := can_see(pp)
 	seen_t = seen_t + d if sees else 0.0

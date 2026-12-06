@@ -13,6 +13,9 @@ const KINDS := {
 	"hound": ["Wolf", 0.36, Color(0.22, 0.19, 0.15), Color(0.38, 0.33, 0.26), 0.55, 0.0],
 	"stalker": ["Wolf", 0.5, Color(0.13, 0.12, 0.11), Color(0.27, 0.25, 0.21), 0.35, 0.6],
 	"ox": ["Bull", 0.42, Color(0.15, 0.135, 0.12), Color(0.28, 0.25, 0.21), 0.45, 0.0],
+	# (build 41: "make them animated as well as oxen") the tusker, the wild ox gone feral and mean: the same beast,
+	# leaner, redder, scarred and mangy, with a little of the glow in its sores
+	"tusker": ["Bull", 0.38, Color(0.2, 0.11, 0.07), Color(0.34, 0.2, 0.12), 0.75, 0.25],
 }
 static var _scenes := {}
 static var _meshes := {}

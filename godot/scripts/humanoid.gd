@@ -32,6 +32,63 @@ static func anim_library() -> AnimationLibrary:
 			u2.free()
 	return _lib
 
+# (build 41: "when some enemies die, their texture swaps"; Bram Pell's clothes in "camo patches") the dust, the wear,
+# the holes and the plates painted on the clothes were placed by where each point of the mesh was - after the skeleton
+# had moved it. So the patterns swam as anyone walked, and a body lying down (its feet as low as its head) was dust from
+# head to foot: white. Each point now carries where it stands at rest (CUSTOM0), and the paint stays put on the cloth
+const REST_FMT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+static var _rest_meshes := {}
+static func _rest_of(v: PackedVector3Array) -> PackedFloat32Array:
+	var c := PackedFloat32Array()
+	c.resize(v.size() * 4)
+	for i in v.size():
+		c[i * 4] = v[i].x
+		c[i * 4 + 1] = v[i].y
+		c[i * 4 + 2] = v[i].z
+	return c
+
+static func rest_mesh(src: Mesh) -> Mesh:
+	if src == null or src.has_meta("rest"):
+		return src
+	var key := src.get_rid().get_id()
+	if _rest_meshes.has(key):
+		return _rest_meshes[key]
+	var am := ArrayMesh.new()
+	am.set_meta("rest", true)
+	var ok := src is ArrayMesh
+	if ok:
+		var sa := src as ArrayMesh
+		am.blend_shape_mode = sa.blend_shape_mode
+		for b in sa.get_blend_shape_count():
+			am.add_blend_shape(sa.get_blend_shape_name(b))
+		for si in sa.get_surface_count():
+			var arr: Array = sa.surface_get_arrays(si)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			if arr[Mesh.ARRAY_CUSTOM0] != null:
+				ok = false
+				break
+			arr[Mesh.ARRAY_CUSTOM0] = _rest_of(v)
+			var fmt := sa.surface_get_format(si)
+			am.add_surface_from_arrays(sa.surface_get_primitive_type(si), arr, sa.surface_get_blend_shape_arrays(si), {},
+				(fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | REST_FMT)
+			am.surface_set_material(si, sa.surface_get_material(si))
+			am.surface_set_name(si, sa.surface_get_name(si))
+	var out: Mesh = am if ok else src
+	_rest_meshes[key] = out
+	return out
+
+static func rest_bake(root: Node) -> void:
+	for c in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.skin == null and String(mi.skeleton) == "":
+			continue
+		var keep := []
+		for s in mi.get_surface_override_material_count():
+			keep.append(mi.get_surface_override_material(s))
+		mi.mesh = rest_mesh(mi.mesh)
+		for s in mini(keep.size(), mi.get_surface_override_material_count()):
+			mi.set_surface_override_material(s, keep[s])
+
 static func _mat(key: String, make: Callable) -> Material:
 	if not _mats.has(key):
 		_mats[key] = make.call()
@@ -241,6 +298,7 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 				m.mesh = _skin_trim(m.mesh, female)
 			m.material_override = skin_mat
 	head.free()
+	rest_bake(root)
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
 	root.add_child(ap)
@@ -647,7 +705,7 @@ varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-void vertex(){ lp = VERTEX; }
+void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	vec3 b = texture(base_tex, UV).rgb;
 	float l = dot(b, vec3(0.3, 0.59, 0.11));
@@ -681,7 +739,7 @@ varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-void vertex(){ lp = VERTEX; }
+void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	float n = vn(lp.xy * 14.0 + lp.z * 5.0) * 0.65 + vn(lp.xz * 30.0) * 0.35;
 	if (n > 0.66) { discard; }
@@ -721,7 +779,7 @@ varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-void vertex(){ lp = VERTEX; }
+void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	vec3 tx = texture(tex, UV).rgb;
 	vec3 t = tx * mix(vec3(1.0), COLOR.rgb, use_vc);
@@ -734,13 +792,15 @@ void fragment(){
 	vec3 c = t * tint.rgb;
 	float n = vn(lp.xy * 9.0 + lp.z * 3.0) * 0.6 + vn(lp.xz * 23.0) * 0.4;
 	// faded in patches
-	c = mix(c, vec3(dot(c, vec3(0.33))) * 1.08, smoothstep(0.45, 0.8, n) * 0.35 * grime);
+	// (build 41: "fix the camouflage textures") the patches were big, hard-edged and two-toned: camouflage. Now
+	// the fading is gentle, the dust a film thickening toward the boots, the stains small, soft and few
+	c = mix(c, vec3(dot(c, vec3(0.33))) * 1.05, smoothstep(0.35, 0.9, n) * 0.2 * grime);
 	// dust, heavier toward the boots
 	float low = clamp(1.0 - lp.y / 1.1, 0.0, 1.0);
-	c = mix(c, vec3(0.46, 0.39, 0.3), clamp(low * low * 0.55 + smoothstep(0.55, 0.75, vn(lp.xy * 4.0)) * 0.25, 0.0, 1.0) * grime);
+	c = mix(c, vec3(0.46, 0.39, 0.3), clamp(low * low * 0.5 + (vn(lp.xy * 11.0) - 0.5) * 0.08, 0.0, 1.0) * grime);
 	// oil and old blood
-	float st = smoothstep(0.7, 0.78, vn(lp.yz * 13.0 + 3.1));
-	c = mix(c, vec3(0.16, 0.11, 0.08), st * 0.6 * grime);
+	float st = smoothstep(0.8, 0.92, vn(lp.yz * 21.0 + 3.1));
+	c = mix(c, vec3(0.2, 0.14, 0.1), st * 0.35 * grime);
 	ALBEDO = c;
 	ROUGHNESS = 0.92;
 }"""
@@ -1128,10 +1188,11 @@ static func armour_vest(root: Node3D, rng: RandomNumberGenerator) -> void:
 			var arr: Array = body.mesh.surface_get_arrays(si)
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			arr[Mesh.ARRAY_CUSTOM0] = _rest_of(v)
 			for i in v.size():
 				v[i] += nrm[i] * 0.018
 			arr[Mesh.ARRAY_VERTEX] = v
-			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, (body.mesh.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | REST_FMT)
 		_vest_meshes[key] = am
 	if _vest_sh == null:
 		_vest_sh = Shader.new()
@@ -1142,7 +1203,7 @@ varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-void vertex(){ lp = VERTEX; }
+void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	// a vest: nothing below the belt, nothing past the shoulders
 	if (lp.y < 1.08 || abs(lp.x) > 0.21) { discard; }
@@ -1313,7 +1374,7 @@ float h(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract
 float vn(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
 		mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
-void vertex(){ lp = VERTEX; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex(){ lp = CUSTOM0.xyz; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment(){
 	float n = vn(wp * 9.0 + vec3(0.0, -TIME * 1.6 + t_off, 0.0)) * 0.6 + vn(wp * 23.0 + vec3(0.0, -TIME * 2.4, 0.0)) * 0.4;
 	ALBEDO = vec3(0.012, 0.011, 0.016) + vec3(0.02, 0.012, 0.03) * n;

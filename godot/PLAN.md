@@ -722,7 +722,30 @@ Keep every existing quest and line, then deepen them:
    Teal House for sale) and Greenreach (three glasshouses, the Root Hall, Seed Exchange, the Herbalist; quest Blight
    in the Roots; the Pump House for sale), with their people, vendors and chatter, all voiced. `--cam`, `--camrel`,
    `--bigprops`, `--b40test`.
-39. **godot-41:** carried over: real road meshes and terrain shape (washes and rock shelves in the heightmap
-   itself), the old map's towns' own props looked over one by one (the Grange Ranch corral across its road), more
-   animated models (boars, the scuttlers and the people), a stutter profile on the phone itself, the Spire's other
-   floors, a Forge tidy-up, and the WebView build retired.
+39. **godot-41:** *Status: shipped as patches (to builds 40, 39 and 38).* **Haven 12 and the photos.** **The vault:** the
+   post in the middle of every doorway is cut out; a pipe hung at head height in the reclamation hall (nothing to stop
+   you walking into it) and a bare slab by the engineer's door are gone; the locker stood against the HAVEN FOR TOMORROW
+   poster is gone, and the poster (and the camp's billboard) now says the whole of TOMORROW; the cracks between wall
+   pieces are the walls' colour, not black; ceilings sit clear of their overlays; indoors the camera's depth range is
+   short (no flicker). Things to steal sit on counters and shelves, never on the floor. **Outside:** the camp's tarp
+   and garden are off the road, the tarp is canvas (not camouflage), the gnome lives in Greenreach, and the recycler's
+   service panel is a real cabinet on a pad with its pipes and a blinking lamp. **Difficulty** (Easy, Normal, Hard,
+   Survival, in Options and Settings): the worse kinds come out as you level (a stalker comes as a hound before level 5,
+   a marauder as a raider before 4...), the wild is thinner near the vault while you're new, only a few come at you at
+   once (the rest circle at fifteen metres), and they toughen a little every level. **Bodies:** the wear, dust, stains
+   and vest painted on clothes are fixed to the cloth at rest (they swam as people moved; a body lying down turned to
+   dust from head to foot, white), and the camouflage-like patches are gentle now. **Blood:** a spray, a back-spray and
+   a mist on every hit, a pool spreading under the dead, splats on the ground. **Fire and smoke:** our own soft shader
+   (no dithered white dots in the night sky), flame tongues, fewer particles. **Sound:** a punch is a swoosh and a
+   thud, not a knife. **Voices:** a line is found whatever you're called (the sheriff's reactor line was lost when your
+   name turned up inside "Halloran"); panels, logs and consoles are read, not spoken. **Markers:** a stage that names a
+   whole place points at the thing there it wants; the compass draws a line through the exact bearing, an arrow at the
+   edge when it's behind you, and whether it's above or below. **Animals:** the snake is one skinned body on sixteen
+   bones that slithers, rears and flicks its tongue; the tusker is the animated bull, gone feral. **Glow fungus** is a
+   clump of glowing caps, and the old map's green capsules where it grows are cut out. **Collectibles:** fifteen tin
+   soldiers, one in or near every town (the whole regiment: caps and a point of Aim). `--probe`, `--near`, `--hide`,
+   `--difficulty`, `--b41test`.
+40. **godot-42:** carried over: real road meshes and terrain shape (washes and rock shelves in the heightmap
+   itself), the old map's towns' own props looked over one by one (the Grange Ranch corral across its road), boars
+   and scuttlers as animated models, a stutter profile on the phone itself (Dustwell's fires at night), the Spire's
+   other floors, a Forge tidy-up, and the WebView build retired.

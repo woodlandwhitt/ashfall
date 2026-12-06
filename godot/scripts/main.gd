@@ -129,6 +129,9 @@ func _ready() -> void:
 			if String(pr.kind) == "wagon_burnt":
 				var w: Node3D = events._wagon(float(pr.x), float(pr.z), true)
 				w.rotation.y = float(pr.get("rot", 0.0))
+		for wp in Game.STORY.get("world_points", []):
+			if String(wp.id) == "hd_panel":
+				add_child(_service_panel(float(wp.x), float(wp.z)))
 	forge = Forge.new()
 	add_child(forge)
 	# story scenery built from the forge's pieces (Coyle's camp)
@@ -349,6 +352,10 @@ func _place_stealables() -> void:
 			var q := PhysicsRayQueryParameters3D.create(Vector3(x, top, z), Vector3(x, top - 3.5, z), 1)
 			var h := space.intersect_ray(q)
 			if h.is_empty() or h.normal.y < 0.8:
+				continue
+			# (build 41: "make the loot make sense in the vault, not scattered so randomly") on a counter, a table, a
+			# shelf: never lying on the floor in the middle of a room
+			if float(h.position.y) < top - 2.2 + 0.4:
 				continue
 			# not inside a closed building's shell (traders stand at their doors; the room behind is its own interior)
 			var up := space.intersect_ray(PhysicsRayQueryParameters3D.create(h.position + Vector3.UP * 0.3, h.position + Vector3.UP * 12.0, 1))
@@ -636,12 +643,21 @@ func _spawn_one(it: Array) -> void:
 			var d: Dictionary = Game.region.enemies[i]
 			if live_enemy.has(i) or Game.dead.has(str(i)) or Game.killed.has(String(d.get("id", "-"))) or not Game.spawn_allowed(d):
 				return
+			# (build 41) the difficulty: thinner near the vault while you're new, and the worse kinds later
+			if Difficulty.wild(d):
+				var gt := Difficulty.gate(String(d.type))
+				if gt == "":
+					return
+				if gt != String(d.type):
+					d = d.duplicate()
+					d["type"] = gt
 			if not Game.region.etypes.has(d.type) or not (ResourceLoader.exists(Game.char_path("enemy_" + d.type + ".glb")) or preload("res://scripts/enemy.gd").PEOPLE.has(String(d.type))):
 				return
 			var e = preload("res://scripts/enemy.gd").new()
 			add_child(e)
 			e.setup(d, Game.region.etypes[d.type])
 			e.idx = i
+			e.calm = Difficulty.calm(d, i)
 			enemies.append(e)
 			live_enemy[i] = e
 
@@ -1353,6 +1369,8 @@ func _test_hooks() -> void:
 		await _b39_test()
 	if args.has("b40test"):
 		await _b40_test()
+	if args.has("b41test"):
+		await _b41_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2169,6 +2187,114 @@ func _test_hooks() -> void:
 		get_viewport().get_texture().get_image().save_png(String(args.camout))
 		get_tree().quit()
 		return
+	# (build 41) --fxview[=night]: a fire, a dust strike and a blood burst in front of you, for a look at them
+	if args.has("fxview"):
+		await _wait(40)
+		var ff := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+		var fr := Vector3(cos(player.yaw), 0, -sin(player.yaw))
+		var fp: Vector3 = player.global_position + ff * 2.6
+		fp.y = Game.height(fp.x, fp.z)
+		var pit := FireFX.make_pit(1.0, "stones")
+		add_child(pit)
+		pit.global_position = fp
+		var tk := Timer.new()
+		tk.wait_time = 0.6
+		tk.autostart = true
+		add_child(tk)
+		tk.timeout.connect(func():
+			var bp: Vector3 = player.global_position + ff * 2.2 + fr * 1.1 + Vector3.UP * 1.1
+			blood(bp, ff, true)
+			GunFX.impact(self, player.global_position + ff * 2.4 - fr * 1.2 + Vector3.UP * 0.02, Vector3.UP, "dirt"))
+	# (build 41) --vaulttour=DIR: pictures down Haven 12's corridor, into its rooms and the atrium
+	var vault: VaultDress = vault_dress
+	if args.has("hide"):
+		await _wait(30)
+		for nm in String(args.hide).split(","):
+			for n in get_tree().root.find_children(nm, "Node3D", true, false):
+				(n as Node3D).visible = false
+	# (build 41) --probe=x,y,z[;x,y,z...]: every mesh whose box holds the point (world coordinates)
+	if args.has("probe"):
+		await _wait(40)
+		if args.has("near"):
+			var nv := String(args.near).split(",")
+			var np := Vector3(float(nv[0]), float(nv[1]), float(nv[2]))
+			for mi in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+				var g3 := mi as GeometryInstance3D
+				if g3.is_visible_in_tree() and g3.global_position.distance_to(np) < float(nv[3]):
+					print("NEAR ", g3.get_path(), " ", g3.get_class(), " ", g3.global_position.snappedf(0.01))
+		for ps in String(args.probe).split(";"):
+			var pv := ps.split(",")
+			var wp2 := Vector3(float(pv[0]), float(pv[1]), float(pv[2]))
+			for mi in get_tree().root.find_children("*", "VisualInstance3D", true, false):
+				var m := mi as VisualInstance3D
+				if not m.is_visible_in_tree() or m is Light3D:
+					continue
+				var bb: AABB = m.global_transform * m.get_aabb()
+				if bb.grow(0.05).has_point(wp2) and bb.size.length() < 200.0:
+					var mat = m.get_active_material(0) if m is MeshInstance3D and (m as MeshInstance3D).mesh else null
+					print("PROBE ", wp2, " ", m.get_path(), " ", m.get_class(), " ", str(bb.position.snappedf(0.01)), " ", str(bb.size.snappedf(0.01)), " ", (mat.resource_name if mat else "-"))
+	if args.has("vprobe") and vault:
+		await _wait(30)
+		for lp in [Vector3(2.6, 1.5, 28), Vector3(-2.6, 1.5, 21), Vector3(-2.6, 1.5, 10), Vector3(2.4, 1.0, 42), Vector3(-2.3, 1.2, 68)]:
+			var wp: Vector3 = vault.P(lp.x, lp.y, lp.z)
+			var names: Array = []
+			for mi in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				if not m.is_visible_in_tree() or m.mesh == null:
+					continue
+				var bb: AABB = m.global_transform * m.get_aabb()
+				if bb.grow(0.05).has_point(wp) and bb.size.length() < 40.0:
+					names.append("%s/%s %s" % [m.get_parent().name, m.name, str(bb.size.snappedf(0.01))])
+			print("VPROBE ", lp, " ", names)
+		var flat := {}
+		for n0 in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			var fb: AABB = (n0 as MeshInstance3D).global_transform * (n0 as MeshInstance3D).get_aabb() if (n0 as MeshInstance3D).mesh else AABB()
+			var ly: float = fb.position.y - vault.P(0, 0, 0).y
+			if (n0 as MeshInstance3D).mesh and fb.size.y < 0.03 and ly > -0.05 and ly < 0.06 and fb.size.x * fb.size.z > 0.3:
+				flat["%.3f-%.3f" % [ly, ly + fb.size.y]] = int(flat.get("%.3f-%.3f" % [ly, ly + fb.size.y], 0)) + 1
+		print("VFLAT ", flat)
+		for n in get_tree().root.find_children("*", "", true, false):
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh and not n.has_meta("vs"):
+				n.set_meta("vs", 1)
+				var mm := (n as MeshInstance3D).mesh
+				for si in mm.get_surface_count():
+					var sm2 = mm.surface_get_material(si)
+					if sm2 is StandardMaterial3D and sm2.albedo_texture and (sm2.albedo_texture.get_width() != sm2.albedo_texture.get_height()):
+						var bb3: AABB = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
+						print("VPOSTER ", n.name, " ", sm2.resource_name, " ", sm2.albedo_texture.get_size(), " at ", bb3.get_center() - vault.P(0, 0, 0), " ", bb3.size.snappedf(0.01))
+				var bb2: AABB = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
+				if bb2.get_center().distance_to(vault.P(-19, 1.5, 73.6)) < 4.0 and minf(bb2.size.x, bb2.size.z) < 0.12 and bb2.size.y > 0.4 and bb2.size.y < 2.5:
+					print("VSIGN ", n.name, " ", bb2.get_center() - vault.P(0, 0, 0), " ", bb2.size.snappedf(0.01))
+		for rr in [[Vector3(1.5, 1.6, 28), Vector3(10, 1.2, 28)], [Vector3(-1.5, 1.6, 10), Vector3(-10, 1.2, 10)], [Vector3(-1.5, 1.6, 44), Vector3(-10, 1.2, 44)]]:
+			var a: Vector3 = vault.P(rr[0].x, rr[0].y, rr[0].z)
+			var b: Vector3 = vault.P(rr[1].x, rr[1].y, rr[1].z)
+			var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b))
+			print("VRAY ", rr[0], " -> ", (str(h.collider) + " " + str(h.collider.get_parent()) + " at " + str(a.distance_to(h.position))) if h else "clear")
+		get_tree().quit()
+		return
+	if args.has("vaulttour") and vault:
+		hud.visible = false
+		var vc := Camera3D.new()
+		add_child(vc)
+		vc.fov = 70.0
+		var views := [["c1", Vector3(0, 1.6, 6), Vector3(0, 1.4, 30)], ["c2", Vector3(0, 1.6, 40), Vector3(0, 1.4, 70)],
+			["c3", Vector3(0, 1.6, 70), Vector3(0, 1.4, 85)], ["c4", Vector3(0, 1.6, 85), Vector3(0, 1.4, 60)],
+			["r1", Vector3(-1.5, 1.6, 21), Vector3(-10, 1.2, 21)], ["r2", Vector3(-1.5, 1.6, 44), Vector3(-10, 1.2, 44)],
+			["r3", Vector3(1.5, 1.6, 28), Vector3(10, 1.2, 28)], ["r4", Vector3(1.5, 1.6, 56), Vector3(10, 1.2, 56)],
+			["r5", Vector3(-1.5, 1.6, 68), Vector3(-10, 1.2, 70)], ["r6", Vector3(1.5, 1.6, 42), Vector3(10, 1.2, 40)],
+			["a1", Vector3(-8, 2.0, 88), Vector3(6, 1.4, 78)], ["r7", Vector3(-1.5, 1.6, 10), Vector3(-10, 1.2, 10)]]
+		for v in views:
+			player.global_position = vault.P(v[1].x, 0.2, v[1].z)
+			await _wait(15)
+			vc.global_position = vault.P(v[1].x, v[1].y, v[1].z)
+			vc.look_at(vault.P(v[2].x, v[2].y, v[2].z), Vector3.UP)
+			vc.current = true
+			await _wait(8)
+			get_viewport().get_texture().get_image().save_png(String(args.vaulttour) + "/%s.png" % v[0])
+		get_tree().quit()
+		return
+	if args.has("difficulty"):
+		Difficulty.set_level(int(args.difficulty))
 	if args.has("bigprops"):
 		var bp := String(args.bigprops).split(",")
 		var c0 := Vector2(float(bp[0]), float(bp[1]))
@@ -5311,6 +5437,12 @@ func _world() -> void:
 func cam_far(d: float) -> void:
 	if player:
 		player.cam.far = d + 60.0
+		# (build 41: "texture flickering" in Haven 12) indoors the far plane comes right in, and the near one out a
+		# little: the depth buffer's precision goes on the room, not on 900 m of nothing, and floors and their
+		# overlays stop fighting
+		if Game.interior():
+			player.cam.far = 140.0
+			player.cam.near = 0.06
 
 func set_quality(l: int) -> void:
 	quality = l
@@ -6048,9 +6180,9 @@ var speaker: Node3D = null
 var carry: Carry
 var chatter: Chatter
 
-static func voice_key(text: String) -> String:
+static func voice_key(text: String, named := true) -> String:
 	var t := text
-	if Game.player_name != "" and Game.player_name.length() > 1:
+	if named and Game.player_name != "" and Game.player_name.length() > 1:
 		t = t.replace(Game.player_name, "{name}")
 	if Game.main and Game.main._voice_re == null:
 		Game.main._voice_re = RegEx.create_from_string("[^a-z0-9]")
@@ -6058,9 +6190,21 @@ static func voice_key(text: String) -> String:
 	return re.sub(t.to_lower(), "", true).md5_text().substr(0, 16)
 
 func voice_path(text: String, who: String) -> String:
+	# (build 41: "see sheriff's line, this isn't voiced") the player's name is put back as {name} to find the line it
+	# was recorded from; but a short name turns up inside other words too ("Al" in "Halloran"), and the line was
+	# then never found. The line as it stands first, then with the name
+	var raw := "res://voice/%s/%s.ogg" % [who, voice_key(text, false)]
+	if ResourceLoader.exists(raw):
+		return raw
 	return "res://voice/%s/%s.ogg" % [who, voice_key(text)]
 
 const ANIMALS := ["biscuit", "dog", "brahmin", "mutt"]
+const MACHINES := ["hd_panel", "h7_master", "silo_log", "silo_console", "terminal"]
+static func is_machine(who: String) -> bool:
+	if who in MACHINES or who.ends_with("_panel") or who.ends_with("_console") or who.ends_with("_log") or who.ends_with("_term"):
+		return true
+	var nm := String(Game.DIALOGUE.get(who, {}).get("name", ""))
+	return nm != "" and nm == nm.to_upper() and nm.length() > 4
 func speak(text: String, who: String) -> void:
 	if voice_player == null:
 		voice_player = AudioStreamPlayer.new()
@@ -6079,6 +6223,12 @@ func speak(text: String, who: String) -> void:
 				break
 	if speaker != null and speaker.has_method("body_for") and speaker == dialog_npc:
 		speaker.body_for(text)
+	# (build 41: "the recycler service panel is voiced, fix this") a machine's screen is read, not spoken
+	if is_machine(who) or text.begins_with(">"):
+		DisplayServer.tts_stop()
+		voice_player.stop()
+		Sfx.play("k_click", -12.0, 1.4)
+		return
 	# (build 32) a dog doesn't talk: what Biscuit "says" is what she does, read, not spoken. A bark or a whine instead
 	if who in ANIMALS:
 		DisplayServer.tts_stop()
@@ -6339,8 +6489,7 @@ func _puff(pos: Vector3, normal: Vector3, col: Color, n: int, spd: float) -> voi
 	# (build 38: "mobs look like html": a shot animal's blood was square cards fading out by their alpha, which the
 	# phone drew as solid red squares.) Round, soft-edged drops, dithered on a phone
 	m.albedo_texture = GunFX._soft()
-	GunFX.soften(m)
-	q.material = m
+	q.material = GunFX.softmat(m)
 	p.mesh = q
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
@@ -6388,9 +6537,182 @@ func impact(pos: Vector3, normal: Vector3, kind := "", on: Object = null) -> voi
 		kind = "dirt" if Game.area == "world" and absf(pos.y - Game.height(pos.x, pos.z)) < 0.25 else "stone"
 	GunFX.impact(self, pos, normal, kind, on)
 
-func blood(pos: Vector3, dir: Vector3) -> void:
-	_puff(pos, -dir, Color(0.45, 0.02, 0.02, 0.95), 12, 2.5)
+# (build 41: "a huge pass of the particle spray of enemies/mobs/npcs when hit or they die; more realistic and bloody")
+# A hit throws blood out the far side the way the round went, a little back toward you, a red mist that hangs and
+# spreads, and drops that fall and spatter where they land: a splash on the ground below that stays a while (and on
+# a death, a pool spreading under the body)
+func blood(pos: Vector3, dir: Vector3, big := false) -> void:
+	var d := dir.normalized() if dir.length() > 0.01 else Vector3.UP
+	var k := 2.0 if big else 1.0
+	# the spray: droplets flung out the exit side in a cone, and a few back at you, falling hard
+	_blood_spray(pos, d, int(20 * k), 3.6, 34.0, Vector2(0.035, 0.085))
+	_blood_spray(pos, -d, int(7 * k), 1.8, 45.0, Vector2(0.03, 0.06))
+	# the mist: a few soft red clouds that bloom and sink
+	var mp := GunFX._burst(self, pos + d * 0.12, d, int(5 * k), 1.0, Vector2(0.2, 0.8), 40.0, Vector3(0, -0.5, 0), Vector2(0.25, 0.5) * sqrt(k),
+		Color(0.36, 0.025, 0.02, 0.7), Color(0.22, 0.015, 0.012, 0.0), GunFX._mat("bloodmist", GunFX._soft(), false), 2.2, 2.0)
+	mp.emitting = true
+	# where the drops land
+	for i in (3 if big else 1):
+		var off := (d * randf_range(0.3, 1.4) + Vector3(randf() - 0.5, 0, randf() - 0.5) * 0.6) * k
+		get_tree().create_timer(0.18 + i * 0.07).timeout.connect(func(): splat(pos + off, randf_range(0.5, 1.0) * (1.3 if big else 1.0)))
 	Sfx.play_at(["x_flesh0", "x_flesh1"][randi() % 2], pos, -4.0)
+
+func _blood_spray(pos: Vector3, d: Vector3, n: int, spd: float, spread: float, size: Vector2) -> void:
+	var p := GunFX._burst(self, pos, d, n, 0.9, Vector2(spd * 0.3, spd), spread, Vector3(0, -9.0, 0), size,
+		Color(0.42, 0.015, 0.015, 1.0), Color(0.25, 0.01, 0.01, 0.9), GunFX._mat("blooddrop", GunFX._soft(), false), 1.0, 0.4)
+	p.emitting = true
+
+# a splash of blood on whatever is below (a decal, so it lies over the ground and the floor alike), fading after a while
+var _splats: Array = []
+static var _splat_tex: Texture2D
+func splat(at: Vector3, size: float, pool := false) -> void:
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.4, at + Vector3.DOWN * 3.0, 1))
+	if hit.is_empty():
+		return
+	if _splat_tex == null:
+		_splat_tex = _make_splat()
+	var dc := Decal.new()
+	dc.texture_albedo = _splat_tex
+	dc.modulate = Color(0.55, 0.05, 0.04, 0.92)
+	dc.size = Vector3(size, 0.5, size)
+	dc.upper_fade = 0.2
+	dc.lower_fade = 0.2
+	dc.cull_mask = 1
+	add_child(dc)
+	dc.global_position = hit.position
+	dc.rotation.y = randf() * TAU
+	if pool:
+		dc.scale = Vector3(0.2, 1, 0.2)
+		dc.create_tween().tween_property(dc, "scale", Vector3.ONE, 2.5).set_ease(Tween.EASE_OUT)
+	_splats.append(dc)
+	if _splats.size() > 28:
+		var old = _splats.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+	var tw := dc.create_tween()
+	tw.tween_interval(40.0)
+	tw.tween_property(dc, "modulate:a", 0.0, 8.0)
+	tw.tween_callback(func():
+		_splats.erase(dc)
+		dc.queue_free())
+
+# (build 41: "the service panel is non existent. Make this happen") the recycler's service panel, out where its
+# outflow comes up from the vault: a steel cabinet on a concrete pad, its pipes going down into the ground, a vent stack
+# beside it, the vault's teal under the rust, a lamp on top that blinks amber
+func _service_panel(x: float, z: float) -> Node3D:
+	var root := Node3D.new()
+	root.name = "ServicePanel"
+	var y := Game.height(x, z)
+	for dx in [-0.7, 0.7]:
+		for dz in [-0.55, 0.55]:
+			y = minf(y, Game.height(x + dx, z + dz))
+	root.position = Vector3(x, y, z)
+	# (its face to the camp and the road, its pipes toward the vault)
+	root.rotation.y = 0.35
+	var mat := func(c: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = rough
+		m.metallic = metal
+		return m
+	var add := func(mesh: Mesh, m: Material, at: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = m
+		mi.position = at
+		mi.rotation = rot
+		root.add_child(mi)
+		return mi
+	var box := func(s: Vector3) -> BoxMesh:
+		var b := BoxMesh.new()
+		b.size = s
+		return b
+	var cyl := func(r: float, h: float) -> CylinderMesh:
+		var c := CylinderMesh.new()
+		c.top_radius = r
+		c.bottom_radius = r
+		c.height = h
+		c.radial_segments = 12
+		return c
+	var concrete: StandardMaterial3D = mat.call(Color(0.5, 0.48, 0.44), 0.95)
+	var steel: StandardMaterial3D = mat.call(Color(0.27, 0.37, 0.36), 0.55, 0.45)
+	var dark: StandardMaterial3D = mat.call(Color(0.12, 0.12, 0.12), 0.6, 0.5)
+	var rust: StandardMaterial3D = mat.call(Color(0.36, 0.2, 0.11), 0.85, 0.2)
+	var yellow: StandardMaterial3D = mat.call(Color(0.75, 0.6, 0.12), 0.7)
+	add.call(box.call(Vector3(1.7, 0.3, 1.3)), concrete, Vector3(0, 0.1, 0))
+	# the cabinet, its door, the seam and the handle, a hazard band, the louvres
+	add.call(box.call(Vector3(1.0, 1.35, 0.5)), steel, Vector3(0, 0.93, 0))
+	add.call(box.call(Vector3(0.9, 1.2, 0.03)), steel, Vector3(0, 0.95, 0.26))
+	add.call(box.call(Vector3(0.012, 1.2, 0.035)), dark, Vector3(0.0, 0.95, 0.27))
+	add.call(box.call(Vector3(0.05, 0.22, 0.05)), dark, Vector3(0.14, 0.95, 0.29))
+	add.call(box.call(Vector3(1.02, 0.08, 0.52)), yellow, Vector3(0, 0.36, 0))
+	for i in 5:
+		add.call(box.call(Vector3(0.5, 0.025, 0.03)), dark, Vector3(-0.2, 1.38 - i * 0.05, 0.28))
+	add.call(box.call(Vector3(1.08, 0.06, 0.58)), rust, Vector3(0, 1.63, 0))
+	# the plate, stencilled
+	var lb := Label3D.new()
+	lb.text = "H-12  RECYCLER\nSERVICE ACCESS"
+	lb.font_size = 26
+	lb.pixel_size = 0.0032
+	lb.modulate = Color(0.92, 0.88, 0.72)
+	lb.outline_size = 0
+	lb.shaded = true
+	lb.position = Vector3(0.02, 1.12, 0.29)
+	root.add_child(lb)
+	# the lamp on top
+	var lamp: MeshInstance3D = add.call(cyl.call(0.06, 0.1), null, Vector3(0.36, 1.71, 0.1))
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Color(1.0, 0.6, 0.15)
+	lm.emission_enabled = true
+	lm.emission = Color(1.0, 0.55, 0.1)
+	lm.emission_energy_multiplier = 2.0
+	lamp.material_override = lm
+	var tw := lamp.create_tween().set_loops()
+	tw.tween_property(lm, "emission_energy_multiplier", 0.1, 0.6)
+	tw.tween_property(lm, "emission_energy_multiplier", 2.4, 0.15)
+	# the pipes: out of the back, down into the ground; a vent stack with a cap
+	add.call(cyl.call(0.09, 0.9), rust, Vector3(-0.25, 0.75, -0.42))
+	add.call(cyl.call(0.09, 0.4), rust, Vector3(-0.25, 1.2, -0.27), Vector3(PI / 2, 0, 0))
+	add.call(cyl.call(0.07, 0.9), steel, Vector3(0.28, 0.75, -0.42))
+	add.call(cyl.call(0.07, 0.3), steel, Vector3(0.28, 1.0, -0.3), Vector3(PI / 2, 0, 0))
+	add.call(cyl.call(0.13, 2.4), steel, Vector3(0.62, 1.2, -0.38))
+	add.call(cyl.call(0.2, 0.08), dark, Vector3(0.62, 2.48, -0.38))
+	add.call(cyl.call(0.15, 0.12), rust, Vector3(0.62, 2.38, -0.38))
+	# you can't walk through it
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.2, 1.7, 1.1)
+	cs.shape = bs
+	cs.position = Vector3(0.1, 0.85, -0.1)
+	sb.add_child(cs)
+	root.add_child(sb)
+	return root
+
+static func _make_splat() -> Texture2D:
+	var n := 128
+	var im := Image.create(n, n, true, Image.FORMAT_RGBA8)
+	var nz := FastNoiseLite.new()
+	nz.frequency = 0.05
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var drops: Array = []
+	for i in 14:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.35, 0.9)
+		drops.append([Vector2(cos(a), sin(a)) * r, rng.randf_range(0.02, 0.07)])
+	for y in n:
+		for x in n:
+			var p := Vector2(x, y) / (n * 0.5) - Vector2.ONE
+			var body := 1.0 - smoothstep(0.38, 0.5, p.length() + nz.get_noise_2d(x, y) * 0.35)
+			var dr := 0.0
+			for dd in drops:
+				dr = maxf(dr, 1.0 - smoothstep(float(dd[1]) * 0.6, float(dd[1]), p.distance_to(dd[0])))
+			var a := maxf(body, dr)
+			var dark := 0.75 + 0.25 * (nz.get_noise_2d(x * 3.0, y * 3.0) * 0.5 + 0.5)
+			im.set_pixel(x, y, Color(dark, dark, dark, a))
+	im.generate_mipmaps()
+	return ImageTexture.create_from_image(im)
 
 # something is hunting you (action points come back slower)
 func in_combat() -> bool:
@@ -7811,7 +8133,9 @@ func _b34_test() -> void:
 		var nm := bm.find_children("*", "MeshInstance3D", true, false).size()
 		var has_rig := bm.find_child("legL", true, false) != null and bm.find_child("armR", true, false) != null and bm.find_child("head", true, false) != null
 		if k == "snake":
-			has_rig = bm.find_child("head", true, false) != null and bm.find_child("seg11", true, false) != null
+			# (build 41) one skinned body, built when it comes into the world
+			has_rig = bm.find_child("Snake", true, false) is SnakeBody
+			nm = 6
 		if nm < 6 or not has_rig:
 			bad_b.append(k)
 		bm.free()
@@ -7833,7 +8157,7 @@ func _b34_test() -> void:
 	var eggs := 0
 	for key in objects.grid:
 		for o in objects.grid[key]:
-			if o._k == "egg":
+			if o._k == "egg" and String(o.egg) != "tin":
 				eggs += 1
 	out.append("oddities about the valley: %d%s" % [eggs, "" if eggs == Eggs.LIST.size() else " (fail)"])
 	var soft := 0
@@ -8126,7 +8450,7 @@ func _voice_check(list := false) -> Array:
 	var miss: Array = []
 	for id in Game.DIALOGUE.keys():
 		var d: Dictionary = Game.DIALOGUE[id]
-		if not d.has("nodes"):
+		if not d.has("nodes") or is_machine(String(id)):
 			continue
 		var nodes: Array = [Game.dlg_entry(id)]
 		for nk in (d.nodes as Dictionary).keys():
@@ -8136,7 +8460,7 @@ func _voice_check(list := false) -> Array:
 			var say := ""
 			if (d.nodes as Dictionary).has(nk) or nk == nodes[0]:
 				say = String(Game.dlg_say(id, nk))
-			if say.strip_edges() == "" or say.begins_with("*") and say.ends_with("*"):
+			if say.strip_edges() == "" or say.begins_with("*") and say.ends_with("*") or say.begins_with(">"):
 				continue
 			said += 1
 			if not ResourceLoader.exists(voice_path(say, id)):
@@ -8285,6 +8609,9 @@ func _b38_test() -> void:
 	for ci in range(before, get_child_count()):
 		var pc := get_child(ci) as CPUParticles3D
 		if pc and pc.mesh is QuadMesh and ((pc.mesh as QuadMesh).material as StandardMaterial3D) and ((pc.mesh as QuadMesh).material as StandardMaterial3D).albedo_texture != null:
+			tex_ok = true
+		# (build 41) or drawn round by the soft particle shader
+		if pc and pc.mesh is QuadMesh and (pc.mesh as QuadMesh).material is ShaderMaterial:
 			tex_ok = true
 	var L: Dictionary = Game.region.get("lake", {})
 	var wp = water_cross(Vector3(float(L.get("x", 0)), 20.0, float(L.get("z", 0))), Vector3(float(L.get("x", 0)), -5.0, float(L.get("z", 0)))) if not L.is_empty() else null
@@ -8491,6 +8818,130 @@ func _b39_test() -> void:
 	get_tree().quit()
 
 # ---------------------------------------------------------------- build 40
+# build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
+func _b41_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the difficulty: lesser kinds early, the worse later; tougher as you level; how many come at once
+	var lv0 := Game.level
+	Game.level = 1
+	var early := [Difficulty.gate("stalker"), Difficulty.gate("marauder"), Difficulty.gate("radscorp"), Difficulty.gate("hound")]
+	var hp1 := Difficulty.hp_mul()
+	Game.level = 12
+	var late := [Difficulty.gate("stalker"), Difficulty.gate("marauder"), Difficulty.gate("radscorp")]
+	var hp12 := Difficulty.hp_mul()
+	Game.level = lv0
+	var d0 := Difficulty.level()
+	Difficulty.set_level(0)
+	var easy := [Difficulty.hp_mul(), Difficulty.at_once()]
+	Difficulty.set_level(3)
+	var surv := [Difficulty.hp_mul(), Difficulty.at_once()]
+	Difficulty.set_level(d0)
+	var dif_ok: bool = early == ["hound", "raider", "scuttler", "hound"] and late == ["stalker", "marauder", "radscorp"] and hp12 > hp1 * 1.4 and easy[0] < surv[0] and easy[1] < surv[1]
+	out.append("difficulty: at level 1 %s, at 12 %s; toughness x%.2f -> x%.2f; easy %s, survival %s%s" % [str(early), str(late), hp1, hp12, str(easy), str(surv), "" if dif_ok else " (fail)"])
+	# ---- they take turns: eight raiders after you, only a few come in
+	await _tp(-60.0, 260.0)
+	await _wait(60)
+	Game.dev["peace"] = false
+	var pack: Array = []
+	for i in 8:
+		var a := i * TAU / 8.0
+		var e = events._enemy("raider", player.global_position.x + cos(a) * 22.0, player.global_position.z + sin(a) * 22.0, true)
+		if e:
+			e.state = "chase"
+			pack.append(e)
+	await _wait(240)
+	var close := 0
+	for e in pack:
+		if is_instance_valid(e) and not e.dead and e.global_position.distance_to(player.global_position) < 11.0:
+			close += 1
+	var turns := 0
+	for e in pack:
+		if is_instance_valid(e) and not e.dead and e._my_turn(99.0):
+			turns += 1
+	for e in pack:
+		if is_instance_valid(e):
+			e.die(Vector3.UP)
+	Game.dev["peace"] = true
+	out.append("eight after you: %d in close, %d with their turn (at once: %d)%s" % [close, turns, Difficulty.at_once(), "" if turns <= Difficulty.at_once() and close <= Difficulty.at_once() + 1 else " (fail)"])
+	# ---- the sheriff's line is found whatever you're called; machines are read, not spoken
+	var nm0 := Game.player_name
+	var sheriff_line := String(Game.DIALOGUE.sheriff.nodes.story.say)
+	var found: Array = []
+	for nm in ["Al", "Hal", "Doc", "Ian", "Wren"]:
+		Game.player_name = nm
+		found.append(ResourceLoader.exists(voice_path(sheriff_line, "sheriff")))
+	Game.player_name = nm0
+	var mach_ok: bool = is_machine("hd_panel") and is_machine("h7_master") and is_machine("silo_log") and not is_machine("sheriff") and not is_machine("pell")
+	var vc: Array = await _voice_check()
+	out.append("the sheriff's reactor line voiced under any name: %s; panels silent %s; lines unvoiced %d%s" % [str(found), str(mach_ok), int(vc[1]), "" if found.all(func(f): return f) and mach_ok and int(vc[1]) <= 12 else " (fail)"])
+	# ---- bodies: the wear on clothes is painted where the cloth is at rest (a body lying down isn't dust all over)
+	var raider := Humanoid.enemy_person("raider", preload("res://scripts/enemy.gd").PEOPLE["raider"], 1234)
+	var lp_meshes := 0
+	var baked := 0
+	for mi in raider.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var uses := false
+		for s in m.get_surface_override_material_count():
+			var sm = m.get_surface_override_material(s)
+			if sm is ShaderMaterial and (sm as ShaderMaterial).shader and "CUSTOM0" in (sm as ShaderMaterial).shader.code:
+				uses = true
+		if m.material_override is ShaderMaterial and (m.material_override as ShaderMaterial).shader and "CUSTOM0" in (m.material_override as ShaderMaterial).shader.code:
+			uses = true
+		if uses:
+			lp_meshes += 1
+			var ok := false
+			for s in m.mesh.get_surface_count():
+				if m.mesh.surface_get_format(s) & Mesh.ARRAY_FORMAT_CUSTOM0:
+					ok = true
+			if ok:
+				baked += 1
+	raider.free()
+	out.append("a raider's worn clothes and vest carry their rest shape: %d of %d%s" % [baked, lp_meshes, "" if baked == lp_meshes and lp_meshes > 0 else " (fail)"])
+	# ---- the snake: one body on sixteen bones; the fungus a clump of caps, the old capsules cut out
+	var sn := Beast.make_cached("snake", 3)
+	add_child(sn)
+	sn.global_position = player.global_position + Vector3(3, 0, 0)
+	await _wait(5)
+	var ssk := sn.find_child("Skeleton3D", true, false) as Skeleton3D
+	var snake_ok := ssk != null and ssk.get_bone_count() == SnakeBody.BONES and ssk.find_child("Body", false, false) != null
+	sn.queue_free()
+	var fg := ItemModels.build("glow_fungus")
+	var caps := fg.find_children("*", "MeshInstance3D", true, false).size()
+	fg.free()
+	var fboxes: int = Game.ERASE.get("world", []).size()
+	out.append("the viper one skinned body: %s; glow fungus %d pieces; old capsules cut at %d places%s" % [str(snake_ok), caps, fboxes, "" if snake_ok and caps >= 12 and fboxes >= 12 else " (fail)"])
+	# ---- the service panel stands where its prompt is; tin soldiers off the roads
+	var sp := get_node_or_null("ServicePanel") as Node3D
+	var sp_d := 99.0
+	for wp in Game.STORY.get("world_points", []):
+		if String(wp.id) == "hd_panel" and sp:
+			sp_d = Vector2(sp.global_position.x - float(wp.x), sp.global_position.z - float(wp.z)).length()
+	var tins := 0
+	var on_road := 0
+	for o in Eggs.all():
+		if String(o.get("egg", "")) == "tin":
+			tins += 1
+			if Frontier.on_road(float(o.x), float(o.z)):
+				on_road += 1
+	out.append("the recycler's service panel %.1f m from its prompt; tin soldiers %d, on a road %d%s" % [sp_d, tins, on_road, "" if sp_d < 0.5 and tins == 15 and on_road == 0 else " (fail)"])
+	# ---- smoke and fire are drawn by our own soft shader (no dithered dots)
+	var pm := StandardMaterial3D.new()
+	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pm.albedo_texture = GunFX._soft()
+	var smat := GunFX.softmat(pm)
+	out.append("smoke material: %s%s" % [smat.get_class(), "" if smat is ShaderMaterial else " (fail)"])
+	for l in out:
+		print("B41TEST ", l)
+	get_tree().quit()
+
 func _b40_test() -> void:
 	var out: Array = []
 	Game.booted = true

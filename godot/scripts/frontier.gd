@@ -358,10 +358,10 @@ static func _unclutter(L: Array) -> void:
 # does is moved to the nearest ground where it makes sense, a few metres at most (a table and its chairs, a fire and
 # its seats, crates under their tarp are meant to be close).
 const LOOSE := ["seat", "bench", "table", "chest", "crates", "log_seat", "generator", "watertank", "scrap", "tripod",
-	"board", "rack", "cage", "antenna", "barrel", "campfire", "lamp", "kit", "pump"]
-const ROAD_OK := ["lamp", "post", "sign", "lights", "washline", "sandbags", "barricade", "antenna"]
+	"board", "rack", "cage", "antenna", "barrel", "campfire", "lamp", "kit", "pump", "tarp", "garden", "tent", "washline"]
+const ROAD_OK := ["lamp", "post", "sign", "lights", "sandbags", "barricade", "antenna"]
 const BUILT := ["shack", "hall", "cabin", "longhouse", "highrise", "garage", "blockhouse"]
-const LOOSE_R := {"seat": 0.45, "bench": 0.8, "chest": 0.55, "campfire": 1.1, "barrel": 0.4, "rack": 0.7, "cage": 1.0,
+const LOOSE_R := {"seat": 0.45, "bench": 0.8, "chest": 0.55, "campfire": 1.1, "barrel": 0.4, "rack": 0.7, "cage": 1.0, "tarp": 1.6, "garden": 1.6, "tent": 1.8, "stall": 1.4, "washline": 0.4,
 	"strongbox": 0.5, "pump": 0.6}
 static var sense_moved := {}
 static var sense_log: Array = []
@@ -394,8 +394,11 @@ static func _local(b: Dictionary, p: Vector2) -> Vector2:
 
 static func _sense_why(d: Dictionary, p: Vector2, r: float, blds: Array, placed: Array) -> String:
 	var k := String(d.k)
-	if not k in ROAD_OK and not (k == "kit" and float(d.get("len", 1.0)) > 2.5) and on_road(p.x, p.y):
-		return "road"
+	if not k in ROAD_OK and not (k == "kit" and float(d.get("len", 1.0)) > 2.5):
+		# (build 41) the whole of it off the road, not just its middle
+		for o in [Vector2.ZERO, Vector2(r * 0.8, 0), Vector2(-r * 0.8, 0), Vector2(0, r * 0.8), Vector2(0, -r * 0.8)]:
+			if on_road(p.x + o.x, p.y + o.y):
+				return "road"
 	for b in blds:
 		var hw := float(b.get("w", 6)) * 0.5
 		var hd := float(b.get("d", 5)) * 0.5
@@ -420,6 +423,8 @@ static func _sense_why(d: Dictionary, p: Vector2, r: float, blds: Array, placed:
 		var od: Dictionary = o[2]
 		var pair := [k, String(od.k)]
 		if ("table" in pair or "campfire" in pair) and (pair.has("seat") or pair.has("bench") or pair.has("log_seat") or pair.has("tripod")):
+			continue
+		if "tarp" in pair or "washline" in pair:
 			continue
 		if p.distance_to(o[0]) < (r + float(o[1])) * 0.7:
 			return "overlap"

@@ -174,7 +174,14 @@ static func make(kind: String, seed: int) -> Node3D:
 		"radscorp":
 			return _bug(root, rng, seed, true)
 		"snake":
-			return _snake(root, rng, seed)
+			# (build 41) one animated body now, not a string of segments
+			if "--oldsnake" in OS.get_cmdline_user_args():
+				return _snake(root, rng, seed)
+			var sb := SnakeBody.new()
+			sb.seed = seed
+			sb.name = "Snake"
+			root.add_child(sb)
+			return root
 	var P: Dictionary
 	match kind:
 		"stalker":

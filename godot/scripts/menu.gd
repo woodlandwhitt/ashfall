@@ -394,6 +394,10 @@ func _page_options() -> void:
 		Quality.custom = {}
 		Game.main.set_quality(posmod(Game.main.quality + dir, Quality.NAMES.size()))
 		return Quality.label(Game.main.quality))
+	# (build 41) how hard the valley is
+	_choice("Difficulty", Difficulty.name(), func(dir: int):
+		Difficulty.set_level(posmod(Difficulty.level() + dir, Difficulty.NAMES.size()))
+		return Difficulty.name())
 	_slider("Field of view", 60.0, 100.0, Quality.fov, "%d°", func(v: float):
 		Quality.fov = v
 		Game.main.set_quality(Game.main.quality))
