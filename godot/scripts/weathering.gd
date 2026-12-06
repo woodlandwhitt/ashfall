@@ -15,6 +15,10 @@ uniform float wear = 1.0;
 uniform bool vcol = false;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal = false;
+// (build 39) how much of the texture's own mottling is kept close by and far off: the old map's concrete, roofing and
+// rock textures are loud, and tiled every couple of metres they turned roofs and decks into camouflage from afar
+uniform float tex_near = 1.0;
+uniform float tex_far = 1.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -27,16 +31,20 @@ void fragment(){
 	vec3 c = texture(albedo_tex, UV).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
 	float W = wear;
 	float px = max(length(dFdx(wp)), length(dFdy(wp)));
+	vec3 mean = textureLod(albedo_tex, UV, 9.0).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
+	c = mix(mean, c, mix(tex_near, tex_far, smoothstep(0.008, 0.05, px)));
+	float upf = smoothstep(0.5, 0.9, wn.y);
 	// sun-bleached: the loud colours fade most
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
 	c = mix(vec3(l), c, mix(0.75, 0.5, sat) * W + (1.0 - W)) * mix(1.0, 0.8, W);
 	vec2 side = abs(wn.x) > abs(wn.z) ? wp.zy : wp.xy;
 	// patchy grime (build 35: gradient noise, warped, so the patches are organic, not stepped squares)
-	vec2 gq = side * 1.6 + wp.xz * 0.7;
+	// (build 39: broader and softer on roofs and decks, where it read as camouflage from above)
+	vec2 gq = (side * 1.6 + wp.xz * 0.7) * mix(1.0, 0.3, upf);
 	gq += vec2(gn(gq * 0.5 + 2.1), gn(gq * 0.5 + 7.7)) * 0.8 - 0.4;
 	float g = gfbm(gq, gfx_oct_px(2, px, 1.6));
-	c *= mix(1.0, mix(0.68, 1.02, smoothstep(0.25, 0.8, g)), W);
+	c *= mix(1.0, mix(mix(0.68, 0.84, upf), 1.02, smoothstep(0.25, 0.8, g)), W);
 	// rust and dirt running down from the top
 	float st = gfbm(vec2(side.x * 7.0, side.y * 0.6 + side.x * 0.3), gfx_oct_px(2, px, 7.0));
 	c = mix(c, vec3(0.3, 0.17, 0.08), smoothstep(0.6, 0.86, st) * 0.6 * W);
@@ -45,7 +53,9 @@ void fragment(){
 	c = mix(c, c * 0.45 + vec3(0.05, 0.045, 0.04), smoothstep(0.84, 0.9, ch) * 0.7 * wear * (1.0 - smoothstep(0.01, 0.04, px)));
 	// dust settled on everything that faces the sky
 	float up = smoothstep(0.35, 0.9, wn.y);
-	c = mix(c, vec3(0.6, 0.51, 0.39), up * smoothstep(0.25, 0.75, gfbm(wp.xz * 2.5, gfx_oct(1))) * 0.55 * W);
+	// (build 39) in drifts a few metres across, thicker in the lee of edges, a fine powder over the rest
+	float drift = smoothstep(0.3, 0.8, gfbm(wp.xz * 0.35 + 3.7, gfx_oct(1)));
+	c = mix(c, vec3(0.6, 0.51, 0.39), up * (0.12 + drift * 0.33) * W);
 	// (build 35) High and Ultra: a fine grain over the texture (sharper than its pixels) and the surface's own
 	// small bumps from it, fading out far off
 	float fine = clamp(gfx_detail - 1.0, 0.0, 2.0) * 0.5 * (1.0 - smoothstep(0.004, 0.02, px));
@@ -82,7 +92,8 @@ static func material_for(src: Material, wear := 1.0, palettes_only := false, any
 	var nm := String(sm.resource_name).to_lower()
 	# small props batched with their colours in the vertices (cones, crates, barrels, signs)
 	var by_vertex := sm.vertex_color_use_as_albedo and not palettes_only
-	if not by_vertex and not any_texture and (sm.albedo_texture == null or not (nm.begins_with("atlas") or nm.begins_with("colormap") or nm.begins_with("q_") or nm.contains("palette"))):
+	var rock := ROCKS.has(String(sm.resource_name)) and not palettes_only
+	if not by_vertex and not any_texture and not rock and (sm.albedo_texture == null or not (nm.begins_with("atlas") or nm.begins_with("colormap") or nm.begins_with("q_") or nm.contains("palette"))):
 		return src
 	var key := str(sm.get_instance_id()) + ":" + str(wear)
 	if cache.has(key):
@@ -99,9 +110,22 @@ static func material_for(src: Material, wear := 1.0, palettes_only := false, any
 		m.set_shader_parameter("has_normal", true)
 	m.set_shader_parameter("tint", sm.albedo_color)
 	m.set_shader_parameter("wear", wear)
+	# (build 39) the old map's building surfaces keep their texture close up and lose its mottling far off; its
+	# boulders come down from bone-white to weathered grey-brown stone
+	var tn: Array = SURF.get(String(sm.resource_name), [1.0, 1.0])
+	m.set_shader_parameter("tex_near", tn[0])
+	m.set_shader_parameter("tex_far", tn[1])
+	if rock:
+		m.set_shader_parameter("tint", sm.albedo_color * ROCKS[String(sm.resource_name)])
 	cache[key] = m
 	return m
 
+# (build 39) the old map's surfaces by material: [texture kept close, kept far]: concrete, rusted sheet, corrugated
+# tin, boards, plaster, brick, asphalt, roof tiles, rock
+const SURF := {"MeshStandardMaterial_111": [0.6, 0.3], "MeshStandardMaterial_112": [0.85, 0.5], "MeshStandardMaterial_113": [0.85, 0.55],
+	"MeshStandardMaterial_114": [0.9, 0.6], "MeshStandardMaterial_115": [0.7, 0.4], "MeshStandardMaterial_116": [0.9, 0.6],
+	"MeshStandardMaterial_117": [0.6, 0.3], "MeshStandardMaterial_118": [0.85, 0.5], "MeshStandardMaterial_66": [0.9, 0.55]}
+const ROCKS := {"MeshStandardMaterial_66": Color(0.6, 0.55, 0.5)}
 static var white_tex: ImageTexture
 static func _white() -> Texture2D:
 	if white_tex == null:

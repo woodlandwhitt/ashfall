@@ -1325,6 +1325,8 @@ func _test_hooks() -> void:
 		await _b37_test()
 	if args.has("b38test"):
 		await _b38_test()
+	if args.has("b39test"):
+		await _b39_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2117,6 +2119,67 @@ func _test_hooks() -> void:
 				get_viewport().get_texture().get_image().save_png(String(args.gunaudit) + "/%s_%s.png" % [shp[0], wid])
 		print("GUNAUDIT %d" % ids.size())
 		get_tree().quit()
+	# build 39: --tour=DIR [--only=a,b]: every settlement from above at 45 degrees and from a low corner, for a look
+	# over the dressing (two pictures a place, the HUD off)
+	if args.has("roadaudit"):
+		for k in Game.region.get("locs", {}):
+			var L: Dictionary = Game.region.locs[k]
+			player.global_position = Vector3(float(L.x), Game.height(float(L.x), float(L.z)) + 0.1, float(L.z))
+			await _wait(70)
+			for c in chunks.loaded.values():
+				for mi in (c as Node).find_children("*", "MeshInstance3D", true, false):
+					if not (mi.name.begins_with("s_") or mi.name.begins_with("b_")):
+						continue
+					var bb: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+					var ctr := bb.get_center()
+					if Vector2(ctr.x - float(L.x), ctr.z - float(L.z)).length() > float(L.get("r", 30)) + 10.0:
+						continue
+					if bb.size.x > 8.0 or bb.size.z > 8.0 or bb.size.y > 4.0:
+						continue
+					var hits := 0
+					for q in [Vector2(ctr.x, ctr.z), Vector2(bb.position.x, bb.position.z), Vector2(bb.end.x, bb.end.z), Vector2(bb.position.x, bb.end.z), Vector2(bb.end.x, bb.position.z)]:
+						if Frontier.on_road(q.x, q.y):
+							hits += 1
+					if hits >= 3:
+						print("ROADAUDIT %s %s %s size %s" % [k, mi.name, str(Vector3(snappedf(ctr.x, 0.1), snappedf(bb.position.y, 0.1), snappedf(ctr.z, 0.1))), str(bb.size.snappedf(0.1))])
+		get_tree().quit()
+		return
+	if args.has("tour"):
+		var locs: Dictionary = {}
+		for k in Game.region.get("locs", {}):
+			locs[k] = Game.region.locs[k]
+		for k in Game.STORY.get("locs", {}):
+			locs[k] = Game.STORY.locs[k]
+		var ks: Array = locs.keys() if not args.has("only") else Array(String(args.only).split(","))
+		hud.visible = false
+		var tc := Camera3D.new()
+		add_child(tc)
+		tc.fov = 60.0
+		tc.far = 900.0
+		for k in ks:
+			if not locs.has(k):
+				continue
+			var L: Dictionary = locs[k]
+			var c := Vector3(float(L.x), 0.0, float(L.z))
+			c.y = Game.height(c.x, c.z)
+			var r: float = clampf(float(L.get("r", 30)), 14.0, 60.0) * float(args.get("tourr", "1"))
+			player.global_position = c + Vector3(0, 0.1, 0)
+			player.cam.current = true
+			await _wait(int(args.get("tourwait", "90")))
+			var views := [["air", c + Vector3(r * 0.75, r * 0.85, r * 0.75), c],
+				["low", c + Vector3(-r * 0.7, 0.0, -r * 0.55), c + Vector3(0, 1.0, 0)]]
+			for vw in views:
+				var p: Vector3 = vw[1]
+				if vw[0] == "low":
+					p.y = Game.height(p.x, p.z) + 4.5
+				tc.global_position = p
+				tc.look_at(vw[2], Vector3.UP)
+				tc.current = true
+				await _wait(12)
+				get_viewport().get_texture().get_image().save_png(String(args.tour) + "/%s_%s.png" % [k, vw[0]])
+			print("TOUR ", k)
+		get_tree().quit()
+		return
 	if args.has("shot"):
 		var fire_at := int(args.get("fireat", "-1"))
 		for i in int(args.get("frames", "40")):
@@ -8254,3 +8317,110 @@ func _b38_test() -> void:
 		print("B38TEST ", l)
 	get_tree().quit()
 
+
+# ---------------------------------------------------------------- build 39
+func _b39_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- loose things where they make sense: out of doorways, walls and roads, apart, no fire indoors
+	var moved := 0
+	for k in Frontier.sense_moved:
+		moved += int(Frontier.sense_moved[k])
+	var blds: Array = []
+	for d in Frontier.layout():
+		if String(d.k) in Frontier.BUILT and not d.has("y"):
+			blds.append(d)
+	var still := 0
+	for d in Frontier.layout():
+		if String(d.k) in ["chest", "table", "crates", "campfire", "bench"] and not d.has("y") and not d.get("inside", false):
+			var why := Frontier._sense_why(d, Vector2(float(d.x), float(d.z)), Frontier._lr(d), blds, [])
+			if why in ["door", "wall", "indoors"]:
+				still += 1
+	out.append("settlements: %d loose things moved to where they make sense %s, %d couldn't be, %d still in a doorway or a wall%s" % [moved, str(Frontier.sense_moved), Frontier.sense_left, still, "" if moved > 5 and still == 0 else " (fail)"])
+	# ---- the old map's boulders weathered grey-brown, its roofs and decks calmer
+	var sm := StandardMaterial3D.new()
+	sm.resource_name = "MeshStandardMaterial_66"
+	sm.albedo_texture = Weathering._white()
+	var wm = Weathering.material_for(sm)
+	var rt: Color = wm.get_shader_parameter("tint") if wm is ShaderMaterial else Color.WHITE
+	var sm2 := StandardMaterial3D.new()
+	sm2.resource_name = "MeshStandardMaterial_111"
+	sm2.albedo_texture = Weathering._white()
+	sm2.vertex_color_use_as_albedo = true
+	var wm2 = Weathering.material_for(sm2)
+	var far2: float = float(wm2.get_shader_parameter("tex_far")) if wm2 is ShaderMaterial else 1.0
+	out.append("old map surfaces: boulders tinted %s, concrete mottling kept far off %.2f%s" % [str(Color(rt.r, rt.g, rt.b).to_html(false)), far2, "" if rt.r < 0.7 and far2 < 0.5 else " (fail)"])
+	# ---- the Spire: lobby, fourth floor, tenth floor, roof; the tenth floor's people
+	await _tp(435.0, -792.5)
+	await _wait(100)
+	var g0: float = player.global_position.y
+	var ys: Array = []
+	for pid in ["spire_down", "spire_down2", "spire_roof_down", "spire_roof", "spire_up2", "spire_up"]:
+		Game.G.moveTo(pid)
+		await _wait(12)
+		ys.append(snappedf(player.global_position.y - g0, 0.1))
+	var up2: Array = []
+	for n in npcs:
+		if String(n.id) in ["hr_moss", "hr_prue", "hr_orla"]:
+			up2.append("%s %.1f" % [String(n.id), (n as Node3D).global_position.y - g0])
+	var hall2_ok: bool = absf(float(ys[1]) - 30.8) < 1.0 and float(ys[2]) > 43.0 and absf(float(ys[3]) - 30.8) < 1.0 and absf(float(ys[4]) - 13.8) < 1.0 and absf(float(ys[5])) < 1.5
+	var npc_ok := up2.size() == 3 and up2.all(func(s): return absf(float(String(s).get_slice(" ", 1)) - 30.7) < 1.2)
+	out.append("up the Spire: lobby, 4th floor, 10th floor, roof, and back down: %s; on the 10th floor: %s%s" % [str(ys), str(up2), "" if hall2_ok and npc_ok else " (fail)"])
+	# ---- down Silo 9's shaft and into Haven 7: you stay down there (the never-fall-through-the-world catch lets you)
+	var deep: Array = []
+	for pr in [["silo_down", "silo_bottom", 1164.0, -790.0], ["h7_door", "h7_inside", Frontier.H7.x, Frontier.H7.y - 2.0]]:
+		await _tp(float(pr[2]), float(pr[3]) - 12.0)
+		await _wait(40)
+		Game.G.moveTo(String(pr[0]))
+		await _wait(20)
+		Game.G.moveTo(String(pr[1]))
+		await _wait(90)
+		var dep: float = Game.height(player.global_position.x, player.global_position.z) - player.global_position.y
+		deep.append("%s %.1f m down, on its floor %s, the sun %.2f" % [String(pr[1]), dep, str(player.is_on_floor()), 1.0 - atmos.under])
+	var deep_ok: bool = deep.size() == 2 and deep.all(func(s): return float(String(s).get_slice(" ", 1)) > 20.0 and String(s).contains("on its floor true"))
+	out.append("underground: %s%s" % [str(deep), "" if deep_ok else " (fail)"])
+	# ---- the fourth act: Sealed Orders, Haven Seven, What the Overseer Knew
+	Game.G.start("last_nine_days")
+	Game.G.complete("last_nine_days")
+	Game.check_quests()
+	await _wait(10)
+	var chain: Array = []
+	chain.append("sealed_orders " + ("on" if Game.G.questActive("sealed_orders") else "off"))
+	chain.append("adair out " + str(Game.flags.get("act4_adair", 0)))
+	Game.flags["so_ruth"] = 1
+	Game.flags["so_adair"] = 1
+	Game.G.give("authority_log", 1)
+	Game.check_quests()
+	await _wait(10)
+	chain.append("stage %d" % Game.G.qStage("sealed_orders"))
+	Game.G.take("authority_log", 1)
+	Game.G.complete("sealed_orders")
+	Game.G.start("haven_seven")
+	Game.flags["h7_found"] = 1
+	Game.flags["h7_in"] = 1
+	Game.flags["h7_read"] = 1
+	Game.G.give("proctor_tape", 1)
+	Game.check_quests()
+	await _wait(10)
+	chain.append("haven_seven stage %d" % Game.G.qStage("haven_seven"))
+	Game.G.complete("haven_seven")
+	Game.G.start("overseer_knew")
+	Game.flags["ok_ruth"] = 1
+	Game.flags["adair_end"] = "truth"
+	Game.check_quests()
+	await _wait(10)
+	chain.append("overseer_knew stage %d" % Game.G.qStage("overseer_knew"))
+	Game.G.complete("overseer_knew")
+	var act_ok: bool = chain[0] == "sealed_orders on" and str(chain[1]) in ["adair out 1", "adair out 1.0"] and chain[2] == "stage 3" and chain[3] == "haven_seven stage 4" and chain[4] == "overseer_knew stage 2" and Game.quests.get("overseer_knew", {}).get("done", false)
+	out.append("act four: %s%s" % [str(chain), "" if act_ok else " (fail)"])
+	for l in out:
+		print("B39TEST ", l)
+	get_tree().quit()

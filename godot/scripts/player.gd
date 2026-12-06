@@ -281,7 +281,7 @@ func _physics_process(d: float) -> void:
 	_step_up(want)
 	# never fall through the world
 	var gh := Game.height(global_position.x, global_position.z)
-	if global_position.y < gh - 2.0:
+	if global_position.y < gh - 2.0 and Frontier.under_floor(global_position) == -INF:
 		global_position.y = gh + 0.2
 		velocity.y = 0
 	var hs := Vector2(velocity.x, velocity.z).length()

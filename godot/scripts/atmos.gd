@@ -419,6 +419,7 @@ func region_at(pp: Vector3) -> Dictionary:
 			o.name = e[8]
 	return o
 
+var under := 0.0
 func _regional(dt: float, pp: Vector3, day: float, night: float) -> void:
 	_reg_t -= dt
 	if _reg_t <= 0.0 or _reg_want.is_empty():
@@ -439,6 +440,15 @@ func _regional(dt: float, pp: Vector3, day: float, night: float) -> void:
 	env.fog_height = Game.height(pp.x, pp.z) + 6.0
 	env.fog_height_density = 0.06 * mist * Quality.haze
 	var sc: Color = reg.sun
+	# (build 39) under the ground (the silo's shaft, Haven 7): no sun, no sky, no haze; the lamps are all the light
+	var dep := Game.height(pp.x, pp.z) - pp.y
+	under = lerpf(under, clampf((dep - 4.0) / 4.0, 0.0, 1.0), minf(1.0, dt * 3.0))
+	sc = sc * (1.0 - under)
+	env.fog_density *= 1.0 - under * 0.85
+	env.fog_height_density *= 1.0 - under
+	if heavens:
+		var ua := 1.0 - under * 0.8
+		env.ambient_light_color = Color(env.ambient_light_color.r * ua, env.ambient_light_color.g * ua, env.ambient_light_color.b * ua)
 	sun.light_color = Color(sun.light_color.r * sc.r, sun.light_color.g * sc.g, sun.light_color.b * sc.b)
 	var shc: Color = reg.shade
 	# (the shade is set afresh each frame only where the drawn sky sets it: never multiplied onto itself)

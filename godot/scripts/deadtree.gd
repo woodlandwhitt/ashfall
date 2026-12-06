@@ -206,6 +206,9 @@ static func plant(root: Node3D, fname: String) -> void:
 		var h := float(t[3])
 		var x := float(t[0])
 		var z := float(t[2])
+		# (build 39) none in front of a place built since (Haven 7's door)
+		if Game.area == "world" and Frontier.blocked(x, z) and Frontier.near_new(x, z):
+			continue
 		var hsh := absi(int(x * 7.0) * 31 + int(z * 13.0))
 		var yaw := float(hsh % 628) / 100.0
 		var b := Basis(Vector3.UP, yaw)

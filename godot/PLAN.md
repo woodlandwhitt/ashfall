@@ -683,7 +683,27 @@ Keep every existing quest and line, then deepen them:
    (Neon Rourke; a game for two chits); stairs from the lobby and on to a roof garden. Gearhead Garage (Gilly
    Sprockets) to the east, the Tin Chapel and its kitchen (Sister Agnes, "Bread and Bullets") to the west. All voiced.
    `--hashfx`, `--rtilt`, `--atpoint`, `--b38test`.
-37. **godot-39:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
-   Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
-   heightmap itself), more GitHub character models for townspeople, interiors (more of the Spire's floors, the silo
-   shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.
+37. **godot-39:** *Status: shipped as patches (to builds 38, 37 and 36).* **Props that make sense, the Spire's tenth
+   floor, the Overseer's secret, and two places under the ground.** **Settlements:** a pass over every settlement's
+   loose things (`Frontier._sense`): nothing in a doorway, half in a wall, on the road through town, standing in
+   another loose thing, and no fire indoors in a shack; each offender moved to the nearest ground where it makes
+   sense (a fire's seats and a table's chairs go with it), 19 moved (the Spire square's fire off the street, its
+   tables, the tenement crates out of their walls, the Glass camp's fire and tithe chest off the road, a Lantern
+   Row chair out of a door). A tour of all 46 places from the air and the ground (`--tour=DIR`) for the look.
+   **The old map's surfaces:** its concrete, roofing, deck and asphalt textures lose their mottling far off (it
+   read as camouflage on every roof, deck and runway from above), grime and dust lie in broad drifts on what faces
+   the sky, and the boulders are weathered grey-brown stone, not bone-white. **The Spire:** floors ten and eleven
+   are a second hall (a tower can have several open runs now): the Updraft (Moss Calloway's bar), the Stacks
+   (Prudence Vail's library, a new "library" fit-out), the guards' bunks (Sergeant Orla Brandt), a radio shack;
+   both halls dressed between the shacks (tables, benches, crates, a barrel, a board); stairs lobby, fourth, tenth,
+   roof. **Main quest act four:** Sealed Orders (Ruth finds the recycler was shut by override, under Adair's code,
+   from outside; Relay Station K's message drum), Haven Seven (the Haven Authority's control vault in the hills
+   south-west of Tin Row: its door in the slope, guards, an entrance hall, an atrium, the control room with every
+   Haven on its screens, the Proctor at her desk; cut the long-line), What the Overseer Knew (Adair comes out to
+   the camp; tell everyone or keep it). **Under the ground:** Silo 9's shaft (the bird on its stand, catwalks, red
+   lamps, the launch crew's room and their log) and Haven 7's halls, both set deep under their sites with their
+   own colliders; the never-fall-through-the-world catch knows them, and below ground the sun, sky and haze go.
+   All voiced. `--tour`, `--roadaudit`, `--senselog`, `--b39test`.
+38. **godot-40:** carried over: real road meshes and terrain shape (washes and rock shelves in the heightmap
+   itself), the old map's towns' own props looked over one by one (the Grange Ranch corral across its road), more
+   GitHub character models for townspeople, the Spire's other floors, a Forge tidy-up, and the WebView build retired.
