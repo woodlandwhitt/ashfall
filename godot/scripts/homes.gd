@@ -24,6 +24,10 @@ const HOMES := {
 	# build 27
 	"dustwell": {"n": "Corran's House", "town": "Dustwell", "fac": "dustwell", "price": 600, "x": -126.0, "z": 86.0, "r": 1,
 		"seller": "Ezra Mott", "quest": "grave_matter", "qcut": 0.35},
+	# build 38: a loft in the hall on the Spire's fourth floor (Frontier.SPIRE_ROOMS: local -7, -5.5, the tower turned half
+	# round), held by the Climbers' Guild
+	"spire": {"n": "The Spire Loft", "town": "The Spire", "fac": "highrisers", "price": 900, "x": 452.0, "z": -787.0, "r": 2,
+		"seller": "Wren Halloway", "quest": "off_the_ledge", "qcut": 0.3},
 }
 const W := 8.0
 const D := 7.0
@@ -411,7 +415,7 @@ static func basis(id: String) -> Basis:
 
 static func world(id: String, local: Vector3) -> Vector3:
 	var h: Dictionary = HOMES[id]
-	var g := Frontier._ground({"k": "shack", "x": h.x, "z": h.z, "r": h.r, "w": W, "d": D})
+	var g := Frontier.spire_hall_y() if id == "spire" else Frontier._ground({"k": "shack", "x": h.x, "z": h.z, "r": h.r, "w": W, "d": D})
 	return Vector3(float(h.x), g, float(h.z)) + basis(id) * local
 
 static func world_dir(id: String, v: Vector3) -> Vector3:

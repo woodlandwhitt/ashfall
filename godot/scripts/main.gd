@@ -1323,6 +1323,8 @@ func _test_hooks() -> void:
 		await _b36_test()
 	if args.has("b37test"):
 		await _b37_test()
+	if args.has("b38test"):
+		await _b38_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1832,6 +1834,15 @@ func _test_hooks() -> void:
 			at.y = player.global_position.y + float(args.get("propy", 0.9))
 			fn.global_position = at
 			fn.rotation.y = player.yaw + (float(pv[1]) if pv.size() > 1 else 0.0))
+	# build 38: --atpoint=id[,yaw]: stand at a story point (its height and all: the Spire's floors)
+	if args.has("atpoint"):
+		get_tree().create_timer(1.2, true).timeout.connect(func():
+			var ap := String(args.atpoint).split(",")
+			Game.G.moveTo(ap[0])
+			if ap.size() > 1:
+				player.yaw = float(ap[1])
+			if ap.size() > 2:
+				player.pitch = float(ap[2]))
 	if args.has("rlpose"):
 		get_tree().create_timer(2.0, true).timeout.connect(func():
 			Game.mag = 0
@@ -5135,6 +5146,10 @@ func _terrain() -> void:
 	terrain_full.set_shader_parameter("t_road", load("res://tex/asphalt.webp"))
 	terrain_full.set_shader_parameter("t_mask", load("res://data/mask.png"))
 	terrain_full.set_shader_parameter("t_tint", load("res://data/tint.png"))
+	# (build 38) where the forest stands, for its floor
+	if ResourceLoader.exists("res://data/flora.png") and Game.area == "world":
+		terrain_full.set_shader_parameter("t_flora", load("res://data/flora.png"))
+		terrain_full.set_shader_parameter("has_flora", true)
 	terrain_full.set_shader_parameter("region", Vector4(Game.x0, Game.z0, w - 1, dd - 1))
 	terrain_lite = ShaderMaterial.new()
 	terrain_lite.shader = preload("res://scripts/terrain_lite.gdshader")
@@ -5218,6 +5233,36 @@ func _colliders() -> void:
 		bodies[k].add_child(cs)
 		solid_shapes.append(cs)
 
+# (build 38) where a line from a to b first goes into water (the reservoir, a pool), or null
+var water_pools: Array = []     # [x, z, r, y]
+func water_cross(a: Vector3, b: Vector3):
+	if Game.area != "world":
+		return null
+	var best = null
+	var bt := 2.0
+	var sheets: Array = water_pools.duplicate()
+	if Game.region.has("lake"):
+		var L: Dictionary = Game.region.lake
+		sheets.append([float(L.x), float(L.z), -1.0, float(L.get("y", 2.0)), float(L.rx), float(L.rz)])
+	for w in sheets:
+		var wy := float(w[3])
+		if (a.y - wy) * (b.y - wy) > 0.0 or absf(a.y - b.y) < 1e-4:
+			continue
+		var t := (a.y - wy) / (a.y - b.y)
+		if t >= bt:
+			continue
+		var p := a.lerp(b, t)
+		var inside := false
+		if float(w[2]) < 0.0:
+			inside = pow((p.x - float(w[0])) / float(w[4]), 2) + pow((p.z - float(w[1])) / float(w[5]), 2) < 1.0
+		else:
+			inside = Vector2(p.x - float(w[0]), p.z - float(w[1])).length() < float(w[2]) * 0.85
+		# (and above the ground there: not the water level carried under a hill)
+		if inside and Game.height(p.x, p.z) < wy:
+			bt = t
+			best = p
+	return best
+
 func _pools() -> void:
 	# wait for the collision to be in, so the pools can lie on concrete pads as well as on the ground
 	for i in 2:
@@ -5237,6 +5282,7 @@ func _pools() -> void:
 		# a round sheet laid over whatever it lies on (ground, a concrete pad), a few centimetres up: it pools in the
 		# dips and never hangs in the air over a slope
 		mi.mesh = _pool_mesh(float(p.x), float(p.z), float(p.r), float(p.get("y", y)))
+		water_pools.append([float(p.x), float(p.z), float(p.r), float(p.get("y", y)) + 0.03])
 		var m := ShaderMaterial.new()
 		m.shader = sh
 		mi.material_override = m
@@ -6162,6 +6208,10 @@ func _puff(pos: Vector3, normal: Vector3, col: Color, n: int, spd: float) -> voi
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
+	# (build 38: "mobs look like html": a shot animal's blood was square cards fading out by their alpha, which the
+	# phone drew as solid red squares.) Round, soft-edged drops, dithered on a phone
+	m.albedo_texture = GunFX._soft()
+	GunFX.soften(m)
 	q.material = m
 	p.mesh = q
 	var g := Gradient.new()
@@ -7632,6 +7682,8 @@ func _b34_test() -> void:
 		var bm := Beast.make(k, 7)
 		var nm := bm.find_children("*", "MeshInstance3D", true, false).size()
 		var has_rig := bm.find_child("legL", true, false) != null and bm.find_child("armR", true, false) != null and bm.find_child("head", true, false) != null
+		if k == "snake":
+			has_rig = bm.find_child("head", true, false) != null and bm.find_child("seg11", true, false) != null
 		if nm < 6 or not has_rig:
 			bad_b.append(k)
 		bm.free()
@@ -8084,5 +8136,121 @@ func _b37_test() -> void:
 	out.append("containers given something to show for them: %d; buildings on a slope standing on a footing: %d" % [objects.chest_props, sunk])
 	for l in out:
 		print("B37TEST ", l)
+	get_tree().quit()
+
+# build 38: soft effects, water, trees, the air of each place, creatures, the crash site, the Ashborn, up the Spire
+func _b38_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- blood drops round and soft-edged (they were square cards); a round into the reservoir splashes
+	var before := get_child_count()
+	blood(player.global_position + Vector3(0, 1, -2), Vector3.FORWARD)
+	var tex_ok := false
+	for ci in range(before, get_child_count()):
+		var pc := get_child(ci) as CPUParticles3D
+		if pc and pc.mesh is QuadMesh and ((pc.mesh as QuadMesh).material as StandardMaterial3D) and ((pc.mesh as QuadMesh).material as StandardMaterial3D).albedo_texture != null:
+			tex_ok = true
+	var L: Dictionary = Game.region.get("lake", {})
+	var wp = water_cross(Vector3(float(L.get("x", 0)), 20.0, float(L.get("z", 0))), Vector3(float(L.get("x", 0)), -5.0, float(L.get("z", 0)))) if not L.is_empty() else null
+	out.append("blood drops textured round: %s; a round down into the reservoir meets the water at %s%s" % [str(tex_ok), str(wp.snapped(Vector3.ONE * 0.1)) if wp != null else "-", "" if tex_ok and wp != null else " (fail)"])
+	# ---- trees: seven shapes, and a trunk's foot at the lowest ground round it
+	var shapes := {}
+	for kv in [[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 2]]:
+		var fm := Flora._mesh(kv[0], false, kv[1])
+		shapes["%d|%s" % [fm.get_faces().size(), str(fm.get_aabb().size.snapped(Vector3.ONE * 0.1))]] = true
+	var fy := Flora.foot_y(816.0, -56.0, 0.4)
+	out.append("tree shapes: %d different (2 before); a trunk's foot %.2f below the ground under its middle%s" % [shapes.size(), Game.height(816.0, -56.0) - fy, "" if shapes.size() >= 6 and fy < Game.height(816.0, -56.0) else " (fail)"])
+	# ---- the air of each place
+	var names: Array = []
+	for at in [Vector3(420, 0, -768), Vector3(-200, 0, -760), Vector3(1150, 0, -680), Vector3(-60, 0, 60)]:
+		names.append(String(atmos.region_at(at).name))
+	out.append("the air of each place: Old Meridian %s, the reservoir %s, the Glass Bowl %s, the open desert %s%s" % [names[0], names[1], names[2], names[3], "" if names == ["meridian", "reservoir", "glass", "desert"] else " (fail)"])
+	# ---- creatures built as animals, not boxes
+	var cr: Array = []
+	for k in ["scuttler", "radscorp", "stalker", "snake"]:
+		var b := Beast.make(k, 7)
+		var nm := b.find_children("*", "MeshInstance3D", true, false).size()
+		var fl := b.find_children("*", "LimbFollow", true, false).size()
+		cr.append("%s %d parts %d moving" % [k, nm, fl])
+		b.free()
+	var vu := Vulture.model()
+	var vparts := vu.find_children("*", "MeshInstance3D", true, false).size()
+	vu.free()
+	out.append("creatures: %s; the vulture %d feathered parts; Ash Viper %s%s" % [", ".join(cr), vparts, "known" if Game.region.etypes.has("snake") else "missing", "" if Game.region.etypes.has("snake") else " (fail)"])
+	await _wait(60)
+	var flocks: int = atmos.wild.flocks.size() if atmos.wild else -1
+	out.append("crows over the country by day: %d flocks" % flocks)
+	# ---- the crash site: the dead lie on the ground, not in it; the earth heaps have their tangents
+	await _tp(690.0, -440.0)
+	await _wait(120)
+	var worst := 99.0
+	var bodies := 0
+	for b in get_tree().current_scene.find_children("*", "Skeleton3D", true, false):
+		var sk := b as Skeleton3D
+		# (the two dead lie by the pod and the breach: any skeleton there that isn't a living thing's)
+		var sp := sk.global_position
+		if Vector2(sp.x - 696.0, sp.z + 432.0).length() > 9.0 or player.is_ancestor_of(sk):
+			continue
+		var living := false
+		for e in enemies + npcs:
+			if is_instance_valid(e) and (e as Node).is_ancestor_of(sk):
+				living = true
+		if living:
+			continue
+		bodies += 1
+		for bi in sk.get_bone_count():
+			var gp: Vector3 = sk.global_transform * sk.get_bone_global_pose(bi).origin
+			worst = minf(worst, gp.y - Game.height(gp.x, gp.z))
+	var heap_ok := false
+	for mi in get_tree().current_scene.find_children("FurrowLip*", "MeshInstance3D", true, false):
+		var arr := (mi as MeshInstance3D).mesh.surface_get_arrays(0)
+		heap_ok = arr[Mesh.ARRAY_TANGENT] != null and (arr[Mesh.ARRAY_TANGENT] as PackedFloat32Array).size() > 0
+	out.append("the crash site: %d of the dead found, the lowest bone %.2f m above the ground; the furrow's heaps have tangents %s%s" % [bodies, worst, str(heap_ok), "" if (bodies == 0 or worst > -0.05) and heap_ok else " (fail)"])
+	# ---- the Ashborn: tipis clear of the longhouse door, a bundle with its story in each
+	var tipis := 0
+	var near_door := 0
+	for d in Frontier.layout():
+		if String(d.k) == "tipi":
+			tipis += 1
+			if Vector2(float(d.x) - 1310.0, float(d.z) + 345.5).length() < 4.0:
+				near_door += 1
+	var bundles := 0
+	for c in Game.W.get("chests", []):
+		if String(c.get("id", "")).begins_with("ab_tipi") and (c.get("fixed", []) as Array).size() > 0:
+			bundles += 1
+	out.append("the Ashborn: %d tipis, %d in front of the longhouse door, %d with a family's bundle and its story%s" % [tipis, near_door, bundles, "" if tipis == 7 and near_door == 0 and bundles == 7 else " (fail)"])
+	# ---- up the Spire: the stairs to the hall and the roof, the loft, its people
+	await _tp(435.0, -792.5)
+	await _wait(120)
+	var y0: float = player.global_position.y
+	Game.G.moveTo("spire_down")
+	await _wait(10)
+	var y1: float = player.global_position.y
+	Game.G.moveTo("spire_roof_down")
+	await _wait(10)
+	var y2: float = player.global_position.y
+	Game.G.moveTo("spire_up")
+	await _wait(30)
+	var who: Array = []
+	for n in npcs:
+		if String(n.id) in ["hr_wren", "hr_neon", "hr_gilly", "hr_agnes"]:
+			who.append("%s %.1f" % [String(n.id), (n as Node3D).global_position.y - Game.height((n as Node3D).global_position.x, (n as Node3D).global_position.z)])
+	out.append("up the Spire: the hall %.1f m above the lobby, the roof %.1f m, back down to %.1f; the loft %s; up there and round about: %s%s" % [y1 - y0, y2 - y0, player.global_position.y - y0, "for sale" if Homes.HOMES.has("spire") else "missing", str(who), "" if y1 - y0 > 12.0 and y2 - y0 > 40.0 and absf(player.global_position.y - y0) < 1.5 and who.size() >= 3 else " (fail)"])
+	# ---- straight stocks held by the wrist; more lying about
+	var tilts := 0
+	for k in ["marksman", "lever_rifle", "scatter_gun", "homestead"]:
+		if float(Viewmodel.grip_fix().get(k, {}).get("tilt", 0.0)) != 0.0:
+			tilts += 1
+	out.append("straight-stocked guns held by the wrist of the stock: %d of 4; loose things put out so far %d%s" % [tilts, objects.loose_n, "" if tilts == 4 else " (fail)"])
+	for l in out:
+		print("B38TEST ", l)
 	get_tree().quit()
 

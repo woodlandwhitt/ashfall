@@ -8,6 +8,8 @@ extends RefCounted
 
 const STEP := 4.6               # one candidate spot per this many metres, jittered
 const NEAR := 120.0             # detailed trees out to here, cheap ones beyond
+const VAR_PINE := 4
+const VAR_DEAD := 3
 static var img: Image
 static var mat: ShaderMaterial
 static var meshes: Dictionary = {}
@@ -75,7 +77,9 @@ static func spots(i: int, j: int, size: float, keep: float, mask: Image) -> Arra
 				continue
 			if Frontier.blocked(x, z):
 				continue
-			out.append([x, z, kind, sc * (0.8 if kind == 1 else 1.0), yaw, tint])
+			# (build 38) which of the shapes of its kind it grows as: four pines, three dead
+			var v := rng.randi() % (VAR_PINE if kind == 0 else VAR_DEAD)
+			out.append([x, z, kind, sc * (0.8 if kind == 1 else 1.0), yaw, tint, v])
 	return out
 
 # ---------------------------------------------------------------- a chunk's trees, its colliders
@@ -90,12 +94,14 @@ static func plant(root: Node3D, i: int, j: int, size: float, mask: Image) -> voi
 	node.position = centre
 	root.add_child(node)
 	for lod in 2:
-		for kind in 2:
-			var list := sp.filter(func(s): return int(s[2]) == kind)
+		for kv in VAR_PINE + VAR_DEAD:
+			var kind := 0 if kv < VAR_PINE else 1
+			var v := kv if kv < VAR_PINE else kv - VAR_PINE
+			var list := sp.filter(func(s): return int(s[2]) == kind and int(s[6]) == v)
 			if list.is_empty():
 				continue
-			var mmi := _multimesh(list, _mesh(kind, lod == 1), centre)
-			mmi.name = "T%d_%d" % [kind, lod]
+			var mmi := _multimesh(list, _mesh(kind, lod == 1, v), centre)
+			mmi.name = "T%d_%d_%d" % [kind, v, lod]
 			if lod == 0:
 				mmi.visibility_range_end = NEAR
 				mmi.visibility_range_end_margin = 10.0
@@ -135,7 +141,7 @@ static func plant(root: Node3D, i: int, j: int, size: float, mask: Image) -> voi
 		cv.points = pts
 		var vcs := CollisionShape3D.new()
 		vcs.shape = cv
-		vcs.position = Vector3(x, Game.height(x, z) - 0.15, z) - centre
+		vcs.position = Vector3(x, foot_y(x, z, r0 * sc), z) - centre
 		vis.add_child(vcs)
 	for s in sp:
 		var cs := CollisionShape3D.new()
@@ -162,6 +168,15 @@ static func far(mi: MeshInstance3D, i: int, j: int, size: float, mask: Image) ->
 	mmi.position = centre
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.add_child(mmi)
+
+# (build 38: "still floating trees".) Where a trunk stands: the lowest ground round its foot, and a little into it, so
+# on a slope its downhill side doesn't hang over the ground (it stood at the height under its middle)
+static func foot_y(x: float, z: float, r: float) -> float:
+	var lo := Game.height(x, z)
+	for k in 6:
+		var a := k * TAU / 6.0
+		lo = minf(lo, Game.height(x + cos(a) * r * 1.2, z + sin(a) * r * 1.2))
+	return lo - 0.18
 
 # the height of the coarse (8 m) ground at x, z as its mesh draws it: the far trees stand on that, not on the true
 # ground (on a ridge or in a hollow the two part by a metre or three, and the trees floated or sank; build 33)
@@ -198,7 +213,7 @@ static func _multimesh(list: Array, mesh: Mesh, centre: Vector3) -> MultiMeshIns
 		var bs := Basis(Vector3.UP, float(s[4])).scaled(Vector3(sc, sc, sc))
 		# a little lean, more on dead ones
 		bs = Basis(Vector3(1, 0, 0), sin(x * 1.7) * (0.06 if int(s[2]) == 1 else 0.02)) * bs
-		var p := Vector3(x, (coarse_h(x, z) if coarse_step > 0.0 else Game.height(x, z)) - 0.15, z) - centre
+		var p := Vector3(x, (coarse_h(x, z) - 0.15) if coarse_step > 0.0 else foot_y(x, z, (0.3 if int(s[2]) == 0 else 0.24) * sc), z) - centre
 		buf.append_array([bs.x.x, bs.y.x, bs.z.x, p.x, bs.x.y, bs.y.y, bs.z.y, p.y, bs.x.z, bs.y.z, bs.z.z, p.z])
 		var t := float(s[5])
 		buf.append_array([t, t * (0.95 + sin(z) * 0.05), t * 0.95, 1.0])
@@ -209,37 +224,63 @@ static func _multimesh(list: Array, mesh: Mesh, centre: Vector3) -> MultiMeshIns
 	return mmi
 
 # ---------------------------------------------------------------- meshes
-static func _mesh(kind: int, cheap: bool) -> Mesh:
-	var key := "%d_%d" % [kind, int(cheap)]
+# (build 38: "make it so that every single one isn't identical".) The shapes a pine or a dead tree grows in:
+#   pines  0 the old one, tiered and full; 1 a tall narrow spruce, many drooping tiers, blue-dark; 2 a round, open
+#          pine, few broad tiers high on a bare trunk, yellower; 3 windswept and sparse, tiers knocked aside, browning
+#   dead   0 the old snag with limbs; 1 broken off short, thick, a few stubs; 2 tall, bare, a crown of many limbs
+static func _mesh(kind: int, cheap: bool, v := 0) -> Mesh:
+	var key := "%d_%d_%d" % [kind, int(cheap), v]
 	if meshes.has(key):
 		return meshes[key]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7 + kind
-	var bark := Color(0.27, 0.2, 0.14)
+	rng.seed = 7 + kind + v * 31
+	var bark := Color(0.27, 0.2, 0.14).lerp(Color(0.33, 0.28, 0.24), float(v) * 0.2)
 	if kind == 0:
-		var H := 10.0
-		_cone(st, Vector3.ZERO, 0.3, 0.07, H * 0.8, 4 if cheap else 6, bark, bark.darkened(0.2), false)
-		var tiers := 2 if cheap else 5
+		# [height, tiers, tier height, radius, first tier, droop, colour low, colour high, trunk share, jitter]
+		var P: Array = [[10.0, 5, 0.3, 0.25, 0.2, 0.18, Color(0.11, 0.19, 0.1), Color(0.2, 0.31, 0.15), 0.8, 0.0],
+			[13.0, 7, 0.22, 0.17, 0.12, 0.28, Color(0.08, 0.15, 0.11), Color(0.15, 0.25, 0.17), 0.85, 0.0],
+			[8.5, 4, 0.26, 0.33, 0.38, 0.08, Color(0.16, 0.22, 0.1), Color(0.29, 0.36, 0.16), 0.9, 0.05],
+			[11.0, 4, 0.27, 0.24, 0.26, 0.22, Color(0.17, 0.19, 0.1), Color(0.3, 0.3, 0.16), 0.85, 0.35]][v % 4]
+		var H: float = P[0]
+		_cone(st, Vector3.ZERO, 0.3, 0.07, H * float(P[8]), 4 if cheap else 6, bark, bark.darkened(0.2), false)
+		var tiers: int = maxi(2, int(P[1]) / 2) if cheap else int(P[1])
 		for t in tiers:
 			var f := float(t) / tiers
-			var y := H * (0.2 + f * 0.62)
-			var ht := H * (0.42 if cheap else 0.3) * (1.0 - f * 0.25)
-			var rad := H * 0.25 * (1.0 - f * 0.62) * (1.15 if cheap else 1.0)
-			var low := Color(0.11, 0.19, 0.1).lerp(Color(0.16, 0.25, 0.12), f)
-			var high := Color(0.2, 0.31, 0.15).lerp(Color(0.25, 0.36, 0.17), f)
-			_cone(st, Vector3(0, y, 0), rad, 0.0, ht, 5 if cheap else 9, low, high, true, rng.randf() * TAU, 0.0 if cheap else 0.18)
+			var y := H * (float(P[4]) + f * (0.82 - float(P[4])))
+			var ht := H * float(P[2]) * (1.4 if cheap else 1.0) * (1.0 - f * 0.25)
+			var rad := H * float(P[3]) * (1.0 - f * 0.62) * (1.15 if cheap else 1.0) * rng.randf_range(0.88, 1.1)
+			var low: Color = (P[6] as Color).lerp((P[6] as Color).lightened(0.25), f)
+			var high: Color = (P[7] as Color).lerp((P[7] as Color).lightened(0.15), f)
+			# (a windswept tree's tiers knocked off its line, all one way)
+			var off := Vector3(0.6, 0, 0.25) * float(P[9]) * rad * f
+			_cone(st, Vector3(off.x, y, off.z), rad, 0.0, ht, 5 if cheap else 9, low, high, true, rng.randf() * TAU, 0.0 if cheap else float(P[5]))
 	else:
-		var grey := Color(0.36, 0.33, 0.3)
-		_cone(st, Vector3.ZERO, 0.24, 0.05, 6.5, 4 if cheap else 6, grey.darkened(0.25), grey, false)
-		if not cheap:
-			for b in 5:
-				var y := rng.randf_range(2.2, 5.4)
-				var a := rng.randf() * TAU
-				var up := rng.randf_range(0.5, 1.0)
-				var dir := Vector3(cos(a), up, sin(a)).normalized()
-				_limb(st, Vector3(0, y, 0), dir, rng.randf_range(1.0, 2.2) * (1.0 - y / 9.0), 0.07, grey.darkened(0.1), grey)
+		var grey := Color(0.36, 0.33, 0.3).lerp(Color(0.3, 0.25, 0.2), float(v) * 0.3)
+		match v % 3:
+			1:
+				_cone(st, Vector3.ZERO, 0.32, 0.2, 3.6, 4 if cheap else 7, grey.darkened(0.3), grey, false)
+				if not cheap:
+					for b in 3:
+						var a := rng.randf() * TAU
+						_limb(st, Vector3(0, rng.randf_range(1.4, 3.2), 0), Vector3(cos(a), rng.randf_range(0.1, 0.5), sin(a)).normalized(), rng.randf_range(0.3, 0.7), 0.08, grey.darkened(0.1), grey)
+			2:
+				_cone(st, Vector3.ZERO, 0.26, 0.06, 8.5, 4 if cheap else 6, grey.darkened(0.25), grey, false)
+				for b in (3 if cheap else 9):
+					var y := rng.randf_range(3.6, 7.6)
+					var a := rng.randf() * TAU
+					var dir := Vector3(cos(a), rng.randf_range(0.6, 1.3), sin(a)).normalized()
+					_limb(st, Vector3(0, y, 0), dir, rng.randf_range(1.2, 2.6) * (1.0 - y / 12.0), 0.07, grey.darkened(0.1), grey)
+			_:
+				_cone(st, Vector3.ZERO, 0.24, 0.05, 6.5, 4 if cheap else 6, grey.darkened(0.25), grey, false)
+				if not cheap:
+					for b in 5:
+						var y := rng.randf_range(2.2, 5.4)
+						var a := rng.randf() * TAU
+						var up := rng.randf_range(0.5, 1.0)
+						var dir := Vector3(cos(a), up, sin(a)).normalized()
+						_limb(st, Vector3(0, y, 0), dir, rng.randf_range(1.0, 2.2) * (1.0 - y / 9.0), 0.07, grey.darkened(0.1), grey)
 	st.index()
 	var m := st.commit()
 	meshes[key] = m

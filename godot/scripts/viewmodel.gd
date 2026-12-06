@@ -153,6 +153,15 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 	var hx := Vector3(1.0, 0.0, -0.15)
 	hx = (hx - hy * hx.dot(hy)).normalized()
 	var hand_vm := Basis(hx, hy, hx.cross(hy).normalized())
+	# (build 38) a straight-wristed stock (no pistol grip: a marksman's or hunter's rifle, a lever gun, a double
+	# barrel) is held with the hand turned forward and down along the wrist of the stock, the thumb over the top and
+	# the fingers curled up under it: grip_fix's "tilt" (radians about the hand's own side) turns it so
+	var tilt := float(grip_fix().get(String(gf.get("id", Game.weapon)), {}).get("tilt", 0.0))
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--rtilt="):
+			tilt = float(a.trim_prefix("--rtilt="))
+	if tilt != 0.0:
+		hand_vm = Basis(hand_vm.x.normalized(), tilt) * hand_vm
 	var wrist_vm := grip_vm - hand_vm * Vector3(-0.03, 0.065, 0.0)
 	var rt := Node3D.new()
 	mount.add_child(rt)

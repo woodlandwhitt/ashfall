@@ -113,6 +113,7 @@ func _mat(flame: bool, additive: bool) -> StandardMaterial3D:
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = _tex(flame)
 	m.disable_receive_shadows = true
+	GunFX.soften(m)
 	return m
 
 func _ramp(stops: Array) -> Gradient:

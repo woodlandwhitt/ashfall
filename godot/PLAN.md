@@ -658,7 +658,32 @@ Keep every existing quest and line, then deepen them:
    and voice, a tenement behind each row, lamps and lights over the streets, six more people about, new chatter.
    **Hats:** the hair under a cap or a wide hat is pressed inside its crown. `--havoctest`, `--voicecheck`,
    `--wrapwide`, `--b37test`.
-36. **godot-38:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+36. **godot-38:** *Status: shipped as patches (to builds 37, 36 and 35).* **The country has its own air, the
+   animals are animals, and the Spire goes up.** **From the photos:** the "blocky tumbleweeds" were the dust a shot
+   kicks up, and the "mob like html" a shot animal's blood: on the phone, soft sprites blended by alpha came out as
+   hard discs and solid squares (the old dust cards did the same). Non-additive smoke, dust, blood and weather
+   sprites are dithered on phones now (alpha hash), the dust plume is finer and the blood is round drops. Shots into
+   the reservoir or a pool splash (a column of spray, droplets, a ring spreading). **Grips:** straight-stocked guns
+   (the Marksman, the lever rifle, the scatter gun, the Homestead) are held with the hand turned along the wrist of
+   the stock (grip_fix "tilt"). **Look:** the air of each place, blended as you cross into it: the desert's glare,
+   the Ashwood's green mist in its hollows, Old Meridian's smog, the reservoir's damp blue, the Glass Bowl's green,
+   the passes' thin clear light (fog, ground mist, sun, shade, saturation, contrast). The forest floor is litter and
+   moss under the pines; pebbles on open flat ground. Trees: four pine shapes and three dead ones, needles in clumps
+   with a bump, bark ridged, swaying harder in gusts that roll across the forest, every trunk set at the lowest
+   ground round its foot. **Creatures:** the scuttler a beetle (carapace, mandibles, six legs in a tripod gait), the
+   rad scorpion (claws, a curled segmented tail with a glowing sting), the dust stalker a spined predator, the
+   vulture with layered feathered wings, and new: the ash viper (slithers, bites; meat and skin) and crow flocks
+   wheeling by day. More loose things on tables and on the ground by wrecks and walls. **The crash site:** the
+   furrow's earth was black (the ground's normal map with no tangents, and a multiplying overlay); clods, torn turf
+   and hull shards strewn along it; the dead set on the ground clear of the wreck. **The Ashborn:** the palisade
+   follows the ground, a tipi no longer blocks the longhouse door, tipis are hollow with an open flap, a hearth, furs
+   and a family's bundle with its story (seven lore pieces); the longhouse roof on rafters with an overhang and a
+   smoke hole. **The Spire:** floors four and five gutted into one hall with shacks built in it: the Spire Loft (a
+   home, held by the Climbers' Guild), the Guild's hall (Wren Halloway, "Off the Ledge"), the Pixel Pit arcade
+   (Neon Rourke; a game for two chits); stairs from the lobby and on to a roof garden. Gearhead Garage (Gilly
+   Sprockets) to the east, the Tin Chapel and its kitchen (Sister Agnes, "Bread and Bullets") to the west. All voiced.
+   `--hashfx`, `--rtilt`, `--atpoint`, `--b38test`.
+37. **godot-39:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
-   heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
+   heightmap itself), more GitHub character models for townspeople, interiors (more of the Spire's floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

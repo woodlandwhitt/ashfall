@@ -126,9 +126,17 @@ static func layout() -> Array:
 	# the Ashborn: a palisade ring with its gate to the west, hide tents round a great fire, the elders' longhouse,
 	# totems, drying racks and the Ember Mother, a burnt pine hung with charms
 	L.append(R("palisade", 1310, -330, 0, {"rad": 27.0, "gate": PI, "gap": 0.17}))
-	for i in 7:
-		var a := PI * 0.35 + i * (PI * 1.3 / 6.0)
-		L.append(R("tipi", 1310 + cos(a) * 16.0, -330 + sin(a) * 16.0, 0, {"rad": 2.3 + (i % 2) * 0.4, "face": a + PI}))
+	# (build 38: one tipi stood in front of the longhouse door) round the ring, clear of the longhouse to the north and
+	# the gate to the west; each with its family's bundle inside (tools/story/story38.mjs: what's in it, and its story)
+	var tip_a := [0.45, 0.95, 1.45, 2.3, 2.75, 3.95, 5.6]
+	for i in tip_a.size():
+		var a: float = tip_a[i] * 1.0
+		var tc := Vector2(1310 + cos(a) * 16.0, -330 + sin(a) * 16.0)
+		L.append(R("tipi", tc.x, tc.y, 0, {"rad": 2.3 + (i % 2) * 0.4, "face": a + PI}))
+		var inward := Vector2(cos(a), sin(a)) * 0.9
+		var lore: String = ["ab_hide_first_fire", "ab_tally", "ab_flute", "ab_ember_song", "ab_child_doll", "ab_map_hide", "ab_tooth_necklace"][i]
+		L.append(R("chest", tc.x + inward.x, tc.y + inward.y, 0, {"id": "ab_tipi%d" % i, "tier": "common", "owned": true, "name": "Hide Bundle",
+			"fixed": [[lore, 1], [["jerky", "boar_hide", "med_herbs", "vulture_quill"][i % 4], 1 + i % 2]]}))
 	L.append(R("longhouse", 1310, -349, 0, {"w": 12, "d": 7}))
 	L.append(R("campfire", 1310.0, -330.0, 0, {"s": 1.6, "pit": "stones"}))
 	L.append(R("totem", 1280, -334.5, 0, {"h": 4.2}))
@@ -400,6 +408,8 @@ static func _north(L: Array) -> void:
 				continue                    # (build 35) the Spire's own street: shops round its square
 			if bx in [2, 4] and bz in [1, 3]:
 				continue                    # (build 37) the market streets: a row of shops, a tenement behind
+			if (bx == 1 or bx == 5) and bz == 2:
+				continue                    # (build 38) the Tin Chapel to the west, Gearhead Garage to the east
 			var roll := rng.randf()
 			if roll < 0.18:
 				L.append(R("rubble", cx, cz, 0, {"w": 30.0, "d": 26.0, "seed": bx * 7 + bz}))
@@ -410,8 +420,10 @@ static func _north(L: Array) -> void:
 				"h": snappedf(rng.randf_range(10, 34), 3.4), "seed": bx * 11 + bz * 3, "broken": rng.randf() < 0.45}))
 			if rng.randf() < 0.6:
 				L.append(R("kit", cx + rng.randf_range(-20, 20), cz + 21.5 + rng.randf_range(-1, 1), 0, {"id": ["k:q_Vehicle_Sports", "k:q_Vehicle_Pickup", "k:q_Vehicle_Truck"][rng.randi() % 3], "len": 5.0, "yaw": PI * 0.5 + rng.randf_range(-0.4, 0.4), "burnt": true}))
-	L.append(R("highrise", 445, -792.5, 2, {"w": 24, "d": 20, "h": 44.2, "seed": 99, "broken": false, "lobby": true, "sign": "THE SPIRE"}))
+	L.append(R("highrise", 445, -792.5, 2, {"w": 24, "d": 20, "h": 44.2, "seed": 99, "broken": false, "lobby": true, "sign": "THE SPIRE",
+		"open": [SPIRE_HALL_Y0, SPIRE_HALL_Y1], "roof_garden": true}))
 	_spire_town(L)
+	_spire_hall(L)
 	L.append(R("cage", 438.5, -799.0, 0))
 	L.append(R("campfire", 452.0, -790.0, 0, {"s": 0.7}))
 	L.append(R("seat", 448.0, -796.6, 0, {"id": "ArmChair_01"}))
@@ -455,11 +467,23 @@ static func prepare() -> void:
 		match String(d.k):
 			"chest":
 				var c := {"id": String(d.id), "tier": String(d.tier), "x": float(d.x), "z": float(d.z), "y": Game.height(d.x, d.z) + 0.2}
+				# (build 38) what's in it for certain, and its name (an Ashborn family's bundle, with its story in it)
+				for k in ["fixed", "name", "plain"]:
+					if d.has(k):
+						c[k] = d[k]
 				if d.get("owned", false):
 					c["owned"] = true
 				Game.W.get_or_add("chests", []).append(c)
 			"bench":
 				Game.W.get_or_add("benches", []).append({"x": float(d.x), "z": float(d.z), "y": Game.height(d.x, d.z)})
+			"highrise":
+				# (build 38) the Spire's stairs: lobby to the hall, hall to the roof, and back
+				if d.has("open"):
+					var sg := spire_ground()
+					for pt in [["spire_up", 10.4, 0.6, sg + 0.2], ["spire_down", 10.0, 8.4, sg + SPIRE_HALL_Y0 + 0.2],
+							["spire_roof", 7.8, 8.4, sg + SPIRE_HALL_Y0 + 0.2], ["spire_roof_down", 0.0, 0.0, sg + 44.2 + 0.3]]:
+						var at := spire_at(float(pt[1]), float(pt[2]))
+						Game.W.get_or_add("points", []).append({"id": pt[0], "x": at.x, "z": at.y, "y": float(pt[3]), "r": 2.2})
 
 func setup(m) -> void:
 	main = m
@@ -506,9 +530,21 @@ func _lake(L: Dictionary) -> MeshInstance3D:
 	return mi
 
 # the floor under a spot, if it's inside one of the buildings (people and things placed indoors stand on it)
-static func floor_at(x: float, z: float) -> float:
+static func floor_at(x: float, z: float, upper := false) -> float:
 	if Game.area != "world":
 		return -INF
+	# (build 38) someone who lives upstairs (in the Spire's hall) stands on the raised floor, not the lobby under it
+	if upper:
+		for d in layout():
+			if d.has("y") and String(d.k) in ["shack", "hall"]:
+				var uw := float(d.get("w", 2.0)) * 0.5
+				var ud := float(d.get("d", 2.0)) * 0.5
+				if int(d.r) % 2 == 1:
+					var ut := uw
+					uw = ud
+					ud = ut
+				if absf(x - float(d.x)) < uw and absf(z - float(d.z)) < ud:
+					return float(d.y) + 0.16
 	for d in layout():
 		if not String(d.k) in ["shack", "hall", "cabin", "hospital", "longhouse", "ruin", "outhouse", "highrise", "blockhouse", "garage", "reactor_hall"]:
 			continue
@@ -902,6 +938,21 @@ func _furnish(n: Node3D, d: Dictionary) -> void:
 			bn.rotation.y = PI * 0.5
 			n.add_child(bn)
 			kb.commit(bn)
+		"arcade":
+			# (build 38) the Pixel Pit: cabinets down both sides, their screens lit, a change counter at the back
+			_counter(n, Vector3(0, fl, -hd + 1.4), 3.6)
+			var ka := Kit.new()
+			for side in [-1.0, 1.0]:
+				for i in 3:
+					var cz := -hd + 2.6 + i * 1.3
+					var cx: float = side * (hw - 0.45)
+					ka.box(["tin_red", "tin_teal", "dark"][(i + int(side)) % 3], Vector3(cx, fl + 0.85, cz), Vector3(0.7, 1.7, 0.8), 1)
+					ka.box("glow", Vector3(cx - side * 0.36, fl + 1.25, cz), Vector3(0.02, 0.45, 0.55), 0, Basis(Vector3.BACK, side * 0.25))
+					ka.box("dark", Vector3(cx - side * 0.38, fl + 0.95, cz), Vector3(0.12, 0.05, 0.6), 0)
+					ka.lamps.append([Vector3(cx - side * 0.9, fl + 1.3, cz), Color(0.4, 0.8, 1.0) if i % 2 == 0 else Color(1.0, 0.4, 0.7), 2.2])
+			var kan := Node3D.new()
+			n.add_child(kan)
+			ka.commit(kan)
 		"snack":
 			_counter(n, Vector3(0, fl, 0.6), w - 2.0)
 			_put(n, "Shelf_01", Vector3(0, fl, -hd + 0.2), 0.0)
@@ -1326,8 +1377,10 @@ static func _palisade(kit: Kit, d: Dictionary) -> void:
 		if absf(da) < gap:
 			continue
 		var p := Vector3(cos(a) * rad, 0, sin(a) * rad)
+		# (build 38: each post stands in the ground under it: the ring was laid flat and floated over the slope)
+		p.y = _lift(d, p.x, p.z)
 		var hh := 3.3 + sin(i * 2.7) * 0.25 + sin(i * 0.31) * 0.2
-		kit.cyl("log", p + Vector3(0, -0.4, 0), 0.21, 0.19, hh + 0.4, 6, 0)
+		kit.cyl("log", p + Vector3(0, -0.6, 0), 0.21, 0.19, hh + 0.6, 6, 0)
 		kit.cone("log", p + Vector3(0, hh, 0), 0.19, 0.5, 6)
 	# its solid: short chords round the ring
 	var chords := int(TAU * rad / 2.5)
@@ -1338,31 +1391,64 @@ static func _palisade(kit: Kit, d: Dictionary) -> void:
 			continue
 		var p0 := Vector3(cos(a0) * rad, 0, sin(a0) * rad)
 		var p1 := Vector3(cos(a1) * rad, 0, sin(a1) * rad)
+		var gy := minf(_lift(d, p0.x, p0.z), _lift(d, p1.x, p1.z))
 		var lo := p0.min(p1) - Vector3(0.2, 0, 0.2)
+		lo.y = gy
 		var hi := p0.max(p1) + Vector3(0.2, 3.3, 0.2)
+		hi.y = maxf(_lift(d, p0.x, p0.z), _lift(d, p1.x, p1.z)) + 3.3
 		kit.solid_box(AABB(lo, hi - lo))
 	# the gate posts, taller, with skulls
 	for s in [-1.0, 1.0]:
 		var a: float = gate + s * (gap + 0.01)
 		var p := Vector3(cos(a) * rad, 0, sin(a) * rad)
-		kit.cyl("log", p, 0.3, 0.26, 4.6, 7, 0)
+		p.y = _lift(d, p.x, p.z)
+		kit.cyl("log", p + Vector3(0, -0.5, 0), 0.3, 0.26, 5.1, 7, 0)
 		kit.box("bone", p + Vector3(0, 4.75, 0), Vector3(0.32, 0.3, 0.36), 0)
 
 static func _tipi(kit: Kit, d: Dictionary) -> void:
 	var r := float(d.get("rad", 2.4))
 	var h := r * 1.7
 	var face := float(d.get("face", 0.0))
-	kit.cone("hide", Vector3.ZERO, r, h * 0.92, 10, face)
+	# (build 38: "teepees should be enterable") the hide drawn both sides, open at the door flap: the segment facing
+	# out has only its top, above head height; the walls are solid but the doorway isn't
+	var seg := 12
+	var top := Vector3(0, h * 0.92, 0)
+	var dh := 0.58
+	for k in seg:
+		var a0 := face + (k - 0.5) * TAU / seg
+		var a1 := face + (k + 0.5) * TAU / seg
+		var b0 := Vector3(cos(a0) * r, 0, sin(a0) * r)
+		var b1 := Vector3(cos(a1) * r, 0, sin(a1) * r)
+		if k == 0:
+			var u0 := b0.lerp(top, dh)
+			var u1 := b1.lerp(top, dh)
+			kit.tri3("hide", u0, top, u1)
+			kit.tri3("hide", u0, u1, top)
+			# the flap pulled back to one side
+			kit.tri3("hide", b1, b1.lerp(top, dh), b1 + (b1 - b0).normalized() * 0.5 + Vector3(0, 0.2, 0))
+			continue
+		kit.tri3("hide", b0, top, b1)
+		kit.tri3("hide", b0, b1, top)
+	for k in seg:
+		if k == 0 or k == seg - 1:
+			continue
+		var am := face + (k + 0.5) * TAU / seg
+		var cp := Vector3(cos(am) * r * 0.92, 0, sin(am) * r * 0.92)
+		kit.solid_box(AABB(cp - Vector3(0.3, 0, 0.3), Vector3(0.6, h * 0.5, 0.6)))
+	# inside: a ring of hearth stones, sleeping furs round the back, a willow backrest
+	for k in 7:
+		var a := k * TAU / 7.0
+		kit.box("concrete_dk", Vector3(cos(a) * 0.42, 0.06, sin(a) * 0.42), Vector3(0.16, 0.12, 0.14), 0, Basis(Vector3.UP, a))
+	kit.box("burnt", Vector3(0, 0.02, 0), Vector3(0.6, 0.03, 0.6), 0)
+	for k in 3:
+		var a := face + PI + (k - 1) * 0.8
+		kit.box("hide", Vector3(cos(a) * r * 0.62, 0.05, sin(a) * r * 0.62), Vector3(1.1, 0.06, 0.7), 0, Basis(Vector3.UP, -a + PI * 0.5))
 	for i in 6:
 		var a := i * TAU / 6.0 + 0.2
 		var foot := Vector3(cos(a) * r * 0.97, 0, sin(a) * r * 0.97)
-		var top := Vector3(cos(a) * -0.25, h * 1.12, sin(a) * -0.25)
-		kit.pole("log", foot, top, 0.05)
-	# the door flap, open: a dark triangle on the side it faces
-	var f := Vector3(cos(face), 0, sin(face))
-	var sd := Vector3(-f.z, 0, f.x)
-	kit.tri3("dark", f * (r * 1.01) - sd * 0.55, f * (r * 1.01) + sd * 0.55, f * (r * 0.55) + Vector3(0, h * 0.42, 0))
-	kit.solid_box(AABB(Vector3(-r * 0.75, 0, -r * 0.75), Vector3(r * 1.5, h * 0.8, r * 1.5)))
+		var ptop := Vector3(cos(a) * -0.25, h * 1.12, sin(a) * -0.25)
+		kit.pole("log", foot, ptop, 0.05)
+
 	# paint: a ring of ochre handprints
 	kit.cone("ochre", Vector3(0, h * 0.55, 0), r * 0.47, h * 0.06, 10, face, true)
 
@@ -1380,11 +1466,21 @@ static func _longhouse(kit: Kit, d: Dictionary) -> void:
 	var rise := 2.2
 	kit.prism("log", Vector3(0, h, -hd), w, rise, 0.3, true)
 	kit.prism("log", Vector3(0, h, hd), w, rise, 0.3, true)
+	# (build 38: "fix the roof": two thin hides that didn't meet the gables or each other.) Rafters from the walls to
+	# the ridge pole, the hides laid over them thick and overhanging the walls and the gable ends, meeting at the
+	# ridge, and a smoke hole over the hearth with its little hood
 	var ang := atan2(rise, hd)
-	var sl := sqrt(hd * hd + rise * rise) + 0.6
-	kit.box("hide", Vector3(0, h + rise * 0.5 + 0.1, -hd * 0.5 - 0.15), Vector3(w + 1.0, 0.1, sl), 0, Basis(Vector3.RIGHT, ang))
-	kit.box("hide", Vector3(0, h + rise * 0.5 + 0.1, hd * 0.5 + 0.15), Vector3(w + 1.0, 0.1, sl), 0, Basis(Vector3.RIGHT, -ang))
-	kit.cyl("log", Vector3(-hw - 0.5, h + rise + 0.05, 0), 0.14, 0.14, w + 1.0, 6, 0, Basis(Vector3.BACK, -PI * 0.5))
+	var sl := sqrt(hd * hd + rise * rise) + 0.9
+	for sz in [-1.0, 1.0]:
+		var mid := Vector3(0, h + rise * 0.5 + 0.12, sz * (hd * 0.5 + 0.18))
+		kit.box("hide", mid, Vector3(w + 1.6, 0.16, sl), 1, Basis(Vector3.RIGHT, -sz * ang))
+		for i in 7:
+			var x := -hw + 0.4 + i * (w - 0.8) / 6.0
+			kit.pole("log", Vector3(x, h - 0.05, sz * (hd + 0.45)), Vector3(x, h + rise, 0), 0.07)
+	kit.cyl("log", Vector3(-hw - 0.8, h + rise + 0.12, 0), 0.16, 0.16, w + 1.6, 6, 0, Basis(Vector3.BACK, -PI * 0.5))
+	kit.box("hide", Vector3(0, h + rise + 0.45, 0), Vector3(1.2, 0.08, 0.9), 0)
+	for sx in [-0.5, 0.5]:
+		kit.pole("log", Vector3(sx, h + rise + 0.1, 0), Vector3(sx, h + rise + 0.45, 0), 0.04)
 	# horns over the door, a hide curtain pulled aside
 	kit.box("bone", Vector3(0, h + 0.5, hd + 0.2), Vector3(0.5, 0.35, 0.3), 0)
 	kit.box("bone", Vector3(-0.45, h + 0.7, hd + 0.2), Vector3(0.6, 0.08, 0.08), 0, Basis(Vector3.BACK, 0.6))
@@ -1682,7 +1778,61 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 	var top := H
 	if bool(d.get("broken", false)):
 		top = H * rng.randf_range(0.55, 0.8)
-	kit.box("facade", Vector3(0, g + (top - g) * 0.5, 0), Vector3(w, top - g, dd), 2)
+	# (build 38: "allow access to other floors") a tower can have a run of its storeys gutted and open, walled with
+	# window holes, floored and ceilinged: the shell is in two parts round it
+	var openy: Array = d.get("open", [])
+	if openy.size() == 2:
+		var y0: float = openy[0]
+		var y1: float = openy[1]
+		kit.box("facade", Vector3(0, g + (y0 - g) * 0.5, 0), Vector3(w, y0 - g, dd), 2)
+		kit.box("facade", Vector3(0, y1 + (top - y1) * 0.5, 0), Vector3(w, top - y1, dd), 2)
+		kit.box("concrete", Vector3(0, y0 + 0.08, 0), Vector3(w - 0.4, 0.16, dd - 0.4), 2)
+		kit.box("concrete_dk", Vector3(0, y1 - 0.1, 0), Vector3(w - 0.4, 0.2, dd - 0.4), 0)
+		# (one opening per column, both storeys' windows in it, and the band of wall between the storeys put back)
+		var wins := []
+		for i in int(w / 3.0):
+			wins.append([-hw + 1.6 + i * 3.0, 1.6, 1.0, 6.0])
+			for zs in [-1.0, 1.0]:
+				kit.box("facade", Vector3(-hw + 1.6 + i * 3.0, y0 + 3.5, zs * hd), Vector3(1.6, 1.8, 0.35), 0)
+		var swins := []
+		for i in int(dd / 3.0):
+			swins.append([-hd + 1.6 + i * 3.0, 1.6, 1.0, 6.0])
+			for xs in [-1.0, 1.0]:
+				kit.box("facade", Vector3(xs * hw, y0 + 3.5, -hd + 1.6 + i * 3.0), Vector3(0.35, 1.8, 1.6), 0)
+		_wall(kit, "facade", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), y1 - y0, wins, 0.35, y0)
+		_wall(kit, "facade", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), y1 - y0, wins, 0.35, y0)
+		_wall(kit, "facade", Vector3(-hw, 0, -hd + 0.17), Vector3(-hw, 0, hd - 0.17), y1 - y0, swins, 0.35, y0)
+		_wall(kit, "facade", Vector3(hw, 0, -hd + 0.17), Vector3(hw, 0, hd - 0.17), y1 - y0, swins, 0.35, y0)
+		# the hall lit: bare bulbs on cords from the ceiling, warm
+		for lx in [-hw * 0.5, hw * 0.5]:
+			for lz in [-hd * 0.45, hd * 0.45]:
+				var lp := Vector3(lx, y1 - 1.4, lz)
+				kit.lamps.append([lp, Color(1.0, 0.78, 0.5), 9.0])
+				kit.pole("metal", lp + Vector3(0, 1.3, 0), lp + Vector3(0, 0.1, 0), 0.008)
+				kit.box("warm", lp, Vector3(0.12, 0.12, 0.12), 0)
+		# the stairwell: a flight in the corner of the lobby going up through the ceiling, and its head on the hall floor
+		var sx := hw - 1.6
+		for s in 12:
+			kit.box("concrete_dk", Vector3(sx, 0.15 + s * 0.3, -1.5 + s * 0.32), Vector3(1.6, 0.3, 0.34), 1 if s < 2 else 0)
+		kit.box("metal", Vector3(sx - 0.8, 1.0, 0.3), Vector3(0.05, 0.05, 4.0), 0, Basis(Vector3.RIGHT, -0.75))
+		kit.box("concrete_dk", Vector3(-sx + 2.5, y0 + 0.9, -hd + 2.5), Vector3(3.0, 0.08, 0.08), 0)
+		top = H
+	else:
+		kit.box("facade", Vector3(0, g + (top - g) * 0.5, 0), Vector3(w, top - g, dd), 2)
+	# (build 38) a roof that's lived on: a garden of planters, water tanks, an antenna mast, a chair at the parapet
+	if bool(d.get("roof_garden", false)):
+		for i in 6:
+			var px := -hw * 0.6 + (i % 3) * hw * 0.6
+			var pz := -hd * 0.4 + (i / 3) * hd * 0.8
+			kit.box("plank_dk", Vector3(px, top + 0.55, pz), Vector3(3.0, 0.5, 1.2), 0)
+			kit.box("dark", Vector3(px, top + 0.82, pz), Vector3(2.8, 0.06, 1.0), 0)
+			for k in 6:
+				kit.cone("canvas_green", Vector3(px - 1.2 + k * 0.48, top + 0.85, pz + sin(k * 1.7) * 0.3), 0.14, 0.32 + fmod(k * 0.37, 0.2), 5)
+		_water_tank_on(kit, Vector3(hw - 2.5, top + 0.3, hd - 2.5))
+		kit.cyl("metal", Vector3(-hw + 1.5, top + 0.3, hd - 1.5), 0.06, 0.04, 9.0, 6, 0)
+		for k in 3:
+			kit.box("metal", Vector3(-hw + 1.5, top + 4.0 + k * 1.8, hd - 1.5), Vector3(1.4 - k * 0.3, 0.05, 0.05), 0)
+		kit.box("plank", Vector3(0, top + 0.5, -hd + 0.8), Vector3(1.2, 0.08, 0.6), 0)
 	kit.box("concrete_dk", Vector3(0, top + 0.15, 0), Vector3(w + 0.3, 0.3, dd + 0.3), 0)
 	for i in int(w / 2.0):
 		var x := -hw + 1.0 + i * 2.0
@@ -1775,6 +1925,56 @@ static func _spire_streets(L: Array) -> void:
 		L.append(R("crates", bc.x - 18.0, bc.y + (5.0 if north else -5.0), 0, {"seed": int(bc.x) % 50}))
 	L.append(R("sign", 420.0, -760.0, 0, {"text": "MARKET ROW\nCHITS ONLY\nNO CREDIT"}))
 	L.append(R("sign", 470.0, -825.0, 2, {"text": "SOUTH MARKET\nTHE DUCHESS TAKES\nHER TENTH"}))
+
+# ---------------------------------------------------------------- build 38: up the Spire
+# ("A player home for the spire and a lore friendly building, like a bar, arcade, mechanic, guild, and allow access
+# to other floors. Leave little blank space.") Floors four and five of the Spire are gutted to one tall hall, and the
+# tenants have built in it as if it were a street: shacks of plank and tin under the bare bulbs. One is a loft for
+# sale (yours, if the Climbers' Guild says so), one is the Guild's own hall, one is the Pixel Pit, where the last
+# working arcade cabinets in the valley eat chits. A stair climbs from the lobby's corner; another goes on to the roof,
+# where the Duchess's gardeners grow greens in planters. East of the Penthouse is Gearhead Garage, west of Spire Arms
+# the Tin Chapel and its soup kitchen.
+const SPIRE_HALL_Y0 := 13.6
+const SPIRE_HALL_Y1 := 20.4
+const SPIRE_C := Vector2(445.0, -792.5)
+# the Spire's ground under its footprint (its floors are measured from it)
+static func spire_ground() -> float:
+	return _ground({"k": "highrise", "x": SPIRE_C.x, "z": SPIRE_C.y, "r": 2, "w": 24.0, "d": 20.0})
+static func spire_hall_y() -> float:
+	return spire_ground() + SPIRE_HALL_Y0 + 0.16
+# a point in the Spire's own frame (x across, z deep; it's turned half round) to the world
+static func spire_at(lx: float, lz: float) -> Vector2:
+	return SPIRE_C - Vector2(lx, lz)
+# [local x, local z, w, d, kind, room, sign, roof] of the shacks in the hall
+const SPIRE_ROOMS := [
+	[-7.0, -5.5, 8.0, 7.0, "shack", "player_home", "", "tin"],
+	[5.5, -5.0, 11.0, 8.0, "hall", "office", "CLIMBERS' GUILD", "tin_red"],
+	[-7.5, 5.8, 8.0, 6.0, "hall", "arcade", "THE PIXEL PIT", "tin"],
+]
+static func _spire_hall(L: Array) -> void:
+	var hy := spire_hall_y()
+	for rm in SPIRE_ROOMS:
+		var at := spire_at(float(rm[0]), float(rm[1]))
+		var e := {"w": rm[2], "d": rm[3], "role": rm[5], "m": "plank" if rm[5] != "arcade" else "tin_teal", "roof": rm[7], "y": hy, "wear": 0.5}
+		if rm[5] == "player_home":
+			e["home"] = "spire"
+		if String(rm[6]) != "":
+			e["sign"] = rm[6]
+		# (doors to the middle of the hall: the rooms at the back of the tower are turned round to face it)
+		L.append(R(rm[4], at.x, at.y, 2 if float(rm[1]) < 0.0 else 0, e))
+	# Gearhead Garage, east of the Penthouse; the Tin Chapel and its kitchen, west of Spire Arms
+	L.append(R("garage", 545.0, -792.5, 3, {"w": 18, "d": 14}))
+	L.append(R("sign", 532.0, -782.0, 3, {"text": "GEARHEAD GARAGE\nWE FIX WHAT MOVES\nAND SOME THAT DON'T"}))
+	L.append(R("kit", 547.0, -788.0, 0, {"id": "k:q_Vehicle_Pickup", "len": 5.0, "yaw": 0.2}))
+	L.append(R("kit", 543.0, -798.0, 0, {"id": "k:q_Wheels_Stack", "len": 1.4}))
+	L.append(R("bench", 552.0, -796.0, 0))
+	L.append(R("hall", 345.0, -786.0, 1, {"w": 12, "d": 9, "role": "bar", "m": "tin", "roof": "tin_red", "sign": "TIN CHAPEL KITCHEN", "wear": 0.6}))
+	L.append(R("shack", 345.0, -802.0, 1, {"w": 8, "d": 7, "role": "home", "m": "plank", "roof": "tin", "wear": 0.6}))
+	L.append(R("campfire", 357.0, -794.0, 0, {"s": 0.7}))
+	for k in 3:
+		L.append(R("log_seat", 357.0 + cos(k * 2.1) * 2.6, -794.0 + sin(k * 2.1) * 2.6, 0, {"yaw": k * 2.1 + PI * 0.5}))
+	L.append(R("table", 359.0, -789.0, 0, {"yaw": 0.2}))
+	L.append(R("sign", 362.0, -780.0, 1, {"text": "TIN CHAPEL\nSOUP AT NOON\nNO GUNS AT TABLE"}))
 
 # the ground floor of a tower fitted out as a place of business (local: origin on the floor at the middle, the
 # street door at +z)
@@ -1985,6 +2185,13 @@ static func _dress(L: Array) -> void:
 static func _lifty(d: Dictionary, p: Vector3) -> float:
 	var w: Vector3 = Basis(Vector3.UP, float(d.get("yaw", 0.0)) + int(d.r) * PI * 0.5) * p
 	return Game.height(float(d.x) + w.x, float(d.z) + w.z) - _ground(d)
+
+static func _water_tank_on(kit: Kit, at: Vector3) -> void:
+	for lx in [-0.8, 0.8]:
+		for lz in [-0.8, 0.8]:
+			kit.box("metal", at + Vector3(lx, 0.8, lz), Vector3(0.1, 1.6, 0.1), 0)
+	kit.cyl("tin", at + Vector3(0, 1.6, 0), 1.1, 1.1, 1.8, 12, 0)
+	kit.cone("tin", at + Vector3(0, 3.4, 0), 1.15, 0.5, 12)
 
 static func _sandbags(kit: Kit, d: Dictionary) -> void:
 	var l := float(d.get("len", 4.0))
@@ -2545,17 +2752,21 @@ func _ufo_after(n: Node3D, d: Dictionary) -> void:
 	n.add_child(smoke)
 	smoke.position = _ufo_pt(7.4, 1.0, UFO_BREACH_A)
 	# the dead: one fallen half out of the breach, one by the pod with its arm over its face
-	for dc in [[Vector3(10.6, 0, -3.4), 2.3], [UFO_POD + Vector3(-2.2, 0, 1.6), -0.9]]:
+	# (build 38: "the alien laying in a model beside it, the model clipping through the ground": the first lay half
+	# inside the hull at the breach, and both sank into the ground in their death pose.) Both clear of the wreck and
+	# the pod now, on open ground, and each set down so its lowest bone rests on the ground under it
+	for dc in [[Vector3(13.2, 0, -5.8), 2.3], [UFO_POD + Vector3(-3.4, 0, 2.6), -0.9]]:
 		var body := Humanoid.alien(hash(str(dc[0])))
 		n.add_child(body)
 		var bp: Vector3 = dc[0]
-		body.position = Vector3(bp.x, _lift(d, bp.x, bp.z) + 0.02, bp.z)
+		body.position = Vector3(bp.x, _lift(d, bp.x, bp.z), bp.z)
 		body.rotation.y = float(dc[1])
 		var ap := body.get_node_or_null("AnimationPlayer") as AnimationPlayer
 		if ap and ap.has_animation("Death01"):
 			ap.play("Death01")
 			ap.seek(ap.current_animation_length - 0.01, true)
 			ap.pause()
+		_rest_on_ground.call_deferred(body, d)
 	# the tracks from the pod: three-toed prints, dragging one foot, spots of blue every few steps, going south-east
 	# into the rocks to where the Visitor hides (build 26)
 	var vis_at := Vector3(722.0, 0, -458.0) - Vector3(float(d.x), 0, float(d.z))
@@ -2695,7 +2906,11 @@ void fragment(){
 	float burn = clamp(COLOR.r + (n - 0.5) * 0.6, 0.0, 1.0);
 	vec3 dirt = vec3(0.36, 0.3, 0.22) * (0.85 + 0.3 * fine);
 	vec3 scorch = vec3(0.2, 0.15, 0.1) * (0.8 + 0.4 * fine);
-	vec3 charc = vec3(0.045, 0.04, 0.035) * (0.7 + 0.6 * fine);
+	// (build 38: the char was near black, and the furrow read as black tape laid on the ground) charred, but brown
+	// and grey under it, with the fresh-turned earth of the gouge showing through: damp, dark and clodded
+	vec3 charc = mix(vec3(0.11, 0.09, 0.07), vec3(0.2, 0.16, 0.12), fine) * (0.8 + 0.4 * n);
+	float clod = smoothstep(0.55, 0.75, fbm(lp.xz * 4.5 + 3.0));
+	charc = mix(charc, vec3(0.26, 0.2, 0.14) * (0.8 + 0.3 * fine), clod * 0.6);
 	vec3 c = mix(dirt, scorch, smoothstep(0.1, 0.5, burn));
 	c = mix(c, charc, smoothstep(0.5, 0.85, burn));
 	// glassy fused patches near the middle, and ash lying in drifts
@@ -2734,12 +2949,17 @@ func _heap(n: Node3D, d: Dictionary, nm: String, nu: int, nv: int, f: Callable) 
 				nn = -nn
 			st.set_normal(nn)
 			st.set_color(C[i * (nv + 1) + j])
-			st.add_vertex(P[i * (nv + 1) + j])
+			# (build 38: the ground's material lays a normal map on it, which needs a direction across the surface: with
+			# no UVs and no tangents the heaps drew as black bands either side of the furrow)
+			var pv: Vector3 = P[i * (nv + 1) + j]
+			st.set_uv(Vector2(pv.x, pv.z) * 0.25)
+			st.add_vertex(pv)
 	for i in nu:
 		for j in nv:
 			var a := i * (nv + 1) + j
 			for k in [a, a + nv + 1, a + 1, a + 1, a + nv + 1, a + nv + 2]:
 				st.add_index(k)
+	st.generate_tangents()
 	var mi := MeshInstance3D.new()
 	mi.name = nm
 	mi.mesh = st.commit()
@@ -2760,14 +2980,82 @@ func _heap(n: Node3D, d: Dictionary, nm: String, nu: int, nv: int, f: Callable) 
 			var sh := Shader.new()
 			sh.code = "shader_type spatial;\nrender_mode unshaded, blend_mul, depth_draw_never, cull_disabled, shadows_disabled;\nvoid fragment(){ ALBEDO = mix(vec3(1.0), vec3(0.3, 0.27, 0.24), COLOR.a); }"
 			_heap_burn.shader = sh
-		mi.material_overlay = _heap_burn
+		# (build 38: the scorch, laid over it as a multiplying overlay, drew the heaps solid black: the burn mark on the
+		# ground round them is enough)
+		pass
 	n.add_child(mi)
+# (build 38: "make the dirt and such more real") what a thing that size ploughing in throws about: clods of earth
+# heaped along the furrow and sprayed out of the crater, turf torn up in slabs with the grass still on, and shards of
+# the hull, bent and half buried, strewn back along the path it came down
+func _crash_debris(n: Node3D, d: Dictionary, r0: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 150:
+		var x: float
+		var z: float
+		if i < 100:
+			x = r0 * 0.5 + rng.randf() * 34.0
+			z = sin(x * 0.12) * 0.8 + (1.0 if i % 2 == 0 else -1.0) * rng.randf_range(1.6, 4.5 - x * 0.03)
+		else:
+			var a := rng.randf() * TAU
+			var rr := r0 * rng.randf_range(0.7, 1.35)
+			x = cos(a) * rr
+			z = sin(a) * rr
+		var s := rng.randf_range(0.07, 0.3) * (1.0 if i < 100 else 0.8)
+		var col := Color(0.42, 0.33, 0.23).lerp(Color(0.22, 0.17, 0.12), rng.randf())
+		Beast._blob(st, Vector3(x, _lift(d, x, z) + s * 0.25, z), Vector3(s, s * rng.randf_range(0.5, 0.8), s * rng.randf_range(0.7, 1.2)), col, Basis(Vector3.UP, rng.randf() * TAU), 7, 5, 0.25, i)
+	# torn turf: slabs of ground flipped up on their edge, the dry grass side out
+	for i in 9:
+		var x := r0 * 0.6 + rng.randf() * 22.0
+		var z := sin(x * 0.12) * 0.8 + (1.0 if i % 2 == 0 else -1.0) * rng.randf_range(2.2, 3.6)
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(0.6, 1.3))
+		Beast._blob(st, Vector3(x, _lift(d, x, z) + 0.15, z), Vector3(rng.randf_range(0.4, 0.8), 0.08, rng.randf_range(0.3, 0.6)), Color(0.32, 0.25, 0.17), b, 8, 4, 0.1, i + 300)
+		Beast._blob(st, Vector3(x, _lift(d, x, z) + 0.15, z) + b * Vector3(0, 0.07, 0), Vector3(rng.randf_range(0.36, 0.7), 0.03, rng.randf_range(0.26, 0.5)), Color(0.55, 0.47, 0.28), b, 8, 4, 0.15, i + 400)
+	var mi := MeshInstance3D.new()
+	mi.name = "CrashClods"
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 1.0
+	mi.material_override = m
+	n.add_child(mi)
+	var kit := Kit.new()
+	for i in 22:
+		var x := r0 * 0.7 + rng.randf() * 40.0
+		var z := sin(x * 0.12) * 0.8 + rng.randf_range(-2.5, 2.5)
+		var sz := Vector3(rng.randf_range(0.2, 0.9), 0.03, rng.randf_range(0.15, 0.5))
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.9, 0.9)) * Basis(Vector3.BACK, rng.randf_range(-0.5, 0.5))
+		kit.box(["alien", "metal", "dark", "alien"][i % 4], Vector3(x, _lift(d, x, z) + 0.05, z), sz, 0, b)
+	var kn := Node3D.new()
+	kn.name = "CrashShards"
+	n.add_child(kn)
+	kit.commit(kn)
+
+# a posed body lifted (or lowered) so its lowest bone is a hand's thickness above the ground under that bone
+func _rest_on_ground(body: Node3D, d: Dictionary) -> void:
+	if not is_instance_valid(body) or not body.is_inside_tree():
+		return
+	var sk := body.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk == null:
+		return
+	sk.force_update_all_bone_transforms()
+	var worst := INF
+	for bi in sk.get_bone_count():
+		var gp: Vector3 = sk.global_transform * sk.get_bone_global_pose(bi).origin
+		var gy: float = Game.height(gp.x, gp.z)
+		worst = minf(worst, gp.y - gy)
+	if worst != INF:
+		body.global_position.y += 0.06 - worst
+
 static var _heap_mat: StandardMaterial3D
 static var _heap_burn: ShaderMaterial
 
 func _crater_after(n: Node3D, d: Dictionary) -> void:
 	# the furrow's lips: earth thrown up either side of it, smooth, lower as the furrow narrows (build 28)
 	var r0 := float(d.get("rad", 14.0))
+	_crash_debris(n, d, r0)
 	for sgn: float in [-1.0, 1.0]:
 		_heap(n, d, "FurrowLip%d" % int(sgn), 40, 6, func(u: float, v: float) -> Array:
 			var x := r0 * 0.55 + u * 35.0

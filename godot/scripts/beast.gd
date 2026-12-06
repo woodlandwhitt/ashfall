@@ -6,7 +6,7 @@
 class_name Beast
 extends RefCounted
 
-const KINDS := ["ox", "boar", "tusker", "hound"]
+const KINDS := ["ox", "boar", "tusker", "hound", "stalker", "scuttler", "radscorp", "snake"]
 
 static func has(kind: String) -> bool:
 	return kind in KINDS
@@ -144,8 +144,20 @@ static func make(kind: String, seed: int) -> Node3D:
 	rng.seed = seed
 	var root := Node3D.new()
 	root.name = "Beast_" + kind
+	# (build 38: "mobs look like html still": the scuttler, the rad scorpion and the stalker were the old build's
+	# boxes; the snake is new)
+	match kind:
+		"scuttler":
+			return _bug(root, rng, seed, false)
+		"radscorp":
+			return _bug(root, rng, seed, true)
+		"snake":
+			return _snake(root, rng, seed)
 	var P: Dictionary
 	match kind:
+		"stalker":
+			P = {"hip": 0.62, "len": 0.6, "half": 0.2, "body": Vector3(0.3, 0.3, 0.88), "neck": 0.2, "head": Vector3(0.16, 0.15, 0.27),
+				"hide": [Color(0.5, 0.42, 0.32), Color(0.42, 0.36, 0.3), Color(0.56, 0.47, 0.36)][rng.randi() % 3], "leg": 0.08, "hoof": false}
 		"ox":
 			P = {"hip": 1.12, "len": 0.95, "half": 0.22, "body": Vector3(0.4, 0.45, 0.95), "neck": 0.34, "head": Vector3(0.2, 0.24, 0.38),
 				"hide": [Color(0.48, 0.36, 0.24), Color(0.58, 0.47, 0.34), Color(0.36, 0.27, 0.2)][rng.randi() % 3], "leg": 0.11, "hoof": true}
@@ -183,6 +195,11 @@ static func make(kind: String, seed: int) -> Node3D:
 			var z := B.z * (0.35 - i * 0.14)
 			for sx in [-1.0, 1.0]:
 				_tube(st, Vector3(sx * B.x * 0.86, by + B.y * 0.4, z), Vector3(sx * B.x * 0.98, by - B.y * 0.35, z + 0.02), 0.022, 0.018, hide * Color(0.85, 0.82, 0.8, 1.0), 6)
+	if kind == "stalker":
+		# a ridge of bony spines down its back, dark stripes across its flanks, the ribs showing
+		for i in 11:
+			var z := B.z * (0.85 - i * 0.16)
+			_horn(st, Vector3(0, by + B.y * 0.82, z), Vector3(0, 1, -0.5), Vector3(0, -0.2, -1), B.y * (0.5 - absf(i - 4.0) * 0.04), 0.028, Color(0.75, 0.7, 0.6, 0.0))
 	if kind in ["boar", "tusker"]:
 		# the bristle ridge down the back
 		for i in 9:
@@ -190,7 +207,7 @@ static func make(kind: String, seed: int) -> Node3D:
 			_horn(st, Vector3(0, by + B.y * 0.85, z), Vector3(0, 1, -0.3), Vector3(0, 0, -1), B.y * 0.35, 0.03, Color(hide.r * 0.5, hide.g * 0.45, hide.b * 0.4, 0.6))
 	# the tail
 	var tail_a := Vector3(0, by + B.y * 0.4, -B.z * 0.95)
-	var tail_len: float = {"ox": 0.75, "boar": 0.18, "tusker": 0.2}.get(kind, 0.45)
+	var tail_len: float = {"ox": 0.75, "boar": 0.18, "tusker": 0.2, "stalker": 0.8}.get(kind, 0.45)
 	var tail_b := tail_a + Vector3(0, -tail_len * (0.9 if kind == "ox" else 0.4), -tail_len * (0.25 if kind == "ox" else 0.8))
 	_tube(st, tail_a, tail_b, 0.035 * (2.0 if kind == "ox" else 1.0), 0.015, hide, 6)
 	if kind == "ox":
@@ -269,3 +286,169 @@ static func make(kind: String, seed: int) -> Node3D:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return root
+
+# ---------------------------------------------------------------- build 38: bugs, scorpions and snakes
+# a giant beetle (the scuttler) or a rad scorpion: a glossy segmented carapace (painted, not hide: alpha 0 keeps the
+# shader's hair and mange off it), six or eight jointed legs that step in a tripod, mandibles or claws, and the
+# scorpion's tail curling up over its back to a glowing sting
+static func _bug(root: Node3D, rng: RandomNumberGenerator, seed: int, scorp: bool) -> Node3D:
+	var shell: Color = [Color(0.2, 0.15, 0.1, 0.0), Color(0.13, 0.14, 0.1, 0.0), Color(0.28, 0.18, 0.1, 0.0)][rng.randi() % 3]
+	if scorp:
+		shell = [Color(0.36, 0.26, 0.14, 0.0), Color(0.3, 0.3, 0.18, 0.0)][rng.randi() % 2]
+	var pale := Color(shell.r * 1.6 + 0.08, shell.g * 1.5 + 0.06, shell.b * 1.4 + 0.04, 0.0)
+	var eye := Color(0.5, 0.06, 0.04, 0.0)
+	var h := 0.3 if not scorp else 0.26
+	var st := _new_st()
+	# the thorax with its plate, the abdomen behind in overlapping bands
+	_blob(st, Vector3(0, h + 0.02, 0.12), Vector3(0.15, 0.11, 0.16), shell, Basis(), 14, 10, 0.03, seed)
+	_blob(st, Vector3(0, h + 0.09, 0.13), Vector3(0.17, 0.05, 0.15), pale, Basis(Vector3.RIGHT, -0.15), 14, 8, 0.02, seed + 1)
+	var segs := 4 if not scorp else 5
+	for i in segs:
+		var z := -0.06 - i * (0.1 if not scorp else 0.085)
+		var r := 1.0 - absf(i - 1.2) * (0.12 if not scorp else 0.1)
+		_blob(st, Vector3(0, h + 0.05 - i * 0.008, z), Vector3(0.22 * r, 0.13 * r, 0.09), shell if i % 2 == 0 else shell.darkened(0.15), Basis(), 14, 8, 0.03, seed + 2 + i)
+		_blob(st, Vector3(0, h + 0.12 * r, z + 0.02), Vector3(0.2 * r, 0.035, 0.07), pale, Basis(), 12, 6, 0.02, seed + 9 + i)
+	var body := _mesh_of(st)
+	body.name = "Body"
+	root.add_child(body)
+	# the head: mandibles, or the scorpion's claws on their own arms
+	var head := Node3D.new()
+	head.name = "head"
+	head.position = Vector3(0, h, 0.3)
+	root.add_child(head)
+	var hs := _new_st()
+	_blob(hs, Vector3.ZERO, Vector3(0.1, 0.08, 0.09), shell, Basis(), 12, 8, 0.03, seed + 20)
+	for sx in [-1.0, 1.0]:
+		_blob(hs, Vector3(sx * 0.06, 0.04, 0.05), Vector3(0.022, 0.022, 0.018), eye, Basis(), 8, 6, 0.0)
+		if not scorp:
+			_horn(hs, Vector3(sx * 0.045, -0.03, 0.07), Vector3(sx * 0.35, -0.1, 1.0), Vector3(-sx, 0, 0.2), 0.15, 0.022, pale)
+			_horn(hs, Vector3(sx * 0.035, 0.05, 0.06), Vector3(sx * 0.5, 0.7, 1.0), Vector3(0, -0.4, 1), 0.32, 0.008, shell)
+		else:
+			# the pedipalp: an arm out and forward, and the claw at its end
+			var a0 := Vector3(sx * 0.08, -0.01, 0.03)
+			var a1 := a0 + Vector3(sx * 0.16, 0.02, 0.1)
+			var a2 := a1 + Vector3(-sx * 0.02, 0.0, 0.16)
+			_tube(hs, a0, a1, 0.03, 0.035, shell, 8)
+			_tube(hs, a1, a2, 0.035, 0.045, shell, 8)
+			_blob(hs, a2 + Vector3(0, 0, 0.06), Vector3(0.06, 0.045, 0.09), shell, Basis(), 12, 8, 0.03, seed + 30)
+			_horn(hs, a2 + Vector3(sx * 0.03, 0, 0.12), Vector3(-sx * 0.1, 0, 1), Vector3(-sx, 0, 0), 0.12, 0.024, pale)
+			_horn(hs, a2 + Vector3(-sx * 0.02, 0, 0.12), Vector3(sx * 0.15, 0, 1), Vector3(sx, 0, 0), 0.1, 0.018, pale)
+	var hm := _mesh_of(hs)
+	hm.name = "HeadMesh"
+	head.add_child(hm)
+	# the legs: front pair (legL/legR) and back pair (armL/armR) swung by the rig; the middle ones step with the
+	# front leg across from them
+	var zs: Array = [0.16, 0.02, -0.12] if not scorp else [0.16, 0.06, -0.04, -0.14]
+	var names := {}
+	for li in zs.size():
+		for sx in [-1.0, 1.0]:
+			var nm := ""
+			if li == 0:
+				nm = "legL" if sx < 0.0 else "legR"
+			elif li == zs.size() - 1:
+				nm = "armR" if sx < 0.0 else "armL"
+			var pv: Node3D
+			if nm != "":
+				pv = Node3D.new()
+				pv.name = nm
+			else:
+				var f := LimbFollow.new()
+				f.name = "mid%d%s" % [li, "L" if sx < 0.0 else "R"]
+				f.set_meta("follow", ("legR" if sx < 0.0 else "legL") if li % 2 == 1 else ("legL" if sx < 0.0 else "legR"))
+				pv = f
+			pv.position = Vector3(sx * 0.1, h, float(zs[li]))
+			root.add_child(pv)
+			names[pv.name] = pv
+			var ls := _new_st()
+			var spread := (float(li) - (zs.size() - 1) * 0.5) * 0.35
+			var out := Vector3(sx, 0, spread).normalized()
+			var knee := out * 0.16 + Vector3(0, 0.12, 0)
+			var foot := out * (0.36 if not scorp else 0.34) + Vector3(0, -h + 0.01, spread * 0.15)
+			_tube(ls, Vector3.ZERO, knee, 0.03, 0.024, shell, 7)
+			_tube(ls, knee, foot, 0.024, 0.012, shell, 7)
+			_blob(ls, knee, Vector3.ONE * 0.03, pale, Basis(), 8, 6, 0.0)
+			var lm := _mesh_of(ls)
+			lm.name = "LegMesh"
+			pv.add_child(lm)
+	for c in root.get_children():
+		if c is LimbFollow:
+			(c as LimbFollow).src = names.get(String(c.get_meta("follow")))
+	# the scorpion's tail: six segments rising from the back of the abdomen and curling forward over it, the sting
+	if scorp:
+		var parent: Node3D = root
+		var at := Vector3(0, h + 0.06, -0.06 - segs * 0.085)
+		var ang := -0.5
+		for i in 6:
+			var seg := LimbFollow.new()
+			seg.mode = "tail"
+			seg.i = i
+			seg.name = "tail%d" % i
+			seg.position = at if i == 0 else Vector3(0, 0, 0.11)
+			# (up off the back, then over and forward: each joint bends it further)
+			seg.rotation.x = -1.1 if i == 0 else 0.5
+			parent.add_child(seg)
+			var ts := _new_st()
+			var r := 0.06 - i * 0.006
+			_blob(ts, Vector3(0, 0, 0.055), Vector3(r, r * 0.9, 0.07), shell if i % 2 == 0 else shell.darkened(0.12), Basis(), 10, 8, 0.02, seed + 40 + i)
+			if i == 5:
+				_blob(ts, Vector3(0, -0.01, 0.15), Vector3(0.05, 0.05, 0.06), Color(0.55, 0.75, 0.3, 0.0), Basis(), 10, 8, 0.0)
+				_horn(ts, Vector3(0, -0.02, 0.19), Vector3(0, -0.7, 1), Vector3(0, -1, -0.4), 0.12, 0.02, Color(0.15, 0.12, 0.08, 0.0))
+				var glow := OmniLight3D.new()
+				glow.light_color = Color(0.5, 1.0, 0.3)
+				glow.light_energy = 0.5
+				glow.omni_range = 1.2
+				glow.position = Vector3(0, 0, 0.15)
+				seg.add_child(glow)
+			var tm := _mesh_of(ts)
+			seg.add_child(tm)
+			parent = seg
+			ang += 0.4
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return root
+
+# an ash viper: a body in a dozen segments that runs in waves along the ground, its belly pale, its back patterned in
+# dark diamonds, a wedge head with fangs and a flicking tongue, a rattle at the tail
+static func _snake(root: Node3D, rng: RandomNumberGenerator, seed: int) -> Node3D:
+	var back: Color = [Color(0.48, 0.42, 0.32), Color(0.42, 0.38, 0.3), Color(0.55, 0.46, 0.34)][rng.randi() % 3]
+	var dia := Color(back.r * 0.45, back.g * 0.42, back.b * 0.4)
+	var belly := Color(0.7, 0.64, 0.52)
+	var n := 12
+	var seg_len := 0.13
+	var parent: Node3D = root
+	var r0 := 0.055
+	for i in n:
+		var f := float(i) / (n - 1)
+		var seg := LimbFollow.new()
+		seg.mode = "slither"
+		seg.i = i
+		seg.name = "seg%d" % i
+		# from the neck backwards (the head is at +z)
+		seg.position = Vector3(0, r0 * 0.9, 0.55) if i == 0 else Vector3(0, 0, -seg_len)
+		parent.add_child(seg)
+		var ss := _new_st()
+		var r := r0 * (1.0 - pow(absf(f - 0.35), 1.5) * 0.9)
+		_blob(ss, Vector3(0, 0, -seg_len * 0.5), Vector3(r, r * 0.85, seg_len * 0.62), back, Basis(), 10, 8, 0.0, seed + i)
+		_blob(ss, Vector3(0, r * 0.6, -seg_len * 0.5), Vector3(r * 0.55, r * 0.35, seg_len * 0.3), dia, Basis(Vector3.UP, PI * 0.25), 6, 4, 0.0)
+		_blob(ss, Vector3(0, -r * 0.45, -seg_len * 0.5), Vector3(r * 0.85, r * 0.45, seg_len * 0.6), belly, Basis(), 10, 6, 0.0)
+		if i == n - 1:
+			for k in 4:
+				_blob(ss, Vector3(0, 0, -seg_len - 0.025 * k), Vector3(0.025 - k * 0.003, 0.02, 0.016), Color(0.62, 0.55, 0.42, 0.0), Basis(), 8, 6, 0.0)
+		seg.add_child(_mesh_of(ss))
+		parent = seg
+	var head := Node3D.new()
+	head.name = "head"
+	head.position = Vector3(0, r0 * 1.1, 0.6)
+	root.add_child(head)
+	var hs := _new_st()
+	_blob(hs, Vector3(0, 0, 0.03), Vector3(0.07, 0.045, 0.09), back, Basis(), 12, 8, 0.02, seed + 50)
+	_blob(hs, Vector3(0, 0.025, 0.02), Vector3(0.05, 0.02, 0.06), dia, Basis(), 8, 6, 0.0)
+	for sx in [-1.0, 1.0]:
+		_blob(hs, Vector3(sx * 0.045, 0.02, 0.07), Vector3(0.012, 0.012, 0.012), Color(0.75, 0.6, 0.1, 0.0), Basis(), 6, 4, 0.0)
+		_horn(hs, Vector3(sx * 0.02, -0.02, 0.1), Vector3(0, -1, 0.3), Vector3(0, 0, -1), 0.03, 0.005, Color(0.9, 0.88, 0.8, 0.0))
+	_horn(hs, Vector3(0, -0.01, 0.12), Vector3(0, 0, 1), Vector3(0, -0.3, 1), 0.07, 0.006, Color(0.55, 0.1, 0.12, 0.0))
+	head.add_child(_mesh_of(hs))
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return root
+

@@ -22,6 +22,7 @@ var lamp: OmniLight3D
 var rain_p: CPUParticles3D
 var dust_p: CPUParticles3D
 var tumble: Tumbleweeds
+var wild: Wildlife     # (build 38) crows and snakes
 var tint: ColorRect
 var flash: ColorRect
 var kind := "clear"
@@ -77,6 +78,9 @@ func setup(m) -> void:
 		tumble = Tumbleweeds.new()
 		m.add_child(tumble)
 		tumble.setup(m, self)
+		wild = Wildlife.new()
+		m.add_child(wild)
+		wild.setup(m)
 	var layer := CanvasLayer.new()
 	layer.layer = 0
 	m.add_child(layer)
@@ -132,6 +136,7 @@ func _particles(n: int, box: Vector3, vel: Vector3, col: Color, size: Vector2, l
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
 	m.distance_fade_min_distance = 2.0
 	m.distance_fade_max_distance = 6.0
+	GunFX.soften(m)
 	q.material = m
 	p.mesh = q
 	p.local_coords = false
@@ -246,6 +251,7 @@ func _process(dt: float) -> void:
 	env.tonemap_exposure = 1.04 + (1.0 * night if float(f.night) > 0.0 else 0.0) * float(f.night)
 	env.adjustment_saturation = 1.04 * float(f.sat)
 	env.adjustment_contrast = 1.07 * float(f.con)
+	_regional(dt, pp, day, night)
 	# your lantern at night
 	lamp.light_energy = night * 1.6 + haze * day * 0.3
 	lamp.global_position = pp + Vector3.UP * 2.2
@@ -353,6 +359,96 @@ func _heavens_light(dt: float, cover: float, haze: float, green: float) -> void:
 	# the sky lights the ground: some of the blue from above, the rest a warm bounce off the dust
 	env.ambient_light_sky_contribution = 0.7
 	env.ambient_light_color = Color(0.62, 0.55, 0.46).lerp(Color(0.1, 0.11, 0.16), 1.0 - day).lerp(Color(0.5, 0.15, 0.08), heavens.lunar * 0.4)
+
+# ---------------------------------------------------------------- build 38: the air of each place
+# ("The lighting looks the same everywhere.") The country has its own air, blended in as you cross into it: the open
+# desert's hot dusty glare; the Ashwood's cool green shade and mist lying in its hollows; Old Meridian's grey-brown smog
+# and washed-out colour; the reservoir's blue, damp air; the Glass Bowl's sick green; the high passes' thin, clear,
+# cold light. Each tints the fog, the sky's horizon, the sunlight and the shade, and sets how thick the haze is, how
+# much mist lies low, and the colour's saturation and contrast.
+#   [name, x, z, radius, fog tint, fog density x, ground mist, sun tint, shade tint, saturation x, contrast x]
+const REGIONS := [
+	["meridian", 420.0, -768.0, 230.0, Color(0.62, 0.6, 0.56), 1.7, 0.6, Color(0.92, 0.9, 0.86), Color(0.85, 0.86, 0.9), 0.8, 1.04],
+	["reservoir", -200.0, -760.0, 220.0, Color(0.62, 0.7, 0.76), 1.35, 0.8, Color(0.95, 0.97, 1.0), Color(0.86, 0.94, 1.05), 0.95, 1.0],
+	["glass", 1150.0, -680.0, 210.0, Color(0.55, 0.72, 0.45), 1.6, 0.5, Color(0.88, 1.0, 0.82), Color(0.85, 1.05, 0.85), 0.92, 1.06],
+	["pass", 520.0, -64.0, 120.0, Color(0.74, 0.78, 0.84), 0.6, 0.0, Color(1.0, 0.97, 0.94), Color(0.9, 0.95, 1.05), 0.96, 1.08],
+	["silo", 1150.0, -800.0, 120.0, Color(0.6, 0.58, 0.55), 1.3, 0.3, Color(0.9, 0.9, 0.88), Color(0.9, 0.9, 0.92), 0.85, 1.05],
+]
+# the Ashwood comes from the forest itself (data/flora.png): how much of the ground round you is under pines
+const FOREST := ["forest", Color(0.55, 0.64, 0.56), 1.45, 1.0, Color(0.96, 0.98, 0.9), Color(0.78, 0.9, 0.82), 0.92, 1.06]
+const DESERT := ["desert", Color(1.0, 0.95, 0.86), 1.0, 0.15, Color(1.0, 0.97, 0.9), Color(1.04, 0.98, 0.92), 1.04, 1.0]
+var reg := {"fog": Color(1, 1, 1), "dens": 1.0, "mist": 0.0, "sun": Color(1, 1, 1), "shade": Color(1, 1, 1), "sat": 1.0, "con": 1.0}
+var reg_name := "desert"
+var _reg_t := 0.0
+var _reg_want := {}
+func region_at(pp: Vector3) -> Dictionary:
+	var ws: Array = []
+	var total := 0.0
+	for R in REGIONS:
+		var d := Vector2(pp.x - float(R[1]), pp.z - float(R[2])).length()
+		var w := 1.0 - smoothstep(float(R[3]) * 0.55, float(R[3]), d)
+		if w > 0.0:
+			ws.append([w, R[4], R[5], R[6], R[7], R[8], R[9], R[10], R[0]])
+			total += w
+	var fw := 0.0
+	if Flora._ready_data():
+		for k in 9:
+			var a := k * TAU / 9.0
+			var c := Flora.at(pp.x + cos(a) * 40.0, pp.z + sin(a) * 40.0)
+			fw += c.r
+		fw = clampf(fw / 9.0 * 2.2, 0.0, 1.0)
+	if fw > 0.0:
+		ws.append([fw, FOREST[1], FOREST[2], FOREST[3], FOREST[4], FOREST[5], FOREST[6], FOREST[7], FOREST[0]])
+		total += fw
+	var dw := maxf(0.0, 1.0 - total)
+	ws.append([dw, DESERT[1], DESERT[2], DESERT[3], DESERT[4], DESERT[5], DESERT[6], DESERT[7], DESERT[0]])
+	total += dw
+	var o := {"fog": Color(0, 0, 0), "dens": 0.0, "mist": 0.0, "sun": Color(0, 0, 0), "shade": Color(0, 0, 0), "sat": 0.0, "con": 0.0, "name": "desert"}
+	var top := 0.0
+	for e in ws:
+		var k: float = float(e[0]) / total
+		o.fog += (e[1] as Color) * k
+		o.dens += float(e[2]) * k
+		o.mist += float(e[3]) * k
+		o.sun += (e[4] as Color) * k
+		o.shade += (e[5] as Color) * k
+		o.sat += float(e[6]) * k
+		o.con += float(e[7]) * k
+		if k > top:
+			top = k
+			o.name = e[8]
+	return o
+
+func _regional(dt: float, pp: Vector3, day: float, night: float) -> void:
+	_reg_t -= dt
+	if _reg_t <= 0.0 or _reg_want.is_empty():
+		_reg_t = 0.5
+		_reg_want = region_at(pp)
+		reg_name = String(_reg_want.name)
+	var k := minf(1.0, dt * 0.6)
+	for key in ["fog", "sun", "shade"]:
+		reg[key] = (reg[key] as Color).lerp(_reg_want[key], k)
+	for key in ["dens", "mist", "sat", "con"]:
+		reg[key] = lerpf(float(reg[key]), float(_reg_want[key]), k)
+	var fc: Color = reg.fog
+	env.fog_light_color = Color(env.fog_light_color.r * fc.r, env.fog_light_color.g * fc.g, env.fog_light_color.b * fc.b)
+	env.fog_density *= float(reg.dens)
+	# mist lying low: the fog thicker under a height a little above the ground round you, in the cool of the day's ends
+	# and the night more than at noon
+	var mist: float = float(reg.mist) * (0.45 + 0.55 * maxf(night, 1.0 - day * 0.8))
+	env.fog_height = Game.height(pp.x, pp.z) + 6.0
+	env.fog_height_density = 0.06 * mist * Quality.haze
+	var sc: Color = reg.sun
+	sun.light_color = Color(sun.light_color.r * sc.r, sun.light_color.g * sc.g, sun.light_color.b * sc.b)
+	var shc: Color = reg.shade
+	# (the shade is set afresh each frame only where the drawn sky sets it: never multiplied onto itself)
+	if heavens:
+		env.ambient_light_color = Color(env.ambient_light_color.r * shc.r, env.ambient_light_color.g * shc.g, env.ambient_light_color.b * shc.b)
+	env.adjustment_saturation *= float(reg.sat)
+	env.adjustment_contrast *= float(reg.con)
+	if sm:
+		sm.sky_horizon_color = sm.sky_horizon_color.lerp(Color(sm.sky_horizon_color.r * fc.r, sm.sky_horizon_color.g * fc.g, sm.sky_horizon_color.b * fc.b), 0.7)
+		sm.ground_horizon_color = sm.sky_horizon_color.darkened(0.2)
 
 func _vol(k: String, db: float, amt := 1.0) -> void:
 	if not loops.has(k):

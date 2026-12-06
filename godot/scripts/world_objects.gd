@@ -179,8 +179,9 @@ func _scatter(k: String) -> void:
 	for e in LOOSE:
 		total += int(e[1])
 	var n := 0
+	# (build 38: "more loot all over") more of the tops have something on them
 	for s in tops:
-		if rng.randf() > 0.45 or n >= 7:
+		if rng.randf() > 0.62 or n >= 11:
 			continue
 		var p := Vector3(rng.randf_range(float(s[0]) + 0.15, maxf(float(s[0]) + 0.16, float(s[1]) - 0.15)), float(s[5]),
 			rng.randf_range(float(s[2]) + 0.15, maxf(float(s[2]) + 0.16, float(s[3]) - 0.15)))
@@ -203,6 +204,48 @@ func _scatter(k: String) -> void:
 		if Game.looted.has("pk_" + id):
 			continue
 		add_pickup_now({"id": id, "item": item, "qty": qty, "x": p.x, "z": p.z, "y": float(hit.position.y)})
+		loose_n += 1
+	# and out of doors: in the lee of a wreck, a crate, a low wall, something dropped or stashed on the ground beside it
+	if Game.interior():
+		return
+	var outs: Array = []
+	for si in mini(Game.solids_orig, sols.size()):
+		var s: Array = sols[si]
+		var cx := (float(s[0]) + float(s[1])) * 0.5
+		var cz := (float(s[2]) + float(s[3])) * 0.5
+		if cx < x0 or cx >= x0 + CH or cz < z0 or cz >= z0 + CH or float(s[4]) <= -900.0:
+			continue
+		var up := float(s[5]) - Game.height(cx, cz)
+		var big := maxf(float(s[1]) - float(s[0]), float(s[3]) - float(s[2]))
+		if up > 0.5 and up < 2.6 and big > 0.8 and big < 8.0:
+			outs.append(s)
+	var m := 0
+	for s in outs:
+		if rng.randf() > 0.3 or m >= 4:
+			continue
+		var side := rng.randi() % 4
+		var px := float(s[0]) - 0.55 if side == 0 else (float(s[1]) + 0.55 if side == 1 else rng.randf_range(float(s[0]), float(s[1])))
+		var pz := float(s[2]) - 0.55 if side == 2 else (float(s[3]) + 0.55 if side == 3 else rng.randf_range(float(s[2]), float(s[3])))
+		if side < 2:
+			pz = rng.randf_range(float(s[2]), float(s[3]))
+		var gy := Game.height(px, pz)
+		var hit2: Dictionary = main.shot_ray(Vector3(px, gy + 1.5, pz), Vector3(px, gy - 0.5, pz), 1)
+		if hit2.is_empty() or absf(float(hit2.position.y) - gy) > 0.3 or Frontier.indoors(px, pz):
+			continue
+		var r2 := rng.randi() % total
+		var item2 := "scrap_metal"
+		for e in LOOSE:
+			r2 -= int(e[1])
+			if r2 < 0:
+				item2 = e[0]
+				break
+		if not Game.DB.items.has(item2):
+			continue
+		var id2 := "lo_%s_%s_%d" % [Game.area, k, m]
+		m += 1
+		if Game.looted.has("pk_" + id2):
+			continue
+		add_pickup_now({"id": id2, "item": item2, "qty": rng.randi_range(6, 14) if item2.begins_with("ammo") or item2 == "shells" else 1, "x": px, "z": pz, "y": float(hit2.position.y)})
 		loose_n += 1
 
 # a pickup added after its chunk was built gets its model straight away

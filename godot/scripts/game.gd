@@ -716,6 +716,12 @@ func load_area(a: String) -> void:
 	if not interior():
 		_merge_spawns()
 	if area == "world":
+		# (build 38) the ash viper: what it is, what it drops
+		region.etypes["snake"] = {"hp": 22, "name": "snake", "dmg": 8, "speed": 4.2, "range": 1.5, "xp": 14, "ranged": false, "quad": true, "scale": 1}
+		DB.enemies["snake"] = {"n": "Ash Viper", "hp": 22, "spd": 4.2, "dmg": 8, "range": 1.5, "atk": 1.0, "detect": 9, "xp": 14, "caps": [0, 0],
+			"drops": [["snake_meat", 1, 1, 0.8], ["snake_skin", 1, 1, 0.5]]}
+		DB.items["snake_meat"] = {"n": "Viper Meat", "t": "aid", "w": 0.3, "v": 10, "heal": 20, "desc": "Restores 20 health. Tastes like chicken that hates you."}
+		DB.items["snake_skin"] = {"n": "Viper Skin", "t": "junk", "w": 0.2, "v": 14, "desc": "Patterned, supple, sells well to anyone who makes boots."}
 		# build 14's people and machines: their kinds, and where they stand
 		for k in ARSENAL.get("enemies", {}):
 			var et: Dictionary = ARSENAL.enemies[k][1].duplicate()

@@ -11,6 +11,8 @@ uniform sampler2D t_rock_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_road : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D t_mask : filter_linear, repeat_disable;
 uniform sampler2D t_tint : source_color, filter_linear, repeat_disable;
+uniform sampler2D t_flora : filter_linear, repeat_disable;
+uniform bool has_flora = false;
 uniform vec4 region;
 
 varying vec3 wp;
@@ -88,6 +90,27 @@ void fragment() {
 	float rim = smoothstep(0.2, 0.0, abs(roW - 0.5)) * step(0.02, mk.r);
 	alb = mix(alb, asp, roW);
 	alb = mix(alb, vec3(0.5, 0.45, 0.39) * (0.75 + vnoise(uvw * 13.0) * 0.5), rim * 0.5);
+	// (build 38: "better ground") under the pines, a forest floor: brown needle litter, black loam where it's damp,
+	// moss on the north side of things, a scatter of cones and twigs; and out in the open, stones and pebbles
+	// lying on the sand, each with its own shade and a dark rim of the hollow it sits in
+	float fo = has_flora ? texture(t_flora, mu).r : 0.0;
+	fo = smoothstep(0.08, 0.5, fo) * (1.0 - roW) * (1.0 - rW * 0.7);
+	if (fo > 0.01) {
+		float lit = gfbm(uvw * 0.7, gfx_oct(3));
+		vec3 litter = mix(vec3(0.24, 0.16, 0.09), vec3(0.36, 0.25, 0.14), lit * 0.5 + 0.5);
+		litter = mix(litter, vec3(0.12, 0.1, 0.07), smoothstep(0.1, 0.5, gn(uvw * 0.21 + 7.0)) * 0.6);
+		litter = mix(litter, vec3(0.2, 0.26, 0.12), smoothstep(0.35, 0.7, gn(uvw * 0.5 + 3.0)) * smoothstep(0.0, -0.6, n0.z) * 0.7);
+		float tw2 = smoothstep(0.03, 0.0, abs(gn(uvw * 6.0) - gn(uvw.yx * 5.3 + 2.0))) * 0.5;
+		litter = mix(litter, vec3(0.42, 0.3, 0.18), tw2);
+		alb = mix(alb, litter * (0.8 + mac * 0.3), fo * 0.85);
+	}
+	// (small and sparse, on flat ground only: a pebble here and there with a little shadow on its far side)
+	float pb = gn(uvw * 8.0 + 11.0);
+	float flt = smoothstep(0.9, 0.97, n0.y) * (1.0 - fo) * (1.0 - roW) * (1.0 - rW);
+	float stone = smoothstep(0.66, 0.7, pb) * flt;
+	float shade = smoothstep(0.6, 0.66, gn(uvw * 8.0 + 11.0 + vec2(0.03, 0.03))) * flt * (1.0 - stone);
+	alb = mix(alb, alb * 0.78, shade * 0.5);
+	alb = mix(alb, mix(alb, vec3(0.52, 0.49, 0.45), 0.55) * (0.8 + gn(uvw * 31.0) * 0.35), stone * 0.7);
 	alb *= 0.82 + mac * 0.36;
 	// (build 35) close by on High and Ultra: the grain of the ground itself, a finer sampling of the sand and
 	// dirt blended in under your feet (fading out a few metres off, so there's no tiling far away), and on Ultra

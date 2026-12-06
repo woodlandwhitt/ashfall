@@ -577,6 +577,12 @@ func _ray(dmg: float, rng: float, spread: float, energy: bool) -> void:
 	var b := cam.global_transform.basis
 	var dir := (-b.z + b.x * sp.x + b.y * sp.y).normalized()
 	var hit: Dictionary = Game.main.shot_ray(from, from + dir * rng, 1 | 2 | 4, [get_rid()])
+	# (build 38) a round that goes into water splashes there and goes no further (the water has no body of its own)
+	var wp = Game.main.water_cross(from, hit.position if hit else from + dir * rng)
+	if wp != null:
+		GunFX.splash(Game.main, wp, (hit.position if hit else from + dir * rng) - from)
+		if not hit.is_empty() and not (hit.collider and (hit.collider as Object).has_method("hit")):
+			hit = {}
 	if OS.get_cmdline_user_args().has("--shotdbg"):
 		print("SHOTDBG from ", from.snapped(Vector3.ONE * 0.01), " dir ", dir.snapped(Vector3.ONE * 0.01), " hit ", (hit.collider as Node).get_path() if hit else "-", " at ", hit.position.snapped(Vector3.ONE * 0.01) if hit else "-")
 	var it := Game.item(Game.weapon)

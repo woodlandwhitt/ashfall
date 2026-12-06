@@ -8,7 +8,7 @@ import json, sys, os, re, hashlib, subprocess, wave, io, multiprocessing as mp
 LINES, F0, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
 WORKERS = int(sys.argv[4]) if len(sys.argv) > 4 else 2
 MODEL = os.path.join(os.path.dirname(os.path.abspath(LINES)), "en-us-libritts-high.onnx")
-FEM = {"hr_tilly", "hr_wen", "hr_rosa", "hr_marta", "hr_dina", "hr_celeste", "hr_peg", "hr_folk4", "hr_folk6", "hr_folk8", "hr_kit", "hr_sable", "hr_lark", "hr_vee", "hr_folk2", "sheriff", "cass", "ro", "finch", "kess", "overseer", "nan", "tamsin", "sable", "vex", "trader", "della", "gambler2", "ines",
+FEM = {"hr_wren", "hr_gilly", "hr_agnes", "tc_folk2", "hr_tilly", "hr_wen", "hr_rosa", "hr_marta", "hr_dina", "hr_celeste", "hr_peg", "hr_folk4", "hr_folk6", "hr_folk8", "hr_kit", "hr_sable", "hr_lark", "hr_vee", "hr_folk2", "sheriff", "cass", "ro", "finch", "kess", "overseer", "nan", "tamsin", "sable", "vex", "trader", "della", "gambler2", "ines",
 	"hale", "maren", "lark", "teacher", "grower", "rook", "dot", "settler_b", "settler_d", "settler_f", "goosebumps", "tuesday", "mother_hum", "pip",
 	"odile", "juno", "saba", "ira", "hester", "hester2", "cg_guard2", "ab_guard2", "ab_folk2", "cg_folk1",
 	"nell", "mara", "sw_folk1", "velma", "duchess", "gc_folk1", "gc_folk3", "mags_t", "orla", "ada",

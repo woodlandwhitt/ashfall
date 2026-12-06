@@ -96,6 +96,17 @@ static func _hole() -> Texture2D:
 	_tex["hole"] = ImageTexture.create_from_image(im)
 	return _tex.hole
 
+# (build 38: "tumbleweeds back to their blocky thing" was the dust kicked up by shots: on the phone, a soft sprite's
+# alpha blend came out as a hard cut-out disc, as the old blowing-dust cards did.) On a phone a soft, blended sprite is
+# dithered instead: its alpha decides how many of its pixels draw, which every GPU does the same way, and the 2x MSAA
+# smooths the dither. Additive sprites (flashes, sparks, flames) keep their blend
+static func soften(m: BaseMaterial3D) -> void:
+	if m.blend_mode == BaseMaterial3D.BLEND_MODE_ADD:
+		return
+	if OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--hashfx"):
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+		m.alpha_hash_scale = 1.4
+
 static func _mat(key: String, tex: Texture2D, add: bool, col := Color.WHITE, billboard := BaseMaterial3D.BILLBOARD_PARTICLES) -> StandardMaterial3D:
 	if _mats.has(key):
 		return _mats[key]
@@ -111,6 +122,7 @@ static func _mat(key: String, tex: Texture2D, add: bool, col := Color.WHITE, bil
 	m.billboard_keep_scale = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.no_depth_test = false
+	soften(m)
 	_mats[key] = m
 	return m
 
@@ -334,8 +346,8 @@ static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String, on:
 			var up := (nrm + Vector3.UP * 0.6).normalized()
 			_burst(world, pos + nrm * 0.03, up, 12, 1.0, Vector2(1.2, 3.8), 18.0, Vector3(0, -5, 0), Vector2(0.1, 0.22),
 				Color(0.78, 0.7, 0.58, 0.95), Color(0.75, 0.68, 0.58, 0.0), dust, 2.2, 2.0)
-			_burst(world, pos + nrm * 0.08, up, 6, 2.0, Vector2(0.3, 1.0), 30.0, Vector3(0, 0.15, 0), Vector2(0.25, 0.45),
-				Color(0.82, 0.75, 0.64, 0.7), Color(0.8, 0.75, 0.65, 0.0), smk, 2.5, 1.5)
+			_burst(world, pos + nrm * 0.08, up, 4, 1.6, Vector2(0.3, 1.0), 30.0, Vector3(0, 0.15, 0), Vector2(0.14, 0.26),
+				Color(0.82, 0.75, 0.64, 0.6), Color(0.8, 0.75, 0.65, 0.0), smk, 2.0, 1.5)
 			_chunks(world, pos, up, 7, Color(0.36, 0.29, 0.2))
 			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -9.0, randf_range(0.8, 0.95))
 		"metal":
@@ -358,6 +370,42 @@ static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String, on:
 			_chunks(world, pos, nrm, 4, Color(0.45, 0.43, 0.4))
 			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -7.0, randf_range(1.0, 1.2))
 	_decal(world, pos, nrm, kind, on)
+
+# (build 38) a round into water: a column of spray thrown up and falling back, droplets, a ring spreading on the
+# surface, and the slap of it
+static func splash(world: Node, pos: Vector3, dir: Vector3) -> void:
+	var drop := _mat("spray", _soft(), false)
+	var up := (Vector3.UP * 1.6 + Vector3(dir.x, 0, dir.z).normalized() * 0.25).normalized()
+	_burst(world, pos, up, 14, 0.9, Vector2(2.5, 5.0), 9.0, Vector3(0, -9.8, 0), Vector2(0.05, 0.12),
+		Color(0.85, 0.9, 0.92, 0.9), Color(0.8, 0.86, 0.9, 0.0), drop, 1.4)
+	_burst(world, pos, Vector3.UP, 10, 0.7, Vector2(1.0, 2.6), 55.0, Vector3(0, -9.8, 0), Vector2(0.03, 0.06),
+		Color(0.9, 0.94, 0.96, 1.0), Color(0.85, 0.9, 0.95, 0.0), drop)
+	_burst(world, pos + Vector3.UP * 0.05, Vector3.UP, 3, 1.2, Vector2(0.1, 0.3), 40.0, Vector3(0, 0.1, 0), Vector2(0.18, 0.3),
+		Color(0.9, 0.93, 0.95, 0.45), Color(0.9, 0.93, 0.95, 0.0), drop, 2.0)
+	# the ring on the water
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.16
+	tm.outer_radius = 0.2
+	tm.rings = 24
+	tm.ring_segments = 4
+	ring.mesh = tm
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_color = Color(0.9, 0.94, 0.96, 0.55)
+	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soften(rm)
+	ring.material_override = rm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.scale = Vector3(1.0, 0.08, 1.0)
+	world.add_child(ring)
+	ring.global_position = pos + Vector3.UP * 0.01
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(5.0, 0.08, 5.0), 1.3).set_ease(Tween.EASE_OUT)
+	tw.tween_property(rm, "albedo_color:a", 0.0, 1.3)
+	tw.chain().tween_callback(ring.queue_free)
+	Sfx.play_at("o_splash", pos, -8.0, randf_range(1.3, 1.7))
 
 # chips of what was hit, flung out and dropping
 static func _chunks(world: Node, pos: Vector3, nrm: Vector3, n: int, col: Color, sz := Vector3(0.025, 0.02, 0.03)) -> void:

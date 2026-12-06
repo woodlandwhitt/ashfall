@@ -324,3 +324,35 @@ class Nop:
 func _refresh_people() -> void:
 	if Game.main and Game.main.has_method("refresh_people"):
 		Game.main.refresh_people()
+
+# build 38: up and down the Spire's stairs (to a story point's spot, height and all)
+func moveTo(id = "") -> void:
+	var s := _s(id)
+	if Game.main == null or Game.main.player == null:
+		return
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) == s:
+			var pl = Game.main.player
+			pl.global_position = Vector3(float(p.x), float(p.get("y", Game.height(float(p.x), float(p.z)))) + 0.1, float(p.z))
+			pl.velocity = Vector3.ZERO
+			Sfx.play("k_cloth1", -8.0)
+			return
+# build 38: a go on one of the Pixel Pit's cabinets: a chit in, and now and then a handful back
+func playArcade(cost = 2) -> void:
+	var c := int(cost)
+	if Game.caps < c:
+		Game.msg("You need %d chits for a game." % c)
+		return
+	Game.caps -= c
+	var r := randf()
+	if r < 0.12:
+		Game.caps += c * 6
+		Game.msg("HIGH SCORE! The cabinet rattles and pays out %d chits. Neon claps, slowly." % (c * 6))
+	elif r < 0.4:
+		Game.caps += c * 2
+		Game.msg("Not bad. The machine spits back %d chits." % (c * 2))
+	else:
+		Game.msg(["GAME OVER. The meteors win again.", "GAME OVER. A pixel ghost eats you.", "GAME OVER. You were so close. You weren't."][randi() % 3])
+	Sfx.play("k_click", -6.0)
+	Game.stats_changed.emit()
+
