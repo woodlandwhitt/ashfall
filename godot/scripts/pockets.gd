@@ -54,7 +54,7 @@ func items_of(n) -> Array:
 func open(n) -> void:
 	var items := items_of(n)
 	Sfx.play("k_cloth1", -12.0)
-	main.hud.screens.open_loot(String(n.display_name) + "'s pockets", items, func(_e): pass, _try.bind(n), false)
+	main.hud.screens.open_loot(String(n.display_name) + "'s pockets", items, func(_e): pass, _try.bind(n), false, true)
 
 # the chance of lifting one thing without being felt
 func chance(n, it: Array) -> float:

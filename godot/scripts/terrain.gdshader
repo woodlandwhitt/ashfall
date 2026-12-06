@@ -48,9 +48,20 @@ void fragment() {
 	vec3 n0 = normalize(wn);
 	// rock on the steep ground, and seen side on, sampled across the slope (wp.xz squashes it into streaks on a cliff
 	// face): laid down in bands, buff and rust and grey, a little different at every height
-	vec2 ruv = abs(n0.x) > abs(n0.z) ? vec2(wp.z, wp.y) : vec2(wp.x, wp.y);
-	vec2 rsel = mix(uvw, ruv, smoothstep(0.55, 0.3, n0.y));
-	vec3 rC = texture(t_rock, rsel / 8.3).rgb;
+	// (build 37: "the cliff's texture stretched": the coordinates were blended between the top-down and a side-on
+	// projection, which smears the image across the slope, and the side-on switched hard between its two axes, which
+	// cut it into chevrons. Now each projection is sampled on its own and their colours blended by how the slope faces)
+	vec3 tw = pow(abs(n0), vec3(4.0));
+	tw /= (tw.x + tw.y + tw.z);
+	vec3 rC;
+	vec3 nR;
+	if (tw.y > 0.97) {
+		rC = texture(t_rock, uvw / 8.3).rgb;
+		nR = texture(t_rock_n, uvw / 8.3).rgb;
+	} else {
+		rC = texture(t_rock, wp.zy / 8.3).rgb * tw.x + texture(t_rock, uvw / 8.3).rgb * tw.y + texture(t_rock, wp.xy / 8.3).rgb * tw.z;
+		nR = texture(t_rock_n, wp.zy / 8.3).rgb * tw.x + texture(t_rock_n, uvw / 8.3).rgb * tw.y + texture(t_rock_n, wp.xy / 8.3).rgb * tw.z;
+	}
 	float strata = sin(wp.y * 1.7 + vnoise(uvw * 0.05) * 6.0) * 0.5 + 0.5;
 	vec3 band = mix(vec3(0.68, 0.55, 0.43), vec3(0.6, 0.46, 0.36), strata);
 	band = mix(band, vec3(0.55, 0.53, 0.5), smoothstep(0.6, 0.9, vnoise(vec2(wp.y * 0.8, 3.1)) ));
@@ -91,7 +102,6 @@ void fragment() {
 	alb = mix(alb, alb * vec3(0.7, 1.08, 0.5), mk.b * 0.7);
 	ALBEDO = alb;
 	vec3 nS = texture(t_sand_n, uvw / 6.3).rgb;
-	vec3 nR = texture(t_rock_n, rsel / 8.3).rgb;
 	NORMAL_MAP = mix(nS, nR, rW);
 	if (gfx_detail > 2.5 && px < 0.03) {
 		vec3 nF = texture(t_sand_n, ru / 1.37 + 0.71).rgb;

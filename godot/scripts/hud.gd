@@ -467,12 +467,16 @@ func refresh() -> void:
 	var o := Game.current_objective()
 	quest_l.text = (String(o.title).to_upper() + "\n" + String(o.text)) if not o.is_empty() else ""
 
+var owned_target := false   # (build 37) what the prompt is on belongs to someone
 func set_prompt(t: String) -> void:
 	if not dlg.visible:
 		prompt_l.text = t
 		touch.use_label = t
 		# taking what isn't yours reads in red, so it's never an accident
-		var crime := t.begins_with("Steal") or t.begins_with("Pickpocket")
+		# (build 37: it checked the start of "[USE] Steal..." for "Steal", so it never once turned red)
+		var bare := t.trim_prefix("[USE] ")
+		var crime := bare.begins_with("Steal") or bare.begins_with("Pickpocket") or bare.begins_with("Pick lock") and owned_target
+		touch.set("use_crime", crime)
 		prompt_l.add_theme_color_override("font_color", Color(1.0, 0.36, 0.3) if crime else Color(0.95, 0.88, 0.72))
 
 # combat feedback: a cross at the crosshair for every hit (white), critical or head hit (yellow), kill (red)

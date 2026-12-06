@@ -1321,6 +1321,8 @@ func _test_hooks() -> void:
 		await _b35_test()
 	if args.has("b36test"):
 		await _b36_test()
+	if args.has("b37test"):
+		await _b37_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2019,6 +2021,16 @@ func _test_hooks() -> void:
 	# build 30: --clipaudit=PATH: every gun in your hands, measured for hands inside it, and the least nudge that clears
 	# each written to PATH (data/grip_fix.json). --clipaudit=- only measures, with the fixes already there
 	# build 36: --wrapaudit=PATH: the gun hand on every long gun moved to where its fingers close round the grip
+	if args.has("voicecheck"):
+		await _wait(20)
+		var vm := await _voice_check(args.has("voicelist"))
+		print("VOICECHECK ", vm)
+		get_tree().quit()
+		return
+	if args.has("havoctest"):
+		await _havoc_test(String(args.havoctest), String(args.get("site", "stillwater")))
+		get_tree().quit()
+		return
 	if args.has("wrapaudit"):
 		await _wait(20)
 		await wrap_audit(String(args.wrapaudit), String(args.get("only", "")))
@@ -5015,7 +5027,10 @@ func _propscan() -> void:
 			var held := false
 			for h in space.intersect_shape(q, 4):
 				held = true
-			if held:
+			# (build 37: "interior floating objects": a rug at counter height beside the counter it touched counted as
+			# held by it.) Something thin and flat lies on what's under it or it floats, whatever it touches at its edges
+			var flat := ab.size.y < 0.12 and minf(ab.size.x, ab.size.z) > 0.3
+			if held and not flat:
 				continue
 			# and nothing under it but air (a sweep of its footprint straight down to the first thing it meets)
 			var sq := PhysicsShapeQueryParameters3D.new()
@@ -6055,6 +6070,9 @@ func _process(d: float) -> void:
 			Game.save_game("auto")
 			Prof.add("autosave", Time.get_ticks_usec() - ps0)
 	var t := _best_target()
+	# ("owned" is true on a container, the owner's name on a thing lying about)
+	var ov = (t.o as Dictionary).get("owned", false) if not t.is_empty() and t.get("o") is Dictionary else false
+	hud.owned_target = ov != null and not (ov is bool and ov == false) and not (ov is String and ov == "") and not Game.opened.has(String((t.o as Dictionary).get("id", "")))
 	hud.set_prompt("" if t.is_empty() else "[USE] " + String(t.label))
 	# whatever hostile is under the crosshair gets its name and health shown
 	look_t -= d
@@ -6581,14 +6599,34 @@ func wrap_audit(path: String, only := "") -> void:
 		var best_r := r0
 		var best_c: Array = []
 		var tried := 0
-		for dy in [-0.02, -0.03, -0.04, -0.05]:
-			for dx in [0.0, 0.015, 0.03]:
-				for dz in [0.0, 0.015]:
-					var r := Vector3(dx, dy, dz)
+		var palm_ok := int(OS.get_cmdline_user_args().has("--wrapwide")) * 3
+		# (build 37) coarse over a wider box, then finer round the best place found
+		var cands: Array = []
+		if OS.get_cmdline_user_args().has("--wrapwide"):
+			for dy in [-0.02, -0.04, -0.06, -0.08]:
+				for dx in [0.0, 0.03]:
+					for dz in [-0.03, 0.0, 0.03]:
+						cands.append(Vector3(dx, dy, dz))
+		else:
+			for dy in [-0.02, -0.03, -0.04, -0.05]:
+				for dx in [0.0, 0.015, 0.03]:
+					for dz in [0.0, 0.015]:
+						cands.append(Vector3(dx, dy, dz))
+		for pass_i in 2:
+			if pass_i == 1:
+				if not OS.get_cmdline_user_args().has("--wrapwide") or best_c.is_empty():
+					break
+				cands = []
+				for ddy in [-0.01, 0.0, 0.01]:
+					for ddx in [-0.015, 0.0, 0.015]:
+						for ddz in [-0.015, 0.0, 0.015]:
+							if ddx != 0.0 or ddy != 0.0 or ddz != 0.0:
+								cands.append(best_r + Vector3(ddx, ddy, ddz))
+			for r in cands:
 					# the palm first, with the fingers half open: if it's in the gun this place is no good
 					var t0: Dictionary = await _clip_eval(ca, l, r, -1.0, fl, [0.0, 0.3, 0.3, 0.3, -0.5])
 					tried += 1
-					if _clip_part(t0.by, "r", "palm") > 0:
+					if _clip_part(t0.by, "r", "palm") > palm_ok:
 						continue
 					# where each of the lower three fingers first meets the gun as they close together
 					var meet: Array = [-1.0, -1.0, -1.0]
@@ -6612,7 +6650,7 @@ func wrap_audit(path: String, only := "") -> void:
 						else:
 							s += 1.0 - absf(m - 1.2) * 0.6
 							curls.append(m - 0.05)
-					s -= r.length() * 4.0
+					s -= (r as Vector3).length() * 4.0
 					if s > best_s:
 						best_s = s
 						best_r = r
@@ -6712,7 +6750,8 @@ func wrap_fine(inp: String, outp: String, only := "") -> void:
 		fr += bsw
 		var t_new: Dictionary = await _clip_eval(ca, l, r, -1.0, fl, fr)
 		var closed := (float(fr[1]) + float(fr[2]) + float(fr[3])) / 3.0
-		var ok: bool = int(t_new.r) <= maxi(8, int(t_old.r)) and closed >= 0.85
+		# (build 37: the guns the first pass left open take a closed grip with a touch more of the fingertips in it)
+		var ok: bool = int(t_new.r) <= maxi(20 if OS.get_cmdline_user_args().has("--wrapwide") else 8, int(t_old.r)) and closed >= 0.85
 		if ok:
 			var e: Dictionary = o.duplicate(true)
 			e["r"] = n.r
@@ -7844,3 +7883,206 @@ func _b36_test() -> void:
 	for l in out:
 		print("B36TEST ", l)
 	get_tree().quit()
+
+# build 37: the loose things at a site, shot with a given gun (--havoctest=gun [--site=k]): which move, and what the
+# round met when they didn't
+func _havoc_test(gun: String, site: String) -> Array:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	var s0: Array = Frontier.SITES[site]
+	await _tp(float(s0[0]) + 5.0, float(s0[1]) + 5.0)
+	await _wait(90)
+	Game.give(gun, 1)
+	Game.weapon = gun
+	player.weapon_changed()
+	await _wait(10)
+	var found: Array = []
+	for b in get_tree().get_nodes_in_group("havoc"):
+		if b is RigidBody3D and String(b.get_meta("kind", "")) in ["cone", "bucket", "tyre"] and (b as Node3D).global_position.distance_to(player.global_position) < 400.0:
+			var stacked := false
+			for o in get_tree().get_nodes_in_group("havoc"):
+				if o != b and (o as Node3D).global_position.distance_to((b as Node3D).global_position) < 2.6:
+					stacked = true
+			if not stacked:
+				found.append(b)
+	var moved := 0
+	for b in found.slice(0, 5):
+		var bp: Vector3 = b.global_position
+		player.global_position = bp + Vector3(2.5, 0.0, 0.0)
+		player.global_position.y = Game.height(player.global_position.x, player.global_position.z) + 0.1
+		await _wait(20)
+		bp = b.global_position
+		player.cam.look_at(bp + Vector3.UP * 0.12)
+		player.pitch = player.cam.rotation.x
+		player.yaw = player.cam.global_rotation.y
+		await _wait(3)
+		var cf: Vector3 = player.cam.global_position
+		var h: Dictionary = shot_ray(cf, cf + (bp + Vector3.UP * 0.12 - cf).normalized() * 10.0, 1 | 2 | 4, [player.get_rid()])
+		Game.mag = 8
+		player.fire_cd = 0.0
+		player.fire()
+		await _wait(40)
+		var d: float = b.global_position.distance_to(bp)
+		if d > 0.2:
+			moved += 1
+		out.append("HAVOC %s with %s: moved %.2f (ray met %s)" % [String(b.get_meta("kind", "")), gun, d, str(h.get("collider")) if not h.is_empty() else "-"])
+	out.append("HAVOC moved %d of %d" % [moved, mini(5, found.size())])
+	for l in out:
+		print(l)
+	return out
+
+# build 37 ("ensure everything necessary is voiced"): every character's opening line, as the game picks it now (by
+# the story so far, an injected greeting, a hub), and every line one step from it: is there a recording for it?
+func _voice_check(list := false) -> Array:
+	var said := 0
+	var miss: Array = []
+	for id in Game.DIALOGUE.keys():
+		var d: Dictionary = Game.DIALOGUE[id]
+		if not d.has("nodes"):
+			continue
+		var nodes: Array = [Game.dlg_entry(id)]
+		for nk in (d.nodes as Dictionary).keys():
+			if not nk in nodes:
+				nodes.append(nk)
+		for nk in nodes:
+			var say := ""
+			if (d.nodes as Dictionary).has(nk) or nk == nodes[0]:
+				say = String(Game.dlg_say(id, nk))
+			if say.strip_edges() == "" or say.begins_with("*") and say.ends_with("*"):
+				continue
+			said += 1
+			if not ResourceLoader.exists(voice_path(say, id)):
+				miss.append([id, nk, say])
+	if list:
+		for m in miss:
+			print("VOICEMISS ", m[0], " | ", m[1], " | ", m[2])
+	# and spoken, as a conversation opens: the voice playing is that character's recording
+	var live := 0
+	for id in ["hr_vee", "hr_lark", "hr0", "hr_kit"]:
+		start_dialog(null, id)
+		await _wait(3)
+		var ok: bool = voice_player != null and voice_player.playing and voice_player.stream != null and String(voice_player.stream.resource_path).contains("/" + id + "/")
+		if ok:
+			live += 1
+		elif list:
+			print("VOICELIVE ", id, " not playing: ", voice_player.stream.resource_path if voice_player and voice_player.stream else "-")
+		end_dialog()
+		await _wait(2)
+	return [said, miss.size(), live]
+
+# build 37: grips, loose things, stealing, traders, voices, the Spire's market, trees, hats
+func _b37_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the gun hand closed round the grip on more guns; a pipe held in a fist
+	var gfx := Viewmodel.grip_fix()
+	var closed := 0
+	for k in gfx:
+		var fr: Array = (gfx[k] as Dictionary).get("fr", [])
+		if fr.size() >= 4 and (float(fr[1]) + float(fr[2]) + float(fr[3])) / 3.0 >= 0.95:
+			closed += 1
+	Game.give("lead_pipe", 1)
+	Game.weapon = "lead_pipe"
+	player.weapon_changed()
+	await _wait(4)
+	var fist := 0.0
+	for fc in player.vm.skel.get_children():
+		if fc is FingerCurl:
+			for e in (fc as FingerCurl).bones:
+				if player.vm.skel.get_bone_name(e[0]) == "middle_02_r":
+					fist = maxf(fist, float(e[1]))
+	out.append("gun hands closed round the grip: %d of %d guns (28 in build 36); a lead pipe's fingers closed %.2f round it%s" % [closed, gfx.size(), fist, "" if closed >= 29 and fist >= 1.0 else " (fail)"])
+	# ---- stealing reads red, at the prompt and in what you carry
+	hud.owned_target = true
+	hud.set_prompt("[USE] Steal from someone's things")
+	var pc: Color = hud.prompt_l.get_theme_color("font_color")
+	hud.owned_target = false
+	hud.set_prompt("")
+	Game.stolen = {}
+	hud.screens.open_loot("Test Locker", [["jerky", 3]], func(_e): pass, Callable(), true, true)
+	hud.screens._take(0)
+	var st0 := Game.stolen_n("jerky")
+	Game.take("jerky", 1)
+	var st1 := Game.stolen_n("jerky")
+	hud.screens.close()
+	out.append("stealing: the prompt %s, three taken from someone's locker marked stolen (%d), one eaten leaves %d%s" % ["red" if pc.r > 0.9 and pc.g < 0.5 else "not red", st0, st1, "" if pc.r > 0.9 and pc.g < 0.5 and st0 >= 3 and st1 == st0 - 1 else " (fail)"])
+	# ---- no trader sells what they've asked you to bring them, or anything a quest needs
+	var bad: Array = []
+	for vid in (Game.L.get("vendors", {}) as Dictionary).keys():
+		var st: Dictionary = Game.shop_state(String(vid))
+		for k in st.stock:
+			if k in Game.wants_of(String(vid)) or String(Game.item(k).get("t", "")) == "quest":
+				bad.append("%s:%s" % [vid, k])
+	var bo: Dictionary = Game.shop_state("bo")
+	out.append("traders: Bo's shelf has duct tape %s, a fuel can %s; shelves holding what their keeper wants of you: %d%s" % [str(bo.stock.has("duct_tape")), str(bo.stock.has("fuel_can")), bad.size(), "" if bad.is_empty() and not bo.stock.has("duct_tape") else " (fail) " + str(bad.slice(0, 5))])
+	# ---- every conversation voiced
+	var vc: Array = await _voice_check(false)
+	out.append("voices: %d openings and replies checked, %d without a recording (the dog, the machines and the house prices are the rest), %d of 4 conversations heard as they open%s" % [vc[0], vc[1], vc[2], "" if vc[1] <= 12 and vc[2] == 4 else " (fail)"])
+	# ---- the Spire's market: its keepers about, their shelves stocked
+	await _tp(445.0, -790.0)
+	await _wait(90)
+	var here: Array = []
+	for n in npcs:
+		if String(n.id).begins_with("hr_") and (n as Node3D).global_position.distance_to(player.global_position) < 120.0:
+			here.append(String(n.id))
+	var shops := 0
+	for id in ["hr_kit", "hr_mo", "hr_sable", "hr_jun", "hr_tilly", "hr_wen", "hr_felix", "hr_rosa", "hr_abel", "hr_marta", "hr_ozzie", "hr_hal", "hr_dina", "hr_celeste", "hr_otto", "hr_peg"]:
+		if not Game.shop_state(id).stock.is_empty():
+			shops += 1
+	out.append("the Spire: %d of its people about, %d shops stocked (4 in build 35), %d shop buildings on its market rows%s" % [here.size(), shops, Frontier.SPIRE_STREETS.size(), "" if here.size() >= 24 and shops == 16 else " (fail)"])
+	# ---- loose things shot with an energy rifle go; the ones wedged in the old map's boxes are taken away
+	var hv: Array = await _havoc_test("arc_rifle", "stillwater")
+	var hm: String = String(hv[hv.size() - 1]) if not hv.is_empty() else ""
+	var hv_node: Havoc = get_node_or_null("Havoc")
+	out.append("loose things shot with the arc rifle: %s; wedged ones cleared %d%s" % [hm.trim_prefix("HAVOC "), hv_node.wedged if hv_node else -1, "" if hm.contains("moved") and int(hm.get_slice(" ", 2)) >= 3 else " (fail)"])
+	# ---- the dead trees stand on the ground as it is now (Kettle Pass)
+	await _tp(520.0, -64.0)
+	await _wait(120)
+	var worst := 0.0
+	var trees := 0
+	for mmi in get_tree().current_scene.find_children("DeadTrees*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = (mmi as MultiMeshInstance3D).multimesh
+		for i in mm.instance_count:
+			var tp: Vector3 = (mmi as Node3D).global_transform * mm.get_instance_transform(i).origin
+			if Vector2(tp.x - 520.0, tp.z + 64.0).length() < 150.0:
+				trees += 1
+				worst = maxf(worst, tp.y - Game.height(tp.x, tp.z))
+	out.append("dead trees round Kettle Pass: %d, the highest foot %.2f m off the ground; %d set back down across the map%s" % [trees, worst, DeadTree.moved, "" if worst < 0.05 else " (fail)"])
+	# ---- a hat's crown holds the hair: nothing of it above the crown
+	var vee := Humanoid.person({"fem": true, "body": "#4a4a3a", "skin": "#a8724c", "hat": "wide", "coat": "#3a3a2a"}, 18)
+	add_child(vee)
+	var sk := vee.find_child("Skeleton3D", true, false) as Skeleton3D
+	var hr := sk.get_bone_global_rest(sk.find_bone("Head"))
+	var top := -1.0
+	for mi in sk.get_children():
+		if mi is MeshInstance3D and (mi as MeshInstance3D).mesh and (mi as MeshInstance3D).material_override and String((mi as MeshInstance3D).material_override.resource_name).begins_with("") and (mi as MeshInstance3D).mesh is ArrayMesh and Humanoid._hair_cache.values().has((mi as MeshInstance3D).mesh):
+			for v in (mi as MeshInstance3D).mesh.get_faces():
+				top = maxf(top, (hr.affine_inverse() * v).y)
+	vee.queue_free()
+	out.append("hair under a wide hat: its highest point %.3f in the head's frame (the crown's top 0.245)%s" % [top, "" if top >= 0.0 and top <= 0.25 else " (fail)"])
+	# ---- containers with nothing to show for them get one; buildings on slopes have a footing
+	var sunk := 0
+	for d in Frontier.layout():
+		if String(d.k) in ["ruin", "longhouse", "outhouse", "garage", "reactor_hall", "stall", "lookout", "remains"] and Frontier._sink(d) > 0.04:
+			sunk += 1
+	out.append("containers given something to show for them: %d; buildings on a slope standing on a footing: %d" % [objects.chest_props, sunk])
+	for l in out:
+		print("B37TEST ", l)
+	get_tree().quit()
+

@@ -11,6 +11,7 @@ static var _stump: Mesh
 static var _mat: StandardMaterial3D
 static var _data: Dictionary = {}
 static var _loaded := false
+static var moved := 0      # (build 37) trees set back down on the ground as it is now
 
 static func data() -> Dictionary:
 	if not _loaded:
@@ -209,6 +210,16 @@ static func plant(root: Node3D, fname: String) -> void:
 		var yaw := float(hsh % 628) / 100.0
 		var b := Basis(Vector3.UP, yaw)
 		var pos := Vector3(x, float(t[1]), z)
+		# (build 37: "trees floating again".) The ground has been reshaped since the old map (the passes cut, the washes
+		# dug), so where it stood is no longer where the ground is: planted on the ground as it is now, at the lowest
+		# point round its foot, a little into it
+		if Game.area == "world" and Game.has_method("height"):
+			var gl := Game.height(x, z)
+			for k in 6:
+				gl = minf(gl, Game.height(x + cos(k * TAU / 6.0) * 0.35, z + sin(k * TAU / 6.0) * 0.35))
+			if absf(pos.y - gl) > 0.1:
+				pos.y = gl - 0.06
+				moved += 1
 		if int(t[4]) == 1:
 			# as tall as the old tree, a touch thicker for the taller ones so they don't go spindly
 			var sx := h * (1.0 + clampf((h - 8.0) * 0.02, -0.1, 0.15))

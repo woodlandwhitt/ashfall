@@ -962,7 +962,8 @@ func _attack(dist: float, moving := 0.0) -> void:
 		var mh: Dictionary = Game.main.shot_ray(from, from + (to - from).normalized() * 60.0, 1, [get_rid(), Game.player.get_rid()])
 		if mh:
 			GunFX.impact(Game.main, mh.position, mh.normal, GunFX.surface(mh), mh.collider)
-			Havoc.shot(mh.collider, mh.position, to - from, 0.8)
+			if not Havoc.shot(mh.collider, mh.position, to - from, 0.8):
+				Havoc.shot_near(mh.position, to - from, 0.8)
 	if hit_it:
 		_deal(dmg * randf_range(0.7, 1.1))
 

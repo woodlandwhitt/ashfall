@@ -398,6 +398,8 @@ static func _north(L: Array) -> void:
 				continue                    # the Spire
 			if (bx == 2 and bz == 2) or (bx == 4 and bz == 2) or (bx == 3 and bz == 1) or (bx == 3 and bz == 3):
 				continue                    # (build 35) the Spire's own street: shops round its square
+			if bx in [2, 4] and bz in [1, 3]:
+				continue                    # (build 37) the market streets: a row of shops, a tenement behind
 			var roll := rng.randf()
 			if roll < 0.18:
 				L.append(R("rubble", cx, cz, 0, {"w": 30.0, "d": 26.0, "seed": bx * 7 + bz}))
@@ -926,6 +928,10 @@ func _counter(n: Node3D, at: Vector3, length: float) -> void:
 	var kit := Kit.new()
 	kit.box("plank_dk", at + Vector3(0, 0.5, 0), Vector3(length, 1.0, 0.6), 2)
 	kit.box("plank", at + Vector3(0, 1.02, 0), Vector3(length + 0.1, 0.06, 0.7), 0)
+	# (build 37: "interior floating objects": its body in the floor's own dark boards vanished against them, and the
+	# pale top read as a board hanging at waist height.) A painted tin front and a dark kick plate along the foot
+	kit.box("tin", at + Vector3(0, 0.55, 0.31), Vector3(length - 0.04, 0.8, 0.02), 0)
+	kit.box("metal_dk", at + Vector3(0, 0.07, 0.31), Vector3(length - 0.04, 0.14, 0.03), 0)
 	var c := Node3D.new()
 	c.name = "Counter"
 	n.add_child(c)
@@ -1024,6 +1030,15 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"post":
 			kit.cyl("metal", Vector3.ZERO, 0.05, 0.05, 1.2, 6, 0)
 			kit.box("metal", Vector3(0, 1.25, 0), Vector3(0.3, 0.22, 0.14), 0)
+	# (build 37: "buildings on the exterior floating".) Every building stands on the highest ground under it; those
+	# without a footing of their own (a ruin, a longhouse, an outhouse, a garage, the reactor hall) hung their low
+	# side over the slope. A footing goes down under each to the lowest ground beneath it
+	var sk := float(d.get("_sink", 0.0))
+	if sk > 0.04 and d.has("w") and String(d.k) in ["ruin", "longhouse", "outhouse", "garage", "reactor_hall", "stall", "lookout", "remains"]:
+		var fw := float(d.get("w", 2.0))
+		var fd := float(d.get("d", 2.0))
+		var ft := sk + 0.35
+		kit.box("concrete_dk", Vector3(0, -ft * 0.5 + 0.04, 0), Vector3(fw + 0.06, ft, fd + 0.06), 1)
 
 # a wall from a to b (along x or z), with openings [offset from the middle, width, bottom, top]
 static func _wall(kit: Kit, m: String, a: Vector3, b: Vector3, h: float, openings: Array, t := 0.12, y0 := 0.0) -> void:
@@ -1724,6 +1739,42 @@ static func _spire_town(L: Array) -> void:
 	L.append(R("table", 432.0, -772.0, 0, {"yaw": 0.4}))
 	L.append(R("table", 458.0, -812.0, 0, {"yaw": -0.3}))
 	L.append(R("sign", 445, -700, 0, {"text": "THE SPIRE\nRENT DUE ON ARRIVAL\nBY ORDER OF THE DUCHESS"}))
+	_spire_streets(L)
+
+# ---------------------------------------------------------------- build 37: the Spire's market streets
+# ("Make the spire a much more built out city with so many more shops.") The four blocks on the square's corners are
+# the market now: three shops on each, their fronts on the streets onto the square, and a tenement tower behind each
+# row where the people who keep them live. Each shop has its trade, its sign, its fittings, and its keeper behind the
+# counter (tools/story/story37.mjs stands them there, from this same list: x, z, turn, width, depth, room, sign)
+const SPIRE_STREETS := [
+	[381.0, -756.5, 2, 11.0, 8.0, "shop", "PATCH & THREAD"], [395.0, -756.5, 2, 11.0, 8.0, "snack", "ROOFTOP NOODLES"],
+	[409.0, -756.5, 2, 11.0, 8.0, "clinic", "BETTER LIVING CHEMS"], [481.0, -756.5, 2, 11.0, 8.0, "shop", "LAST CHANCE PAWN"],
+	[495.0, -756.5, 2, 11.0, 8.0, "shop", "CLEAR SPRING WATER"], [509.0, -756.5, 2, 11.0, 8.0, "workshop", "IRON & BOLT"],
+	[381.0, -828.5, 0, 11.0, 8.0, "workshop", "STATIC & SONS"], [395.0, -828.5, 0, 11.0, 8.0, "shop", "SKY BUTCHER"],
+	[409.0, -828.5, 0, 11.0, 8.0, "workshop", "THE BOOM ROOM"], [481.0, -828.5, 0, 11.0, 8.0, "bar", "THE CLOUD ROOM"],
+	[495.0, -828.5, 0, 11.0, 8.0, "shop", "BRASS & LEAD"], [509.0, -828.5, 0, 11.0, 8.0, "shop", "SPIRE PROVISIONS"],
+]
+const STREET_TONES := [["tin_teal", "tin"], ["plank", "tin_red"], ["tin", "tin"], ["plank_dk", "tin_red"], ["tin_red", "tin"], ["plank", "tin"]]
+static func _spire_streets(L: Array) -> void:
+	for i in SPIRE_STREETS.size():
+		var s: Array = SPIRE_STREETS[i]
+		var tone: Array = STREET_TONES[i % STREET_TONES.size()]
+		L.append(R("hall", s[0], s[1], s[2], {"w": s[3], "d": s[4], "role": s[5], "m": tone[0], "roof": tone[1], "sign": s[6], "wear": 0.55}))
+	# a tenement behind each row, the alley between, and the street dressed: lamps, lights strung across, stalls
+	for bcv in [Vector2(395, -747.5), Vector2(495, -747.5), Vector2(395, -837.5), Vector2(495, -837.5)]:
+		var bc: Vector2 = bcv
+		var north := bc.y > -792.5
+		var tz := bc.y + (11.0 if north else -11.0)
+		L.append(R("highrise", bc.x, tz, 0 if north else 2, {"w": 40.0, "d": 12.0, "h": snappedf(17.0 + absf(bc.x - 445.0) * 0.12, 3.4),
+			"seed": int(bc.x + bc.y) % 977, "broken": false, "wear": 0.7}))
+		var fz := bc.y + (-14.5 if north else 14.5)
+		L.append(R("lights", bc.x, fz, 0, {"len": 40.0}))
+		for lx in [-20.0, 0.0, 20.0]:
+			L.append(R("lamp", bc.x + lx, fz + (-1.5 if north else 1.5), 0))
+		L.append(R("stall", bc.x + (24.0 if bc.x < 445 else -24.0), fz, 1 if bc.x < 445 else 3, {"goods": ["food", "cloth", "scrap", "food"][int(absf(bc.x + bc.y)) % 4]}))
+		L.append(R("crates", bc.x - 18.0, bc.y + (5.0 if north else -5.0), 0, {"seed": int(bc.x) % 50}))
+	L.append(R("sign", 420.0, -760.0, 0, {"text": "MARKET ROW\nCHITS ONLY\nNO CREDIT"}))
+	L.append(R("sign", 470.0, -825.0, 2, {"text": "SOUTH MARKET\nTHE DUCHESS TAKES\nHER TENTH"}))
 
 # the ground floor of a tower fitted out as a place of business (local: origin on the floor at the middle, the
 # street door at +z)

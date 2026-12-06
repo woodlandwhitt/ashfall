@@ -617,7 +617,8 @@ func _ray(dmg: float, rng: float, spread: float, energy: bool) -> void:
 		else:
 			Game.main.impact(hit.position, hit.normal, GunFX.surface(hit), c)
 			# a loose tyre, cone or can takes the shot and goes (build 24)
-			Havoc.shot(c, hit.position, dir, clampf(dmg / 14.0, 0.5, 3.0))
+			if not Havoc.shot(c, hit.position, dir, clampf(dmg / 14.0, 0.5, 3.0)):
+				Havoc.shot_near(hit.position, dir, clampf(dmg / 14.0, 0.5, 3.0))
 		if round_kind == "ex" and burst_ok:
 			_ex_burst(hit.position, dmg * 0.35, c)
 

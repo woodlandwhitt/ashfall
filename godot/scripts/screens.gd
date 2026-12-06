@@ -157,6 +157,7 @@ func _row() -> HBoxContainer:
 	body.add_child(h)
 	return h
 
+const STEAL_RED := Color(1.0, 0.38, 0.32)
 func _label(parent: Node, t: String, size := 19, col := GREEN) -> Label:
 	var l := Label.new()
 	l.text = t
@@ -637,7 +638,11 @@ var loot_putting := false
 var loot_cap := -1.0              # build 25: a home stash holds so many lbs (-1: no limit)
 var loot_only: Array = []         # build 25: the armory takes only these kinds of thing
 
-func open_loot(name: String, items: Array, done: Callable, check := Callable(), store := true) -> void:
+# (build 37) owned: what's in it belongs to someone: it reads in red, the buttons say STEAL, and what you take is marked
+# as stolen in your pack
+var loot_owned := false
+func open_loot(name: String, items: Array, done: Callable, check := Callable(), store := true, owned := false) -> void:
+	loot_owned = owned
 	loot_name = name
 	loot_items = items
 	loot_done = done
@@ -656,6 +661,8 @@ func _take(i: int) -> void:
 		Game.caps += int(it[1])
 	else:
 		Game.give(String(it[0]), int(it[1]))
+		if loot_owned:
+			Game.stolen[String(it[0])] = int(Game.stolen.get(String(it[0]), 0)) + int(it[1])
 	loot_items.remove_at(i)
 	Sfx.play("k_cloth1", -4.0)
 	Game.stats_changed.emit()
@@ -724,7 +731,7 @@ func _render_put() -> void:
 		any = true
 		var h := HBoxContainer.new()
 		list.add_child(h)
-		var l := _label(h, Game.iname(id) + ("  x" + str(c) if c > 1 else ""), 20)
+		var l := _label(h, Game.iname(id) + ("  x" + str(c) if c > 1 else "") + ("  (stolen)" if Game.stolen_n(String(id)) > 0 else ""), 20, STEAL_RED if Game.stolen_n(String(id)) > 0 else GREEN)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_button(h, "PUT 1", _put.bind(String(id), 1), 100)
 		if c > 1:
@@ -742,11 +749,13 @@ func _render_loot() -> void:
 	var head := loot_name
 	if loot_cap >= 0.0:
 		head = loot_name.split("  (")[0] + "  (%.0f / %.0f lbs)" % [Homes.stash_weight(loot_items), loot_cap]
-	var t := _label(top, head.to_upper(), 24)
+	var t := _label(top, head.to_upper() + ("  ·  NOT YOURS" if loot_owned else ""), 24, STEAL_RED if loot_owned else GREEN)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if loot_store:
+	if loot_store and not loot_owned:
 		_button(top, "PUT IN", func(): loot_putting = true; _render_loot(), 130)
-	_button(top, "TAKE ALL", _take_all, 160)
+	var ta := _button(top, "STEAL ALL" if loot_owned else "TAKE ALL", _take_all, 160)
+	if loot_owned:
+		ta.add_theme_color_override("font_color", STEAL_RED)
 	_button(top, "X", close, 60)
 	var list := _scroll()
 	if loot_items.is_empty():
@@ -756,9 +765,11 @@ func _render_loot() -> void:
 		var h := HBoxContainer.new()
 		list.add_child(h)
 		var nm := (str(it[1]) + " chits") if String(it[0]) == "caps" else Game.iname(it[0]) + ("  x" + str(it[1]) if int(it[1]) > 1 else "")
-		var l := _label(h, nm, 20)
+		var l := _label(h, nm, 20, STEAL_RED if loot_owned else GREEN)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_button(h, "TAKE", _take.bind(i), 110)
+		var tb := _button(h, "STEAL" if loot_owned else "TAKE", _take.bind(i), 110)
+		if loot_owned:
+			tb.add_theme_color_override("font_color", STEAL_RED)
 	_label(body, "Carrying %.0f / %.0f" % [Game.carry_now(), Game.carry_max()], 18, DIM)
 
 # ================================================================ LOCKPICK

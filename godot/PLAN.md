@@ -636,7 +636,29 @@ Keep every existing quest and line, then deepen them:
    six rounds, a rocket. **Books:** the encyclopedia set (no textures of its own) has cloth covers in a set's
    colour, gilt bands and a title block on the spine, ruled cream page edges. `--prop`, `--rn`/`--fr`,
    `--b36test`.
-35. **godot-37:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
+35. **godot-37:** *Status: shipped as patches (to builds 36, 35 and 34).* **Hands on the grip, props that move,
+   a market city.** **Guns:** the wrap audit searched a wider box (and finer round the best spot) for the nine long
+   guns it had left open; seven took it and three more were set by hand: 33 guns hold their grip closed (28). Melee
+   weapons are held in a hammer grip: the fingers across the handle and closed round it, the thumb up it (they ran
+   along it, the index sticking up the pipe). **Bugs from the photos:** a cliff's rock is blended from three
+   projections by its colours (blended coordinates smeared it and cut chevrons); dead trees are planted on the ground
+   as it is now (126 had been floating where the passes were cut); buildings on slopes stand on a footing down to
+   the lowest ground under them; counters have a painted front (their dark body vanished against the floor); a
+   picture is tested against the triangles standing out from the wall where it would hang, so it never goes half
+   behind a window; a container whose piece was tidied away gets a footlocker or crate (the "steal" prompt over bare
+   floor). **Props:** a round that meets anything else right at a loose cone, tyre or bucket still sends it, and one
+   left inside the old map's boxes is cleared once they load. **Stealing:** the prompt reads red (it never did: it
+   checked "[USE] Steal" for "Steal"); someone else's locker is headed NOT YOURS with STEAL buttons; what you take is
+   marked STOLEN in red in your pack until it's sold, used or dropped. **Traders** don't stock what their own talk asks
+   you to bring them, nor any quest item (Bo sold the duct tape and fuel can his quest wants). **Voices:** the
+   Highriser crews greeted you with "undefined" (a story function reaching for a variable it can't carry): fixed, and
+   every opening and reply is now recorded but the dog's, the machines' and the house prices. **The Spire:** the four
+   blocks on its square's corners are market rows: twelve new shops (clothes, noodles, chems, a pawnshop, water,
+   hardware, radios, a butcher, explosives, a quiet bar, ammunition, provisions), each with its keeper, stock, talk
+   and voice, a tenement behind each row, lamps and lights over the streets, six more people about, new chatter.
+   **Hats:** the hair under a cap or a wide hat is pressed inside its crown. `--havoctest`, `--voicecheck`,
+   `--wrapwide`, `--b37test`.
+36. **godot-38:** carried over: the main quest longer still (a fourth act between Meridian and the door: the
    Overseer's secret, the other vaults), real road meshes and terrain shape (washes and rock shelves in the
    heightmap itself), more GitHub character models for townspeople, interiors (the Spire's upper floors, the silo
    shaft), a Forge tidy-up (brick and more materials), and the WebView build retired.

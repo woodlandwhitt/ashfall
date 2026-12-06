@@ -24,6 +24,8 @@ const TIPS := [
 	"The Spire's square has a gunsmith, a bar, a doctor and a salvage yard. Mind the rent.",
 	"Watch your hands on a reload: the old magazine comes out, a fresh one goes in, and the action gets worked.",
 	"Everybody out here sounds like somebody now. Listen to how they talk; it tells you who they've been.",
+	"Red means it isn't yours. Stolen goods stay marked until you sell them on.",
+	"The Spire's market rows run off every corner of its square. Peg's and Abel's are honest. Count your change at the rest.",
 	"Watch your hands when you reload: you'll see the magazine come out and the new one go in.",
 	"Some odd things are left about the valley for those who look closely. The Pip-Boy keeps count.",
 	"A round goes where you aim it: through the gap under a sign, into the bark of a tree.",

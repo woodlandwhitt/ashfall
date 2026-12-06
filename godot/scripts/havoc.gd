@@ -25,6 +25,7 @@ func _process(d: float) -> void:
 		return
 	check_t = 1.0
 	var pp: Vector3 = Game.player.global_position
+	_unwedge(pp)
 	for k in Frontier.SITES:
 		var s: Array = Frontier.SITES[k]
 		var dist := Vector2(pp.x - float(s[0]), pp.z - float(s[1])).length()
@@ -322,6 +323,31 @@ static func shot(c: Object, at: Vector3, dir: Vector3, force := 1.0) -> bool:
 			splinter(b, dir * 4.0)
 	return true
 
+# (build 37) a round that met something else right at a loose thing (a drawn shape of the old map round it, a
+# vis shape, another collider overlapping it) still sends it: the nearest one within a hand's width of where it hit
+static func shot_near(at: Vector3, dir: Vector3, force := 1.0) -> bool:
+	if inst == null or not inst.is_inside_tree():
+		return false
+	var sp := inst.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 0.35
+	q.shape = sh
+	q.transform = Transform3D(Basis(), at)
+	q.collision_mask = 1
+	var best: RigidBody3D = null
+	var bd := 1e9
+	for r in sp.intersect_shape(q, 8):
+		var c = r.get("collider")
+		if c is RigidBody3D and (c as Node).is_in_group("havoc"):
+			var d := (c as Node3D).global_position.distance_to(at)
+			if d < bd:
+				bd = d
+				best = c
+	if best == null:
+		return false
+	return shot(best, at, dir, force)
+
 # build 31: a crate broken: its boards flying, a puff of dust and splinters, gone in a while
 static func splinter(b: RigidBody3D, vel: Vector3) -> void:
 	if not is_instance_valid(b) or b.has_meta("broken"):
@@ -401,3 +427,38 @@ static func bump(c: Object, push: Vector3) -> void:
 	var b := c as RigidBody3D
 	b.sleeping = false
 	b.apply_central_impulse(push * minf(b.mass, 6.0) * 0.35 + Vector3.UP * 0.4)
+
+# (build 37: "weathered props aren't able to move"): a thing put down before the old map's boxes round it had loaded
+# could find itself inside one once they did, and never move again however it was shot. Each one near you is looked
+# at once its ground is in: one whose middle is inside a box (not the ground, not a floor) is taken away
+var wedged := 0
+func _unwedge(pp: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sh := SphereShape3D.new()
+	sh.radius = 0.1
+	q.shape = sh
+	q.collision_mask = 1
+	for k in live:
+		for b in live[k]:
+			if not is_instance_valid(b) or (b as Node).has_meta("ok"):
+				continue
+			var rb := b as RigidBody3D
+			if rb.global_position.distance_to(pp) > 60.0:
+				continue
+			# (only once the old map's shapes round it are in)
+			if Game.main and Game.main.chunks and not Game.main.chunks.vis_ready(Game.main.chunks.key_of(rb.global_position)):
+				continue
+			rb.set_meta("ok", true)
+			q.transform = Transform3D(Basis(), rb.global_position + Vector3.UP * 0.18)
+			q.exclude = [rb.get_rid()]
+			for r in space.intersect_shape(q, 6):
+				var c = r.get("collider")
+				if c == null or c is RigidBody3D or c is CharacterBody3D:
+					continue
+				var t := PhysicsServer3D.shape_get_type(PhysicsServer3D.body_get_shape(r.rid, int(r.shape)))
+				if t == PhysicsServer3D.SHAPE_BOX or t == PhysicsServer3D.SHAPE_CONVEX_POLYGON or t == PhysicsServer3D.SHAPE_CYLINDER:
+					wedged += 1
+					rb.queue_free()
+					break
+

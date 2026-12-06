@@ -492,9 +492,19 @@ func setup_melee(armed: bool, id: String) -> void:
 	var hx := Vector3(1.0, 0.0, -0.15)
 	hx = (hx - hy * hx.dot(hy)).normalized()
 	var hand_vm := Basis(hx, hy, hx.cross(hy).normalized())
+	# (build 37) a handle is held in a hammer grip: the fingers across it and closed round it, the thumb up along it
+	# (they pointed along the pipe before, the index sticking out up it, and never closed)
+	var up := Vector3(0.05, 0.78, -0.62).normalized() if not two else Vector3(-0.25, 0.62, -0.75).normalized()
+	if melee_kind != "fist":
+		var hy2 := (hy - up * hy.dot(up)).normalized()
+		hand_vm = Basis(hy2.cross(up).normalized(), hy2, up)
 	var rt := Node3D.new()
 	mount.add_child(rt)
 	rt.transform = to_mount.call(Transform3D(hand_vm, grip_vm - hand_vm * Vector3(-0.03, 0.065, 0.0)))
+	if melee_kind != "fist":
+		var fcr := FingerCurl.new()
+		skel.add_child(fcr)
+		fcr.setup(skel, "r", float(_arg("mcurl", "1.3")))
 	var ikr := ArmIK.new()
 	skel.add_child(ikr)
 	ikr.setup(skel, "r", rt)
@@ -528,7 +538,6 @@ func setup_melee(armed: bool, id: String) -> void:
 	ikl.setup(skel, "l", lt)
 	# the weapon, built along +Y (handle at the origin) and turned so it rises up and forward out of the fist
 	var w := _melee_mesh(melee_kind)
-	var up := Vector3(0.05, 0.78, -0.62).normalized() if not two else Vector3(-0.25, 0.62, -0.75).normalized()
 	var side := Vector3(1, 0, 0)
 	side = (side - up * side.dot(up)).normalized()
 	var wb := Basis(side, up, side.cross(up).normalized())
@@ -1013,3 +1022,9 @@ func _process(_d: float) -> void:
 
 func muzzle_pos() -> Vector3:
 	return muzzle.global_position
+
+static func _arg(k: String, d: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + k + "="):
+			return a.trim_prefix("--" + k + "=")
+	return d

@@ -108,7 +108,46 @@ func vis_ready(k: String) -> void:
 			var hit: Dictionary = main.shot_ray(p + Vector3.UP * 0.6, p + Vector3.DOWN * 1.2, 1)
 			if not hit.is_empty() and absf(float(hit.position.y) - p.y) < 0.8:
 				mi.global_position.y = float(hit.position.y) + 0.005
+		if o._k == "chest":
+			_chest_prop(o)
 	_scatter(k)
+
+# (build 37: "I'm looking at nothing and it prompts me to steal".) A container is a point in the map's data; the piece
+# drawn there could be tidied away or moved since, which left the prompt over bare floor. Once the shapes round it are
+# in, a container with nothing at all where it stands gets one: a footlocker, or a crate out in the open
+var chest_props := 0
+func _chest_prop(o: Dictionary) -> void:
+	if o.has("_prop"):
+		return
+	o["_prop"] = true
+	var x := float(o.x)
+	var z := float(o.z)
+	var y := float(o.y) if o.has("y") else Game.height(x, z)
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sh := SphereShape3D.new()
+	# (small, so the wall it stands against isn't taken for it)
+	sh.radius = 0.22
+	q.shape = sh
+	q.transform = Transform3D(Basis(), Vector3(x, y + 0.42, z))
+	q.collision_mask = 1 | Chunks.VIS_LAYER
+	q.collide_with_areas = false
+	for r in space.intersect_shape(q, 8):
+		var c = r.get("collider")
+		if c is CharacterBody3D:
+			continue
+		return
+	# the floor under it, as it is
+	var hit: Dictionary = main.shot_ray(Vector3(x, y + 0.8, z), Vector3(x, y - 1.5, z), 1)
+	if not hit.is_empty():
+		y = float(hit.position.y)
+	var id := "treasure_chest" if o.get("owned", false) or o.has("y") else "k:s_box-large"
+	var f := Furniture.make(id)
+	add_child(f)
+	f.global_position = Vector3(x, y, z)
+	f.rotation.y = float(absi(hash(String(o.id))) % 4) * PI * 0.5
+	f.set_meta("chest", String(o.id))
+	chest_props += 1
 
 func _scatter(k: String) -> void:
 	if _scattered.has(k) or Game.region.is_empty():
@@ -355,7 +394,7 @@ func _chest(o: Dictionary) -> void:
 			items.append([k, c])
 		Game.opened[id] = items
 	Sfx.play("k_creak", -6.0)
-	main.hud.screens.open_loot(String(o.get("name", "Container")), Game.opened[id], func(_empty): pass)
+	main.hud.screens.open_loot(String(o.get("name", "Container")), Game.opened[id], func(_empty): pass, Callable(), true, not [false, "", null].has(o.get("owned", false)))
 
 # breaking into someone's property costs karma, and a guard who sees it comes for you
 # Taking what isn't yours. Unseen, it costs a little karma. Seen (anyone nearby with a clear look at you, and how
@@ -404,8 +443,10 @@ func _pickup(o: Dictionary) -> void:
 		Game.drops.erase(String(o.id))
 		Game.looted.erase("pk_" + String(o.id))
 	Game.give(String(o.item), int(o.get("qty", 1)))
+	if o.get("owned"):
+		Game.stolen[String(o.item)] = int(Game.stolen.get(String(o.item), 0)) + int(o.get("qty", 1))
 	Sfx.play("k_cloth1", -4.0)
-	Game.msg("Picked up " + Game.iname(o.item) + (" x" + str(int(o.qty)) if int(o.get("qty", 1)) > 1 else ""))
+	Game.msg(("Stole " if o.get("owned") else "Picked up ") + Game.iname(o.item) + (" x" + str(int(o.qty)) if int(o.get("qty", 1)) > 1 else ""))
 	if pickup_nodes.has(o.id):
 		pickup_nodes[o.id].queue_free()
 		pickup_nodes.erase(o.id)

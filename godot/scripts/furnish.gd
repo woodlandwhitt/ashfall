@@ -605,6 +605,35 @@ func _find_wall_meshes() -> void:
 		if not rect.grow(0.6).intersects(Rect2(mab.position.x, mab.position.z, mab.size.x, mab.size.z)):
 			continue
 		wall_meshes.append(mab)
+	# (build 37: "pictures are being hidden": a painting hung half behind a window, the window being one piece of a
+	# long merged wall the box test above leaves out.) The triangles of everything standing out from the walls round
+	# the room, for the picture's own footprint to be tested against
+	for mc in root.get_tree().current_scene.find_children("*", "MeshInstance3D", true, false):
+		var mm := mc as MeshInstance3D
+		if not mm.is_inside_tree() or not mm.visible or root.is_ancestor_of(mm) or mm.mesh == null:
+			continue
+		var mab: AABB = mm.global_transform * mm.get_aabb()
+		if mab.end.y < fy + 0.5 or mab.position.y > fy + 3.4 or not rect.grow(0.6).intersects(Rect2(mab.position.x, mab.position.z, mab.size.x, mab.size.z)):
+			continue
+		var fc := mm.mesh.get_faces()
+		var xf := mm.global_transform
+		var inner := rect.grow(-0.7)
+		var outer := rect.grow(0.4)
+		for i in range(0, fc.size(), 3):
+			var a: Vector3 = xf * fc[i]
+			var b: Vector3 = xf * fc[i + 1]
+			var c: Vector3 = xf * fc[i + 2]
+			var lo := a.min(b).min(c)
+			var hi := a.max(b).max(c)
+			if hi.y < fy + 0.5 or lo.y > fy + 3.4:
+				continue
+			var tr := Rect2(lo.x, lo.z, hi.x - lo.x, hi.z - lo.z).grow(0.001)
+			# near a wall: inside the room's outline grown a little, not wholly in its middle
+			if not outer.intersects(tr) or inner.encloses(tr):
+				continue
+			wall_tris.append(a)
+			wall_tris.append(b)
+			wall_tris.append(c)
 
 # ---------------------------------------------------------------- storerooms: rows of shelving with crates between
 func _aisles(K: Dictionary, kind: String) -> void:
@@ -1114,6 +1143,7 @@ func _tables(K: Dictionary) -> void:
 # signs, windows and the other things already hung, and it hangs with its back on the wall, at eye height.)
 var hung: Array = []      # [centre, tangent, half width] of what's on the walls already
 var wall_meshes: Array = []   # the old map's pieces near the walls (windows, shelves), found once a room
+var wall_tris := PackedVector3Array()
 func _decor(K: Dictionary) -> void:
 	var n := 2 + rng.randi() % 2
 	var tries := 0
@@ -1198,6 +1228,13 @@ func wall_spot(p: Vector2, nrm: Vector2, ab: AABB, yc: float) -> Dictionary:
 	for wm in wall_meshes:
 		if (wm as AABB).size != Vector3.ZERO and (wm as AABB).intersects(me):
 			return _nod("over something")
+	# and nothing of the old map standing out from the wall where it would hang: a box from 3 cm to 15 cm in front of the
+	# wall over the whole of the picture (the wall's own face is behind it; a window's slab or frame is in it)
+	var bc := hp + n3 * 0.09
+	var bh := t3.abs() * (hw + 0.04) + Vector3(0, hh + 0.04, 0) + n3.abs() * 0.06
+	for i in range(0, wall_tris.size(), 3):
+		if _tri_box(wall_tris[i] - bc, wall_tris[i + 1] - bc, wall_tris[i + 2] - bc, bh):
+			return _nod("over a window")
 	# (low pieces, a bench or a table, may stand under it)
 	for r in tall:
 		if (r as Rect2).intersects(band.grow(-0.02)):
@@ -1248,3 +1285,30 @@ func _ceiling(K: Dictionary) -> void:
 			root.add_child(c)
 			c.global_position = Vector3(p.x, cy, p.y)
 			c.rotation.y = rng.randf() * TAU
+
+# a triangle (relative to a box's centre) against an axis-aligned box of half-size h: the separating axis test
+static func _tri_box(v0: Vector3, v1: Vector3, v2: Vector3, h: Vector3) -> bool:
+	if minf(v0.x, minf(v1.x, v2.x)) > h.x or maxf(v0.x, maxf(v1.x, v2.x)) < -h.x:
+		return false
+	if minf(v0.y, minf(v1.y, v2.y)) > h.y or maxf(v0.y, maxf(v1.y, v2.y)) < -h.y:
+		return false
+	if minf(v0.z, minf(v1.z, v2.z)) > h.z or maxf(v0.z, maxf(v1.z, v2.z)) < -h.z:
+		return false
+	var e := [v1 - v0, v2 - v1, v0 - v2]
+	var n: Vector3 = (e[0] as Vector3).cross(e[1])
+	var rn := h.x * absf(n.x) + h.y * absf(n.y) + h.z * absf(n.z)
+	if absf(n.dot(v0)) > rn:
+		return false
+	for ed in e:
+		for ax in [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]:
+			var a: Vector3 = (ax as Vector3).cross(ed)
+			if a.length_squared() < 1e-12:
+				continue
+			var p0 := a.dot(v0)
+			var p1 := a.dot(v1)
+			var p2 := a.dot(v2)
+			var r := h.x * absf(a.x) + h.y * absf(a.y) + h.z * absf(a.z)
+			if minf(p0, minf(p1, p2)) > r or maxf(p0, maxf(p1, p2)) < -r:
+				return false
+	return true
+

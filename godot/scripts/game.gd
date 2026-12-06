@@ -23,6 +23,11 @@ var killed: Dictionary = {}   # enemy id -> true (quests ask for named enemies: 
 var shops: Dictionary = {}    # vendor id -> {day, caps, stock, back, deal}
 var upgrades: Dictionary = {} # weapon or armor id -> workbench upgrade level (0..3)
 var opened: Dictionary = {}   # container id -> remaining items ([] when emptied); unlocked locks
+var stolen: Dictionary = {}   # (build 37) item id -> how many of what you carry were taken from someone
+
+# how many of what you carry of this are stolen goods (never more than you have)
+func stolen_n(id: String) -> int:
+	return mini(int(stolen.get(id, 0)), count(id))
 var drops: Dictionary = {}    # build 26: what you dropped, lying where you left it: id -> {area, item, qty, x, y, z}
 var homes: Dictionary = {}    # build 25: the houses you own, their upgrades, furnishings and residents, and the stash
 var day := 1
@@ -459,7 +464,7 @@ func save_game(slot: String) -> bool:
 	var s := {"v": 1, "time": Time.get_datetime_string_from_system(), "pos": [player.global_position.x, player.global_position.y, player.global_position.z, player.yaw],
 		"inv": inv, "flags": flags, "quests": quests, "kills": kills, "hp": hp, "caps": caps, "xp": xp, "level": level, "points": points, "perk_pts": perk_pts, "ap": ap, "name": player_name, "area": area, "rad": rad, "tod": time, "buffs": buffs, "drugs": drugs, "addict": addict,
 		"stats": stats, "perks": perks, "karma": karma, "weapon": weapon, "nade": nade, "chem": chem, "armor": armor, "magd": magd, "magt": magt, "ammo_sel": ammo_sel, "discovered": discovered,
-		"dead": dead, "looted": looted, "killed": killed, "shops": shops, "upgrades": upgrades, "opened": opened, "day": day, "mods": mods, "homes": homes, "drops": drops}
+		"dead": dead, "looted": looted, "killed": killed, "shops": shops, "upgrades": upgrades, "opened": opened, "day": day, "mods": mods, "homes": homes, "drops": drops, "stolen": stolen}
 	var f := FileAccess.open("user://save_" + slot + ".json", FileAccess.WRITE)
 	if f == null:
 		return false
@@ -488,7 +493,7 @@ func load_game(slot: String) -> bool:
 	magt = s.get("magt", {})
 	ammo_sel = s.get("ammo_sel", {})
 	_mod_cache.clear()
-	for k in ["killed", "shops", "upgrades", "opened", "homes", "drops"]:
+	for k in ["killed", "shops", "upgrades", "opened", "homes", "drops", "stolen"]:
 		set(k, s.get(k, {}))
 	Homes.normalize()
 	day = int(s.get("day", 1))
@@ -555,7 +560,7 @@ func reset() -> void:
 		load_area("world")
 	player_name = "Wanderer"
 	inv = {"vault_suit": 1, "pipe_pistol": 1, "ammo_9": 36, "stimpak": 2}
-	for k in ["flags", "quests", "kills", "perks", "discovered", "dead", "looted", "killed", "shops", "upgrades", "opened", "mods", "homes", "drops"]:
+	for k in ["flags", "quests", "kills", "perks", "discovered", "dead", "looted", "killed", "shops", "upgrades", "opened", "mods", "homes", "drops", "stolen"]:
 		set(k, {})
 	_mod_cache.clear()
 	day = 1
@@ -631,6 +636,11 @@ func take(item: String, n: int = 1) -> void:
 	inv[item] = maxi(0, int(inv.get(item, 0)) - n)
 	if inv[item] == 0:
 		inv.erase(item)
+	# (whatever goes, the stolen ones go first: sold on, used up, dropped)
+	if stolen.has(item):
+		stolen[item] = int(stolen[item]) - n
+		if int(stolen[item]) <= 0 or not inv.has(item):
+			stolen.erase(item)
 	stats_changed.emit()
 
 func dir() -> String:
@@ -1156,8 +1166,43 @@ func shop_state(id: String) -> Dictionary:
 		for k in st.stock.keys():
 			if not DB.items.has(k):
 				st.stock.erase(k)
+		# (build 37: "vendors that require quest items shouldn't sell that quest item".) Nothing a trader's own talk asks
+		# you to bring them (or checks you have, or takes off you) is on their shelf, and no quest item is on anyone's
 		shops[id] = st
+	# (a shelf stocked before this, in a save, is cleared of them too)
+	for k in st.stock.keys():
+		if k in wants_of(id) or String(item(k).get("t", "")) == "quest":
+			st.stock.erase(k)
 	return st
+
+# the items a character's dialogue checks you have or takes off you (its conditions and actions are code trees; every
+# G.has / G.take / G.count / G.remove with a written item id counts)
+var _wants := {}
+func wants_of(id: String) -> Array:
+	if _wants.has(id):
+		return _wants[id]
+	var acc := {}
+	var d = DIALOGUE.get(id)
+	if d != null:
+		_wants_walk(d, acc)
+	_wants[id] = acc.keys()
+	return _wants[id]
+
+func _wants_walk(o, acc: Dictionary) -> void:
+	if o is Dictionary:
+		if String(o.get("type", "")) == "CallExpression":
+			var c = o.get("callee", {})
+			if c is Dictionary and String(c.get("type", "")) == "MemberExpression" and c.get("property") is Dictionary and String(c.property.get("name", "")) in ["has", "take", "count", "remove"]:
+				for a in o.get("arguments", []):
+					if a is Dictionary and String(a.get("type", "")) == "Literal" and a.get("value") is String:
+						acc[String(a.value)] = true
+		for v in (o as Dictionary).values():
+			if v is Dictionary or v is Array:
+				_wants_walk(v, acc)
+	elif o is Array:
+		for v in o:
+			if v is Dictionary or v is Array:
+				_wants_walk(v, acc)
 
 # ---------------------------------------------------------------- the world's spawns
 # enemies the export didn't place (a quest summons them, or they appear once a quest is done) join the region list;

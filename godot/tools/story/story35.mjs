@@ -42,7 +42,8 @@ export const VENDORS = {
 
 // the crews round the tower: each a little different, all of them the Duchess's
 const HR = (who, intro, mood) => ({name: 'Highriser', nodes: {
-  hub: {say: G => G.flags.hrWar ? 'You\'ve got a nerve, walking up to me.' : intro,
+  // (build 37: a function here can't carry `intro` into the game, which showed "undefined": the greeting is the line itself)
+  hub: {say: intro,
     opts: [
       T('What is this place?', 'place', {if: G => !G.flags.hrWar}),
       T('Tell me about the Duchess.', 'duchess', {if: G => !G.flags.hrWar}),

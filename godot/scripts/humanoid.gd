@@ -473,7 +473,7 @@ static func grip_fit(bb: AABB, fit: Basis, gf: Dictionary) -> Vector3:
 
 # ---------------------------------------------------------------- telling people apart
 # a hairstyle or beard (rigged to the same skeleton) onto a built body, dyed
-static func add_hair(root: Node3D, style: String, col: Color) -> void:
+static func add_hair(root: Node3D, style: String, col: Color, hat := "") -> void:
 	if style == "" or not ResourceLoader.exists("res://chars/" + style + ".gltf"):
 		return
 	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -494,10 +494,62 @@ static func add_hair(root: Node3D, style: String, col: Color) -> void:
 		skel.add_child(mi)
 		(mi as MeshInstance3D).skeleton = NodePath("..")
 		(mi as MeshInstance3D).material_override = m
+		# (build 37: "fix hat clipping": hair stood up through the crown of a hat and out over a cap's dome)
+		if hat in ["cap", "wide", "sheriff"] and not ("Beard" in style or "Moustache" in style):
+			(mi as MeshInstance3D).mesh = _hair_under(mi.mesh, style, hat, skel)
 		# (build 34) a beard or a moustache goes with the jaw when they talk (Face gives it the shape)
 		if "Beard" in style or "Moustache" in style:
 			mi.set_meta("facial", true)
 	h.free()
+
+# the hair pressed in under a hat: every point of it above the hat's band brought inside its crown (in the head bone's
+# own space, where the hat is built), worked out once for each style and hat
+static var _hair_cache := {}
+static func _hair_under(mesh: Mesh, style: String, hat: String, skel: Skeleton3D) -> Mesh:
+	var hbi := skel.find_bone("Head")
+	if hbi < 0 or mesh == null:
+		return mesh
+	var hr := skel.get_bone_global_rest(hbi)
+	var fem := hr.origin.y < 1.58
+	var key := style + "|" + hat + ("|f" if fem else "|m")
+	if _hair_cache.has(key):
+		return _hair_cache[key]
+	var to_h := hr.affine_inverse()
+	var from_h := hr
+	var s := 0.94 if fem else 1.0
+	var oy := -0.008 if fem else 0.0
+	var am := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(si)
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in vs.size():
+			var v: Vector3 = to_h * vs[i]
+			# into the hat's frame (a woman's hat is smaller and a touch lower)
+			var q := (v - Vector3(0, oy, 0)) / s
+			if hat == "cap":
+				# the dome: centre (0, .148, -.004), radii .105 x 1.02, .11 x .95 up, .105 x 1.12 deep; inside it, 92%
+				var c := Vector3(0, 0.148, -0.004)
+				var rad := Vector3(0.105 * 1.02, 0.11 * 0.95, 0.105 * 1.12) * 0.92
+				var d := (q - c) / rad
+				if q.y > c.y - 0.01 and d.length() > 1.0:
+					q = c + (d.normalized() * rad)
+			else:
+				# a crown from the brim (y .15) up to .245, radius .1 at the band narrowing to .08, 1.15 deep; 92% of it
+				if q.y > 0.14:
+					var t := clampf((q.y - 0.145) / 0.11, 0.0, 1.0)
+					var r := lerpf(0.1, 0.08, t) * 0.92
+					var hz := Vector2(q.x, (q.z - 0.01) / 1.15)
+					if hz.length() > r:
+						hz = hz.normalized() * r
+					q.x = hz.x
+					q.z = hz.y * 1.15 + 0.01
+					q.y = minf(q.y, 0.245)
+			vs[i] = from_h * (q * s + Vector3(0, oy, 0))
+		arr[Mesh.ARRAY_VERTEX] = vs
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		am.surface_set_material(am.get_surface_count() - 1, mesh.surface_get_material(si))
+	_hair_cache[key] = am
+	return am
 
 # simple hats on the head bone: a wide-brimmed hat, the sheriff's, a cap, a steel helmet
 static func add_hat(root: Node3D, kind: String, col: Color) -> void:
@@ -790,7 +842,7 @@ static func person(look: Dictionary, seed: int, role := "") -> Node3D:
 	if rng.randf() < 0.3 and role == "":
 		gear(m, rng, "settler", hat != null and hat != "")
 	if not (hat in ["helmet"]) and not (hat == "hood" and outfit.ends_with("Ranger") and not spec.get("nohood", true)):
-		add_hair(m, (HAIR_F if fem else HAIR_M)[rng.randi() % (HAIR_F if fem else HAIR_M).size()], hc)
+		add_hair(m, (HAIR_F if fem else HAIR_M)[rng.randi() % (HAIR_F if fem else HAIR_M).size()], hc, String(hat) if hat != null else "")
 	if not fem:
 		add_hair(m, FACE_M[rng.randi() % FACE_M.size()], hc)
 	if hat != null and hat != "hood":
@@ -875,7 +927,7 @@ static func enemy_person(type: String, p: Array, seed: int) -> Node3D:
 	elif type in ENEMY_MACHINES:
 		hat = "helmet" if type != "synth" else ""
 	if hat != "helmet" and not type in ["ghoul", "glowhusk"] and not type in ENEMY_MACHINES:
-		add_hair(model, (HAIR_F if fem else HAIR_M)[rng.randi() % 6], hc)
+		add_hair(model, (HAIR_F if fem else HAIR_M)[rng.randi() % 6], hc, hat)
 	if not fem and not type in ["ghoul", "glowhusk"] and not type in ENEMY_MACHINES:
 		add_hair(model, FACE_M[rng.randi() % FACE_M.size()], hc)
 	if hat != "":

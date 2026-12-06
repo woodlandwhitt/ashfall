@@ -632,6 +632,11 @@ func _items() -> void:
 			show_tab(current))
 		if id == Game.weapon or id == Game.armor:
 			b.add_theme_color_override("font_color", BRIGHT if id != selected else AMBERC)
+		# (build 37) stolen goods read in red, with how many of them are
+		var sn := Game.stolen_n(id)
+		if sn > 0:
+			b.text += "   STOLEN" + (" %d" % sn if Game.count(id) > 1 else "")
+			b.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32))
 	if selected == "" or not Game.has(selected):
 		_label(R, "Carrying %.0f / %.0f lbs" % [Game.carry_now(), Game.carry_max()], 17, DIM)
 		return
