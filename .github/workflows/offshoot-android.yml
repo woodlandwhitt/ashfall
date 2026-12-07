@@ -42,12 +42,12 @@ jobs:
           unzip -q "Godot_v${GODOT}_export_templates.tpz" -d godot-templates
           mv godot-templates/templates/* "$TEMPLATE_DIR/"
           mkdir -p "$HOME/.config/godot"
-          printf '[gd_resource type="EditorSettings" format=3]\\n\\n[resource]\\nexport/android/android_sdk_path = "%s"\\nexport/android/java_sdk_path = "%s"\\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.5.tres"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.5.tres"
 
       - name: Stamp this Offshoot build
         run: |
           mkdir -p godot/data godot/build
-          printf '{"build": %s, "base": %s}\\n' "${GITHUB_RUN_NUMBER}" "${GITHUB_RUN_NUMBER}" > godot/data/build.json
+          printf '{"build": %s, "base": %s}\n' "${GITHUB_RUN_NUMBER}" "${GITHUB_RUN_NUMBER}" > godot/data/build.json
 
       - name: Import project assets
         run: "$HOME/bin/godot --headless --path godot --editor --import"
