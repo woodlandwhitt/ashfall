@@ -32,6 +32,7 @@ var kind := ""            # "solar", "lunar" or "" (an eclipse on now)
 var dark := 0.0           # how dark the eclipse has made it (0..1), for the light and the Umbrals
 var drift := 0.0
 var sun_cloud := 0.0
+var cloud_update_t := 0.0 # cache expensive sun-cloud noise; clouds move slowly
 var umbrals: Array = []
 var front_flash := 0.0
 var spawn_t := 0.0
@@ -154,14 +155,20 @@ func tick(dt: float, cur: Dictionary) -> void:
 		dark = smoothstep(0.55, 0.97, solar)
 	elif kind == "lunar":
 		dark = lunar
-	# the cloud in front of the sun
-	sun_cloud = 0.0
-	if sun_dir.y > 0.0:
-		var uv := Vector2(sun_dir.x, sun_dir.z) / (sun_dir.y + 0.09) * 0.85 + Vector2(1.0, 0.35) * drift
-		var lo := 1.0 - cover
-		var wq := Vector2(_fbm(uv * 0.5 + Vector2(3, 3), 3), _fbm(uv * 0.5 + Vector2(8, 8), 3)) - Vector2(0.5, 0.5)
-		var n := _fbm(uv * 0.35 + wq * 0.6, 3) * 0.62 + _fbm(uv * 1.3 + wq * 1.2, 4) * 0.48 - 0.05
-		sun_cloud = smoothstep(lo - 0.06, lo + 0.16, n)
+	# the cloud in front of the sun; cache multi-octave noise at 5 Hz
+	# because the cloud field drifts slowly and does not need per-frame evaluation.
+	if sun_dir.y <= 0.0:
+		sun_cloud = 0.0
+		cloud_update_t = 0.0
+	else:
+		cloud_update_t -= dt
+		if cloud_update_t <= 0.0:
+			cloud_update_t = 0.2
+			var uv := Vector2(sun_dir.x, sun_dir.z) / (sun_dir.y + 0.09) * 0.85 + Vector2(1.0, 0.35) * drift
+			var lo := 1.0 - cover
+			var wq := Vector2(_fbm(uv * 0.5 + Vector2(3, 3), 3), _fbm(uv * 0.5 + Vector2(8, 8), 3)) - Vector2(0.5, 0.5)
+			var n := _fbm(uv * 0.35 + wq * 0.6, 3) * 0.62 + _fbm(uv * 1.3 + wq * 1.2, 4) * 0.48 - 0.05
+			sun_cloud = smoothstep(lo - 0.06, lo + 0.16, n)
 	if mat:
 		mat.set_shader_parameter("sun_dir", sun_dir)
 		mat.set_shader_parameter("moon_dir", moon_dir)
