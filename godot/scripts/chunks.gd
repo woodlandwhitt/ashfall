@@ -301,36 +301,48 @@ const VIS_LAYER := 1 << 9
 # piles, rocks, boards): only the player meets it (tools/block/blockgen.py)
 const BLOCK_LAYER := 1 << 10
 var block_tris := 0
-func _block(root: Node3D, k: String) -> void:
-	var path: String = Game.dir() + "block/" + String(files[k]).get_file().get_basename() + ".f32"
-	if not FileAccess.file_exists(path):
-		return
-	var raw := FileAccess.get_file_as_bytes(path).to_float32_array()
-	var n := raw.size() / 9
-	if n == 0:
-		return
-	# not in a doorway (the slab there is cut away at runtime) and not where a piece of the old map was taken down
-	var away: Array = []
-	if Doors.inst:
-		for d in Doors.inst.doors:
-			for bx in [d.box, d.get("box2")]:
-				if bx is AABB:
-					away.append((bx as AABB).grow(0.15))
-	for mi in root.find_children("*", "MeshInstance3D", true, false):
-		if not (mi as MeshInstance3D).is_visible_in_tree() and (mi.name.begins_with("s_") or mi.name.begins_with("b_")):
-			var ab: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
-			if ab.size.length() < 12.0:
-				away.append(ab.grow(0.05))
-	away.append_array(Game.ERASE.get(Game.area, []))
-	var cx := Vector3(Game.x0 + int(k.split("_")[0]) * SIZE + SIZE * 0.5, 0, Game.z0 + int(k.split("_")[1]) * SIZE + SIZE * 0.5)
-	var near: Array = []
-	for b in away:
-		if absf((b as AABB).get_center().x - cx.x) < SIZE and absf((b as AABB).get_center().z - cx.z) < SIZE:
-			near.append(b)
-	var f := PackedVector3Array()
-	f.resize(n * 3)
+# A chunk's block collision can contain thousands of triangles. Keep its cursor and add
+# bounded pieces over several frames instead of building the entire concave shape at once.
+var block_jobs: Dictionary = {}
+const BLOCK_SLICE := 600
+func _block_step(root: Node3D, k: String) -> bool:
+	if not block_jobs.has(k):
+		var path: String = Game.dir() + "block/" + String(files[k]).get_file().get_basename() + ".f32"
+		if not FileAccess.file_exists(path):
+			return true
+		var raw := FileAccess.get_file_as_bytes(path).to_float32_array()
+		var n := raw.size() / 9
+		if n == 0:
+			return true
+		# not in a doorway (the slab there is cut out at runtime) and not where a piece was taken down
+		var away: Array = []
+		if Doors.inst:
+			for d in Doors.inst.doors:
+				for bx in [d.box, d.get("box2")]:
+					if bx is AABB:
+						away.append((bx as AABB).grow(0.15))
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			if not (mi as MeshInstance3D).is_visible_in_tree() and (mi.name.begins_with("s_") or mi.name.begins_with("b_")):
+				var ab: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+				if ab.size.length() < 12.0:
+					away.append(ab.grow(0.05))
+		away.append_array(Game.ERASE.get(Game.area, []))
+		var cx := Vector3(Game.x0 + int(k.split("_")[0]) * SIZE + SIZE * 0.5, 0, Game.z0 + int(k.split("_")[1]) * SIZE + SIZE * 0.5)
+		var near: Array = []
+		for bx in away:
+			if absf((bx as AABB).get_center().x - cx.x) < SIZE and absf((bx as AABB).get_center().z - cx.z) < SIZE:
+				near.append(bx)
+		block_jobs[k] = {"raw": raw, "n": n, "at": 0, "near": near, "body": null}
+	var job: Dictionary = block_jobs[k]
+	var raw: PackedFloat32Array = job["raw"]
+	var n: int = int(job["n"])
+	var at: int = int(job["at"])
+	var end := mini(n, at + BLOCK_SLICE)
+	var near: Array = job["near"]
+	var faces := PackedVector3Array()
+	faces.resize((end - at) * 3)
 	var w := 0
-	for t in n:
+	for t in range(at, end):
 		var o := t * 9
 		var a := Vector3(raw[o], raw[o + 1], raw[o + 2])
 		var b := Vector3(raw[o + 3], raw[o + 4], raw[o + 5])
@@ -344,27 +356,35 @@ func _block(root: Node3D, k: String) -> void:
 					break
 		if skip:
 			continue
-		f[w] = a
-		f[w + 1] = b
-		f[w + 2] = c
+		faces[w] = a
+		faces[w + 1] = b
+		faces[w + 2] = c
 		w += 3
-	f.resize(w)
-	if w == 0:
-		return
-	var sh := ConcavePolygonShape3D.new()
-	sh.set_faces(f)
-	sh.backface_collision = true
-	var sb := StaticBody3D.new()
-	sb.name = "Block"
-	sb.collision_layer = BLOCK_LAYER
-	sb.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	cs.shape = sh
-	sb.add_child(cs)
-	root.add_child(sb)
-	# (the shape is in world space; the chunk's root sits at the origin)
-	sb.global_transform = Transform3D.IDENTITY
-	block_tris += w / 3
+	faces.resize(w)
+	if w > 0:
+		var sb: StaticBody3D = job["body"]
+		if sb == null:
+			sb = StaticBody3D.new()
+			sb.name = "Block"
+			sb.collision_layer = BLOCK_LAYER
+			sb.collision_mask = 0
+			root.add_child(sb)
+			# The shape is in world space; the chunk root sits at the origin.
+			sb.global_transform = Transform3D.IDENTITY
+		var sh := ConcavePolygonShape3D.new()
+		sh.set_faces(faces)
+		sh.backface_collision = true
+		var cs := CollisionShape3D.new()
+		cs.shape = sh
+		sb.add_child(cs)
+		job["body"] = sb
+		block_tris += w / 3
+	job["at"] = end
+	if end >= n:
+		block_jobs.erase(k)
+		return true
+	return false
+
 var vis_q: Array = []
 var kit_q: Array = []
 var vis_left: Dictionary = {}
@@ -656,7 +676,8 @@ func _process(d: float) -> void:
 		if ve.size() > 2:
 			vis_q.pop_front()
 			if is_instance_valid(vm) and loaded.has(ve[3]):
-				_block(vm, String(ve[3]))
+				if not _block_step(vm, String(ve[3])):
+					vis_q.append(ve) # round-robin: let other collision jobs advance too
 			continue
 		if not is_instance_valid(vm) or _vis_step(vm):
 			vis_q.pop_front()
