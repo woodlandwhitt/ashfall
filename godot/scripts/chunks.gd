@@ -461,20 +461,28 @@ func _build(k: String, ps: PackedScene) -> void:
 		var g := MeshInstance3D.new()
 		g.name = "Ground"
 		# the same 1 m grid the heightmap (and so every prop, pickup and footstep) sits on, so nothing floats or sinks
+		var gt0 := Time.get_ticks_usec()
 		g.mesh = _ground(i, j, 1)
+		Prof.add("chunk_ground", Time.get_ticks_usec() - gt0)
 		g.material_override = terrain_mat
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(g)
 	if grass_range > 0.0 and not Game.interior():
+		var grt0 := Time.get_ticks_usec()
 		var gr := _grass(i, j)
+		Prof.add("chunk_grass", Time.get_ticks_usec() - grt0)
 		if gr:
 			root.add_child(gr)
 	if ps:
+		var mt0 := Time.get_ticks_usec()
 		root.add_child(ps.instantiate())
 		if on_built.is_valid():
 			on_built.call(root)
+		Prof.add("chunk_models", Time.get_ticks_usec() - mt0)
 	if Game.area == "world":
+		var ft0 := Time.get_ticks_usec()
 		Flora.plant(root, i, j, SIZE, mask_img)
+		Prof.add("chunk_flora", Time.get_ticks_usec() - ft0)
 	add_child(root)
 	if ps and Game.area == "world" and (Game.region.has("cut") or Game.region.has("cuts")):
 		_settle_cut(root)
