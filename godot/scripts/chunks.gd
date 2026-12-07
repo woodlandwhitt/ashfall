@@ -657,6 +657,7 @@ func _remember(k: String, ps: PackedScene) -> void:
 
 func _unload(k: String) -> void:
 	vis_left.erase(k)
+	block_jobs.erase(k) # release any unfinished collision-slice buffer for this chunk
 	if on_leave.is_valid():
 		on_leave.call(k)
 	loaded[k].queue_free()
