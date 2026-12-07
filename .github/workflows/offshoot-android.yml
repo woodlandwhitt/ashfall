@@ -1,0 +1,83 @@
+name: Offshoot Android APK
+
+on:
+  push:
+    branches: [Offshoot]
+    paths:
+      - 'godot/**'
+      - '.github/workflows/offshoot-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT: 4.5.1-stable
+    steps:
+      - name: Check out Offshoot
+        uses: actions/checkout@v4
+        with:
+          ref: Offshoot
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Godot and export templates
+        shell: bash
+        run: |
+          mkdir -p "$HOME/bin"
+          wget -q "https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT}_linux.x86_64.zip"
+          mv "Godot_v${GODOT}_linux.x86_64" "$HOME/bin/godot"
+          chmod +x "$HOME/bin/godot"
+          wget -q "https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_export_templates.tpz"
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT/-/.}"
+          mkdir -p "$TEMPLATE_DIR"
+          unzip -q "Godot_v${GODOT}_export_templates.tpz" -d godot-templates
+          mv godot-templates/templates/* "$TEMPLATE_DIR/"
+          mkdir -p "$HOME/.config/godot"
+          printf '[gd_resource type="EditorSettings" format=3]\\n\\n[resource]\\nexport/android/android_sdk_path = "%s"\\nexport/android/java_sdk_path = "%s"\\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.5.tres"
+
+      - name: Stamp this Offshoot build
+        run: |
+          mkdir -p godot/data godot/build
+          printf '{"build": %s, "base": %s}\\n' "${GITHUB_RUN_NUMBER}" "${GITHUB_RUN_NUMBER}" > godot/data/build.json
+
+      - name: Import project assets
+        run: "$HOME/bin/godot --headless --path godot --editor --import"
+
+      - name: Export Android APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/godot/keys/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          "$HOME/bin/godot" --headless --path godot --export-debug "Android" godot/build/AshfallMeridian.apk
+          test -s godot/build/AshfallMeridian.apk
+          cp godot/build/AshfallMeridian.apk AshfallMeridian.apk
+          sha256sum AshfallMeridian.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshfallMeridian-Offshoot-${{ github.run_number }}
+          path: AshfallMeridian.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish downloadable APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="offshoot-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" AshfallMeridian.apk \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Ashfall: Meridian — Offshoot build ${GITHUB_RUN_NUMBER}" \
+            --notes "Android test APK built from Offshoot commit ${GITHUB_SHA}. This is a separate test build; it does not modify the main branch." \
+            --target "${GITHUB_SHA}"
