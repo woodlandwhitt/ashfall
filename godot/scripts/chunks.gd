@@ -714,14 +714,14 @@ func _process(d: float) -> void:
 		var k: String = queue.pop_front()
 		if not loaded.has(k):
 			if files.has(k) and not ready_scenes.has(k):
-				queue.push_front(k)   # its GLB is still loading
+				queue.push_front(k)   # its GLB is still loading; keep player-distance checks running
 				_poll()
-				return
-			var pt0 := Time.get_ticks_usec()
-			_build(k, ready_scenes.get(k))
-			_remember(k, ready_scenes.get(k))
-			Prof.add("chunk_build", Time.get_ticks_usec() - pt0)
-			ready_scenes.erase(k)
+			else:
+				var pt0 := Time.get_ticks_usec()
+				_build(k, ready_scenes.get(k))
+				_remember(k, ready_scenes.get(k))
+				Prof.add("chunk_build", Time.get_ticks_usec() - pt0)
+				ready_scenes.erase(k)
 	var pp0 := Time.get_ticks_usec()
 	_poll()
 	Prof.add("chunk_poll", Time.get_ticks_usec() - pp0)
