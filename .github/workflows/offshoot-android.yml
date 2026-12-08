@@ -47,7 +47,7 @@ jobs:
       - name: Stamp this Offshoot build
         run: |
           mkdir -p godot/data godot/build
-          printf '{"build": %s, "base": %s}\n' "${GITHUB_RUN_NUMBER}" "${GITHUB_RUN_NUMBER}" > godot/data/build.json
+          printf '{"build": 42, "base": 41}\n' > godot/data/build.json
 
       - name: Import project assets
         run: "$HOME/bin/godot --headless --path godot --editor --import"
@@ -58,7 +58,7 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
-          "$HOME/bin/godot" --headless --path godot --export-debug "Android" godot/build/AshfallMeridian.apk
+          "$HOME/bin/godot" --headless --path godot --export-debug "Android" build/AshfallMeridian.apk
           test -s godot/build/AshfallMeridian.apk
           cp godot/build/AshfallMeridian.apk AshfallMeridian.apk
           sha256sum AshfallMeridian.apk
