@@ -9,6 +9,8 @@ var files: Dictionary = {}       # "i_j" -> world GLB path
 var loaded: Dictionary = {}      # "i_j" -> Node3D holding that chunk's detail
 var pending: Dictionary = {}     # "i_j" -> path (threaded load requested)
 var queue: Array = []            # keys waiting to be built, nearest first
+var wanted_keys: Dictionary = {}  # current streaming radius, refreshed with the player position
+var wanted_initialized := false
 var ready_scenes: Dictionary = {}
 var load_r := 2
 var on_built: Callable    # called with each chunk's node once its models are in (interiors relight them)
@@ -731,7 +733,22 @@ func _process(d: float) -> void:
 		return
 	check_t = 0.4
 	var p: Vector3 = Game.player.global_position
-	for k in wanted(p):
+	var want := wanted(p)
+	wanted_keys.clear()
+	for wk in want:
+		wanted_keys[wk] = true
+	wanted_initialized = true
+	# The player may have crossed several chunks while a GLB was loading.
+	# Drop obsolete queued work before it can instantiate far-away scenery.
+	var keep_queue: Array = []
+	for qk in queue:
+		if wanted_keys.has(qk):
+			keep_queue.append(qk)
+	queue = keep_queue
+	for rk in ready_scenes.keys():
+		if not wanted_keys.has(rk):
+			ready_scenes.erase(rk)
+	for k in want:
 		if loaded.has(k) or queue.has(k):
 			continue
 		if scene_cache.has(k) and not ready_scenes.has(k):
@@ -751,8 +768,10 @@ func _poll() -> void:
 	for k in pending.keys():
 		var st := ResourceLoader.load_threaded_get_status(pending[k])
 		if st == ResourceLoader.THREAD_LOAD_LOADED:
-			ready_scenes[k] = ResourceLoader.load_threaded_get(pending[k])
+			var ps: PackedScene = ResourceLoader.load_threaded_get(pending[k])
 			pending.erase(k)
+			if not wanted_initialized or wanted_keys.has(k):
+				ready_scenes[k] = ps
 		elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			ready_scenes[k] = null
 			pending.erase(k)
