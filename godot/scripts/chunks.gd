@@ -678,10 +678,10 @@ func _process(d: float) -> void:
 	var pc0 := Time.get_ticks_usec()
 	if not coarse_todo.is_empty():
 		var behind := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
-		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 5)
+		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 1)
 	# (build 34) the shapes bullets strike, a few a frame
 	var vt0 := Time.get_ticks_usec()
-	while not vis_q.is_empty() and Time.get_ticks_usec() - vt0 < 2000:
+	while not vis_q.is_empty() and Time.get_ticks_usec() - vt0 < 1000:
 		var ve: Array = vis_q[0]
 		var vm = ve[0]
 		if ve.size() > 2:
@@ -700,7 +700,7 @@ func _process(d: float) -> void:
 	if vis_q.is_empty() and not kit_q.is_empty() and Game.player:
 		var pp: Vector3 = Game.player.global_position
 		var tries := mini(24, kit_q.size())
-		while tries > 0 and Time.get_ticks_usec() - vt0 < 2000:
+		while tries > 0 and Time.get_ticks_usec() - vt0 < 1000:
 			tries -= 1
 			var km = kit_q.pop_front()
 			if not is_instance_valid(km) or not km.is_inside_tree():
@@ -712,7 +712,7 @@ func _process(d: float) -> void:
 				kit_q.push_front(km)
 	Prof.add("vis_shape", Time.get_ticks_usec() - vt0)
 	# one chunk is built per frame, so streaming never costs more than one chunk's work in a frame
-	if not queue.is_empty():
+	if not queue.is_empty() and Time.get_ticks_usec() - pc0 < 2500:
 		var k: String = queue.pop_front()
 		if not loaded.has(k):
 			if files.has(k) and not ready_scenes.has(k):
