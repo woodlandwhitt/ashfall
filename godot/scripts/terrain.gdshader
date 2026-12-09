@@ -30,6 +30,28 @@ void vertex() {
 }
 
 void fragment() {
+	// Low and Medium use the compact terrain path. The full material below is deliberately
+	// reserved for High/Ultra: its layered noise, triplanar rock, forest litter and fine
+	// relief are expensive on mobile fragment shaders and were costing frame time every pixel.
+	if (gfx_detail <= 1.0) {
+		vec2 mu0 = (wp.xz - region.xy) / region.zw;
+		vec4 mk0 = texture(t_mask, mu0);
+		vec3 sand0 = texture(t_sand, wp.xz / 6.3).rgb * 0.75;
+		vec3 n0 = normalize(wn);
+		vec2 side0 = abs(n0.x) > abs(n0.z) ? wp.zy : wp.xy;
+		vec3 rock0 = mix(texture(t_rock, wp.xz / 8.3).rgb,
+			texture(t_rock, side0 / 8.3).rgb,
+			smoothstep(0.75, 0.45, n0.y)) * vec3(0.64, 0.52, 0.42);
+		float rw0 = smoothstep(0.2, 0.55, (1.0 - n0.y) * 3.2);
+		vec3 alb0 = mix(sand0, rock0, rw0);
+		alb0 = mix(alb0, sand0 * vec3(0.7, 0.6, 0.45), smoothstep(0.3, 0.7, mk0.g) * 0.8);
+		alb0 = mix(alb0, vec3(0.2, 0.19, 0.18), smoothstep(0.42, 0.6, mk0.r));
+		alb0 = mix(alb0, alb0 * vec3(0.7, 1.08, 0.5), mk0.b * 0.7);
+		ALBEDO = alb0;
+		ROUGHNESS = 0.95;
+		METALLIC = 0.0;
+		return;
+	}
 	vec2 uvw = wp.xz;
 	vec2 mu = (uvw - region.xy) / region.zw;
 	vec4 mk = texture(t_mask, mu);
