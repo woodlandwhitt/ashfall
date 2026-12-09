@@ -716,7 +716,7 @@ func _process(d: float) -> void:
 		var k: String = queue.pop_front()
 		if not loaded.has(k):
 			if files.has(k) and not ready_scenes.has(k):
-				queue.push_front(k)   # its GLB is still loading; keep player-distance checks running
+				queue.append(k)      # let other ready chunks build while this GLB loads
 				_poll()
 			else:
 				var pt0 := Time.get_ticks_usec()
