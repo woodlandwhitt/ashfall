@@ -30,25 +30,32 @@ void vertex() {
 }
 
 void fragment() {
-	// Low and Medium use the compact terrain path. The full material below is deliberately
-	// reserved for High/Ultra: its layered noise, triplanar rock, forest litter and fine
-	// relief are expensive on mobile fragment shaders and were costing frame time every pixel.
+	// Medium keeps the terrain's material identity without the full High/Ultra
+	// noise stack. The old two-tone shortcut made whole landscapes read as flat grey.
 	if (gfx_detail <= 1.0) {
-		vec2 mu0 = (wp.xz - region.xy) / region.zw;
+		vec2 uv0 = wp.xz;
+		vec2 mu0 = (uv0 - region.xy) / region.zw;
 		vec4 mk0 = texture(t_mask, mu0);
-		vec3 sand0 = texture(t_sand, wp.xz / 6.3).rgb * 0.75;
+		vec3 tint0 = texture(t_tint, mu0).rgb * 1.12;
+		if (dot(tint0, vec3(1.0)) < 0.05) tint0 = vec3(1.0);
+		float macro0 = vnoise(uv0 * 0.035);
+		vec3 sand0 = mix(texture(t_sand, uv0 / 6.3).rgb,
+			texture(t_sand, mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * uv0 / 7.1 + 0.37).rgb,
+			smoothstep(0.25, 0.75, macro0)) * tint0;
+		vec3 dirt0 = texture(t_dirt, uv0 / 5.1).rgb * vec3(0.82, 0.72, 0.58);
+		vec3 road0 = texture(t_road, uv0 / 5.7).rgb * 0.58;
 		vec3 n0 = normalize(wn);
 		vec2 side0 = abs(n0.x) > abs(n0.z) ? wp.zy : wp.xy;
-		vec3 rock0 = mix(texture(t_rock, wp.xz / 8.3).rgb,
-			texture(t_rock, side0 / 8.3).rgb,
-			smoothstep(0.75, 0.45, n0.y)) * vec3(0.64, 0.52, 0.42);
-		float rw0 = smoothstep(0.2, 0.55, (1.0 - n0.y) * 3.2);
-		vec3 alb0 = mix(sand0, rock0, rw0);
-		alb0 = mix(alb0, sand0 * vec3(0.7, 0.6, 0.45), smoothstep(0.3, 0.7, mk0.g) * 0.8);
-		alb0 = mix(alb0, vec3(0.2, 0.19, 0.18), smoothstep(0.42, 0.6, mk0.r));
+		vec3 rock0 = mix(texture(t_rock, uv0 / 8.3).rgb,
+			texture(t_rock, side0 / 8.3).rgb, clamp((0.72 - n0.y) * 2.2, 0.0, 1.0));
+		float rock_w0 = smoothstep(0.18, 0.62, (1.0 - n0.y) * 2.8);
+		vec3 alb0 = mix(sand0, rock0 * vec3(0.78, 0.67, 0.56), rock_w0);
+		alb0 = mix(alb0, dirt0, smoothstep(0.28, 0.68, mk0.g) * 0.82);
+		alb0 = mix(alb0, road0, smoothstep(0.38, 0.62, mk0.r));
 		alb0 = mix(alb0, alb0 * vec3(0.7, 1.08, 0.5), mk0.b * 0.7);
+		alb0 *= 0.88 + macro0 * 0.24;
 		ALBEDO = alb0;
-		ROUGHNESS = 0.95;
+		ROUGHNESS = 0.96;
 		METALLIC = 0.0;
 		return;
 	}
