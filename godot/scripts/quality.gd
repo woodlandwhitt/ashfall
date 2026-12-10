@@ -83,7 +83,12 @@ static func apply(main: Node, l: int) -> void:
 	detail = td
 	haze = [0.6, 1.0, 1.6][int(q.get("fog", 1))]
 	main.env.fog_density = 0.0045 * haze
-	main.chunks.configure(int(q.radius), float(q.small), float(q.big), float(q.grass))
+	# (build 42: "interiors with doors that require loading in: keep these loaded separately in a cell") the
+	# interiors stand in a row, a hundred metres apart; inside one, only it is loaded and drawn, not its neighbours
+	if Game.area == "cells":
+		main.chunks.configure(1, 40.0, 70.0, 0.0)
+	else:
+		main.chunks.configure(int(q.radius), float(q.small), float(q.big), float(q.grass))
 	main.cam_far(float(q.big))
 	Engine.max_fps = int(q.get("fps", 60))
 	main.lamp_detail = int(q.get("lights", 1))

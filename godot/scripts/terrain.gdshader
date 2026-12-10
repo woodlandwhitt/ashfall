@@ -44,8 +44,24 @@ void fragment() {
 	vec3 sB = texture(t_sand, uvw / 41.0).rgb;
 	float mac2 = sB.g * 1.6 - 0.75;
 	vec3 alb = sA * (0.37 + sB * 0.47) * tint;
+	// (build 42: "at Greenreach, the ground looks off ... more realistic and blending, HD") out east where the land
+	// greens, the sand (and its ripples, which read as water) gives way to a meadow: short dry grass in clumps,
+	// greener in the hollows, straw-coloured where it's burnt, bare earth showing between
+	float meadow = smoothstep(0.012, 0.05, tint.g - 0.5 * (tint.r + tint.b)) * (0.75 + 0.25 * smoothstep(0.2, 0.6, gn(uvw * 0.02 + 4.0)));
+	if (meadow > 0.01) {
+		float cl = gfbm(uvw * 0.45, gfx_oct(3)) * 0.5 + 0.5;
+		float big = gn(uvw * 0.05 + 2.0) * 0.5 + 0.5;
+		float bl = gn(vec2(uvw.x * 7.0, uvw.y * 2.2)) * 0.5 + gn(vec2(uvw.y * 6.3, uvw.x * 2.0) + 3.0) * 0.5;
+		float fine = gn(uvw * 23.0) * 0.5 + gn(uvw * 41.0 + 5.0) * 0.5;
+		vec3 g1 = vec3(0.24, 0.29, 0.12);
+		vec3 g2 = vec3(0.5, 0.45, 0.25);
+		vec3 grassC = mix(g1, g2, smoothstep(0.25, 0.8, cl * 0.6 + big * 0.4));
+		grassC *= 0.74 + bl * 0.3 + fine * 0.22;
+		grassC = mix(grassC, vec3(0.36, 0.28, 0.18) * (0.8 + mac * 0.3), smoothstep(0.62, 0.8, gn(uvw * 0.19 + 9.0)) * 0.6);
+		alb = mix(alb, grassC * (0.9 + mac * 0.2), meadow);
+	}
 	vec3 dC = texture(t_dirt, uvw / 5.1).rgb;
-	float gW = smoothstep(0.25, 0.7, mk.g + (mac2 - 0.5) * 0.5);
+	float gW = smoothstep(0.25, 0.7, mk.g + (mac2 - 0.5) * 0.5) * (1.0 - meadow * 0.55);
 	alb = mix(alb, dC * vec3(0.82, 0.7, 0.5) * (0.75 + mac * 0.5), gW * 0.85);
 	vec3 n0 = normalize(wn);
 	// rock on the steep ground, and seen side on, sampled across the slope (wp.xz squashes it into streaks on a cliff
@@ -106,7 +122,7 @@ void fragment() {
 	}
 	// (small and sparse, on flat ground only: a pebble here and there with a little shadow on its far side)
 	float pb = gn(uvw * 8.0 + 11.0);
-	float flt = smoothstep(0.9, 0.97, n0.y) * (1.0 - fo) * (1.0 - roW) * (1.0 - rW);
+	float flt = smoothstep(0.9, 0.97, n0.y) * (1.0 - fo) * (1.0 - roW) * (1.0 - rW) * (1.0 - meadow);
 	float stone = smoothstep(0.66, 0.7, pb) * flt;
 	float shade = smoothstep(0.6, 0.66, gn(uvw * 8.0 + 11.0 + vec2(0.03, 0.03))) * flt * (1.0 - stone);
 	alb = mix(alb, alb * 0.78, shade * 0.5);
@@ -120,11 +136,11 @@ void fragment() {
 	if (near > 0.0) {
 		vec3 fine = mix(texture(t_sand, ru / 1.37 + 0.71).rgb, texture(t_dirt, uvw / 1.21).rgb, gW);
 		float fl = dot(fine, vec3(0.33));
-		alb *= mix(1.0, 0.72 + fl * 0.75, near * 0.55 * (1.0 - roW * 0.5));
+		alb *= mix(1.0, 0.72 + fl * 0.75, near * 0.55 * (1.0 - roW * 0.5) * (1.0 - meadow * 0.8));
 	}
-	alb = mix(alb, alb * vec3(0.7, 1.08, 0.5), mk.b * 0.7);
+	alb = mix(alb, alb * vec3(0.7, 1.08, 0.5), mk.b * 0.7 * (1.0 - meadow * 0.75));
 	ALBEDO = alb;
-	vec3 nS = texture(t_sand_n, uvw / 6.3).rgb;
+	vec3 nS = mix(texture(t_sand_n, uvw / 6.3).rgb, vec3(0.5, 0.5, 1.0), meadow * 0.75);
 	NORMAL_MAP = mix(nS, nR, rW);
 	if (gfx_detail > 2.5 && px < 0.03) {
 		vec3 nF = texture(t_sand_n, ru / 1.37 + 0.71).rgb;
@@ -133,4 +149,12 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(0.9, 1.4, rW) * (1.0 - roW * 0.6);
 	ROUGHNESS = mix(0.95, 0.88, rW);
 	METALLIC = 0.0;
+}
+
+// (build 42: "let's do a new lighting pass ... we want it to blend") the ground lit with a soft wrap: where the land
+// turns away from a low sun it shades off gradually instead of going dark along a hard line at every crease and cut
+void light() {
+	float w = 0.5;
+	float nl = clamp((dot(NORMAL, LIGHT) + w) / (1.0 + w), 0.0, 1.0);
+	DIFFUSE_LIGHT += nl * nl * (3.0 - 2.0 * nl) * ATTENUATION * LIGHT_COLOR / PI;
 }

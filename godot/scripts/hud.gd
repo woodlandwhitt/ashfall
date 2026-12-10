@@ -236,7 +236,15 @@ func _ready() -> void:
 	term = Terminal.new()
 	root.add_child(term)
 	_build_dialogue()
-	dead_panel = _center_panel("You died", [["Get up", func(): Game.main.respawn()]])
+	# (build 42: "load from last save when dead") the last save first; getting dragged back to town still there
+	dead_panel = _center_panel("You died", [["Load last save", func():
+			var last := screens.latest_save()
+			if last == "":
+				Game.main.respawn()
+				return
+			show_dead(false)
+			LoadScreen.it().begin("Picking up where you left off")
+			Game.load_game(last)], ["Get up (back in town)", func(): Game.main.respawn()]])
 	pause_panel = _center_panel("Paused", [["Resume", toggle_pause], ["Save game", _save_now], ["Load game", func():
 			pause_panel.visible = false
 			screens.open_load(func():
@@ -929,8 +937,7 @@ class Radar extends Control:
 				var v: Vector2 = to_screen.call(n.global_position)
 				if v.length() < r - 3:
 					draw_circle(c + v, 2.2, Color(0.5, 0.9, 0.55, 0.7) if not n.get("follow") else Color(0.4, 0.75, 1.0))
-		var tp: Variant = Game.main.quest_target()
-		if tp != null:
+		for tp in Game.quest_targets():
 			var v: Vector2 = to_screen.call(tp)
 			draw_circle(c + v.limit_length(r - 4), 3.5, Color(1.0, 0.6, 0.2))
 		for e in HUD.spotted():
@@ -969,8 +976,9 @@ class Compass extends Control:
 			if absf(de) < 1.2:
 				var xe := w * 0.5 + de / 1.2 * w * 0.5
 				draw_rect(Rect2(Vector2(xe - 2.5, 26), Vector2(5, 8)), Color(1.0, 0.2, 0.12, 0.95 if e.state == "chase" else 0.6))
-		var tp: Variant = Game.main.quest_target()
-		if tp != null:
+		var tps := Game.quest_targets()
+		for ti in tps.size():
+			var tp: Vector3 = tps[ti]
 			var to: Vector3 = tp - Game.player.global_position
 			var a := fposmod(atan2(to.x, -to.z), TAU)
 			var dx := wrapf(a - heading, -PI, PI)
@@ -992,6 +1000,8 @@ class Compass extends Control:
 			var dy: float = to.y
 			if absf(dy) > 3.0 and flat < 60.0:
 				label += ("  ▲" if dy > 0.0 else "  ▼") + str(roundi(absf(dy))) + "m"
+			if tps.size() > 1:
+				label = ["A ", "B ", "C ", "D "][mini(ti, 3)] + label
 			draw_string(f, Vector2(clampf(x - 20, 0, w - 70), 50), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.7, 0.4))
 
 # ---------------------------------------------------------------- touch controls: stick on the left, look anywhere else

@@ -276,6 +276,27 @@ func _unwedge() -> void:
 		global_position = c + Vector3.UP * 0.1
 
 # ---------------------------------------------------------------- flying (vultures)
+var _roof_c := {}
+# the highest solid thing under a spot (a roof, the reactor's dome), or the ground: looked up from high above,
+# remembered on a 4 m grid
+func _roof_top(p: Vector3) -> float:
+	var k := Vector2i(floori(p.x / 4.0), floori(p.z / 4.0))
+	if _roof_c.has(k):
+		return _roof_c[k]
+	var gy: float = Game.height(p.x, p.z)
+	var from := Vector3(p.x, gy + 60.0, p.z)
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, Vector3(p.x, gy - 1.0, p.z), 1, [get_rid()]))
+	var top: float = gy if hit.is_empty() else maxf(gy, float(hit.position.y))
+	if _roof_c.size() > 400:
+		_roof_c.clear()
+	_roof_c[k] = top
+	return top
+
+# someone with something solid over their head (indoors, under a porch, in the reactor) can't be stooped on
+func _covered(pp: Vector3) -> bool:
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pp + Vector3.UP * 1.9, pp + Vector3.UP * 14.0, 1, [get_rid()]))
+	return not hit.is_empty() or Frontier.indoors(pp.x, pp.z)
+
 func _fly(d: float) -> void:
 	var P := Game.player
 	var pp: Vector3 = P.global_position
@@ -307,7 +328,10 @@ func _fly(d: float) -> void:
 			fly_a += d * spd / rad
 			var gy: float = Game.height(centre.x + cos(fly_a) * rad, centre.z + sin(fly_a) * rad)
 			want = Vector3(centre.x + cos(fly_a) * rad, maxf(gy, centre.y) + alt + sin(t * 0.4) * 1.2, centre.z + sin(fly_a) * rad)
-			if state == "chase" and fly_t <= 0.0 and atk_cd <= 0.0 and stun <= 0.0:
+			# (build 42: "vultures can fly through roofs, for example, the Meridian reactor") wheel above whatever is
+			# under the circle, not just the ground; and no stooping at someone with a roof over their head
+			want.y = maxf(want.y, _roof_top(want) + 4.0)
+			if state == "chase" and fly_t <= 0.0 and atk_cd <= 0.0 and stun <= 0.0 and not _covered(pp):
 				fly_mode = "stoop"
 				fly_t = 4.0
 		"stoop":
@@ -339,6 +363,16 @@ func _fly(d: float) -> void:
 	var v := to.normalized() * minf(spd, to.length() * 2.0) if to.length() > 0.05 else Vector3.ZERO
 	var prev := velocity
 	velocity = velocity.lerp(v, 1.0 - exp(-2.5 * d))
+	# nothing solid in the way of the next step: a wall or a roof turns it up and away instead of through
+	if velocity.length() > 0.1:
+		var ahead: Vector3 = global_position + velocity.normalized() * maxf(1.2, velocity.length() * d * 3.0)
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(global_position, ahead, 1, [get_rid(), Game.player.get_rid()]))
+		if not hit.is_empty() and not (hit.collider is CharacterBody3D):
+			var nrm: Vector3 = hit.normal
+			velocity = (velocity.slide(nrm) + nrm * 2.0 + Vector3.UP * 4.0).limit_length(spd)
+			if fly_mode == "stoop":
+				fly_mode = "climb"
+				fly_t = 1.6
 	global_position += velocity * d
 	var hv := Vector2(velocity.x, velocity.z)
 	if hv.length() > 0.3:

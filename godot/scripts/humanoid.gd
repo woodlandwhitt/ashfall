@@ -38,6 +38,8 @@ static func anim_library() -> AnimationLibrary:
 # head to foot: white. Each point now carries where it stands at rest (CUSTOM0), and the paint stays put on the cloth
 const REST_FMT := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 static var _rest_meshes := {}
+static var _lod_said := false
+static var _lod_us := 0
 static func _rest_of(v: PackedVector3Array) -> PackedFloat32Array:
 	var c := PackedFloat32Array()
 	c.resize(v.size() * 4)
@@ -53,27 +55,43 @@ static func rest_mesh(src: Mesh) -> Mesh:
 	var key := src.get_rid().get_id()
 	if _rest_meshes.has(key):
 		return _rest_meshes[key]
-	var am := ArrayMesh.new()
-	am.set_meta("rest", true)
-	var ok := src is ArrayMesh
-	if ok:
+	var out: Mesh = src
+	# made once on this phone and kept: the next time the game starts, it's read back instead of worked out again
+	var cpath := ""
+	if src.resource_path != "":
+		cpath = "user://rest42/" + (src.resource_path + "|" + str(src.get_surface_count())).md5_text() + ".res"
+		if ResourceLoader.exists(cpath):
+			var cached = ResourceLoader.load(cpath)
+			if cached is Mesh:
+				(cached as Mesh).set_meta("rest", true)
+				_rest_meshes[key] = cached
+				return cached
+	if src is ArrayMesh:
 		var sa := src as ArrayMesh
-		am.blend_shape_mode = sa.blend_shape_mode
+		# (build 42) through an ImporterMesh, so its levels of detail are made again: a mesh rebuilt from its arrays
+		# had lost them, and every person was drawn at full detail at every distance
+		var im := ImporterMesh.new()
 		for b in sa.get_blend_shape_count():
-			am.add_blend_shape(sa.get_blend_shape_name(b))
+			im.add_blend_shape(sa.get_blend_shape_name(b))
+		im.set_blend_shape_mode(sa.blend_shape_mode)
+		var ok := true
 		for si in sa.get_surface_count():
 			var arr: Array = sa.surface_get_arrays(si)
-			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			if arr[Mesh.ARRAY_CUSTOM0] != null:
 				ok = false
 				break
-			arr[Mesh.ARRAY_CUSTOM0] = _rest_of(v)
-			var fmt := sa.surface_get_format(si)
-			am.add_surface_from_arrays(sa.surface_get_primitive_type(si), arr, sa.surface_get_blend_shape_arrays(si), {},
-				(fmt & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | REST_FMT)
-			am.surface_set_material(si, sa.surface_get_material(si))
-			am.surface_set_name(si, sa.surface_get_name(si))
-	var out: Mesh = am if ok else src
+			arr[Mesh.ARRAY_CUSTOM0] = _rest_of(arr[Mesh.ARRAY_VERTEX])
+			im.add_surface(sa.surface_get_primitive_type(si), arr, sa.surface_get_blend_shape_arrays(si), {}, sa.surface_get_material(si),
+				sa.surface_get_name(si), (sa.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | REST_FMT)
+		if ok:
+			var t0 := Time.get_ticks_usec()
+			im.generate_lods(25.0, 60.0, [])
+			_lod_us += Time.get_ticks_usec() - t0
+			out = im.get_mesh()
+			out.set_meta("rest", true)
+			if cpath != "":
+				DirAccess.make_dir_recursive_absolute("user://rest42")
+				ResourceSaver.save(out, cpath)
 	_rest_meshes[key] = out
 	return out
 

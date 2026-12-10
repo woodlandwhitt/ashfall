@@ -132,6 +132,8 @@ func _ready() -> void:
 		for wp in Game.STORY.get("world_points", []):
 			if String(wp.id) == "hd_panel":
 				add_child(_service_panel(float(wp.x), float(wp.z)))
+	# (build 42) a quest moving on is a checkpoint: an autosave a few seconds later, once it's safe
+	Game.quest_changed.connect(func(): auto_t = minf(auto_t, 6.0))
 	forge = Forge.new()
 	add_child(forge)
 	# story scenery built from the forge's pieces (Coyle's camp)
@@ -154,6 +156,9 @@ func _ready() -> void:
 		frontier.name = "Frontier"
 		add_child(frontier)
 		frontier.setup(self)
+		var woods := Woods.new()
+		add_child(woods)
+		woods.build()
 		reactor = Reactor.new(self)
 		add_child(reactor)
 		silo = Silo9.new(self)
@@ -1371,6 +1376,8 @@ func _test_hooks() -> void:
 		await _b40_test()
 	if args.has("b41test"):
 		await _b41_test()
+	if args.has("b42test"):
+		await _b42_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2221,7 +2228,11 @@ func _test_hooks() -> void:
 			for mi in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
 				var g3 := mi as GeometryInstance3D
 				if g3.is_visible_in_tree() and g3.global_position.distance_to(np) < float(nv[3]):
-					print("NEAR ", g3.get_path(), " ", g3.get_class(), " ", g3.global_position.snappedf(0.01))
+					var mo = g3.material_override
+					var sp := ""
+					if mo is ShaderMaterial and (mo as ShaderMaterial).shader:
+						sp = (mo as ShaderMaterial).shader.resource_path
+					print("NEAR ", g3.get_path(), " ", g3.get_class(), " ", g3.global_position.snappedf(0.01), " ", sp)
 		for ps in String(args.probe).split(";"):
 			var pv := ps.split(",")
 			var wp2 := Vector3(float(pv[0]), float(pv[1]), float(pv[2]))
@@ -2232,6 +2243,8 @@ func _test_hooks() -> void:
 				var bb: AABB = m.global_transform * m.get_aabb()
 				if bb.grow(0.05).has_point(wp2) and bb.size.length() < 200.0:
 					var mat = m.get_active_material(0) if m is MeshInstance3D and (m as MeshInstance3D).mesh else null
+					if (m as GeometryInstance3D).material_override is ShaderMaterial:
+						print("PROBESH ", m.get_path(), " ", ((m as GeometryInstance3D).material_override as ShaderMaterial).shader.resource_path)
 					print("PROBE ", wp2, " ", m.get_path(), " ", m.get_class(), " ", str(bb.position.snappedf(0.01)), " ", str(bb.size.snappedf(0.01)), " ", (mat.resource_name if mat else "-"))
 	if args.has("vprobe") and vault:
 		await _wait(30)
@@ -2293,6 +2306,26 @@ func _test_hooks() -> void:
 			get_viewport().get_texture().get_image().save_png(String(args.vaulttour) + "/%s.png" % v[0])
 		get_tree().quit()
 		return
+	if args.has("lodprobe2"):
+		var sm2 := (load("res://chars/Female_Peasant.gltf") as PackedScene).instantiate()
+		for mi in sm2.find_children("*", "MeshInstance3D", true, false):
+			var sd2 := RenderingServer.mesh_get_surface((mi as MeshInstance3D).mesh.get_rid(), 0)
+			var lz: Array = sd2.get("lods", [])
+			print("LODS ", lz.size(), " ", typeof(lz[0]) if lz.size() > 0 else -1, " ", str(lz[0]).substr(0, 120) if lz.size() > 0 else "")
+			break
+	if args.has("lodprobe"):
+		var hm := Humanoid.enemy_person("raider", preload("res://scripts/enemy.gd").PEOPLE["raider"], 7)
+		for mi in hm.find_children("*", "MeshInstance3D", true, false):
+			var m := (mi as MeshInstance3D).mesh
+			if not (m is ArrayMesh):
+				continue
+			var sd := RenderingServer.mesh_get_surface(m.get_rid(), 0)
+			print("LOD ", mi.name, " baked ", m.has_meta("rest"), " idx ", m.surface_get_array_index_len(0), " lods ", (sd.get("lods", []) as Array).size())
+		hm.free()
+		print("LODTIME total ms ", Humanoid._lod_us / 1000.0)
+	if args.has("openmenu"):
+		await _wait(20)
+		MainMenu.it().open()
 	if args.has("difficulty"):
 		Difficulty.set_level(int(args.difficulty))
 	if args.has("bigprops"):
@@ -2429,6 +2462,7 @@ func _perf_report() -> void:
 		groups[k] += surf
 		tris[k] += t
 	print("PERF draw-surfaces ", groups)
+	print("PERF rest-mesh LOD generation total ms ", Humanoid._lod_us / 1000.0, " meshes ", Humanoid._rest_meshes.size())
 	print("PERF triangles ", tris)
 	print("PERF engine draw calls ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " objects ", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), " primitives ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	var lights := 0
@@ -4495,6 +4529,11 @@ func _selftest() -> void:
 		out.append("at well: " + str(_best_target().get("label", "nothing")))
 		interact()
 	out.append("sample_well %s stage %d" % [Game.has("sample_well"), Game.stage("bad_water")])
+	# (build 42) Bad Water at length: Abel by the well, then the hollow's dead stock
+	out.append(await _talk("bw_abel", ["Where did you drink"]))
+	Game.flags["bw_carcass"] = 1
+	Game.check_quests()
+	out.append("bad_water stage %d (the hollow's pool next)" % Game.stage("bad_water"))
 	var pp = quest_target()
 	out.append("pool target " + str(pp))
 	if pp != null:
@@ -4505,6 +4544,13 @@ func _selftest() -> void:
 		out.append("at pool: " + str(_best_target().get("label", "nothing")))
 		interact()
 	out.append("sample_glow %s stage %d target %s" % [Game.has("sample_glow"), Game.stage("bad_water"), str(quest_target())])
+	# the rest of the trail (tanker, Rook or the cab, the pump house, the valve, the Sheriff) taken as done
+	for fl in ["bw_tanker", "bw_pump_in", "bw_log", "bw_valve", "bw_voss"]:
+		Game.flags[fl] = 1
+	Game.give("bw_manifest", 1)
+	for i in 10:
+		Game.check_quests()
+	out.append("bad_water stage %d of %d" % [Game.stage("bad_water"), Game.qdef("bad_water").stages.size()])
 	# Halloran is at Bunker Nine; the quest marker points there
 	fast_travel("bunker")
 	await _wait(10)
@@ -4986,7 +5032,7 @@ func _environment() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 80.0
-	sun.shadow_blur = 1.2
+	sun.shadow_blur = 2.2
 	# (build 34) shadow acne off: surfaces facing the sun at a glancing angle crawled with flickering bands of their
 	# own shadow as the sun and the view moved; and the two cascades blended where they meet instead of a seam
 	sun.shadow_normal_bias = 2.2
@@ -5023,6 +5069,10 @@ func _environment() -> void:
 				l.omni_range = maxf(float(C.W2), float(C.D2) / n) * 0.8
 				l.omni_attenuation = 1.1
 				l.shadow_enabled = false
+				# (build 42) only the room you're in is lit: the other rooms' lamps go out past 60 m
+				l.distance_fade_enabled = true
+				l.distance_fade_begin = 55.0
+				l.distance_fade_length = 8.0
 				add_child(l)
 				var dz := 0.0 if n == 1 else (k - 0.5) * float(C.D2) * 0.5
 				l.global_position = Vector3(float(C.ox), cy + 3.2, float(C.oz) + dz)
@@ -5410,6 +5460,9 @@ func _terrain() -> void:
 	for k in ["sand", "rock"]:
 		terrain_lite.set_shader_parameter("t_" + k, load("res://tex/" + k + ".webp"))
 	terrain_lite.set_shader_parameter("t_mask", load("res://data/mask.png"))
+	if ResourceLoader.exists("res://data/tint.png"):
+		terrain_lite.set_shader_parameter("t_tint", load("res://data/tint.png"))
+		terrain_lite.set_shader_parameter("has_tint", true)
 	terrain_lite.set_shader_parameter("region", Vector4(Game.x0, Game.z0, w - 1, dd - 1))
 	var img: Image = (load("res://data/mask.png") as Texture2D).get_image()
 	if img.is_compressed():
@@ -6388,7 +6441,9 @@ func _process(d: float) -> void:
 				Game.discover(k)
 		# autosave every three minutes
 		auto_t -= 1.0
-		if auto_t <= 0.0 and not in_dialog() and Game.hp > 0:
+		# (build 42) not in the middle of a fight, nor half dead: dying loads the last save now, and a save that
+		# drops you back into the same losing fight is no use
+		if auto_t <= 0.0 and not in_dialog() and Game.hp > Game.hp_max * 0.4 and not enemies.any(func(e): return is_instance_valid(e) and not e.dead and e.state == "chase"):
 			auto_t = 180.0
 			var ps0 := Time.get_ticks_usec()
 			Game.save_game("auto")
@@ -8819,6 +8874,69 @@ func _b39_test() -> void:
 
 # ---------------------------------------------------------------- build 40
 # build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
+func _b42_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- Bad Water is a long road now: eleven stages; the tanker's manifest can come two ways (two markers)
+	var bw: Dictionary = Game.qdef("bad_water")
+	var n_bw: int = bw.get("stages", []).size()
+	var tr0 = Game.flags.get("track")
+	var q0 = Game.quests.get("bad_water")
+	Game.quests["bad_water"] = {"stage": 5, "done": false}
+	Game.flags["track"] = "bad_water"
+	var alts := Game.quest_targets()
+	Game.quests["bad_water"] = {"stage": 2, "done": false}
+	var one := Game.quest_targets()
+	if q0 == null:
+		Game.quests.erase("bad_water")
+	else:
+		Game.quests["bad_water"] = q0
+	Game.flags["track"] = tr0
+	var mer: Array = Game.qdef("meridian").get("stages", [])
+	out.append("bad water: %d stages; markers at the manifest stage %d, at the hollow %d; meridian %d stages%s" % [n_bw, alts.size(), one.size(), mer.size(),
+		"" if n_bw >= 11 and alts.size() == 2 and one.size() == 1 and mer.size() >= 5 else " (fail)"])
+	# ---- vultures know a roof when they see one
+	var es := load("res://scripts/enemy.gd") as Script
+	var ms: Array = es.get_script_method_list().map(func(m): return String(m.name))
+	out.append("vulture roof checks: %s%s" % [str(ms.has("_roof_top") and ms.has("_covered")), "" if ms.has("_roof_top") and ms.has("_covered") else " (fail)"])
+	# ---- people have their LODs back (built once, cached on disk)
+	out.append("rest meshes %d, LOD build %d us%s" % [Humanoid._rest_meshes.size(), Humanoid._lod_us, "" if Humanoid._rest_meshes.size() > 0 else " (fail)"])
+	# ---- Hollow Creek: the creek worn into the ground, the pines kept back, no grass under the leaves, the fire ring
+	var raw := FileAccess.open("res://data/height.f32", FileAccess.READ).get_buffer(FileAccess.get_file_as_bytes("res://data/height.f32").size()).to_float32_array()
+	var cp: Vector2 = Woods.CREEK[4]
+	var ri := int(cp.y - Game.z0) * Game.hw + int(cp.x - Game.x0)
+	var cut := raw[ri] - Game.hm[ri]
+	var hc := get_node_or_null("HollowCreek")
+	var ok_w: bool = cut > 0.4 and hc != null and Woods.clear(cp.x, cp.y) and Woods.leafy(1325.0, -80.0) and not Woods.leafy(Woods.CAMP.x, Woods.CAMP.y) and Game.DB.locs.has("hollow_creek")
+	out.append("hollow creek: cut %.2f m, built %s, loc %s%s" % [cut, str(hc != null), str(Game.DB.locs.has("hollow_creek")), "" if ok_w else " (fail)"])
+	# ---- no grass through the glasshouse floor
+	var gh := 0
+	var ghf := 0
+	for d in Frontier.layout():
+		if String(d.k) == "glasshouse":
+			gh += 1
+			if Chunks._no_grass(float(d.x), float(d.z)):
+				ghf += 1
+	out.append("glasshouses %d, floored %d%s" % [gh, ghf, "" if gh > 0 and ghf == gh else " (fail)"])
+	# ---- the hangar's old partition is gone; dying offers your last save
+	Game._cells_erase()
+	var er: bool = Game.ERASE.get("cells", []).any(func(e): return absf((e as AABB).position.z + 322.55) < 0.01)
+	var dbtn := false
+	for b in hud.dead_panel.find_children("*", "Button", true, false):
+		if (b as Button).text == "Load last save":
+			dbtn = true
+	out.append("hangar partition erased %s; death panel 'Load last save' %s%s" % [str(er), str(dbtn), "" if er and dbtn else " (fail)"])
+	for l in out:
+		print("B42TEST ", l)
+	get_tree().quit()
+
 func _b41_test() -> void:
 	var out: Array = []
 	Game.booted = true

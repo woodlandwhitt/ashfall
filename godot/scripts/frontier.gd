@@ -15,7 +15,7 @@ const SITES := {"stillwater": [-60.0, -748.0, 52.0], "old_meridian": [420.0, -76
 	"mercy_falls": [1120.0, 300.0, 64.0], "drivein": [690.0, 232.0, 38.0],
 	"scrapjaw": [710.0, -650.0, 46.0], "greenreach": [1240.0, -90.0, 44.0], "rust_choir": [735.0, -738.0, 16.0],
 	"lantern_row": [604.0, 120.0, 54.0], "starfall": [676.0, -418.0, 40.0], "havens_door": [0.0, 205.0, 18.0], "haven7": [-360.0, 405.0, 20.0],
-	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0]}
+	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0]}
 
 # build 17: ground levelled under a site before the terrain is built (x, z, inner radius flat, outer radius blended)
 const FLAT := [[684.0, -424.0, 17.0, 32.0], [652.0, -397.0, 6.0, 12.0], [604.0, 120.0, 30.0, 46.0],
@@ -68,6 +68,34 @@ static func indoors(x: float, z: float) -> bool:
 			return true
 	return false
 
+# (build 42: grass came up through floors: the glasshouses' concrete, homes' boards) any building with a floor of
+# its own, where no grass grows
+const FLOORED := ["shack", "hall", "cabin", "longhouse", "glasshouse", "garage", "blockhouse", "outhouse", "tipi", "silo", "reactor_hall", "stall", "pumphouse"]
+static var _floors := {}
+static var _floors_made := false
+static func floored(x: float, z: float) -> bool:
+	if not _floors_made:
+		_floors_made = true
+		for d in layout():
+			if String(d.k) in FLOORED:
+				var e := [float(d.x), float(d.z), int(d.get("r", 0)), float(d.get("w", 6)) * 0.5 + 0.2, float(d.get("d", 5)) * 0.5 + 0.2]
+				var rr := maxf(e[3], e[4]) + 1.0
+				for gx in range(floori((e[0] - rr) / 16.0), floori((e[0] + rr) / 16.0) + 1):
+					for gz in range(floori((e[1] - rr) / 16.0), floori((e[1] + rr) / 16.0) + 1):
+						_floors.get_or_add(Vector2i(gx, gz), []).append(e)
+	var cell = _floors.get(Vector2i(floori(x / 16.0), floori(z / 16.0)))
+	if cell == null:
+		return false
+	for r in cell:
+		var dx: float = x - float(r[0])
+		var dz: float = z - float(r[1])
+		if absf(dx) > 16.0 or absf(dz) > 16.0:
+			continue
+		var l := Basis(Vector3.UP, -int(r[2]) * PI * 0.5) * Vector3(dx, 0, dz)
+		if absf(l.x) < float(r[3]) and absf(l.z) < float(r[4]):
+			return true
+	return false
+
 # (build 39) the places built since the old map's own trees were planted, where its dead trees are left out
 static func near_new(x: float, z: float) -> bool:
 	return Vector2(x - H7.x, z - H7.y).length() < 22.0
@@ -77,7 +105,7 @@ static func blocked(x: float, z: float) -> bool:
 		var s: Array = SITES[k]
 		if Vector2(x - s[0], z - s[1]).length() < s[2]:
 			return true
-	return false
+	return Woods.clear(x, z)
 
 # ---------------------------------------------------------------- the layout
 static func R(k: String, x: float, z: float, r := 0, extra := {}) -> Dictionary:
@@ -196,6 +224,7 @@ static func layout() -> Array:
 	_ruins20(L)
 	_scrapjaw(L)
 	_greenreach(L)
+	_bad_water(L)
 	# ---------------------------------------------------------------- build 17
 	# Lantern Row: a trading street east of Saltreach on the Kettle road, lamps on every post. The Lantern is its bar;
 	# behind the bar, the back room nobody admits is there: the Quiet Hands, the valley's thieves' guild
@@ -637,7 +666,7 @@ static func prepare() -> void:
 				var sy := float(d.y)
 				var cap := Game.height(float(d.x), float(d.z))
 				for pt in [["silo_down", float(d.x), float(d.z) - 5.8, cap + 1.1], ["silo_bottom", float(d.x) + 18.6, float(d.z), sy + 0.1],
-						["silo_term", float(d.x) + 13.0, float(d.z) - 2.9, sy + 0.1], ["silo_missile", float(d.x) + 2.4, float(d.z), sy + 0.1]]:
+						["silo_term", float(d.x) + 13.0, float(d.z) - 2.9, sy + 0.1], ["silo_missile", float(d.x) + 3.3, float(d.z) + 0.6, sy + 0.1]]:
 					Game.W.get_or_add("points", []).append({"id": pt[0], "x": pt[1], "z": pt[2], "y": pt[3], "r": 2.0})
 			"haven7_in":
 				var hy := float(d.y)
@@ -668,6 +697,28 @@ func setup(m) -> void:
 			n.rotation.y = int(d.r) * PI * 0.5
 			n.set_meta("k", String(d.k))
 			_after(n, d)
+			# (build 42, performance: "keep interiors loaded separately") what's built up on a tower's floors, the
+			# Spire's shops and rooms storeys above the street, is drawn only when you're up on that floor or the one
+			# next to it, close by; from the street it's hidden behind the walls anyway
+			if d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) > 3.0 and String(d.k) != "silo_shaft":
+				_upper.append([n, Vector3(float(d.x), float(d.y), float(d.z))])
+
+var _upper: Array = []
+var _upper_t := 0.0
+func _process(dt: float) -> void:
+	_upper_t -= dt
+	if _upper_t > 0.0 or _upper.is_empty() or Game.player == null:
+		return
+	_upper_t = 0.3
+	var pp: Vector3 = Game.player.global_position
+	for u in _upper:
+		var n: Node3D = u[0]
+		if not is_instance_valid(n):
+			continue
+		var at: Vector3 = u[1]
+		var on := Vector2(pp.x - at.x, pp.z - at.z).length() < 45.0 and absf(pp.y - at.y) < 8.5
+		if n.visible != on:
+			n.visible = on
 
 # the reservoir: a flat sheet of water at its level, a little wider than the basin it fills (the shore hides the rest)
 func _lake(L: Dictionary) -> MeshInstance3D:
@@ -1239,6 +1290,8 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"shrine": _shrine(kit)
 		"banner": _banner(kit)
 		"blockhouse": _blockhouse(kit, d)
+		"tanker": _tanker(kit, d)
+		"pumphouse": _pumphouse(kit, d)
 		"silo": _silo(kit)
 		"silo_shaft": _silo_shaft(kit)
 		"glasshouse": _glasshouse(kit, d)
@@ -1459,8 +1512,18 @@ static func _water_tower(kit: Kit, d: Dictionary) -> void:
 	for p in [Vector2(-1.7, -1.7), Vector2(1.7, -1.7), Vector2(-1.7, 1.7), Vector2(1.7, 1.7)]:
 		var lo := minf(0.0, _lifty(d, Vector3(p.x, 0, p.y))) - 0.3
 		kit.box("log", Vector3(p.x, (7.0 + lo) * 0.5, p.y), Vector3(0.25, 7.0 - lo, 0.25), 1)
-	kit.box("log", Vector3(0, 3.0, -1.7), Vector3(3.4, 0.12, 0.12), 0, Basis(Vector3.BACK, 0.9))
-	kit.box("log", Vector3(0, 3.0, 1.7), Vector3(3.4, 0.12, 0.12), 0, Basis(Vector3.BACK, -0.9))
+	# (build 42: two braces that reached neither leg hung in the air) on each side, a girt between the legs and an
+	# X of braces from leg to leg, in two bays
+	for side in 4:
+		var ax := Vector3(1, 0, 0) if side < 2 else Vector3(0, 0, 1)
+		var nrm := (Vector3(0, 0, 1) if side < 2 else Vector3(1, 0, 0)) * (1.0 if side % 2 == 0 else -1.0)
+		var a := nrm * 1.7 - ax * 1.7
+		var b := nrm * 1.7 + ax * 1.7
+		for y in [3.4, 6.8]:
+			_beam(kit, "plank_dk", a + Vector3(0, y, 0), b + Vector3(0, y, 0), 0.08, 0)
+		for bay in [[0.4, 3.4], [3.4, 6.8]]:
+			_beam(kit, "plank_dk", a + Vector3(0, bay[0], 0), b + Vector3(0, bay[1], 0), 0.06, 0)
+			_beam(kit, "plank_dk", b + Vector3(0, bay[0], 0), a + Vector3(0, bay[1], 0), 0.06, 0)
 	kit.box("plank_dk", Vector3(0, 7.05, 0), Vector3(4.2, 0.14, 4.2), 2)
 	kit.cyl("tin", Vector3(0, 7.1, 0), 2.1, 2.1, 3.4, 16, 2)
 	kit.cone("tin_red", Vector3(0, 10.5, 0), 2.3, 0.6, 12)
@@ -1628,13 +1691,11 @@ static func _tipi(kit: Kit, d: Dictionary) -> void:
 		if k == 0:
 			var u0 := b0.lerp(top, dh)
 			var u1 := b1.lerp(top, dh)
-			kit.tri3("hide", u0, top, u1)
-			kit.tri3("hide", u0, u1, top)
+			kit.tri2("hide", u0, top, u1)
 			# the flap pulled back to one side
-			kit.tri3("hide", b1, b1.lerp(top, dh), b1 + (b1 - b0).normalized() * 0.5 + Vector3(0, 0.2, 0))
+			kit.tri2("hide", b1, b1.lerp(top, dh), b1 + (b1 - b0).normalized() * 0.5 + Vector3(0, 0.2, 0))
 			continue
-		kit.tri3("hide", b0, top, b1)
-		kit.tri3("hide", b0, b1, top)
+		kit.tri2("hide", b0, top, b1)
 	for k in seg:
 		if k == 0 or k == seg - 1:
 			continue
@@ -1679,7 +1740,7 @@ static func _longhouse(kit: Kit, d: Dictionary) -> void:
 	var sl := sqrt(hd * hd + rise * rise) + 0.9
 	for sz in [-1.0, 1.0]:
 		var mid := Vector3(0, h + rise * 0.5 + 0.12, sz * (hd * 0.5 + 0.18))
-		kit.box("hide", mid, Vector3(w + 1.6, 0.16, sl), 1, Basis(Vector3.RIGHT, -sz * ang))
+		kit.box("hide", mid, Vector3(w + 1.6, 0.16, sl), 1, Basis(Vector3.RIGHT, sz * ang))
 		for i in 7:
 			var x := -hw + 0.4 + i * (w - 0.8) / 6.0
 			kit.pole("log", Vector3(x, h - 0.05, sz * (hd + 0.45)), Vector3(x, h + rise, 0), 0.07)
@@ -2055,7 +2116,7 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 			kit.box("plank_dk", Vector3(px, top + 0.55, pz), Vector3(3.0, 0.5, 1.2), 0)
 			kit.box("dark", Vector3(px, top + 0.82, pz), Vector3(2.8, 0.06, 1.0), 0)
 			for k in 6:
-				kit.cone("canvas_green", Vector3(px - 1.2 + k * 0.48, top + 0.85, pz + sin(k * 1.7) * 0.3), 0.14, 0.32 + fmod(k * 0.37, 0.2), 5)
+				kit.plant("canvas_green", Vector3(px - 1.2 + k * 0.48, top + 0.85, pz + sin(k * 1.7) * 0.3), 0.17, 0.24 + fmod(k * 0.37, 0.16), k * 5 + 1)
 		_water_tank_on(kit, Vector3(hw - 2.5, top + 0.3, hd - 2.5))
 		kit.cyl("metal", Vector3(-hw + 1.5, top + 0.3, hd - 1.5), 0.06, 0.04, 9.0, 6, 0)
 		for k in 3:
@@ -2178,6 +2239,90 @@ static func _greenreach(L: Array) -> void:
 	L.append(R("chest", cx - 23.0, cz + 14.4, 0, {"id": "gr_herbs", "tier": "uncommon", "owned": true}))
 	L.append(R("chest", cx + 9.5, cz + 14.4, 0, {"id": "gr_seeds", "tier": "uncommon", "owned": true}))
 
+# (build 42) Bad Water, told at length: the dead stock in Sickwater Hollow, the Meridian tanker rolled on its side
+# and leaking into the rocks, Rook's scavenger camp beside it, and Pump House Three out west
+static func _bad_water(L: Array) -> void:
+	for i in 3:
+		L.append(R("remains", -166.5 + i * 2.2, 27.5 - i * 1.6, 0, {"seed": 70 + i}))
+	L.append(R("tanker", -138.0, -24.0, 0, {"yaw": 0.55}))
+	L.append(R("tent", -122.5, -41.0, 0, {"yaw": 2.6}))
+	L.append(R("campfire", -119.0, -40.5, 0, {"s": 0.6}))
+	L.append(R("log_seat", -117.4, -42.4, 0, {"yaw": 0.6}))
+	L.append(R("crates", -125.0, -46.5, 0))
+	L.append(R("scrap", -114.0, -49.0, 0))
+	L.append(R("pumphouse", -310.0, -140.0, 0))
+	L.append(R("chest", -313.8, -144.0, 0, {"id": "bw_pump_locker", "tier": "uncommon"}))
+
+# a Meridian tank truck rolled onto its side: the tank (a long white cylinder, banded and rusted, a hatch burst),
+# its trailer frame and wheels in the air, the cab jackknifed and burnt out, drums spilled from the rack, and the
+# leak: a glowing green stain down the rocks
+static func _tanker(kit: Kit, d: Dictionary) -> void:
+	var b := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
+	var tb := b * Basis(Vector3.FORWARD, PI * 0.5)
+	kit.cyl("paint_white", b * Vector3(-4.6, 1.25, 0), 1.25, 1.25, 9.2, 18, 2, b * Basis(Vector3.BACK, PI * 0.5))
+	for x in [-3.8, -0.6, 2.6]:
+		kit.cyl("rust", b * Vector3(x, 1.25, 0), 1.29, 1.29, 0.25, 18, 0, b * Basis(Vector3.BACK, PI * 0.5))
+	kit.box("red", b * Vector3(-0.6, 1.25, -1.27), Vector3(3.4, 0.5, 0.03), 0, b)
+	kit.cyl("dark", b * Vector3(-2.4, 1.25, 1.2), 0.35, 0.35, 0.3, 10, 0, b * Basis(Vector3.RIGHT, PI * 0.5))
+	# the frame and the wheels, turned up
+	kit.box("metal_dk", b * Vector3(0, 1.25, 1.55), Vector3(9.0, 0.3, 0.25), 0, b)
+	for x in [-3.6, -2.4, 2.8]:
+		kit.cyl("dark", b * Vector3(x, 1.25, 1.65), 0.5, 0.5, 0.4, 14, 0, b)
+	# the cab, on its side too, burnt
+	kit.box("burnt", b * Vector3(5.6, 1.0, 0.3), Vector3(2.6, 2.0, 2.3), 2, b * Basis(Vector3.UP, 0.35))
+	kit.box("dark", b * Vector3(6.85, 1.2, 0.5), Vector3(0.05, 0.9, 1.6), 0, b * Basis(Vector3.UP, 0.35))
+	kit.cyl("dark", b * Vector3(5.2, 0.9, 1.5), 0.55, 0.55, 0.4, 14, 0, b)
+	# the drums
+	for i in 7:
+		var dp := b * Vector3(-3.0 + (i % 4) * 1.1 + sin(i * 2.3) * 0.3, 0, -2.4 - (i / 4) * 1.0)
+		if i % 3 == 0:
+			kit.cyl("rust", dp + Vector3(0, 0.3, 0), 0.3, 0.3, 0.9, 10, 0, Basis(Vector3.FORWARD, PI * 0.5) * Basis(Vector3.UP, i * 0.8))
+		else:
+			kit.cyl("rust" if i % 2 == 0 else "ochre", dp, 0.3, 0.3, 0.9, 10, 1)
+	# the leak, down the rocks
+	for i in 6:
+		kit.box("glow", b * Vector3(-2.4 - i * 1.3, 0.015, 1.4 + i * 0.9 + sin(i) * 0.4), Vector3(1.4 - i * 0.12, 0.02, 0.9), 0, b * Basis(Vector3.UP, i * 0.4))
+
+# Pump House Three: a concrete pump station, its roof gone at one end, the main coming up through the floor to the
+# pump and its red valve wheel, the recorder still punching cards on the wall, pipes out of the back into the ground
+static func _pumphouse(kit: Kit, d: Dictionary) -> void:
+	var w := 10.0
+	var dd := 8.0
+	var hw := w * 0.5
+	var hd := dd * 0.5
+	var h := 3.6
+	kit.box("concrete_dk", Vector3(0, -0.3, 0), Vector3(w + 0.6, 0.6, dd + 0.6), 1)
+	kit.box("concrete", Vector3(0, 0.06, 0), Vector3(w - 0.3, 0.12, dd - 0.3), 1)
+	_wall(kit, "concrete", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), h, [], 0.4)
+	_wall(kit, "concrete", Vector3(-hw, 0, -hd + 0.2), Vector3(-hw, 0, hd - 0.2), h, [[1.0, 2.6, 0.8, 2.0]], 0.4)
+	_wall(kit, "concrete", Vector3(hw, 0, -hd + 0.2), Vector3(hw, 0, hd - 0.2), h, [], 0.4)
+	_wall(kit, "concrete", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), h, [[0.0, 2.0, 0.0, 2.5]], 0.4)
+	# the roof, fallen in over the west end
+	kit.box("concrete", Vector3(1.6, h + 0.2, 0), Vector3(w - 2.8, 0.4, dd + 0.4), 0)
+	kit.box("concrete_dk", Vector3(-3.6, 0.6, 1.2), Vector3(2.4, 0.3, 2.8), 1, Basis(Vector3.FORWARD, 0.35))
+	kit.box("paint", Vector3(0, 3.0, hd + 0.22), Vector3(3.4, 0.5, 0.04), 0)
+	# the main up through the floor, the pump on it, the valve wheel
+	kit.cyl("rust", Vector3(3.6, 0, 1.0), 0.45, 0.45, 1.4, 14, 1)
+	kit.cyl("metal_dk", Vector3(3.6, 1.4, 1.0), 0.75, 0.6, 1.1, 14, 1)
+	kit.cyl("rust", Vector3(3.6, 1.0, -0.5), 0.35, 0.35, 3.0, 12, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("red", Vector3(3.6, 1.0, -2.0), 0.6, 0.6, 0.06, 18, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	for k in 4:
+		var a := k * PI * 0.25
+		kit.box("red", Vector3(3.6, 1.0, -2.0), Vector3(1.15, 0.06, 0.06), 0, Basis(Vector3.BACK, a))
+	kit.cyl("rust", Vector3(3.6, 1.0, -2.2), 0.35, 0.35, 1.9, 12, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	# the recorder on the back wall, lit
+	kit.box("metal", Vector3(0.0, 1.1, -hd + 0.45), Vector3(1.6, 1.6, 0.5), 1)
+	kit.box("glow", Vector3(-0.3, 1.5, -hd + 0.71), Vector3(0.5, 0.3, 0.02), 0)
+	kit.box("paint_white", Vector3(0.4, 1.0, -hd + 0.71), Vector3(0.3, 0.5, 0.02), 0)
+	kit.lamps.append([Vector3(0.0, 2.8, -1.0), Color(0.9, 1.0, 0.75), 6.0])
+	# drums, the ghouls' nest of rags, the pipes out of the back into the ground
+	for i in 4:
+		kit.cyl("rust" if i % 2 == 0 else "ochre", Vector3(-3.6 + i * 0.7, 0.12, -hd + 0.7), 0.3, 0.3, 0.9, 10, 1)
+	kit.box("hide", Vector3(-1.5, 0.14, 2.0), Vector3(2.0, 0.06, 1.4), 0, Basis(Vector3.UP, 0.3))
+	for z in [-1.8, 1.8]:
+		kit.cyl("rust", Vector3(hw + 1.2, 0.6, z), 0.3, 0.3, 2.4, 12, 0, Basis(Vector3.BACK, PI * 0.5))
+		kit.cyl("rust", Vector3(hw + 2.4, -0.4, z), 0.3, 0.3, 1.2, 12, 0)
+
 # a glasshouse: a frame of steel, glass in it (a few panes gone, a few patched with canvas), a ridged roof of glass,
 # beds down both sides of a walk, the door at +z
 static func _glasshouse(kit: Kit, d: Dictionary) -> void:
@@ -2233,10 +2378,11 @@ static func _glasshouse(kit: Kit, d: Dictionary) -> void:
 		kit.box("soil", Vector3(s * (hw - 1.0), 0.66, -0.5), Vector3(1.45, 0.04, dd - 2.8), 0)
 		for k in int((dd - 3.0) / 0.5):
 			var pz := -hd + 1.6 + k * 0.5
-			kit.cone("leaf", Vector3(s * (hw - 1.0) + sin(k * 1.9) * 0.4, 0.66, pz), 0.16 + fmod(k * 0.37, 0.1), 0.25 + fmod(k * 0.53, 0.35), 5)
+			kit.plant("leaf", Vector3(s * (hw - 1.0) + sin(k * 1.9) * 0.4, 0.66, pz), 0.2 + fmod(k * 0.37, 0.1), 0.22 + fmod(k * 0.53, 0.3), k * 7 + int(s * 3.0))
 			if k % 5 == 2:
 				kit.pole("log", Vector3(s * (hw - 1.0), 0.66, pz), Vector3(s * (hw - 1.0), 1.7, pz), 0.012)
-				kit.cone("leaf", Vector3(s * (hw - 1.0), 1.2, pz), 0.22, 0.6, 5)
+				for lv in 3:
+					kit.plant("leaf", Vector3(s * (hw - 1.0), 0.95 + lv * 0.28, pz), 0.18, 0.16, k * 13 + lv)
 	for k in int(dd / 1.2):
 		kit.box("plank", Vector3(0, 0.18, -hd + 0.6 + k * 1.2), Vector3(1.1, 0.04, 1.0), 0)
 	kit.lamps.append([Vector3(0, eave + 0.4, 0), Color(1.0, 0.9, 0.7), 6.0])
@@ -2991,7 +3137,7 @@ static func _garden(kit: Kit, d: Dictionary) -> void:
 			var x := -w * 0.5 + 0.25 + i * 0.45
 			if (r * 7 + i * 3) % 5 == 0:
 				continue
-			kit.cone("canvas_green", b * Vector3(x, g + 0.05, z), 0.13, 0.22 + fmod(i * 0.37 + r, 0.18), 5)
+			kit.plant("canvas_green", b * Vector3(x, g + 0.05, z), 0.16, 0.16 + fmod(i * 0.37 + r, 0.14), r * 11 + i)
 
 static func _lift(d: Dictionary, lx: float, lz: float) -> float:
 	if d.has("y"):
@@ -3828,7 +3974,7 @@ static func _tent(kit: Kit) -> void:
 	for sd in [-1.0, 1.0]:
 		kit.box("canvas", Vector3(sd * w * 0.25, h * 0.5, 0), Vector3(sl, 0.04, l), 0, Basis(Vector3.BACK, -sd * ang))
 	kit.cyl("log", Vector3(0, h, -l * 0.5 - 0.2), 0.04, 0.04, l + 0.4, 5, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.tri3("canvas", Vector3(-w * 0.5, 0, -l * 0.5), Vector3(w * 0.5, 0, -l * 0.5), Vector3(0, h, -l * 0.5))
+	kit.tri2("canvas", Vector3(-w * 0.5, 0, -l * 0.5), Vector3(w * 0.5, 0, -l * 0.5), Vector3(0, h, -l * 0.5))
 	kit.solid_box(AABB(Vector3(-w * 0.45, 0, -l * 0.5), Vector3(w * 0.9, h * 0.8, l)))
 
 static func _shrine(kit: Kit) -> void:
@@ -4028,10 +4174,28 @@ static func _silo_shaft(kit: Kit) -> void:
 		var a := i * TAU / 4.0 + 0.8
 		kit.lamps.append([Vector3(cos(a) * (R - 0.6), 3.4, sin(a) * (R - 0.6)), Color(1.0, 0.18, 0.1), 7.0])
 		kit.box("red", Vector3(cos(a) * (R - 0.05), 3.4, sin(a) * (R - 0.05)), Vector3(0.3, 0.3, 0.3), 0)
-	# the rubble the cap's stair ends in, come down the shaft
-	for i in 9:
-		var rp := Vector3(cos(i * 1.9) * 4.6, 0.2, sin(i * 1.9) * 4.6)
-		kit.box("concrete_dk", rp, Vector3(0.6 + fmod(i * 0.37, 0.6), 0.35 + fmod(i * 0.21, 0.3), 0.5 + fmod(i * 0.53, 0.5)), 0, Basis(Vector3.UP, i * 0.9))
+	# the rubble the cap's stair ends in, come down the shaft (build 42: in broken lumps, not grey cubes), in two
+	# heaps against the wall out of the way of the walk round the bird
+	for i in 14:
+		var ha := 2.2 + (i % 2) * 2.4 + sin(i * 2.3) * 0.35
+		var rr := 5.0 + fmod(i * 0.61, 0.9)
+		var rp := Vector3(cos(ha) * rr, 0.0, sin(ha) * rr)
+		var s := 0.3 + fmod(i * 0.37, 0.4)
+		for k in 3:
+			var bb := Basis.from_euler(Vector3(sin(i * 1.7 + k) * 0.5, i * 0.9 + k * 1.3, cos(i * 2.3 + k) * 0.5))
+			kit.box("concrete_dk" if k != 1 else "rock", rp + Vector3(sin(k * 2.1 + i) * s * 0.4, s * (0.25 + k * 0.12), cos(k * 1.7 + i) * s * 0.4), Vector3(s * (1.2 - k * 0.25), s * (0.7 - k * 0.12), s * (0.9 - k * 0.15)), 0, bb)
+	# the floor: a yellow-and-black ring painted round the stand, scuffed; cable runs from the stand to the crew
+	# passage; a dark stain where the water comes in; pipes and conduit up the walls
+	for i in 24:
+		var a := i * TAU / 24.0
+		kit.box("ochre" if i % 2 == 0 else "dark", Vector3(cos(a) * 2.95, 0.012, sin(a) * 2.95), Vector3(0.18, 0.012, 0.78), 0, Basis(Vector3.UP, -a))
+	for k in 3:
+		kit.box("dark", Vector3(4.6, 0.04, -0.4 + k * 0.18), Vector3(4.2, 0.06, 0.07), 0)
+	kit.box("burnt", Vector3(-3.4, 0.008, -2.6), Vector3(2.6, 0.01, 1.8), 0, Basis(Vector3.UP, 0.6))
+	for a in [0.9, 2.4, 3.9, 5.2]:
+		var wp := Vector3(cos(a) * (R - 0.15), 0, sin(a) * (R - 0.15))
+		kit.cyl("metal_dk", wp, 0.09, 0.09, H - 0.5, 8, 0)
+		kit.cyl("rust", wp + Vector3(cos(a + 0.12) * 0.0, 0, 0) + Vector3(-sin(a) * 0.3, 0, cos(a) * 0.3), 0.05, 0.05, H - 0.5, 6, 0)
 	# the passage and the crew room: consoles, the status board, lockers, the crew that never left
 	_corridor(kit, R + 0.2, 9.6, 0.0, 2.2, 2.6, "concrete")
 	_room(kit, Vector3(14.6, 0, 0), 10.0, 7.0, 3.0, "concrete", [["w", 0.0, 2.2]])
@@ -4234,7 +4398,10 @@ static func _mat(k: String) -> Material:
 			"army": Color(0.3, 0.33, 0.22), "army_dk": Color(0.19, 0.21, 0.14), "brass": Color(0.58, 0.46, 0.24), "steel_blue": Color(0.3, 0.36, 0.4),
 			"metal_dk": Color(0.15, 0.15, 0.16), "paint_white": Color(0.82, 0.81, 0.77), "cloth_red": Color(0.5, 0.12, 0.1), "cloth_white": Color(0.84, 0.82, 0.76),
 			"glass_green": Color(0.35, 0.6, 0.42), "soil": Color(0.18, 0.13, 0.08), "leaf": Color(0.26, 0.44, 0.2),
-			"rock": Color(0.4, 0.36, 0.31)}
+			"rock": Color(0.4, 0.36, 0.31), "rust": Color(0.36, 0.19, 0.1),
+			# (build 42) Hollow Creek's woods
+			"bark": Color(0.25, 0.23, 0.21), "moss": Color(0.19, 0.27, 0.1), "berry": Color(0.62, 0.04, 0.05), "plastic": Color(0.9, 0.89, 0.86),
+			"steel": Color(0.5, 0.51, 0.53), "gravel": Color(0.56, 0.53, 0.48), "straw": Color(0.6, 0.5, 0.34)}
 		st.albedo_color = cols.get(k, Color(0.5, 0.5, 0.5))
 		if k == "alien":
 			# build 26 ("the ufo still looks bad"): it was plain white plastic. Now: a skin of brushed, faintly
@@ -4264,7 +4431,7 @@ static func _mat(k: String) -> Material:
 			st.emission_enabled = true
 			st.emission = Color(1.0, 0.72, 0.38)
 			st.emission_energy_multiplier = 2.2
-		if k in ["metal", "metal_dk", "army", "army_dk", "brass", "steel_blue", "paint_white", "cloth_red", "cloth_white", "red", "ochre", "rock", "bone"]:
+		if k in ["metal", "metal_dk", "army", "army_dk", "brass", "steel_blue", "paint_white", "cloth_red", "cloth_white", "red", "ochre", "rock", "bone", "rust"]:
 			# (build 35) these weather like everything else: bleached, grimed, rust run down them, dust on top
 			_mats[k] = Weathering.material_for(st, 0.85, false, true)
 			return _mats[k]
@@ -4547,6 +4714,39 @@ class Kit:
 		var z := x.cross(y)
 		cyl(m, a, r, r * 0.7, l, 5, 0, Basis(x, y, z))
 
+	# (build 42: the greens in beds were green cones) a plant: a clump of leaves, each a folded blade arching out and
+	# up from the crown, both faces drawn, a little different every time
+	func plant(m: String, base: Vector3, r: float, h: float, sd: int) -> void:
+		if solids_only:
+			return
+		var n := 5 + absi(sd) % 3
+		for i in n:
+			var a := float(i) / n * TAU + float(absi(sd) % 7) * 0.4 + sin(sd * 1.3 + i * 2.1) * 0.35
+			var dir := Vector3(cos(a), 0, sin(a))
+			var side := Vector3(-dir.z, 0, dir.x)
+			var rr := r * (0.65 + 0.35 * absf(sin(sd * 0.7 + i * 1.7)))
+			var hh := h * (0.6 + 0.4 * absf(cos(sd * 0.9 + i * 1.3)))
+			var wid := r * 0.32
+			var p0 := base + Vector3(0, 0.01, 0)
+			var mid := base + dir * rr * 0.45 + Vector3(0, hh * 0.85, 0)
+			var tip := base + dir * rr + Vector3(0, hh * 0.55, 0)
+			var ml := mid + side * wid - Vector3(0, wid * 0.25, 0)
+			var mr := mid - side * wid - Vector3(0, wid * 0.25, 0)
+			for t in [[p0, ml, mid], [p0, mid, mr], [ml, tip, mid], [mid, tip, mr]]:
+				tri2(m, t[0], t[1], t[2])
+
+	# (build 42: "see-through tipis") a face drawn from both sides: tri3 twice made the same face twice (the vertex
+	# order follows the normal), so from inside a tipi there was nothing there
+	func tri2(m: String, a: Vector3, b: Vector3, c: Vector3) -> void:
+		if solids_only:
+			return
+		var n := (b - a).cross(c - a).normalized()
+		if n.dot(Vector3(a.x + b.x + c.x, 0, a.z + b.z + c.z)) < 0:
+			n = -n
+		var w := Color.WHITE
+		Flora.tri(_s(m), [a, b, c], [n, n, n], [w, w, w])
+		Flora.tri(_s(m), [a, c, b], [-n, -n, -n], [w, w, w])
+
 	func tri3(m: String, a: Vector3, b: Vector3, c: Vector3) -> void:
 		if solids_only:
 			return
@@ -4566,21 +4766,33 @@ class Kit:
 			l.omni_attenuation = 1.1
 			l.shadow_enabled = false
 			l.distance_fade_enabled = true
-			l.distance_fade_begin = 45.0
-			l.distance_fade_length = 12.0
+			l.distance_fade_begin = 32.0
+			l.distance_fade_length = 10.0
 			root.add_child(l)
+		# (build 42, the performance pass) the small things on shelves and tables: drawn near, no sun shadows
 		for e in items:
 			var n := ItemModels.build(String(e[0]))
 			n.transform = e[1]
 			root.add_child(n)
+			for g in n.find_children("*", "GeometryInstance3D", true, false):
+				(g as GeometryInstance3D).visibility_range_end = 35.0
+				(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var big: float = 320.0
+		if Game.main and Game.main.get("chunks"):
+			big = minf(420.0, float(Game.main.chunks.big_range) + 60.0)
 		for m in st:
 			var s: SurfaceTool = st[m]
 			var mi := MeshInstance3D.new()
 			mi.name = "M_" + m
 			mi.mesh = s.commit()
 			mi.material_override = Frontier._mat_w(m, wear)
-			mi.visibility_range_end = 420.0
+			# (build 42) how far each part is drawn goes by its size: a building's walls as far as the land, its
+			# trim and fittings less, its small bright bits only close by (and those cast no sun shadows)
+			var ext: float = mi.get_aabb().size.length()
+			mi.visibility_range_end = big if ext > 10.0 else (big * 0.6 if ext > 4.0 else minf(big * 0.3, 90.0))
 			mi.visibility_range_end_margin = 20.0
+			if ext < 2.5:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(mi)
 			# (build 34) what a round strikes and the third-person camera stops at: the boards as built
 			if Game.main and Game.main.get("chunks") and not ("glow" in m or "neon" in m or "flame" in m or "glass" in m):

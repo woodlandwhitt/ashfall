@@ -137,8 +137,14 @@ func setup(d: Dictionary) -> void:
 			Prof.add("npc_face", Time.get_ticks_usec() - pf0)
 		idle_anim = Humanoid.IDLES[absi(hash(id + "i")) % Humanoid.IDLES.size()]
 	add_child(model)
+	# (build 42, performance) a person past a hundred metres is a speck in the haze; their eyes, teeth, brows and
+	# trinkets past twenty-five are less than a pixel: not drawn
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
-		(mi as GeometryInstance3D).visibility_range_end = 140.0
+		var g := mi as GeometryInstance3D
+		var small: bool = g.get_aabb().size.length() < 0.45
+		g.visibility_range_end = 25.0 if small else 100.0
+		if small:
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	model.rotation.y = face_yaw
 	if ap:
 		ap.play(idle_anim)

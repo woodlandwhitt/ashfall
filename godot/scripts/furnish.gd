@@ -112,44 +112,168 @@ func _build(parent: Node3D, C: Dictionary) -> Node3D:
 # tail, orange and blinking (until you take it). Before this the hangar was just a storeroom of shelves and the
 # recorder an invisible spot on the floor.
 var hangar := false
+# (build 42: "redo the hangar's interior, and the airplane: make it look like an actual plane, and don't have it
+# segmenting through the walls; make it appear like an actual hangar") the partition across the middle is gone (see
+# Game._cells_erase), so the hangar is one hall; in it, the last relief plane out of Kestrel, a twin-prop high-wing
+# freighter, standing on its gear and chocked, nose to the far wall, one engine's cowling off and its propeller on
+# the floor, a ladder at the cargo door; round it a hangar's things: tool carts, a tug, drums on a pallet, a parts
+# rack, hanging lamps and the painted lines of a parking bay. Clear of every wall by a metre and more.
 func _hangar() -> void:
 	var y := fy
 	var kit := Frontier.Kit.new()
-	var fz := -320.0
-	var fx := 2768.0
-	var along := Basis(Vector3.RIGHT, PI * 0.5)       # a cylinder lying along z
-	kit.cyl("tin", Vector3(fx, 1.6, fz - 8.0), 1.6, 1.6, 15.0, 18, 2, along)
-	kit.cyl("tin", Vector3(fx, 1.6, fz + 7.0), 1.6, 1.1, 2.2, 18, 0, along)
-	kit.cyl("dark", Vector3(fx, 1.6, fz + 9.15), 1.12, 1.12, 0.05, 18, 0, along)
-	kit.box("tin_red", Vector3(fx, 1.6, fz), Vector3(3.26, 0.35, 15.0), 0)
-	for i in 6:
-		kit.box("glass", Vector3(fx - 1.55, 2.2, fz - 5.0 + i * 2.0), Vector3(0.06, 0.45, 0.5), 0)
-		kit.box("glass", Vector3(fx + 1.55, 2.2, fz - 5.0 + i * 2.0), Vector3(0.06, 0.45, 0.5), 0)
-	# the left wing, whole, and the stump of the right one; an engine fallen off on the floor
-	kit.box("tin", Vector3(fx - 6.5, 1.0, fz - 1.0), Vector3(10.0, 0.28, 3.0), 2, Basis(Vector3.FORWARD, -0.06))
-	kit.box("tin_red", Vector3(fx - 10.9, 1.25, fz - 1.0), Vector3(1.2, 0.3, 3.02), 0, Basis(Vector3.FORWARD, -0.06))
-	kit.box("tin", Vector3(fx + 2.6, 1.15, fz - 1.0), Vector3(2.2, 0.28, 2.6), 0)
-	kit.cyl("metal", Vector3(fx - 4.5, 0.75, fz - 3.6), 0.75, 0.6, 2.6, 14, 2, along)
-	kit.cyl("dark", Vector3(fx - 4.5, 0.75, fz - 3.62), 0.55, 0.55, 0.05, 14, 0, along)
-	kit.box("metal", Vector3(fx + 5.5, 0.55, fz + 2.0), Vector3(1.1, 1.1, 2.0), 2, Basis(Vector3.UP, 0.5))
-	# the tail section, broken off near the far wall, fin up
-	var tx := 2764.0
-	var tz := -303.6
-	kit.cyl("tin", Vector3(tx, 1.3, tz - 2.0), 1.3, 0.55, 4.0, 16, 2, along * Basis(Vector3.FORWARD, 0.0))
-	kit.box("tin_red", Vector3(tx, 2.8, tz + 0.6), Vector3(0.16, 1.9, 1.8), 0, Basis(Vector3.RIGHT, -0.35))
-	kit.box("tin", Vector3(tx, 1.5, tz + 1.2), Vector3(4.0, 0.12, 1.0), 0)
-	kit.cyl("dark", Vector3(tx, 1.3, tz - 2.02), 1.28, 1.28, 0.04, 16, 0, along)
-	# rubble of the impact, a tool cart, chocks
-	for i in 6:
-		kit.box("metal", Vector3(fx - 2.0 + i * 0.9, 0.12, fz + 10.5 + (i % 3) * 0.6), Vector3(0.6, 0.12, 0.9), 0, Basis(Vector3.UP, i * 0.7))
+	var fx := 2761.0
+	var nz := -334.0                 # the nose
+	var L := 13.0                     # fuselage length (to the tail cone's tip)
+	var cy := 1.55                    # the fuselage's axis above the floor
+	var along := Basis(Vector3.RIGHT, PI * 0.5)       # the lathe's axis laid along +z
+	# the fuselage turned on a lathe: nose cone, the cabin, the tail cone sweeping up
+	var prof := [[0.04, 0.0, "paint_white"], [0.45, 0.35, "paint_white"], [0.78, 1.0, "paint_white"], [0.95, 2.0, "paint_white"],
+		[1.0, 3.0, "paint_white"], [1.0, 3.4, "red"], [1.0, 3.6, "paint_white"], [1.0, 8.6, "paint_white"], [0.86, 10.0, "paint_white"],
+		[0.55, 11.6, "paint_white"], [0.22, 13.0, "paint_white"], [0.02, 13.05, "paint_white"]]
+	kit.lathe(Vector3(fx, cy, nz), along, prof, 20)
+	# a stripe down each side, the cabin windows in it, the windscreen
+	for sx in [-1.0, 1.0]:
+		kit.box("red", Vector3(fx + sx * 0.985, cy - 0.15, nz + 6.0), Vector3(0.03, 0.18, 6.0), 0)
+		for i in 7:
+			kit.box("glass", Vector3(fx + sx * 0.99, cy + 0.18, nz + 3.8 + i * 0.75), Vector3(0.03, 0.32, 0.42), 0)
+		kit.box("glass", Vector3(fx + sx * 0.55, cy + 0.42, nz + 1.25), Vector3(0.6, 0.4, 0.05), 0, Basis(Vector3.UP, sx * 0.55) * Basis(Vector3.RIGHT, -0.5))
+	kit.box("glass", Vector3(fx, cy + 0.5, nz + 1.15), Vector3(0.7, 0.38, 0.05), 0, Basis(Vector3.RIGHT, -0.55))
+	# the cargo door, open, on the left side aft
+	kit.box("dark", Vector3(fx - 0.99, cy - 0.05, nz + 8.0), Vector3(0.04, 1.3, 1.2), 0)
+	# the wing across the top: a long tapered slab on a short pylon, struts down to the belly
+	var wz := nz + 4.2
+	var wy := cy + 1.02
+	kit.box("paint_white", Vector3(fx, wy, wz), Vector3(16.0, 0.2, 1.9), 2)
+	kit.box("paint_white", Vector3(fx, wy - 0.02, wz + 1.05), Vector3(15.6, 0.1, 0.3), 0)
+	for sx in [-1.0, 1.0]:
+		kit.box("red", Vector3(fx + sx * 7.85, wy, wz), Vector3(0.32, 0.22, 1.92), 0)
+		kit.pole("metal", Vector3(fx + sx * 0.85, cy - 0.65, wz + 0.2), Vector3(fx + sx * 4.2, wy - 0.1, wz + 0.2), 0.05)
+	# the engines under the wing: nacelles with their spinners and three-bladed props; the right one's cowling is
+	# off and laid on a trestle, its propeller on the floor beside it
+	for sx in [-1.0, 1.0]:
+		var ex: float = fx + sx * 2.7
+		kit.lathe(Vector3(ex, wy - 0.45, wz - 1.6), along, [[0.05, 0.0, "metal_dk"], [0.28, 0.25, "metal_dk"], [0.42, 0.7, "paint_white"], [0.42, 2.4, "paint_white"], [0.2, 3.6, "paint_white"], [0.02, 3.7, "paint_white"]], 12)
+		if sx < 0.0:
+			kit.cyl("metal_dk", Vector3(ex, wy - 0.45, wz - 1.75), 0.04, 0.04, 0.2, 8, 0, along)
+			for k in 3:
+				var a := k * TAU / 3.0 + 0.3
+				kit.box("dark", Vector3(ex, wy - 0.45, wz - 1.72) + Vector3(cos(a), sin(a), 0) * 0.62, Vector3(0.11, 1.2, 0.04), 0, Basis(Vector3.BACK, a - PI * 0.5))
+		else:
+			kit.box("metal", Vector3(ex, wy - 0.45, wz - 1.2), Vector3(0.5, 0.5, 0.9), 0)
+			kit.box("metal_dk", Vector3(ex + 3.6, 0.55, wz - 3.0), Vector3(0.9, 0.08, 1.6), 0)
+			for c in [Vector2(-0.35, -0.6), Vector2(0.35, -0.6), Vector2(-0.35, 0.6), Vector2(0.35, 0.6)]:
+				kit.box("metal_dk", Vector3(ex + 3.6 + c.x, 0.26, wz - 3.0 + c.y), Vector3(0.05, 0.52, 0.05), 0)
+			kit.lathe(Vector3(ex + 3.6, 0.6, wz - 3.7), along, [[0.42, 0.0, "paint_white"], [0.42, 1.4, "paint_white"], [0.2, 2.0, "paint_white"]], 12)
+			for k in 3:
+				var a := k * TAU / 3.0
+				kit.box("dark", Vector3(ex + 3.4 + cos(a) * 0.6, 0.06, wz - 6.0 + sin(a) * 0.6), Vector3(0.11, 0.04, 1.2), 0, Basis(Vector3.UP, a))
+	# the tail: the fin and rudder, the tailplane across it
+	var tz := nz + L - 1.6
+	kit.box("paint_white", Vector3(fx, cy + 1.25, tz), Vector3(0.14, 1.7, 1.5), 0, Basis(Vector3.RIGHT, 0.35))
+	kit.box("red", Vector3(fx, cy + 1.85, tz + 0.35), Vector3(0.15, 0.55, 0.9), 0, Basis(Vector3.RIGHT, 0.35))
+	kit.box("paint_white", Vector3(fx, cy + 0.42, tz + 0.2), Vector3(5.8, 0.1, 1.1), 0)
+	# the gear: a nose wheel, the mains on their legs, chocks
+	kit.pole("metal", Vector3(fx, cy - 0.7, nz + 1.4), Vector3(fx, 0.32, nz + 1.4), 0.05)
+	kit.cyl("dark", Vector3(fx - 0.09, 0.3, nz + 1.4), 0.3, 0.3, 0.18, 12, 0, Basis(Vector3.FORWARD, PI * 0.5))
+	for sx in [-1.0, 1.0]:
+		kit.pole("metal", Vector3(fx + sx * 0.7, cy - 0.6, nz + 5.4), Vector3(fx + sx * 1.6, 0.42, nz + 5.4), 0.07)
+		kit.cyl("dark", Vector3(fx + sx * 1.6 - 0.12, 0.42, nz + 5.4), 0.42, 0.42, 0.24, 14, 0, Basis(Vector3.FORWARD, PI * 0.5))
+		kit.box("ochre", Vector3(fx + sx * 1.6, 0.1, nz + 4.85), Vector3(0.3, 0.2, 0.2), 0)
+		kit.box("ochre", Vector3(fx + sx * 1.6, 0.1, nz + 5.95), Vector3(0.3, 0.2, 0.2), 0)
+	kit.solid_box(AABB(Vector3(fx - 1.0, 0.6, nz + 0.3), Vector3(2.0, 1.9, L - 1.0)))
+	kit.solid_box(AABB(Vector3(fx - 3.2, wy - 0.9, wz - 1.8), Vector3(1.0, 0.9, 2.5)))
+	kit.solid_box(AABB(Vector3(fx + 2.2, wy - 0.9, wz - 1.8), Vector3(1.0, 0.9, 2.5)))
+	# a ladder up to the cargo door
+	for s2 in [-0.25, 0.25]:
+		kit.pole("metal", Vector3(fx - 1.9, 0.0, nz + 8.0 + s2), Vector3(fx - 1.05, cy - 0.6, nz + 8.0 + s2), 0.025)
+	for k in 4:
+		var t := (k + 0.5) / 4.0
+		kit.box("metal", Vector3(fx - 1.9 + 0.85 * t, (cy - 0.6) * t, nz + 8.0), Vector3(0.04, 0.03, 0.5), 0)
+	# the parking bay painted round it, and lines out to the doors
+	for e in [[Vector3(fx - 8.6, 0.012, nz + 6.0), Vector3(0.14, 0.01, 15.0)], [Vector3(fx + 8.6, 0.012, nz + 6.0), Vector3(0.14, 0.01, 15.0)],
+			[Vector3(fx, 0.012, nz - 1.3), Vector3(17.3, 0.01, 0.14)], [Vector3(fx, 0.012, nz + 13.5), Vector3(17.3, 0.01, 0.14)]]:
+		kit.box("ochre", e[0], e[1], 0)
+	# round the hall: a tug, tool carts, drums on a pallet, a parts rack along the east wall, a workbench
+	kit.box("ochre", Vector3(2749.5, 0.55, -318.0), Vector3(1.4, 0.9, 2.4), 2)
+	kit.box("dark", Vector3(2749.5, 1.2, -318.6), Vector3(1.2, 0.5, 0.9), 0)
+	for c in [Vector2(-0.7, -0.8), Vector2(0.7, -0.8), Vector2(-0.7, 0.8), Vector2(0.7, 0.8)]:
+		kit.cyl("dark", Vector3(2749.5 + c.x - 0.08, 0.3, -318.0 + c.y), 0.3, 0.3, 0.16, 10, 0, Basis(Vector3.FORWARD, PI * 0.5))
+	for i in 2:
+		var cp := Vector3(2753.0 + i * 1.6, 0, -300.0)
+		kit.box("red", cp + Vector3(0, 0.55, 0), Vector3(0.6, 0.9, 1.0), 2)
+		for k in 3:
+			kit.box("metal_dk", cp + Vector3(0.301, 0.3 + k * 0.28, 0), Vector3(0.01, 0.02, 0.6), 0)
+	kit.box("plank_dk", Vector3(2768.5, 0.08, -299.5), Vector3(1.3, 0.16, 1.3), 1)
+	for k in 4:
+		kit.cyl("rust" if k % 2 == 0 else "steel_blue", Vector3(2768.2 + (k % 2) * 0.6, 0.16, -299.8 + (k / 2) * 0.6), 0.28, 0.28, 0.88, 10, 1)
+	for k in 4:
+		var rz := -332.0 + k * 3.2
+		kit.box("metal_dk", Vector3(2775.6, 1.0, rz), Vector3(0.6, 2.0, 2.8), 2)
+		for sh in 3:
+			kit.box("metal", Vector3(2775.4, 0.35 + sh * 0.65, rz), Vector3(0.5, 0.04, 2.7), 0)
+			kit.box("tin" if (k + sh) % 2 == 0 else "army", Vector3(2775.35, 0.5 + sh * 0.65, rz + sin(k * 3.0 + sh) * 0.6), Vector3(0.35, 0.25, 0.6), 0)
+	kit.box("plank_dk", Vector3(2745.0, 0.88, -330.0), Vector3(0.8, 0.07, 2.4), 2)
+	for c in [Vector2(-0.35, -1.1), Vector2(0.35, -1.1), Vector2(-0.35, 1.1), Vector2(0.35, 1.1)]:
+		kit.box("plank_dk", Vector3(2745.0 + c.x, 0.44, -330.0 + c.y), Vector3(0.06, 0.88, 0.06), 0)
+	# (build 42: "make it appear like an actual hangar") the old cell's papered walls lined in corrugated tin on
+	# steel posts, steel trusses under the roof, and the south wall one great sliding door with its hazard stripe
+	var hx0 := 2743.2
+	var hx1 := 2776.8
+	var hz0 := -337.55
+	var hz1 := -292.45
+	var H := 3.88
+	# a poured floor over the old boards, oil-stained where the plane stands
+	kit.box("concrete", Vector3((hx0 + hx1) * 0.5, 0.004, (hz0 + hz1) * 0.5), Vector3(hx1 - hx0, 0.004, hz1 - hz0), 0)
+	kit.box("burnt", Vector3(fx + 2.7, 0.0075, nz + 2.4), Vector3(1.6, 0.002, 1.1), 0, Basis(Vector3.UP, 0.5))
+	kit.box("burnt", Vector3(fx - 2.2, 0.0075, nz + 3.0), Vector3(0.9, 0.002, 0.7), 0, Basis(Vector3.UP, -0.3))
+	for sx in [hx0, hx1]:
+		var inn := 0.03 if sx == hx0 else -0.03
+		kit.box("tin", Vector3(sx + inn, H * 0.5, (hz0 + hz1) * 0.5), Vector3(0.03, H, hz1 - hz0), 0)
+		var zz := hz0 + 0.8
+		while zz < hz1:
+			kit.box("metal_dk", Vector3(sx + inn * 4.0, H * 0.5, zz), Vector3(0.14, H, 0.16), 0)
+			zz += 4.5
+		for k in 3:
+			kit.box("metal_dk", Vector3(sx + inn * 2.0, 0.9 + k * 1.2, (hz0 + hz1) * 0.5), Vector3(0.05, 0.06, hz1 - hz0), 0)
+	for seg in [[hx0, 2758.85], [2761.15, hx1]]:
+		kit.box("tin", Vector3((seg[0] + seg[1]) * 0.5, H * 0.5, hz1 - 0.03), Vector3(seg[1] - seg[0], H, 0.03), 0)
+	kit.box("tin", Vector3(2760.0, 3.2, hz1 - 0.03), Vector3(2.3, H - 2.5, 0.03), 0)
+	# the hangar door: four leaves on a track, ribbed, a stripe along the foot
+	for k in 4:
+		var dx := hx0 + (k + 0.5) * (hx1 - hx0) / 4.0
+		var dw := (hx1 - hx0) / 4.0 - 0.06
+		kit.box("door_steel", Vector3(dx, H * 0.47, hz0 + 0.04 + (k % 2) * 0.1), Vector3(dw, H * 0.94, 0.06), 0)
+		for r in 6:
+			kit.box("door_rib", Vector3(dx - dw * 0.5 + (r + 0.5) * dw / 6.0, H * 0.47, hz0 + 0.09 + (k % 2) * 0.1), Vector3(0.08, H * 0.92, 0.04), 0)
+		for s in 8:
+			kit.box("dark" if s % 2 == 0 else "ochre", Vector3(dx - dw * 0.5 + (s + 0.5) * dw / 8.0, 0.2, hz0 + 0.12 + (k % 2) * 0.1), Vector3(dw / 8.0, 0.32, 0.02), 0)
+	kit.box("metal_dk", Vector3((hx0 + hx1) * 0.5, H - 0.12, hz0 + 0.25), Vector3(hx1 - hx0, 0.2, 0.25), 0)
+	# the roof trusses and purlins
+	var tzz := hz0 + 2.0
+	while tzz < hz1:
+		kit.box("metal_dk", Vector3((hx0 + hx1) * 0.5, H - 0.2, tzz), Vector3(hx1 - hx0, 0.32, 0.16), 0)
+		tzz += 4.5
+	for k in 5:
+		kit.box("metal_dk", Vector3(hx0 + (k + 1) * (hx1 - hx0) / 6.0, H - 0.42, (hz0 + hz1) * 0.5), Vector3(0.12, 0.14, hz1 - hz0), 0)
+	# working light along the walls
+	for e in [[2746.0, -330.0], [2746.0, -305.0], [2774.0, -330.0], [2774.0, -305.0]]:
+		kit.lamps.append([Vector3(e[0], 3.3, e[1]), Color(1.0, 0.88, 0.7), 10.0])
+		kit.box("metal_dk", Vector3(e[0], 3.55, e[1]), Vector3(0.5, 0.1, 0.3), 0)
+	# the hanging lamps over the bay
+	for k in 3:
+		kit.lamps.append([Vector3(fx, 3.5, nz + 1.0 + k * 5.5), Color(1.0, 0.92, 0.78), 11.0])
+		kit.box("metal_dk", Vector3(fx, 3.75, nz + 1.0 + k * 5.5), Vector3(0.7, 0.12, 0.4), 0)
 	var n := Node3D.new()
 	n.name = "Hangar2"
 	kit.commit(n)
 	root.add_child(n)
 	n.position = Vector3(0, y, 0)
-	taken.append(Rect2(Vector2(fx - 12.0, fz - 9.5), Vector2(15.5, 20.0)))
-	taken.append(Rect2(Vector2(fx + 1.0, fz - 9.5), Vector2(6.5, 20.0)))
-	taken.append(Rect2(Vector2(tx - 2.5, tz - 4.5), Vector2(5.0, 6.5)))
+	taken.append(Rect2(Vector2(fx - 9.0, nz - 1.5), Vector2(18.0, 15.5)))
+	taken.append(Rect2(Vector2(2747.5, -320.0), Vector2(4.0, 4.0)))
+	taken.append(Rect2(Vector2(2752.0, -301.0), Vector2(4.0, 2.0)))
+	taken.append(Rect2(Vector2(2767.0, -301.0), Vector2(2.5, 2.5)))
+	taken.append(Rect2(Vector2(2774.5, -334.0), Vector2(2.5, 13.0)))
+	taken.append(Rect2(Vector2(2744.0, -331.5), Vector2(2.0, 3.0)))
 	# the recorder: an orange box by the tail with a blinking beacon, gone once it's in your pack
 	if not Game.has("black_box") and not Game.quests.get("black_box", {}).get("done", false):
 		var bp := Vector3(2762.23, y, -306.07)

@@ -1512,14 +1512,15 @@ class MapView extends Control:
 			draw_circle(p, 7.0 if on else 5.0, Color(1.0, 0.85, 0.35) if on else (Color(0.85, 1.0, 0.85) if known else Color(0.3, 0.55, 0.35)))
 			if known:
 				draw_string(f, p + Vector2(9, 5), String(L.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if on else 13, Color(1.0, 0.85, 0.4) if on else Color(0.85, 1.0, 0.85))
-		var qt = Game.quest_target()
-		if qt != null:
+		var qts := Game.quest_targets()
+		for qi in qts.size():
+			var qt: Vector3 = qts[qi]
 			var q: Vector2 = to_map(qt.x, qt.z)
 			draw_arc(q, 9.0, 0, TAU, 24, Color(1.0, 0.82, 0.3), 2.5)
 			draw_circle(q, 3.0, Color(1.0, 0.82, 0.3))
 			var o := Game.current_objective()
 			if not o.is_empty():
-				draw_string(f, q + Vector2(12, -8), String(o.title), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.85, 0.4))
+				draw_string(f, q + Vector2(12, -8), (["A: ", "B: ", "C: ", "D: "][mini(qi, 3)] if qts.size() > 1 else "") + String(o.title), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.85, 0.4))
 		var pp: Vector3 = Game.player.global_position
 		var c: Vector2 = to_map(pp.x, pp.z)
 		var yaw: float = Game.player.yaw

@@ -745,7 +745,20 @@ Keep every existing quest and line, then deepen them:
    clump of glowing caps, and the old map's green capsules where it grows are cut out. **Collectibles:** fifteen tin
    soldiers, one in or near every town (the whole regiment: caps and a point of Aim). `--probe`, `--near`, `--hide`,
    `--difficulty`, `--b41test`.
-40. **godot-42:** carried over: real road meshes and terrain shape (washes and rock shelves in the heightmap
-   itself), the old map's towns' own props looked over one by one (the Grange Ranch corral across its road), boars
-   and scuttlers as animated models, a stutter profile on the phone itself (Dustwell's fires at night), the Spire's
-   other floors, a Forge tidy-up, and the WebView build retired.
+40. **godot-42:** *Status: shipped as patches (to builds 41, 40 and 39).* **Lighting:** wrap lighting on the land
+   (no hard light/dark seam at dusk), softer sun shadows; green meadow ground that blends (no wavy stone lines at
+   Greenreach). **Bad Water** rewritten as an eleven-stage investigation (Abel, Sickwater Hollow, the rolled tanker
+   and its manifest two ways (two map markers), Rook and Tam's salvage camp, Pump House Three and its Warden, the
+   recorder and the valve, back to Voss and Halloran); the Meridian brute no longer skips the search for the
+   regulator. **Several quest markers** on the minimap, compass and map when a stage can be done more than one way.
+   **Death** offers the last save. **Vultures** keep above roofs and won't stoop on you under cover. **Fixes:** the
+   silo's marker clear of the missile pedestal, the shaft floor dressed; the Ashborn longhouse roof and see-through
+   tipis; Scrapjaw's water tower braces; the player home's armour stand and grow lamp; glasshouse plants as leafy
+   clumps, no grass through floors. **Hangar 2** rebuilt: a twin-prop high-wing plane on its gear, the partition
+   gone, tin walls, trusses, a sliding hangar door, poured floor. **Hollow Creek** (from the player's own photos):
+   a leaf-litter creek with still pools east of Greenreach and a stone fire ring with white folding chairs.
+   **Performance:** character LODs restored (cached), per-part draw distances for Frontier buildings, small props
+   unshadowed, upper floors hidden from afar, a lighter cells area. Other main quests are not yet lengthened.
+41. **godot-43:** carried over: the other main quests lengthened toward 30 minutes each, Frontier geometry streamed
+   by area, real road meshes and terrain shape, the old map's towns' props looked over, boars and scuttlers as
+   animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView build retired.

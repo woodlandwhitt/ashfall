@@ -184,7 +184,7 @@ static func _no_grass(x: float, z: float) -> bool:
 	for r in NO_GRASS:
 		if x > r[0] and x < r[1] and z > r[2] and z < r[3]:
 			return true
-	return false
+	return Game.area == "world" and (Frontier.floored(x, z) or Woods.leafy(x, z))
 
 func _grass(i: int, j: int) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()
@@ -478,6 +478,8 @@ func _build(k: String, ps: PackedScene) -> void:
 		Game._world_erase()
 	elif Game.area == "vault":
 		Game._vault_doorways()
+	elif Game.area == "cells":
+		Game._cells_erase()
 	var er: Array = Game.ERASE.get(Game.area, [])
 	if ps and not er.is_empty():
 		for mi in root.find_children("*", "MeshInstance3D", true, false):

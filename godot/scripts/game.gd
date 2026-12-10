@@ -701,6 +701,17 @@ func _world_erase() -> void:
 		if String(p.get("item", "")) == "glow_fungus" and p.has("y"):
 			ERASE["world"].append(AABB(Vector3(float(p.x) - 0.35, float(p.y) - 0.15, float(p.z) - 0.35), Vector3(0.7, 0.75, 0.7)))
 
+# (build 42: "make it appear like an actual hangar") Hangar 2 had a wall across its middle, with the plane through
+# it; the hangar is one hall now
+var _cells_erased := false
+func _cells_erase() -> void:
+	if _cells_erased:
+		return
+	_cells_erased = true
+	if not ERASE.has("cells"):
+		ERASE["cells"] = []
+	ERASE["cells"].append(AABB(Vector3(2742.7, -60.05, -322.55), Vector3(34.6, 4.1, 0.5)))
+
 var solids_orig := 0     # build 34: how many of region.solids came with the old map (the rest are added by the game)
 
 # the region, heightmap and world objects of an area (the valley or an interior); main rebuilds the scene after
@@ -711,6 +722,8 @@ func load_area(a: String) -> void:
 		_vault_doorways()
 	if a == "world":
 		_world_erase()
+	if a == "cells":
+		_cells_erase()
 	# (build 34) the old game's posts where each person stood (sky to ground, 0.6 m across) went on standing after
 	# they'd walked off: invisible pillars, like the one by Officer Dunn in the vault. People have bodies of their own
 	var npc_at: Array = region.get("npcs", []).map(func(n): return Vector2(float(n.x), float(n.z)))
@@ -730,6 +743,8 @@ func load_area(a: String) -> void:
 	hd = int(region.heightSize[1])
 	x0 = float(region.region.x0)
 	z0 = float(region.region.z0)
+	if area == "world":
+		Woods.carve(self)
 	W = _json(dir() + "world.json") if FileAccess.file_exists(dir() + "world.json") else {}
 	if area == "world" and not STORY.is_empty():
 		if not W.has("points"):
@@ -1034,15 +1049,35 @@ func _quest_thing(key: String, c: Vector3, r: float) -> Vector3:
 
 # where the tracked quest points: a stage's own spot (a function of the game) or the place it names
 func quest_target() -> Variant:
+	var all := quest_targets()
+	return null if all.is_empty() else all[0]
+
+# (build 42: "when there are multiple options in a quest, let's allow multiple quest markers") a stage with "alts"
+# (a function of the game giving a list of spots) marks every one of them: two ways to the same thing
+func quest_targets() -> Array:
 	var o := current_objective()
 	if o.is_empty():
-		return null
+		return []
 	var st: Dictionary = qdef(o.q).stages[stage(o.q)]
+	if st.has("alts"):
+		var out: Array = []
+		var ps = vm.val(st.alts, [G])
+		if ps is Array:
+			for p in ps:
+				var t = _target_of(p, st, o)
+				if t != null:
+					out.append(t)
+		if not out.is_empty():
+			return out
 	var p = null
 	if st.has("pos"):
 		p = vm.val(st.pos, [G])
 	elif st.has("at"):
 		p = DB.locs.get(String(st.at))
+	var t1 = _target_of(p, st, o)
+	return [] if t1 == null else [t1]
+
+func _target_of(p, st: Dictionary, o: Dictionary) -> Variant:
 	if p is Dictionary and p.has("x") and p.has("z"):
 		var x := float(p.x)
 		var z := float(p.z)

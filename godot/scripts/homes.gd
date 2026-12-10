@@ -741,7 +741,8 @@ static func _armory(root: Node3D, at: Vector3) -> void:
 	kit.box("metal", at + Vector3(-0.21, 1.25, 0), Vector3(0.01, 0.01, 1.3), 0)
 	# the armour stand on the far side of the window from the rack (build 32: a mannequin, not a box on a stick):
 	# a cross-footed stand, a post, a shoulder yoke with the vest hung on it front and back, a helmet on a head-block
-	var st := at + Vector3(-0.45, 0, -2.45)
+	# (build 42: it stood half inside the workbench's end) in the gap between the bench and the rack
+	var st := at + Vector3(-0.45, 0, -1.62)
 	for a in [0.0, PI * 0.5]:
 		kit.box("plank_dk", st + Vector3(0, 0.03, 0), Vector3(0.5, 0.05, 0.08), 2, Basis(Vector3.UP, a))
 	kit.box("metal", st + Vector3(0, 0.7, 0), Vector3(0.045, 1.3, 0.045), 0)
@@ -803,12 +804,14 @@ static func _planter(root: Node3D, at: Vector3) -> void:
 	var kit := Frontier.Kit.new()
 	kit.box("plank", at + Vector3(0, 0.2, 0), Vector3(0.9, 0.4, 0.55), 2)
 	kit.box("soil", at + Vector3(0, 0.39, 0), Vector3(0.82, 0.04, 0.47), 0)
+	# (build 42) leafy plants, not cones; and the grow lamp hung from its post on an arm (it floated a hand's width
+	# in front of the post, held up by nothing)
 	for i in 5:
 		var p := at + Vector3(-0.3 + i * 0.15, 0.41, -0.1 + (i % 2) * 0.2)
-		kit.cyl("leaf", p, 0.01, 0.09, 0.3, 6, 0)
-		kit.cyl("leaf", p + Vector3(0.03, 0.1, 0.0), 0.0, 0.07, 0.2, 6, 0)
-	kit.box("metal", at + Vector3(0, 1.3, -0.22), Vector3(0.04, 1.8, 0.04), 0)
-	kit.box("metal_dk", at + Vector3(0, 1.0, 0), Vector3(0.6, 0.05, 0.14), 0)
+		kit.plant("leaf", p, 0.13, 0.16 + (i % 3) * 0.05, i * 3 + 1)
+	kit.box("metal", at + Vector3(0, 0.82, -0.22), Vector3(0.04, 0.84, 0.04), 0)
+	kit.box("metal", at + Vector3(0, 1.22, -0.12), Vector3(0.03, 0.03, 0.22), 0)
+	kit.box("metal_dk", at + Vector3(0, 1.18, 0), Vector3(0.6, 0.05, 0.14), 0)
 	_commit(kit, root, "Planter")
 	var l := OmniLight3D.new()
 	l.light_color = Color(0.85, 0.75, 1.0)
