@@ -9,6 +9,8 @@ var files: Dictionary = {}       # "i_j" -> world GLB path
 var loaded: Dictionary = {}      # "i_j" -> Node3D holding that chunk's detail
 var pending: Dictionary = {}     # "i_j" -> path (threaded load requested)
 var queue: Array = []            # keys waiting to be built, nearest first
+var unload_q: Array = []          # chunks to retire gradually, never in one large burst
+var unload_set: Dictionary = {}   # prevents duplicate retirement requests
 var wanted_keys: Dictionary = {}  # current streaming radius, refreshed with the player position
 var wanted_initialized := false
 var ready_scenes: Dictionary = {}
@@ -666,6 +668,8 @@ func _remember(k: String, ps: PackedScene) -> void:
 		scene_cache.erase(cache_order.pop_front())
 
 func _unload(k: String) -> void:
+	if not loaded.has(k):
+		return
 	vis_left.erase(k)
 	block_jobs.erase(k) # release any unfinished collision-slice buffer for this chunk
 	if on_leave.is_valid():
@@ -676,6 +680,16 @@ func _unload(k: String) -> void:
 
 func _process(d: float) -> void:
 	var pc0 := Time.get_ticks_usec()
+	# Retire at most one distant chunk per frame. Its objects and people are also
+	# despawned here, so batching several unloads caused avoidable frame spikes.
+	if not unload_q.is_empty() and Game.player:
+		var uk: String = unload_q.pop_front()
+		unload_set.erase(uk)
+		if loaded.has(uk):
+			var uij: PackedStringArray = uk.split("_")
+			var uc := _key_at(Game.player.global_position)
+			if absi(int(uij[0]) - uc.x) > load_r + 1 or absi(int(uij[1]) - uc.y) > load_r + 1:
+				_unload(uk)
 	if not coarse_todo.is_empty():
 		var behind := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
 		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 1)
@@ -761,8 +775,9 @@ func _process(d: float) -> void:
 	var c := _key_at(p)
 	for k in loaded.keys():
 		var ij: PackedStringArray = k.split("_")
-		if absi(int(ij[0]) - c.x) > load_r + 1 or absi(int(ij[1]) - c.y) > load_r + 1:
-			_unload(k)
+		if (absi(int(ij[0]) - c.x) > load_r + 1 or absi(int(ij[1]) - c.y) > load_r + 1) and not unload_set.has(k):
+			unload_set[k] = true
+			unload_q.append(k)
 
 func _poll() -> void:
 	for k in pending.keys():
