@@ -5448,7 +5448,9 @@ func set_quality(l: int) -> void:
 	quality = l
 	Quality.save_level(l)
 	Quality.apply(self, l)
-	chunks.set_material(terrain_lite if l == 0 else terrain_full)
+	# Use the textured terrain material at every preset. Its low-detail shader branch is
+	# mobile-friendly; the separate lite shader removed dirt/road/tint variation and read as blank ground.
+	chunks.set_material(terrain_full)
 
 func cycle_quality() -> String:
 	Quality.custom = {}
