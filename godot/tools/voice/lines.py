@@ -7,7 +7,7 @@ L = json.load(open(os.path.join(G, "data/logic.json")))
 out = []
 seen = set()
 # (build 32) animals aren't voiced: their lines are what they do, and the game plays a bark instead
-SILENT = {"biscuit", "dog", "brahmin", "mutt", "hd_panel", "h7_master", "silo_console", "silo_log"}  # (b41) machines are read
+SILENT = {"biscuit", "dog", "brahmin", "mutt", "hd_panel", "h7_master", "silo_console", "silo_log", "spire_lift"}  # (b41) machines are read
 def add(who, t):
     t = t.strip()
     if who in SILENT or len(t) < 2 or (who, t) in seen:

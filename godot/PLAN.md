@@ -770,6 +770,16 @@ Keep every existing quest and line, then deepen them:
    valley's built places stream (what's within 480 m is built at load, the rest as you come near, and places
    720 m behind you are taken down), cutting Frontier's load from ~1.5 s to ~0.1-0.4 s on desktop; physics slivers
    no longer spam errors. Still to do: Keys, Meridian and the later main quests lengthened toward 30 minutes.
-42. **godot-44:** carried over: Keys to Meridian and the later main quests lengthened, real road meshes and terrain
+42. **godot-44:** *Status: shipped as patches (to builds 43, 42 and 41).* **The Spire:** an elevator (a door on
+   each level: lobby, 4th, 10th, roof; pick a floor, a short dark ride with a floor card); the fire escape and the
+   dead-end stair flights taken out; the invisible walls fixed (rooms built on the upper floors had solids running
+   from the bottom of the world up through every floor and the lobby, and the navmesh was baked round them too).
+   **Floating buildings:** glasshouses and pump houses on slopes stand on timber scaffolding (posts, footings, sill
+   beams, cross-braces). **Gardens:** raised beds built level from the low corner (no ground through the soil), and
+   every bed (and the glasshouses' beds) can be harvested for vegetables and sown again with Seed Twists, the crop
+   growing back over most of a day; the Seed Exchange sells seed. **Keys to Meridian** rewritten as five stages:
+   the card (Ro or Halloran, two markers), the core door refuses it, the gatehouse shift log, Supervisor Hale's
+   house in the new Meridian Staff Housing, and the code written onto the card by Wick or Ro (two markers).
+43. **godot-45:** carried over: Meridian Core and the later main quests lengthened, real road meshes and terrain
    shape, the old map's towns' props looked over, boars and scuttlers as animated models, a stutter profile on the
    phone itself, the Spire's other floors, and the WebView build retired.

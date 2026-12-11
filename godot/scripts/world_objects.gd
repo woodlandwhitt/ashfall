@@ -590,6 +590,13 @@ func _core_door(o: Dictionary) -> void:
 		Game.msg("Sealed. Requires a Meridian Keycard.")
 		Sfx.play("k_metal_click", -6.0)
 		return
+	# (build 44) Keys to Meridian at length: the card on its own is two winters out of date
+	if Game.quests.has("keys") and not Game.quests.keys.done and not Game.flags.get("km_keyed"):
+		Game.flags["km_tried"] = 1
+		Game.msg("The reader takes the card, thinks about it, and spits it back. A red line crawls across the little screen: ACCESS CODE EXPIRED · SEE SHIFT SUPERVISOR.")
+		Sfx.play("k_metal_click", -4.0)
+		Game.check_quests()
+		return
 	Game.flags["doorOpen"] = true
 	Sfx.play("o_hatch_open")
 	Game.msg("The core chamber grinds open.")
@@ -610,6 +617,8 @@ func point_label(o: Dictionary) -> Variant:
 		return Homes.label(o)
 	if id.begins_with("door:"):
 		return Doors.label(o)
+	if id.begins_with("bed:"):
+		return Gardens.label(o)
 	var G := Game.G
 	match id:
 		"vaultExit":
@@ -655,6 +664,9 @@ func point_use(o: Dictionary) -> void:
 		return
 	if id.begins_with("door:"):
 		Doors.use(o)
+		return
+	if id.begins_with("bed:"):
+		Gardens.use(o)
 		return
 	var G := Game.G
 	match id:

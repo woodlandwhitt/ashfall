@@ -1382,6 +1382,8 @@ func _test_hooks() -> void:
 		await _b42_test()
 	if args.has("b43test"):
 		await _b43_test()
+	if args.has("b44test"):
+		await _b44_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2406,6 +2408,48 @@ func _test_hooks() -> void:
 				await _wait(12)
 				get_viewport().get_texture().get_image().save_png(String(args.tour) + "/%s_%s.png" % [k, vw[0]])
 			print("TOUR ", k)
+		get_tree().quit()
+		return
+	# (build 44) --floorprobe: the Spire's floors mapped cell by cell (a body standing there fits, or what's in the way)
+	if args.has("floorprobe"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		for s in Game.region.solids:
+			if s[0] < 440.5 and s[1] > 436.5 and s[2] < -796.5 and s[3] > -800.5:
+				print("FLSOLID ", s)
+		for d in Frontier.layout():
+			if absf(float(d.x) - 438.5) < 5 and absf(float(d.z) + 799) < 5:
+				print("FLSITE ", d.k, " ", d.x, " ", d.z, " ", d.get("y", "-"))
+		for lv in [["lobby", Frontier.spire_ground() + 0.12], ["4th", Frontier.spire_hall_y()], ["10th", Frontier.spire_hall2_y()], ["roof", Frontier.spire_ground() + 44.2 + 0.3]]:
+			var c := Frontier.spire_at(0, 0)
+			player.global_position = Vector3(c.x, float(lv[1]) + 0.5, c.y + 20.0)
+			chunks.load_now(player.global_position)
+			await _wait(40)
+			var ss := get_world_3d().direct_space_state
+			print("FLOOR ", lv[0], " y ", lv[1])
+			var who := {}
+			for lz in range(-10, 11):
+				var row := ""
+				for lx in range(-12, 13):
+					var w := Frontier.spire_at(float(lx), float(lz))
+					var q := _probe(Vector3(w.x, float(lv[1]) + 0.1, w.y))
+					q.collision_mask = 1
+					q.exclude = [player.get_rid()]
+					var hit := ss.intersect_shape(q, 4)
+					# and is there floor under it?
+					var rq := PhysicsRayQueryParameters3D.create(Vector3(w.x, float(lv[1]) + 0.6, w.y), Vector3(w.x, float(lv[1]) - 0.6, w.y))
+					rq.exclude = [player.get_rid()]
+					var fl := ss.intersect_ray(rq)
+					if hit.is_empty():
+						row += "." if not fl.is_empty() else " "
+					else:
+						var nm := str(hit[0].collider.name) + "<" + str(hit[0].collider.get_parent().name if hit[0].collider.get_parent() else "")
+						if not who.has(nm):
+							who[nm] = char(65 + who.size() % 26)
+						row += who[nm]
+				print("FL %3d %s" % [lz, row])
+			for k in who:
+				print("FLKEY ", who[k], " ", k)
 		get_tree().quit()
 		return
 	# (build 43) --deathprobe=OUT.png: save away from town, die, take "Load last save", and look where you are
@@ -6375,6 +6419,34 @@ func fast_travel(k: String) -> void:
 	chunks.load_now(p)
 	Game.msg("You travel to " + String(L.name) + ".")
 
+# (build 44: "an elevator which is a door that just teleports you with a small loading screen") the doors close
+# (the screen goes dark round a little floor card), the car hums, you're there, the doors open
+var lifting := false
+func lift_to(pid: String, label: String) -> void:
+	if lifting:
+		return
+	var pt = null
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) == pid:
+			pt = p
+	if pt == null:
+		return
+	lifting = true
+	Sfx.play("o_bigdoor", -8.0, 1.3)
+	await hud.lift_card(true, label)
+	player.global_position = Vector3(float(pt.x), float(pt.y) + 0.1, float(pt.z))
+	player.velocity = Vector3.ZERO
+	# face out of the doors, into the room
+	var c := Frontier.spire_at(0.0, 0.0)
+	player.rotation.y = atan2(float(pt.x) - c.x, float(pt.z) - c.y)
+	chunks.load_now(player.global_position)
+	for i in 30:
+		await get_tree().physics_frame
+	Sfx.play("k_metal_click", -2.0)
+	Sfx.play("k_door_open", -6.0)
+	await hud.lift_card(false, label)
+	lifting = false
+
 func _probe(at: Vector3) -> PhysicsShapeQueryParameters3D:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var c := CapsuleShape3D.new()
@@ -8903,6 +8975,139 @@ func _b39_test() -> void:
 
 # ---------------------------------------------------------------- build 40
 # build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
+func _b44_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the Spire: no invisible walls on its floors from the rooms above and below, an elevator on every level
+	var deep := 0
+	var raised := 0
+	for d in Frontier.layout():
+		if d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) > 1.5:
+			for s in Frontier._solids_of(d):
+				raised += 1
+				if float(s[4]) < -900.0:
+					deep += 1
+	await _tp(445.0, -770.0)
+	await _wait(60)
+	var ys: Array = []
+	var sg := Frontier.spire_ground()
+	for k in [["spire_lift_1", "Fourth floor"], ["spire_lift_2", "Tenth floor"], ["spire_lift_r", "Roof"], ["spire_lift_0", "Lobby"]]:
+		await lift_to(k[0], k[1])
+		await _wait(20)
+		ys.append(snappedf(player.global_position.y - sg, 0.1))
+	# and each floor can be walked: from the lift door, a body fits through how much of the hall (metre cells)
+	var ss := get_world_3d().direct_space_state
+	var clear := 0
+	var reach: Array = []
+	for fy in [Frontier.spire_hall_y(), Frontier.spire_hall2_y()]:
+		player.global_position = Vector3(Frontier.spire_at(Frontier.LIFT_AT.x, Frontier.LIFT_AT.y).x, fy + 0.2, Frontier.spire_at(Frontier.LIFT_AT.x, Frontier.LIFT_AT.y).y)
+		await _wait(10)
+		var free := {}
+		for lz in range(-9, 10):
+			for lx in range(-11, 12):
+				var w := Frontier.spire_at(float(lx), float(lz))
+				var q := _probe(Vector3(w.x, fy + 0.1, w.y))
+				q.exclude = [player.get_rid()]
+				if ss.intersect_shape(q, 1).is_empty():
+					free[Vector2i(lx, lz)] = true
+		var seen := {}
+		var todo: Array = [Vector2i(int(floor(Frontier.LIFT_AT.x)), int(round(Frontier.LIFT_AT.y)))]
+		while not todo.is_empty():
+			var c: Vector2i = todo.pop_back()
+			if seen.has(c) or not free.has(c):
+				continue
+			seen[c] = true
+			for dlt in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				todo.append(c + dlt)
+		reach.append("%d/%d" % [seen.size(), free.size()])
+		if seen.size() > 150 and seen.size() > free.size() * 0.6:
+			clear += 1
+	var sp_ok: bool = deep == 0 and raised > 10 and absf(float(ys[0]) - 13.8) < 1.0 and absf(float(ys[1]) - 30.8) < 1.0 and float(ys[2]) > 44.0 and absf(float(ys[3])) < 1.0 and clear == 2
+	out.append("spire: raised rooms' solids %d, reaching to the ground %d; the elevator to 4, 10, roof, lobby: %s; from the lift door, cells reached of open %s%s" % [raised, deep, str(ys), str(reach), "" if sp_ok else " (fail)"])
+	var fe := false
+	for d in Frontier.layout():
+		if String(d.k) == "highrise" and d.has("open"):
+			fe = bool(d.get("fire_escape", false))
+	out.append("fire escape on the Spire: %s%s" % [str(fe), " (fail)" if fe else ""])
+	# ---- a garden bed: harvest it bare, plant it, watch it come up, harvest again
+	var bed = null
+	for p in Game.W.points:
+		if String(p.id).begins_with("bed:") and absf(float(p.x) - 1226.0) < 0.5:
+			bed = p
+	var bo = null
+	await _tp(1226.0, -85.0)
+	await _wait(40)
+	if bed:
+		bo = _obj_point(String(bed.id))
+	var l0 := str(objects.point_label(bo)) if bo else "-"
+	var inv0 := 0
+	for c in Gardens.CROPS:
+		inv0 += Game.count(c)
+	if bo:
+		objects.point_use(bo)
+	var inv1 := 0
+	for c in Gardens.CROPS:
+		inv1 += Game.count(c)
+	var crop: Node3D = Gardens.crops.get(String(bed.id)) if bed else null
+	var hidden: bool = crop != null and not crop.visible
+	Game.inv.erase("seeds")
+	var l1 := str(objects.point_label(bo)) if bo else "-"
+	Game.give("seeds", 1)
+	if bo:
+		objects.point_use(bo)
+	var l2 := str(objects.point_label(bo)) if bo else "-"
+	var small: float = crop.scale.y if crop else -1.0
+	Game.time += Gardens.GROW_H / 24.0 + 0.01
+	Gardens.tick()
+	var l3 := str(objects.point_label(bo)) if bo else "-"
+	var g_ok: bool = l0 == "Harvest the bed" and inv1 > inv0 and hidden and l1.ends_with("(you have none)") and l2.begins_with("Look at the bed") and small < 0.3 and l3 == "Harvest the bed" and crop.scale.y > 0.99
+	out.append("garden bed: '%s' -> picked %d, crop hidden %s; '%s'; planted '%s' (crop %.2f tall); a day on '%s'%s" % [l0, inv1 - inv0, str(hidden), l1, l2, small, l3, "" if g_ok else " (fail)"])
+	# ---- the glasshouse on the slope stands on timber
+	var posts := 0
+	for d in Frontier.layout():
+		if String(d.k) == "glasshouse" and absf(float(d.x) - 1248.0) < 0.5:
+			posts = Frontier._solids_of(d).size()
+	out.append("Greenreach's downhill glasshouse: %d posts and footings under it%s" % [posts, "" if posts >= 6 else " (fail)"])
+	# ---- Keys to Meridian, walked: card, the door says no, the gate log, Hale's code, re-keyed
+	Game.complete("signal")
+	if not Game.known("keys"):
+		Game.start("keys")
+	Game.flags["track"] = "keys"
+	var k0 := Game.quest_targets().size()
+	Game.give("keycard", 1)
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("keys")
+	objects._core_door({"id": "core", "x": 0.0, "z": 0.0})
+	var s2 := Game.stage("keys")
+	var still_shut: bool = not Game.flags.get("doorOpen", false)
+	Game.give("km_log", 1)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("keys")
+	Game.give("km_codes", 1)
+	for i in 3:
+		Game.check_quests()
+	var s4 := Game.stage("keys")
+	var k4 := Game.quest_targets().size()
+	var wt := _dlg("wick", ["Can you write an access code", "Thanks, Wick"])
+	for i in 3:
+		Game.check_quests()
+	var k_ok: bool = Game.qdef("keys").stages.size() == 5 and s1 == 1 and s2 == 2 and still_shut and s3 == 3 and s4 == 4 and k4 == 2 and Game.is_done("keys") and Game.known("meridian")
+	out.append("keys to meridian: %d stages; markers at the start %d; card %d, door refused %d (shut %s), log %d, code %d (markers %d), re-keyed: done %s, meridian %s%s" % [
+		Game.qdef("keys").stages.size(), k0, s1, s2, str(still_shut), s3, s4, k4, str(Game.is_done("keys")), str(Game.known("meridian")), "" if k_ok else " (fail) " + str(wt)])
+	for l in out:
+		print("B44TEST ", l)
+	get_tree().quit()
+
 func _drag(from: Vector2, to: Vector2, steps: int) -> void:
 	# (the points are the UI's; the events come in as the window's)
 	var T := get_viewport().get_final_transform()
@@ -9290,20 +9495,14 @@ func _b40_test() -> void:
 				deep += 1
 				break
 	out.append("upstairs pieces reaching down to the street: %d of %d%s" % [deep, upper, "" if deep == 0 and upper > 10 else " (fail)"])
-	# ---- the Spire's fire escape: something to stand on at the street, the 4th floor door, the 10th, the roof
+	# ---- the Spire's fire escape (taken down in build 44: "remove fire escape, too tedious"; the elevator does it)
 	await _tp(431.0, -796.0)
 	await _wait(80)
 	var sg := Frontier.spire_ground()
-	var lands: Array = []
-	for k in [0, 1, 4, 7, 9, 13]:
-		var lp := Frontier.spire_at(12.0 + 1.35, Frontier.FIRE_DOOR_Z - 0.1)
-		var want: float = sg + (0.12 if k == 0 else (Frontier.SPIRE_HALL_Y0 + 0.16 if k == 4 else (Frontier.SPIRE_HALL2_Y0 + 0.16 if k == 9 else (44.2 + 0.32 if k == 13 else k * 3.4 + 0.16))))
-		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(lp.x, want + 1.2, lp.y), Vector3(lp.x, want - 1.0, lp.y)))
-		lands.append(snappedf(float(hit.position.y) - want, 0.01) if hit else 99.0)
 	var mid := Frontier.spire_at(12.0 + 0.75, Frontier.FIRE_DOOR_Z - 2.6)
 	var fh := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(mid.x, sg + 3.0, mid.y), Vector3(mid.x, sg - 0.5, mid.y)))
-	var fe_ok: bool = lands.all(func(v): return absf(float(v)) < 0.15) and fh and float(fh.position.y) > sg + 0.4 and float(fh.position.y) < sg + 1.6
-	out.append("the Spire's fire escape: landings (street, 1st, 4th-floor door, 7th, 10th-floor door, roof) off by %s m; the first flight underfoot at %.2f m%s" % [str(lands), (float(fh.position.y) - sg) if fh else -1.0, "" if fe_ok else " (fail)"])
+	var fe_gone: bool = not fh or float(fh.position.y) < sg + 0.4
+	out.append("the Spire's fire escape taken down: nothing over the street where its first flight was %s%s" % [str(fe_gone), "" if fe_gone else " (fail)"])
 	# ---- the garage's truck between its columns
 	var truck: Node3D = null
 	var garage: Node3D = null

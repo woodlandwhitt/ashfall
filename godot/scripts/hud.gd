@@ -556,6 +556,42 @@ func _target_tick(d: float) -> void:
 func flash_hurt(a: float) -> void:
 	hurt_rect.color.a = clampf(hurt_rect.color.a + a, 0.0, 0.55)
 
+# (build 44) the elevator's little loading screen: dark, a floor card in the middle, an arrow running
+var lift_l: ColorRect
+var lift_t: Label
+func lift_card(on: bool, label: String) -> void:
+	if lift_l == null:
+		lift_l = ColorRect.new()
+		lift_l.color = Color(0.02, 0.02, 0.02, 1.0)
+		lift_l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lift_l.mouse_filter = Control.MOUSE_FILTER_STOP
+		add_child(lift_l)
+		lift_t = Label.new()
+		lift_t.set_anchors_preset(Control.PRESET_FULL_RECT)
+		lift_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lift_t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lift_t.add_theme_font_size_override("font_size", 30)
+		lift_t.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5))
+		lift_l.add_child(lift_t)
+	lift_t.text = "ELEVATOR\n\n" + label.to_upper()
+	lift_l.visible = true
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	if on:
+		lift_l.modulate.a = 0.0
+		tw.tween_property(lift_l, "modulate:a", 1.0, 0.3)
+		await tw.finished
+		# a short ride: the card holds while the floor's brought in
+		var dots := 0
+		for i in 6:
+			dots = (dots + 1) % 4
+			lift_t.text = "ELEVATOR\n" + ".".repeat(dots + 1) + "\n" + label.to_upper()
+			await get_tree().create_timer(0.12, true).timeout
+	else:
+		tw.tween_property(lift_l, "modulate:a", 0.0, 0.35)
+		await tw.finished
+		lift_l.visible = false
+
 func show_dead(on: bool) -> void:
 	dead_panel.visible = on
 	touch.visible = touch_on and not on

@@ -337,6 +337,10 @@ func moveTo(id = "") -> void:
 			pl.velocity = Vector3.ZERO
 			Sfx.play("k_cloth1", -8.0)
 			return
+# (build 44) the Spire's elevator: a short dark ride to the door of the same name on another level
+func lift(id = "", label = "") -> void:
+	if Game.main:
+		Game.main.call_deferred("lift_to", _s(id), "" if label == null else _s(label))
 # build 38: a go on one of the Pixel Pit's cabinets: a chit in, and now and then a handful back
 func playArcade(cost = 2) -> void:
 	var c := int(cost)
