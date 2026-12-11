@@ -266,32 +266,9 @@ func _restore_scroll(keep: Array) -> void:
 	for i in mini(keep.size(), scs.size()):
 		(scs[i] as ScrollContainer).scroll_vertical = int(keep[i])
 
-# drag anywhere on a list to scroll it, buttons included (a drag never counts as a tap)
-var drag_sc: ScrollContainer
-var drag_total := 0.0
-var drag_end := 0
-func _input(e: InputEvent) -> void:
-	if not visible:
-		return
-	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.pressed:
-			drag_sc = null
-			drag_total = 0.0
-			for sc in body.find_children("*", "ScrollContainer", true, false):
-				var s := sc as ScrollContainer
-				if s.is_visible_in_tree() and s.get_global_rect().has_point(e.position) and s.get_v_scroll_bar().max_value > s.size.y + 2.0:
-					drag_sc = s
-		else:
-			if drag_total > 12.0:
-				drag_end = Time.get_ticks_msec()
-			drag_sc = null
-	elif e is InputEventMouseMotion and drag_sc and (e.button_mask & MOUSE_BUTTON_MASK_LEFT):
-		drag_total += absf(e.relative.y)
-		if drag_total > 12.0:
-			drag_sc.scroll_vertical -= int(e.relative.y)
-
+# (build 43) dragging a list is DragScroll's, for every list in the game; a drag never counts as a tap
 func _tap_ok() -> bool:
-	return Time.get_ticks_msec() - drag_end > 150 and drag_total <= 12.0
+	return DragScroll.tap_ok()
 
 func _scroll(parent: Node = null) -> VBoxContainer:
 	var sc := ScrollContainer.new()

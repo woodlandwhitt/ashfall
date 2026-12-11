@@ -417,8 +417,21 @@ static func _vis_step(m: MeshInstance3D) -> bool:
 		m.add_child(sb)
 	var end := mini(f.size(), at + VIS_SLICE * 3)
 	if end > at:
+		# (build 43) slivers too small for the physics to keep (a wire, a nail head) are left out: a slice of nothing
+		# but those was an error every time
+		var keep := PackedVector3Array()
+		var i := at
+		while i + 2 < end:
+			if (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).length_squared() > 1e-6:
+				keep.append(f[i])
+				keep.append(f[i + 1])
+				keep.append(f[i + 2])
+			i += 3
+		if keep.is_empty():
+			m.set_meta("vis_at", end)
+			return end >= f.size()
 		var sh := ConcavePolygonShape3D.new()
-		sh.set_faces(f.slice(at, end))
+		sh.set_faces(keep)
 		var cs := CollisionShape3D.new()
 		cs.shape = sh
 		sb.add_child(cs)

@@ -15,7 +15,7 @@ const SITES := {"stillwater": [-60.0, -748.0, 52.0], "old_meridian": [420.0, -76
 	"mercy_falls": [1120.0, 300.0, 64.0], "drivein": [690.0, 232.0, 38.0],
 	"scrapjaw": [710.0, -650.0, 46.0], "greenreach": [1240.0, -90.0, 44.0], "rust_choir": [735.0, -738.0, 16.0],
 	"lantern_row": [604.0, 120.0, 54.0], "starfall": [676.0, -418.0, 40.0], "havens_door": [0.0, 205.0, 18.0], "haven7": [-360.0, 405.0, 20.0],
-	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0]}
+	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0]}
 
 # build 17: ground levelled under a site before the terrain is built (x, z, inner radius flat, outer radius blended)
 const FLAT := [[684.0, -424.0, 17.0, 32.0], [652.0, -397.0, 6.0, 12.0], [604.0, 120.0, 30.0, 46.0],
@@ -225,6 +225,7 @@ static func layout() -> Array:
 	_scrapjaw(L)
 	_greenreach(L)
 	_bad_water(L)
+	_signal(L)
 	# ---------------------------------------------------------------- build 17
 	# Lantern Row: a trading street east of Saltreach on the Kettle road, lamps on every post. The Lantern is its bar;
 	# behind the bar, the back room nobody admits is there: the Quiet Hands, the valley's thieves' guild
@@ -687,25 +688,104 @@ static func prepare() -> void:
 
 func setup(m) -> void:
 	main = m
+	var t0 := Time.get_ticks_usec()
+	setup_done.connect(func(): print("FRONTIER setup %.0f ms, %d sites" % [(Time.get_ticks_usec() - t0) / 1000.0, get_child_count()]), CONNECT_ONE_SHOT)
 	if Game.region.has("lake"):
 		add_child(_lake(Game.region.lake))
+	# (build 43, the performance overhaul) the valley's six hundred-odd built places are no longer all built at load:
+	# what's near you is, the rest a few at a time as you come within sight of them, nearest first, and what you've
+	# left far behind is taken down again (and put back up when you return). The ground-standing walls are the
+	# region's own solid list either way, so nothing walks through a place that isn't drawn yet.
+	stream = not _all_at_once()
+	var sp: Vector3 = m.start_pos if "start_pos" in m else Vector3.ZERO
 	for d in layout():
-		var n := build(d)
-		if n:
-			add_child(n)
-			n.global_position = Vector3(float(d.x), _ground(d), float(d.z))
-			n.rotation.y = int(d.r) * PI * 0.5
-			n.set_meta("k", String(d.k))
-			_after(n, d)
-			# (build 42, performance: "keep interiors loaded separately") what's built up on a tower's floors, the
-			# Spire's shops and rooms storeys above the street, is drawn only when you're up on that floor or the one
-			# next to it, close by; from the street it's hidden behind the walls anyway
-			if d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) > 3.0 and String(d.k) != "silo_shaft":
-				_upper.append([n, Vector3(float(d.x), float(d.y), float(d.z))])
+		if stream and Vector2(float(d.x) - sp.x, float(d.z) - sp.z).length() > NEAR_R:
+			_todo.append(d)
+			continue
+		_make(d)
+	setup_done.emit()
+
+const NEAR_R := 480.0           # built before you see anything (as far as anything is drawn)
+const BUILD_R := 480.0          # built as you come this close (past what's drawn at the furthest setting)
+const DROP_R := 720.0           # taken down when you're this far away
+const PINNED := ["campfire", "seat", "kit", "chest", "bench"]
+static var stream := true
+var _todo: Array = []           # layout entries not standing yet
+var _built: Array = []          # [node, d] that may be taken down
+var _sort_t := 0.0
+var _drop_i := 0
+
+# the scripted checks look the whole valley over: everything stands from the start for them (but the b43 check)
+static func _all_at_once() -> bool:
+	for a in OS.get_cmdline_user_args():
+		if a == "--b43test" or a == "--stream":
+			return false
+		if a.ends_with("test") or a.begins_with("--celltest") or a == "--perf" or a == "--nostream":
+			return true
+	return false
+
+func _make(d: Dictionary) -> void:
+	var n := build(d)
+	if n == null:
+		return
+	add_child(n)
+	n.global_position = Vector3(float(d.x), _ground(d), float(d.z))
+	n.rotation.y = int(d.r) * PI * 0.5
+	n.set_meta("k", String(d.k))
+	_after(n, d)
+	# (build 42, performance: "keep interiors loaded separately") what's built up on a tower's floors, the
+	# Spire's shops and rooms storeys above the street, is drawn only when you're up on that floor or the one
+	# next to it, close by; from the street it's hidden behind the walls anyway
+	if d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) > 3.0 and String(d.k) != "silo_shaft":
+		_upper.append([n, Vector3(float(d.x), float(d.y), float(d.z))])
+	# a place whose seats and hearths the townsfolk have been told about stays up
+	if stream and not String(d.k) in PINNED and not n.has_meta("pinned"):
+		_built.append([n, d])
+
+func _stream(dt: float) -> void:
+	if not stream or Game.player == null or (_todo.is_empty() and _built.is_empty()):
+		return
+	var pp: Vector3 = Game.player.global_position
+	var t0 := Time.get_ticks_usec()
+	_sort_t -= dt
+	if _sort_t <= 0.0 and not _todo.is_empty():
+		_sort_t = 0.6
+		_todo.sort_custom(func(a, b): return Vector2(float(a.x) - pp.x, float(a.z) - pp.z).length_squared() < Vector2(float(b.x) - pp.x, float(b.z) - pp.z).length_squared())
+	var lsv := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
+	var budget := 40000 if lsv else 2500
+	while not _todo.is_empty() and Time.get_ticks_usec() - t0 < budget:
+		var d: Dictionary = _todo[0]
+		if Vector2(float(d.x) - pp.x, float(d.z) - pp.z).length() > BUILD_R:
+			break
+		_todo.pop_front()
+		_make(d)
+		built_n += 1
+	# a few of the standing ones looked at each frame: far enough behind you, down they come
+	for i in mini(6, _built.size()):
+		_drop_i = (_drop_i + 1) % _built.size()
+		var e: Array = _built[_drop_i]
+		var d: Dictionary = e[1]
+		if Vector2(float(d.x) - pp.x, float(d.z) - pp.z).length() > DROP_R:
+			var n = e[0]
+			if is_instance_valid(n):
+				_upper = _upper.filter(func(u): return u[0] != n)
+				(n as Node).queue_free()
+			_built.remove_at(_drop_i)
+			_todo.append(d)
+			dropped_n += 1
+			if _built.is_empty():
+				break
+	Prof.add("frontier_stream", Time.get_ticks_usec() - t0)
+
+var built_n := 0
+var dropped_n := 0
+
+signal setup_done
 
 var _upper: Array = []
 var _upper_t := 0.0
 func _process(dt: float) -> void:
+	_stream(dt)
 	_upper_t -= dt
 	if _upper_t > 0.0 or _upper.is_empty() or Game.player == null:
 		return
@@ -1082,6 +1162,7 @@ func _put(n: Node3D, id: String, at: Vector3, yaw: float, seat := false) -> Node
 	f.rotation.y = yaw
 	if seat and main and main.town:
 		main.town.add_piece("fr_" + n.name, id, f)
+		n.set_meta("pinned", true)
 	return f
 
 func _furnish(n: Node3D, d: Dictionary) -> void:
@@ -1292,6 +1373,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"blockhouse": _blockhouse(kit, d)
 		"tanker": _tanker(kit, d)
 		"pumphouse": _pumphouse(kit, d)
+		"poleline": _poleline(kit, d)
 		"silo": _silo(kit)
 		"silo_shaft": _silo_shaft(kit)
 		"glasshouse": _glasshouse(kit, d)
@@ -2252,6 +2334,67 @@ static func _bad_water(L: Array) -> void:
 	L.append(R("scrap", -114.0, -49.0, 0))
 	L.append(R("pumphouse", -310.0, -140.0, 0))
 	L.append(R("chest", -313.8, -144.0, 0, {"id": "bw_pump_locker", "tier": "uncommon"}))
+
+# (build 43) The Signal, told at length: the Toll King's copper pile under the Underpass (the relay's stolen spool),
+# the old exchange racks in the Collapsed Depot, the overpass terminal's handset line cut and strung off south-east
+# on its old poles to a lineman's hut, where a Lamplighter scout watching the line never came home
+static func _signal(L: Array) -> void:
+	L.append(R("scrap", -100.5, -127.0, 0))
+	L.append(R("crates", -103.0, -125.0, 0))
+	L.append(R("crates", 67.4, 111.9, 0))
+	L.append(R("poleline", 200.5, -121.5, 0, {"to": [237.8, -167.6]}))
+	L.append(R("shack", 240.0, -170.0, 1, {"w": 4.6, "d": 3.8, "m": "tin", "roof": "tin"}))
+	L.append(R("remains", 244.6, -165.4, 0, {"seed": 91}))
+	L.append(R("crates", 236.0, -165.2, 0))
+	L.append(R("chest", 242.0, -172.8, 0, {"id": "sg_hut_box", "tier": "uncommon"}))
+
+# a line of old telephone poles across the ground, the wire sagging between them; at the near end it's cut and hangs
+# down the post, at the far end it runs in under a shack's eaves
+static func _poleline(kit: Kit, d: Dictionary) -> void:
+	var to: Array = d.get("to", [d.x, d.z])
+	var a := Vector2(float(d.x), float(d.z))
+	var b := Vector2(float(to[0]), float(to[1]))
+	var gy0 := Game.height(a.x, a.y)
+	var n := maxi(2, int(ceil(a.distance_to(b) / 22.0)))
+	var dir := (b - a).normalized()
+	var side := Vector3(-dir.y, 0, dir.x)
+	var tops: Array = []
+	for i in n:
+		var p := a.lerp(b, float(i) / float(n))
+		var gy := Game.height(p.x, p.y) - gy0 - 0.4
+		var lean := Vector3(sin(i * 2.1) * 0.15, 7.0, cos(i * 1.7) * 0.15)
+		var base := Vector3(p.x - a.x, gy, p.y - a.y)
+		kit.pole("log", base, base + lean, 0.13)
+		kit.shape(base + lean * 0.5, Vector3(0.3, 7.0, 0.3))
+		var top := base + lean - Vector3(0, 0.45, 0)
+		kit.box("plank_dk", top, Vector3(absf(side.x) * 1.6 + 0.1, 0.12, absf(side.z) * 1.6 + 0.1), 0, Basis(Vector3.UP, 0.0))
+		for s in [-0.6, 0.6]:
+			kit.cyl("glass_green", top + side * s + Vector3(0, 0.06, 0), 0.05, 0.04, 0.12, 6, 0)
+		tops.append(top + side * 0.6 + Vector3(0, 0.16, 0))
+	# the shack's end: under its eaves
+	var e := Vector3(b.x - a.x, Game.height(b.x, b.y) - gy0 + 2.3, b.y - a.y)
+	tops.append(e)
+	for i in tops.size() - 1:
+		var p0: Vector3 = tops[i]
+		var p1: Vector3 = tops[i + 1]
+		var sag := p0.distance_to(p1) * 0.045
+		var prev := p0
+		for k in range(1, 9):
+			var t := k / 8.0
+			var q := p0.lerp(p1, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+			kit.pole("metal_dk", prev, q, 0.015)
+			prev = q
+	# the cut end, hanging down the first post and coiled on the ground
+	var t0: Vector3 = tops[0]
+	kit.pole("metal_dk", t0, t0 - dir3(dir) * 0.4 - Vector3(0, 2.5, 0), 0.015)
+	var g0 := Vector3(0, Game.height(a.x, a.y) - gy0, 0)
+	for k in 6:
+		var c0 := g0 + Vector3(cos(k * 1.1) * 0.5, 0.05, sin(k * 1.1) * 0.5) - dir3(dir) * 0.8
+		var c1 := g0 + Vector3(cos(k * 1.1 + 1.1) * 0.5, 0.05, sin(k * 1.1 + 1.1) * 0.5) - dir3(dir) * 0.8
+		kit.pole("metal_dk", c0, c1, 0.015)
+
+static func dir3(v: Vector2) -> Vector3:
+	return Vector3(v.x, 0, v.y)
 
 # a Meridian tank truck rolled onto its side: the tank (a long white cylinder, banded and rusted, a hatch burst),
 # its trailer frame and wheels in the air, the cab jackknifed and burnt out, drums spilled from the rack, and the

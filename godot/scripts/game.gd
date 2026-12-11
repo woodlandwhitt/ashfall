@@ -519,10 +519,12 @@ func load_game(slot: String) -> bool:
 	ap = float(s.get("ap", ap_max))
 	player_name = String(s.get("name", "Wanderer"))
 	pending_pos = s.pos
+	just_loaded = true
 	main.restart_keep()
 	return true
 
 var pending_pos = null
+var just_loaded := false        # (build 43) the scene being built is a save being loaded
 var CELLS: Array = []
 # developer switches (the DEV menu and console)
 var dev := {"god": false, "noclip": false, "ammo": false, "ap": false, "onehit": false, "invis": false, "noai": false, "speed": 1.0,

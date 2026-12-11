@@ -218,8 +218,10 @@ func _ready() -> void:
 	if Game.pending_new:
 		Game.pending_new = false
 		_opening.call_deferred()
-	elif not Game.flags.has("met_sheriff") and not Game.interior() and Game.booted:
+	elif not Game.flags.has("met_sheriff") and not Game.interior() and Game.booted and not Game.just_loaded and Vector2(start_pos.x - float(Game.region.start.x), start_pos.z - float(Game.region.start.z)).length() < 200.0:
+		# (build 43: "it still says Dustwell in the corner" after loading a save far from town) only on the way in
 		Game.msg("Dustwell. Find Sheriff Voss in the square.")
+	Game.just_loaded = false
 	if not Game.booted and OS.get_cmdline_user_args().is_empty():
 		hud.screens.open_title.call_deferred()
 	_test_hooks.call_deferred()
@@ -1378,6 +1380,8 @@ func _test_hooks() -> void:
 		await _b41_test()
 	if args.has("b42test"):
 		await _b42_test()
+	if args.has("b43test"):
+		await _b43_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2402,6 +2406,31 @@ func _test_hooks() -> void:
 				await _wait(12)
 				get_viewport().get_texture().get_image().save_png(String(args.tour) + "/%s_%s.png" % [k, vw[0]])
 			print("TOUR ", k)
+		get_tree().quit()
+		return
+	# (build 43) --deathprobe=OUT.png: save away from town, die, take "Load last save", and look where you are
+	if args.has("deathprobe"):
+		if not Game.has_meta("dp"):
+			Game.set_meta("dp", 1)
+			Game.booted = true
+			Game.flags["leftVault"] = 1
+			await _wait(60)
+			if hud.screens.is_open():
+				hud.screens.close()
+			print("DP saved at ", player.global_position, " ", Game.save_game("auto"))
+			Game.inv.erase("stimpak")
+			Game.hp = 1.0
+			on_player_hurt(50.0)
+			Game.hp = 0.0
+			on_player_hurt(5.0)
+			await _wait(20)
+			var bt: Button = hud.dead_panel.find_children("*", "Button", true, false)[0]
+			print("DP pressing ", bt.text)
+			bt.pressed.emit()
+			return
+		await _wait(150)
+		print("DP after load at ", player.global_position, " hp ", Game.hp, " dead panel ", hud.dead_panel.visible)
+		get_viewport().get_texture().get_image().save_png(String(args.deathprobe))
 		get_tree().quit()
 		return
 	if args.has("shot"):
@@ -8874,6 +8903,180 @@ func _b39_test() -> void:
 
 # ---------------------------------------------------------------- build 40
 # build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
+func _drag(from: Vector2, to: Vector2, steps: int) -> void:
+	# (the points are the UI's; the events come in as the window's)
+	var T := get_viewport().get_final_transform()
+	from = T * from
+	to = T * to
+	var p := InputEventMouseButton.new()
+	p.button_index = MOUSE_BUTTON_LEFT
+	p.pressed = true
+	p.position = from
+	p.global_position = from
+	Input.parse_input_event(p)
+	await get_tree().process_frame
+	for i in steps:
+		var m := InputEventMouseMotion.new()
+		m.position = from.lerp(to, float(i + 1) / steps)
+		m.global_position = m.position
+		m.relative = (to - from) / steps
+		m.button_mask = MOUSE_BUTTON_MASK_LEFT
+		Input.parse_input_event(m)
+		await get_tree().process_frame
+	var r := InputEventMouseButton.new()
+	r.button_index = MOUSE_BUTTON_LEFT
+	r.pressed = false
+	r.position = to
+	r.global_position = to
+	Input.parse_input_event(r)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _b43_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the "Dustwell" line only on the way into town, not every time a save loads
+	Game.just_loaded = true
+	var said := false
+	var cb := func(t: String): said = said or t.begins_with("Dustwell. Find")
+	Game.message.connect(cb)
+	if not Game.flags.has("met_sheriff") and not Game.interior() and Game.booted and not Game.just_loaded:
+		Game.msg("Dustwell. Find Sheriff Voss in the square.")
+	Game.message.disconnect(cb)
+	Game.just_loaded = false
+	out.append("loading a save away from town: no 'find the sheriff' line %s%s" % [str(not said), "" if not said else " (fail)"])
+	# ---- a long list in the Pip-Boy, dragged by a finger that starts on a button
+	for k in ["scrap_metal", "duct_tape", "wonderglue", "screw", "spring", "gear", "copper_wire", "pre_war_money", "toy_car", "bobby_pin",
+			"fuse", "circuit", "glass", "rubber", "leather", "cloth", "wood", "steel", "aluminum", "lead", "acid", "oil", "plastic", "bone"]:
+		Game.inv[k] = 1
+	for i in 30:
+		Game.inv["dbg_junk_%d" % i] = 1
+		Game.DB.items["dbg_junk_%d" % i] = {"name": "Odd Thing %d" % i, "t": "junk", "w": 0.1, "v": 1}
+	hud.toggle_pip()
+	hud.pip.show_tab("MISC")
+	await _wait(12)
+	var sc: ScrollContainer = null
+	for s in hud.pip.body.find_children("*", "ScrollContainer", true, false):
+		if (s as ScrollContainer).get_v_scroll_bar().max_value > (s as ScrollContainer).size.y + 1.0:
+			sc = s
+	var ok := sc != null
+	var moved := 0
+	var sel0 = hud.pip.selected
+	var fired := false
+	var back := 0
+	if sc:
+		var r := sc.get_global_rect()
+		var from := Vector2(r.position.x + r.size.x * 0.4, r.end.y - 30.0)
+		var v0 := sc.scroll_vertical
+		await _drag(from, from - Vector2(0, 180), 12)
+		moved = sc.scroll_vertical - v0
+		fired = hud.pip.selected != sel0
+		await _wait(30)
+		var v1 := sc.scroll_vertical
+		await _drag(Vector2(from.x, r.position.y + 40.0), Vector2(from.x, r.position.y + 140.0), 8)
+		back = sc.scroll_vertical - v1
+		await _wait(30)
+		# a plain tap still picks
+		var ids: Array = hud.pip._sorted_ids()
+		var tap := Vector2(from.x, r.position.y + 25.0)
+		await _drag(tap, tap, 1)
+		await _wait(6)
+		ok = ok and hud.pip.selected != sel0
+	hud.toggle_pip()
+	for i in 30:
+		Game.inv.erase("dbg_junk_%d" % i)
+	out.append("pip list dragged up 180 px: moved %d, the button under the finger fired %s; dragged down: %d; a tap picks %s%s" % [moved, str(fired), back, str(ok),
+		"" if moved >= 150 and not fired and back < -60 and ok else " (fail)"])
+	# ---- The Signal, walked: Wick, a spool (two ways: two markers), Wick again, the overpass, the hut, the badge,
+	# the sentry, and only then Ro
+	Game.complete("bad_water")
+	if not Game.known("signal"):
+		Game.start("signal")
+	Game.flags["track"] = "signal"
+	var sg: Array = []
+	sg.append(_dlg("wick", ["Who sent the reactor", "I'll get you a spool"]))
+	var st1 := Game.stage("signal")
+	var two := Game.quest_targets().size()
+	Game.give("sg_spool", 1)
+	for i in 4:
+		Game.check_quests()
+	var st2 := Game.stage("signal")
+	sg.append(_dlg("wick", ["Here's a trace spool", "The Dry Overpass"]))
+	Game.flags["read_overpass"] = 1
+	for i in 4:
+		Game.check_quests()
+	var st4 := Game.stage("signal")
+	var early := _dlg("ro", ["Fine."])
+	Game.flags["sg_hut"] = 1
+	for i in 4:
+		Game.check_quests()
+	Game.give("sg_badge", 1)
+	for i in 4:
+		Game.check_quests()
+	var st6 := Game.stage("signal")
+	sg.append(_dlg("sg_sentry", ["I found one of yours", "I'm sorry"]))
+	for i in 4:
+		Game.check_quests()
+	var st7 := Game.stage("signal")
+	sg.append(_dlg("ro", ["Why", "So what now", "Go on"]))
+	var sg_ok: bool = Game.qdef("signal").stages.size() == 8 and st1 == 1 and two == 2 and st2 == 2 and st4 == 4 and early.contains("sg_wait") and st6 == 6 and st7 == 7 and Game.is_done("signal") and Game.known("keys")
+	out.append("the signal: %d stages; after Wick %d (markers %d), spool %d, overpass %d, Ro before the sentry: %s, badge %d, sentry %d, done %s, keys %s%s" % [
+		Game.qdef("signal").stages.size(), st1, two, st2, st4, early.substr(0, 30), st6, st7, str(Game.is_done("signal")), str(Game.known("keys")), "" if sg_ok else " (fail) " + str(sg)])
+	var lh := 0
+	for d in Frontier.layout():
+		if String(d.k) == "poleline" or (String(d.k) == "shack" and absf(float(d.x) - 240.0) < 1.0):
+			lh += 1
+	out.append("the line to the lineman's hut: %d of 2 built%s" % [lh, "" if lh == 2 else " (fail)"])
+	# ---- the valley's built places stream in as you come near and go when you're far
+	var has_line := func() -> bool:
+		for c in frontier.get_children():
+			if String(c.get_meta("k", "")) == "poleline":
+				return true
+		return false
+	await _wait(30)
+	if hud.screens.is_open():
+		hud.screens.close()
+	if hud.term.is_open():
+		hud.term.close()
+	get_tree().paused = false
+	Game.paused = false
+	var n0 := frontier.get_child_count()
+	var all_n := Frontier.layout().size()
+	var line0: bool = has_line.call()
+	var home: Vector3 = player.global_position
+	player.global_position = Vector3(228, Game.height(228, -158) + 0.5, -158)
+	chunks.load_now(player.global_position)
+	for i in 40:
+		await get_tree().process_frame
+	var line1: bool = has_line.call()
+	var n1 := frontier.get_child_count()
+	player.global_position = Vector3(-300, Game.height(-300, 480) + 0.5, 480)
+	chunks.load_now(player.global_position)
+	for i in 400:
+		await get_tree().process_frame
+	var line2: bool = has_line.call()
+	var st_ok: bool = Frontier.stream and n0 < all_n and line1 and not line2 and frontier.dropped_n > 0
+	out.append("frontier streaming: %d of %d places up at the start; the pole line there %s, out by it %s, back home %s (%d built, %d taken down)%s" % [n0, all_n,
+		str(line0), str(line1), str(line2), frontier.built_n, frontier.dropped_n, "" if st_ok else " (fail)"])
+	# ---- every list in the game is DragScroll's (the containers' own touch-drag is off)
+	var n := 0
+	var off := 0
+	for s in get_tree().root.find_children("*", "ScrollContainer", true, false):
+		n += 1
+		if (s as ScrollContainer).scroll_deadzone >= 100000:
+			off += 1
+	out.append("scroll containers %d, handed to DragScroll %d%s" % [n, off, "" if n > 0 and off == n else " (fail)"])
+	for l in out:
+		print("B43TEST ", l)
+	get_tree().quit()
+
 func _b42_test() -> void:
 	var out: Array = []
 	Game.booted = true

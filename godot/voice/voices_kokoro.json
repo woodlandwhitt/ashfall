@@ -1,30 +1,23 @@
 {
- "bw_abel": [
-  "am_adam",
-  "am_onyx",
-  0.63,
+ "ro": [
+  "af_aoede",
+  "af_river",
+  0.8200000000000001,
+  0.99,
+  "en-us"
+ ],
+ "sg_sentry": [
+  "am_puck",
+  "am_echo",
+  0.81,
   0.93,
   "en-us"
  ],
- "bw_rook": [
-  "am_fenrir",
-  "am_michael",
-  0.5800000000000001,
-  1.01,
-  "en-us"
- ],
- "bw_tam": [
-  "am_adam",
-  "am_puck",
-  0.67,
-  1.03,
-  "en-us"
- ],
- "sheriff": [
-  "af_alloy",
-  "af_nicole",
-  0.79,
-  0.9500000000000001,
-  "en-us"
+ "wick": [
+  "bm_lewis",
+  "bm_daniel",
+  0.55,
+  0.9800000000000001,
+  "en-gb"
  ]
 }

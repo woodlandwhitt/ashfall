@@ -759,6 +759,17 @@ Keep every existing quest and line, then deepen them:
    a leaf-litter creek with still pools east of Greenreach and a stone fire ring with white folding chairs.
    **Performance:** character LODs restored (cached), per-part draw distances for Frontier buildings, small props
    unshadowed, upper floors hidden from afar, a lighter cells area. Other main quests are not yet lengthened.
-41. **godot-43:** carried over: the other main quests lengthened toward 30 minutes each, Frontier geometry streamed
-   by area, real road meshes and terrain shape, the old map's towns' props looked over, boars and scuttlers as
-   animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView build retired.
+41. **godot-43:** *Status: shipped as patches (to builds 42, 41 and 40).* **Fixes:** loading your last save after
+   dying (or any load) no longer greets you with "Dustwell. Find Sheriff Voss" wherever you are. **Lists:** one
+   finger-drag scroller for every list in the game (Pip-Boy inventory and tabs, containers, trade, dialogue choices,
+   settings, terminals): the list follows the finger from anywhere on it, buttons included, flings on release, and
+   a drag never fires the button it started on. **The Signal** rewritten as an eight-stage main quest: Wick's
+   stolen trace spool (the Toll King's copper pile, or a blank from the Collapsed Depot, two markers), the
+   overpass terminal, its cut handset line strung on old poles to a lineman's hut and a dead Lamplighter scout,
+   the Lamplighters' sentry Odell (her badge, a good word or lamp oil), and only then Ro. **Performance:** the
+   valley's built places stream (what's within 480 m is built at load, the rest as you come near, and places
+   720 m behind you are taken down), cutting Frontier's load from ~1.5 s to ~0.1-0.4 s on desktop; physics slivers
+   no longer spam errors. Still to do: Keys, Meridian and the later main quests lengthened toward 30 minutes.
+42. **godot-44:** carried over: Keys to Meridian and the later main quests lengthened, real road meshes and terrain
+   shape, the old map's towns' props looked over, boars and scuttlers as animated models, a stutter profile on the
+   phone itself, the Spire's other floors, and the WebView build retired.

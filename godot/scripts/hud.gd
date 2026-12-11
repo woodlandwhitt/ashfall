@@ -52,6 +52,7 @@ const PANEL := Color(0.07, 0.055, 0.04, 0.82)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(DragScroll.new())
 	font = ThemeDB.fallback_font
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
