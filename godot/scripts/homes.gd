@@ -67,7 +67,7 @@ const FURN_ORDER := ["rug", "table", "seat", "shelf", "wall", "light", "keepsake
 # what a companion living with you brings home, a day at a time
 const FINDS := {
 	"jory": [["stew", 1, "a pot of stew"], ["stimpak", 1, "a stimpak"], ["purified_water", 2, "two bottles of water"]],
-	"sable": [["caps", 30, "a purse of caps"], ["bobby_pin", 3, "a few bobby pins"], ["circuit", 1, "a circuit board"]],
+	"sable": [["caps", 30, "a purse of chits"], ["bobby_pin", 3, "a few bobby pins"], ["circuit", 1, "a circuit board"]],
 	"renn2": [["ammo_9", 18, "a box of 9mm"], ["ammo_44", 8, ".44 rounds"], ["scrap_metal", 2, "scrap metal"]],
 	"biscuit": [["boar_hide", 1, "a boar hide"], ["scrap_metal", 1, "a chewed bit of metal"], ["vulture_quill", 2, "vulture quills"]],
 }
@@ -208,7 +208,7 @@ static func buy(id: String) -> bool:
 		Game.msg(String(q.why))
 		return false
 	if Game.caps < int(q.price):
-		Game.msg("You need %d caps for %s." % [int(q.price), String(HOMES[id].n)])
+		Game.msg("You need %d chits for %s." % [int(q.price), String(HOMES[id].n)])
 		return false
 	Game.caps -= int(q.price)
 	S().owned[id] = {"day": Game.day, "last": Game.day, "up": {}, "furn": {"light": "Lantern_01"}, "res": []}
@@ -227,7 +227,7 @@ static func buy_up(id: String, k: String) -> bool:
 		return false
 	var c := up_cost(id, k)
 	if Game.caps < c:
-		Game.msg("You need %d caps for that." % c)
+		Game.msg("You need %d chits for that." % c)
 		return false
 	Game.caps -= c
 	H(id)["up"][k] = true
@@ -247,7 +247,7 @@ static func furnish(id: String, slot: String, opt: int) -> bool:
 		return false
 	var c := furn_cost(id, int(o[2]))
 	if Game.caps < c:
-		Game.msg("You need %d caps for that." % c)
+		Game.msg("You need %d chits for that." % c)
 		return false
 	Game.caps -= c
 	H(id)["furn"][slot] = String(o[1])
@@ -487,7 +487,7 @@ static func use(o: Dictionary) -> void:
 			if q.refused:
 				Game.msg("FOR SALE: %s. %s" % [String(h.n), String(q.why)])
 			else:
-				Game.msg("FOR SALE: %s, %s. Enquire with %s. Asking %d caps; to you, %d." % [String(h.n), String(h.town), String(h.seller), int(h.price), int(q.price)])
+				Game.msg("FOR SALE: %s, %s. Enquire with %s. Asking %d chits; to you, %d." % [String(h.n), String(h.town), String(h.seller), int(h.price), int(q.price)])
 		"ledger":
 			Game.main.hud.screens.open_home(id)
 		"bed":

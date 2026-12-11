@@ -103,9 +103,9 @@ export const DIALOGUE = {
         {t: 'What do you scavenge out here?', go: 'work'},
         {t: 'I\'ll leave you to it.'}]},
     work: {say: 'Copper, mostly. Wire out of the old poles, fittings out of the drains. The tanker\'s got a good pump on it but you\'d glow for a week getting it off. We\'re not that hungry yet.', opts: [{t: 'Back to the tanker.', go: 'hub'}]},
-    price: {say: 'That\'s a question somebody\'d pay for an answer to. Fifty caps.',
+    price: {say: 'That\'s a question somebody\'d pay for an answer to. Fifty chits.',
       opts: [
-        {t: '[50 caps] Fine.', if: G => G.P.caps >= 50, go: 'told', act: G => { G.addCaps(-50); G.give('bw_manifest', 1); G.setFlag('bw_rook_told', 1); }},
+        {t: '[50 chits] Fine.', if: G => G.P.caps >= 50, go: 'told', act: G => { G.addCaps(-50); G.give('bw_manifest', 1); G.setFlag('bw_rook_told', 1); }},
         {t: '[Charm] The poison in that tanker is in your water too, Rook. In Tam\'s.', if: G => G.stat('charm') >= 5, go: 'told', act: G => { G.give('bw_manifest', 1); G.setFlag('bw_rook_told', 1); G.addXp(30); }},
         {t: '[Might] Tell me, or I take it out of you.', if: G => G.stat('might') >= 6, go: 'told', act: G => { G.give('bw_manifest', 1); G.setFlag('bw_rook_told', 1); G.karma(-4, 'Threatened a scavenger'); }},
         {t: 'Too rich for me. I\'ll look for myself.'}]},

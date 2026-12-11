@@ -780,6 +780,16 @@ Keep every existing quest and line, then deepen them:
    growing back over most of a day; the Seed Exchange sells seed. **Keys to Meridian** rewritten as five stages:
    the card (Ro or Halloran, two markers), the core door refuses it, the gatehouse shift log, Supervisor Hale's
    house in the new Meridian Staff Housing, and the code written onto the card by Wick or Ro (two markers).
-43. **godot-45:** carried over: Meridian Core and the later main quests lengthened, real road meshes and terrain
-   shape, the old map's towns' props looked over, boars and scuttlers as animated models, a stutter profile on the
-   phone itself, the Spire's other floors, and the WebView build retired.
+43. **godot-45:** *Status: shipped as patches (to builds 44, 43 and 42).* **Chits:** the valley's money is chits
+   everywhere now (the HUD, the Pip-Boy, prices, rewards, homes, and the few lines of dialogue that said caps; bottle
+   caps as things are still bottle caps). **Haven 12's front door** rebuilt the Authority's way, Haven 7's sister:
+   a concrete headwall with retaining wings set into an earth berm raised over the shelter, the round opening in a
+   hazard-striped ring, the ribbed tunnel and the inner door, the cog door with its painted 12 rolled aside on its
+   rail, an apron with floodlights, ventilation stacks on the berm; the old flat box and its solids gone; inside is
+   still its own loaded place. **Greenreach:** painted signs and no neon (the Root Hall is a kitchen and meeting
+   house with long tables, as Juniper says, not a bar), a west pump at the Pump House she sells, a weeded yard.
+   **Meridian Core** seven stages: door, brute, regulator, then the dry coolant loop (two auxiliary pumps in sheds
+   at the yard's corners, two markers) and Abbott's shift log before the choice.
+44. **godot-46:** carried over: the endings' paths (after the core) lengthened, real road meshes and terrain shape,
+   the old map's towns' props looked over, boars and scuttlers as animated models, a stutter profile on the phone
+   itself, the Spire's other floors, and the WebView build retired.

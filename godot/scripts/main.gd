@@ -159,6 +159,9 @@ func _ready() -> void:
 		var woods := Woods.new()
 		add_child(woods)
 		woods.build()
+		var hdoor := HavenDoor.new()
+		add_child(hdoor)
+		hdoor.build()
 		reactor = Reactor.new(self)
 		add_child(reactor)
 		silo = Silo9.new(self)
@@ -1384,6 +1387,8 @@ func _test_hooks() -> void:
 		await _b43_test()
 	if args.has("b44test"):
 		await _b44_test()
+	if args.has("b45test"):
+		await _b45_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -6129,7 +6134,7 @@ func broadcast(k: String) -> void:
 const DJ2 := ["That was a song. This is me. Between us we've got a radio station.",
 	"Saltreach reports the salt is salty. More at eleven.",
 	"Somebody at Tin Row is selling 'genuine pre-war water'. It's water. It's from a puddle. It's not pre-war.",
-	"Kess's people are hiring again. They pay in caps and bruises. Mostly bruises.",
+	"Kess's people are hiring again. They pay in chits and bruises. Mostly bruises.",
 	"Lost: one goat, answers to Mayor. If found, do not elect.",
 	"If the wind's from the reactor, close the shutters. If the wind's from the gulch, close them twice.",
 	"To the Lamplighters out east: we see your lanterns. We'd see them better if you'd come down and buy a round.",
@@ -8975,6 +8980,100 @@ func _b39_test() -> void:
 
 # ---------------------------------------------------------------- build 40
 # build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
+func _b45_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- one currency, one name: chits
+	hud.refresh()
+	await _wait(5)
+	var hud_txt := String(hud.stat_l.text)
+	var stray := 0
+	var rx := RegEx.create_from_string("(?i)(\\d+|fifty|forty) caps\\b|caps\\)|\\[\\d+ caps\\]|me caps|: caps,")
+	for f in ["res://data/story.json", "res://data/logic.json"]:
+		stray += rx.search_all(FileAccess.get_file_as_string(f)).size()
+	out.append("currency: HUD '%s'; 'N caps' left in the dialogue %d%s" % [hud_txt.get_slice("\n", 0), stray, "" if hud_txt.contains("CHITS") and not hud_txt.contains("CAPS") and stray == 0 else " (fail)"])
+	# ---- Haven 12's front door: the old box gone, the berm up behind the headwall, the apron level, the door's point
+	var old := 0
+	for s in Game.region.solids:
+		if float(s[0]) >= -17.5 and float(s[1]) <= 17.5 and float(s[2]) >= 231.0 and float(s[3]) <= 253.0 and float(s[5]) > 6.0:
+			old += 1
+	var hd := get_node_or_null("HavenDoor")
+	var behind := Game.height(0.0, 246.0)
+	var apron := Game.height(3.0, 228.0)
+	var hp = null
+	for p in Game.region.points:
+		if String(p.id) == "haven":
+			hp = p
+	await _tp(3.0, 222.0)
+	await _wait(40)
+	var rq := PhysicsRayQueryParameters3D.create(Vector3(-6.0, apron + 2.0, 222.0), Vector3(-6.0, apron + 2.0, 250.0))
+	rq.exclude = [player.get_rid()]
+	var face := get_world_3d().direct_space_state.intersect_ray(rq)
+	var face_z: float = float(face.position.z) if face else -1.0
+	var hv_ok: bool = old == 0 and hd != null and behind > apron + 7.0 and absf(apron - HavenDoor.BASE_Y) < 0.4 and hp != null and absf(float(hp.x) - HavenDoor.OPEN_X) < 0.01 and face_z > 231.0 and face_z < 235.0
+	out.append("haven 12 door: old box solids %d, portal built %s, berm %.1f m over the apron (%.2f), the cog door / headwall met at z %.1f, the door's point at x %s%s" % [old, str(hd != null), behind - apron, apron, face_z, str(hp.x) if hp else "-", "" if hv_ok else " (fail)"])
+	# ---- Greenreach: painted signs, the Root Hall a commons, the Pump House by its west pump, a weeded yard
+	var painted := 0
+	var commons := false
+	var home_at := Vector2.ZERO
+	var pumps: Array = []
+	for d in Frontier.layout():
+		if absf(float(d.x) - 1240.0) < 50.0 and absf(float(d.z) + 90.0) < 40.0:
+			if String(d.get("sign_style", "")) == "painted":
+				painted += 1
+			if String(d.get("role", "")) == "commons":
+				commons = true
+			if String(d.get("home", "")) == "greenreach":
+				home_at = Vector2(float(d.x), float(d.z))
+			if String(d.k) == "pump" or String(d.k) == "handpump":
+				pumps.append(Vector2(float(d.x), float(d.z)))
+	var west_pump: bool = pumps.any(func(p): return (p as Vector2).distance_to(home_at) < 9.0)
+	var gr_ok: bool = painted >= 3 and commons and west_pump and Frontier.tidy(1240.0, -90.0)
+	out.append("greenreach: painted signs %d, Root Hall a commons %s, a pump by the Pump House %s, the yard weeded %s%s" % [painted, str(commons), str(west_pump), str(Frontier.tidy(1240.0, -90.0)), "" if gr_ok else " (fail)"])
+	# ---- Meridian Core at length: door, brute, regulator, the dry loop, two pumps, Abbott's log, the choice
+	Game.complete("keys")
+	if not Game.known("meridian"):
+		Game.start("meridian")
+	Game.flags["track"] = "meridian"
+	Game.flags["doorOpen"] = true
+	Game.killed["brute"] = 1
+	Game.give("regulator", 1)
+	for i in 4:
+		Game.check_quests()
+	var m3 := Game.stage("meridian")
+	var mk := Game.quest_targets().size()
+	var dry := _dlg("core", ["Step away."])
+	var dry_node := dry.get_slice(" ", 2) if dry.contains("ok") else dry
+	Game.flags["mc_pumpA"] = 1
+	Game.check_quests()
+	var mk1 := Game.quest_targets().size()
+	Game.flags["mc_pumpB"] = 1
+	for i in 3:
+		Game.check_quests()
+	var m4 := Game.stage("meridian")
+	Game.flags["mc_log"] = 1
+	for i in 3:
+		Game.check_quests()
+	var m5 := Game.stage("meridian")
+	var ch := _dlg("core", ["[INSTALL]"])
+	for i in 3:
+		Game.check_quests()
+	var m6 := Game.stage("meridian")
+	var mc_ok: bool = Game.qdef("meridian").stages.size() == 7 and m3 == 3 and mk == 2 and mk1 == 1 and dry.contains("mc_dry") and m4 == 4 and m5 == 5 and m6 == 6 and String(Game.flags.get("coreChoice", "")) == "repair"
+	out.append("meridian core: %d stages; with the regulator at %d (pump markers %d, then %d); the terminal on a dry loop: %s; pumps %d, log %d, chosen %d (%s)%s" % [
+		Game.qdef("meridian").stages.size(), m3, mk, mk1, dry.substr(0, 40), m4, m5, m6, str(Game.flags.get("coreChoice", "-")), "" if mc_ok else " (fail) " + ch])
+	for l in out:
+		print("B45TEST ", l)
+	get_tree().quit()
+
 func _b44_test() -> void:
 	var out: Array = []
 	Game.booted = true

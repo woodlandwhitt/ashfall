@@ -67,7 +67,7 @@ const sale = (home) => ({
   price: {say: fn(`G => G.homeRefused('${home}') ? "I'm sorry. The town won't have it. Not to you, not after what you've done here."
       : 'For you: ' + G.homeQuote('${home}') + ". That's the house as it stands: a roof, four walls, a cot and a footlocker. Make it what you like after."`),
     opts: [
-      T(fn(`G => "I'll take it. (" + G.homePrice('${home}') + ' caps)'`), 'sold', {if: fn(`G => !G.homeRefused('${home}') && G.caps >= G.homePrice('${home}')`), act: fn(`G => G.buyHome('${home}')`)}),
+      T(fn(`G => "I'll take it. (" + G.homePrice('${home}') + ' chits)'`), 'sold', {if: fn(`G => !G.homeRefused('${home}') && G.caps >= G.homePrice('${home}')`), act: fn(`G => G.buyHome('${home}')`)}),
       T('Could you do any better on the price?', 'haggle', {if: fn(`G => !G.homeRefused('${home}') && !G.flags.haggle_${home} && !G.flags.haggled_${home}`), check: ['charm', 6]}),
       T('Not yet. I\'ll be back.', 'hub')]},
   haggle: {say: 'You\'ve got a way about you, you know that? Fine. I\'ll take a tenth off and tell myself it was my idea.',

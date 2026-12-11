@@ -184,7 +184,7 @@ static func _no_grass(x: float, z: float) -> bool:
 	for r in NO_GRASS:
 		if x > r[0] and x < r[1] and z > r[2] and z < r[3]:
 			return true
-	return Game.area == "world" and (Frontier.floored(x, z) or Woods.leafy(x, z))
+	return Game.area == "world" and (Frontier.floored(x, z) or Woods.leafy(x, z) or Frontier.tidy(x, z))
 
 func _grass(i: int, j: int) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()

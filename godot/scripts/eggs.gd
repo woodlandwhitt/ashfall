@@ -11,7 +11,7 @@ const LIST := [
 	["gnome", 1226.0, -86.6, "a garden gnome",
 		"A garden gnome, not a chip on him, grinning at the end of the world from among the cabbages. You give his hat a rub. You feel lucky.", ["luck", 1]],
 	["stones", -66.0, 52.0, "three stones in a ring",
-		"Three stones set very carefully in a ring, and scratched into the middle one, one number: 42. Under it, someone has left the answer's worth in caps.", ["caps", 42]],
+		"Three stones set very carefully in a ring, and scratched into the middle one, one number: 42. Under it, someone has left the answer's worth in chits.", ["caps", 42]],
 	["radio", 601.0, 101.0, "a battered radio",
 		"You turn the dial. A few bars of an old song through the hiss, then a voice, very far off: '...still out here. Still listening. If you can hear this, keep walking.' Then static.", ["item", "circuit"]],
 	["boots", -126.0, 64.0, "a pair of boots sticking out of the sand",
@@ -86,7 +86,7 @@ static func use(o: Dictionary) -> void:
 			Game.flags["tin_all"] = 1
 			Game.caps += 300
 			Game.stats["aim"] = mini(10, int(Game.stats.get("aim", 5)) + 1)
-			Game.msg("The whole regiment! Fifteen tin soldiers, all present. (+300 caps, +1 Aim)")
+			Game.msg("The whole regiment! Fifteen tin soldiers, all present. (+300 chits, +1 Aim)")
 		return
 	match String(g[0]):
 		"caps":

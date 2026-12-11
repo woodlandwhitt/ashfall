@@ -210,7 +210,7 @@ func homeQuote(id = "") -> String:
 	var bits: Array = []
 	for p in q.parts:
 		bits.append("%s %s%d%%" % [String(p[0]), "-" if float(p[1]) > 0 else "+", int(round(absf(float(p[1])) * 100.0))])
-	return "%d caps (asking %d%s)" % [int(q.price), int(q.base), ("; " + ", ".join(bits)) if not bits.is_empty() else ""]
+	return "%d chits (asking %d%s)" % [int(q.price), int(q.base), ("; " + ", ".join(bits)) if not bits.is_empty() else ""]
 func buyHome(id = "") -> bool: return Homes.buy(_s(id))
 func homeFurnished() -> int: return Homes.furnished_count()
 func homeResidents() -> int: return Homes.residents().size()

@@ -227,6 +227,7 @@ static func layout() -> Array:
 	_bad_water(L)
 	_signal(L)
 	_keys(L)
+	_meridian_core(L)
 	# ---------------------------------------------------------------- build 17
 	# Lantern Row: a trading street east of Saltreach on the Kettle road, lamps on every post. The Lantern is its bar;
 	# behind the bar, the back room nobody admits is there: the Quiet Hands, the valley's thieves' guild
@@ -393,7 +394,7 @@ const LOOSE := ["seat", "bench", "table", "chest", "crates", "log_seat", "genera
 const ROAD_OK := ["lamp", "post", "sign", "lights", "sandbags", "barricade", "antenna"]
 const BUILT := ["shack", "hall", "cabin", "longhouse", "highrise", "garage", "blockhouse"]
 const LOOSE_R := {"seat": 0.45, "bench": 0.8, "chest": 0.55, "campfire": 1.1, "barrel": 0.4, "rack": 0.7, "cage": 1.0, "tarp": 1.6, "garden": 1.6, "tent": 1.8, "stall": 1.4, "washline": 0.4,
-	"strongbox": 0.5, "pump": 0.6}
+	"strongbox": 0.5, "pump": 0.6, "handpump": 0.8, "motorpump": 1.0}
 static var sense_moved := {}
 static var sense_log: Array = []
 static var sense_left := 0
@@ -1169,10 +1170,11 @@ func _sign_board(n: Node3D, d: Dictionary) -> void:
 	if d.k == "hall":
 		y = h + 0.72
 		z = dd * 0.5 + 0.11
-	Signs.board(n, String(d.sign), Vector3(0, y, z), minf(w * 0.8, 4.2), Signs.style_for(role, String(d.sign), sd), sd)
+	# (build 45) a place can say how its sign is made (Greenreach paints its own; nobody there runs neon)
+	Signs.board(n, String(d.sign), Vector3(0, y, z), minf(w * 0.8, 4.2), String(d.get("sign_style", Signs.style_for(role, String(d.sign), sd))), sd)
 	# and a little neon by the door of the places that keep late hours, on the side wall at the front corner
-	var accent := {"bar": "BAR", "snack": "EAT", "shop": "OPEN", "clinic": "+", "casino": "CAPS"}
-	if accent.has(role) and absi(sd) % 4 != 0:
+	var accent := {"bar": "BAR", "snack": "EAT", "shop": "OPEN", "clinic": "+", "casino": "CHITS"}
+	if accent.has(role) and absi(sd) % 4 != 0 and not d.has("sign_style"):
 		var t: String = accent[role]
 		if role == "shop" and absi(sd) % 3 == 0:
 			t = "TRADE"
@@ -1285,6 +1287,36 @@ func _furnish(n: Node3D, d: Dictionary) -> void:
 			bn.rotation.y = PI * 0.5
 			n.add_child(bn)
 			kb.commit(bn)
+		"commons":
+			# (build 45) Greenreach's Root Hall: their kitchen and meeting house. Two long tables with benches, the
+			# stove and the pots at the back, shelves of jars (one of them, labelled in Juniper's hand, full of
+			# scuttler grubs in spirit: look under the floor), a lantern over each table
+			for tz in [-0.9, 1.5]:
+				_put(n, "WoodenTable_01", Vector3(-1.6, fl, tz), 0.0)
+				_put(n, "WoodenTable_01", Vector3(1.6, fl, tz), 0.0)
+				var kb := Kit.new()
+				for s in [-0.75, 0.75]:
+					kb.box("plank_dk", Vector3(0, fl + 0.44, tz + s), Vector3(6.4, 0.06, 0.32), 0)
+					for lx in [-2.8, 0.0, 2.8]:
+						kb.box("plank_dk", Vector3(lx, fl + 0.21, tz + s), Vector3(0.08, 0.42, 0.26), 0)
+				var bn := Node3D.new()
+				n.add_child(bn)
+				kb.commit(bn)
+				_hang(n, "Lantern_01", Vector3(0, 0, tz), d, l)
+			_put(n, "Shelf_01", Vector3(-hw + 1.0, fl, -hd + 0.2), 0.0)
+			_put(n, "Shelf_01", Vector3(-hw + 2.4, fl, -hd + 0.2), 0.0)
+			_put(n, "brass_pot_01", Vector3(hw - 1.4, fl + 0.85, -hd + 0.6), 0.0)
+			_put(n, "WoodenTable_03", Vector3(hw - 1.4, fl, -hd + 0.6), 0.0)
+			_put(n, "jug_01", Vector3(hw - 0.9, fl + _top("WoodenTable_03"), -hd + 0.5), 0.0)
+			_put(n, "wooden_bowl_01", Vector3(-1.6, fl + _top("WoodenTable_01"), -0.9), 0.0)
+			_put(n, "k:q_Barrel", Vector3(hw - 0.5, fl, hd - 0.6), 0.0)
+			var kj := Kit.new()
+			for k in 6:
+				kj.cyl("glass_green" if k != 2 else "glass", Vector3(-hw + 0.7 + k * 0.32, fl + 1.42, -hd + 0.35), 0.1, 0.1, 0.24, 8, 0)
+			kj.cyl("bone", Vector3(-hw + 1.34, fl + 1.48, -hd + 0.35), 0.07, 0.07, 0.1, 8, 0)
+			var jn := Node3D.new()
+			n.add_child(jn)
+			kj.commit(jn)
 		"library":
 			# (build 39) the Stacks: shelves round the walls, a reading table under a lamp, the keeper's desk
 			for i in 3:
@@ -1435,6 +1467,8 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"lamp": _lamp(kit, d)
 		"tripod": _tripod(kit, d)
 		"pump": _pump(kit, d)
+		"handpump": _handpump(kit, d)
+		"motorpump": _motorpump(kit, d)
 		"canopy": _canopy(kit, d)
 		"tarp": _tarp(kit, d)
 		"generator": _generator(kit, d)
@@ -2407,18 +2441,24 @@ static func _greenreach(L: Array) -> void:
 	# three glasshouses in a row, the heart of the place; the Root Hall (their kitchen and meeting house) facing them
 	for i in 3:
 		L.append(R("glasshouse", cx - 18.0 + i * 13.0, cz - 12.0, 0, {"w": 9.0, "d": 14.0, "seed": 40 + i}))
-	L.append(R("hall", cx - 4.0, cz + 14.0, 2, {"w": 12, "d": 9, "role": "bar", "m": "plank", "roof": "tin", "sign": "THE ROOT HALL", "wear": 0.5}))
-	L.append(R("shack", cx + 12.0, cz + 13.0, 2, {"w": 8, "d": 6, "role": "shop", "m": "plank", "roof": "tin", "sign": "SEED EXCHANGE", "wear": 0.5}))
-	L.append(R("shack", cx - 20.0, cz + 13.0, 2, {"w": 7, "d": 6, "role": "clinic", "m": "plank", "roof": "tin_teal", "sign": "HERBALIST", "wear": 0.5}))
+	# (build 45: "more lore accurate... continuity") a growers' commune that paints its own signs, keeps no bar and
+	# runs no neon: the Root Hall is the kitchen and the meeting house, as Juniper says
+	L.append(R("hall", cx - 4.0, cz + 14.0, 2, {"w": 12, "d": 9, "role": "commons", "m": "plank", "roof": "tin", "sign": "THE ROOT HALL", "sign_style": "painted", "wear": 0.5}))
+	L.append(R("shack", cx + 12.0, cz + 13.0, 2, {"w": 8, "d": 6, "role": "shop", "m": "plank", "roof": "tin", "sign": "SEED EXCHANGE", "sign_style": "painted", "wear": 0.5}))
+	L.append(R("shack", cx - 20.0, cz + 13.0, 2, {"w": 7, "d": 6, "role": "clinic", "m": "plank", "roof": "tin_teal", "sign": "HERBALIST", "sign_style": "painted", "wear": 0.5}))
 	L.append(R("cabin", cx + 26.0, cz + 4.0, 3, {"w": 6, "d": 5}))
 	L.append(R("cabin", cx + 26.0, cz - 8.0, 3, {"w": 6, "d": 5}))
 	L.append(R("shack", cx - 33.0, cz + 2.0, 1, {"w": 8, "d": 7, "role": "player_home", "home": "greenreach", "m": "plank", "roof": "tin_red"}))
+	# the cabin Juniper sells is "the Pump House, by the west pump": so there's a west pump, at its door, with its
+	# seed trays the last owner left on a bench outside
+	L.append(R("handpump", cx - 27.5, cz + 7.5, 0))
+	L.append(R("bench", cx - 28.5, cz - 3.5, 0, {"yaw": PI * 0.5}))
 	L.append(R("windmill", cx + 22.0, cz - 26.0, 0))
 	L.append(R("water_tower", cx - 30.0, cz - 22.0, 0))
 	# the yard between: beds and rows outside the glass too, a pump, a fire, tables under strung lights
 	for i in 4:
 		L.append(R("garden", cx - 14.0 + i * 8.0, cz + 2.0, 0, {"w": 5.0, "d": 2.2}))
-	L.append(R("pump", cx + 18.0, cz - 2.0, 0))
+	L.append(R("handpump", cx + 18.0, cz - 2.0, 0))
 	L.append(R("campfire", cx + 2.0, cz + 6.0, 0, {"s": 0.6}))
 	L.append(R("table", cx - 8.0, cz + 7.0, 0, {"yaw": 0.1}))
 	L.append(R("bench", cx - 8.0, cz + 8.6, 0, {"yaw": 0.1}))
@@ -2431,6 +2471,20 @@ static func _greenreach(L: Array) -> void:
 	L.append(R("sign", cx - 44.0, cz + 8.0, 3, {"text": "GREENREACH\nTAKE WHAT YOU NEED\nPLANT WHAT YOU TAKE"}))
 	L.append(R("chest", cx - 23.0, cz + 14.4, 0, {"id": "gr_herbs", "tier": "uncommon", "owned": true}))
 	L.append(R("chest", cx + 9.5, cz + 14.4, 0, {"id": "gr_seeds", "tier": "uncommon", "owned": true, "fixed": [["seeds", 4]]}))
+
+# (build 45) Meridian Core at length: the reactor yard's two auxiliary pump sheds, west and east
+static func _meridian_core(L: Array) -> void:
+	for e in [[-12.0, -244.6, "AUX PUMP A"], [44.0, -245.6, "AUX PUMP B"]]:
+		L.append(R("shack", e[0], e[1], 0, {"w": 4.6, "d": 3.8, "role": "workshop", "m": "tin", "roof": "tin", "sign": e[2], "sign_style": "painted", "wear": 0.9}))
+		L.append(R("motorpump", float(e[0]) + 0.6, float(e[1]) + 0.2, 0))
+
+# (build 45) yards people keep: no tall dry grass between the beds and the doors (Greenreach's growers weed)
+const TIDY := [Rect2(1200.0, -112.0, 72.0, 48.0)]
+static func tidy(x: float, z: float) -> bool:
+	for r in TIDY:
+		if (r as Rect2).has_point(Vector2(x, z)):
+			return true
+	return false
 
 # (build 42) Bad Water, told at length: the dead stock in Sickwater Hollow, the Meridian tanker rolled on its side
 # and leaking into the rocks, Rook's scavenger camp beside it, and Pump House Three out west
@@ -3302,6 +3356,31 @@ static func _pump(kit: Kit, d: Dictionary) -> void:
 	kit.box("dark", Vector3(0, 1.05, 0.23), Vector3(0.3, 0.2, 0.02), 0)
 	kit.pole("dark", Vector3(0.28, 1.1, 0.1), Vector3(0.55, 0.3, 0.4), 0.02)
 	kit.box("metal", Vector3(0.55, 0.3, 0.4), Vector3(0.08, 0.2, 0.08), 0)
+
+# (build 45) a water hand pump on its well: Greenreach draws water, not fuel. Cast-iron body, spout, the long handle,
+# a bucket under the spout and a puddle round it
+static func _handpump(kit: Kit, d: Dictionary) -> void:
+	kit.box("concrete", Vector3(0, 0.12, 0), Vector3(1.4, 0.24, 1.4), 1)
+	kit.cyl("metal_dk", Vector3(0, 0.24, 0), 0.14, 0.12, 1.1, 10, 1)
+	kit.cyl("metal_dk", Vector3(0, 1.3, 0), 0.17, 0.17, 0.22, 10, 0)
+	kit.pole("metal_dk", Vector3(0, 1.0, 0.1), Vector3(0, 0.92, 0.42), 0.05)
+	kit.pole("metal_dk", Vector3(0, 1.45, -0.05), Vector3(0, 1.75, -0.75), 0.035)
+	kit.cyl("plank_dk", Vector3(0, 0.24, 0.5), 0.16, 0.18, 0.3, 10, 0)
+	kit.box("dark", Vector3(0.05, 0.245, 0.35), Vector3(0.9, 0.01, 0.6), 0)
+
+# (build 45) an electric coolant pump: the motor, its coupling and the pump casing on a skid, pipes into the floor
+static func _motorpump(kit: Kit, d: Dictionary) -> void:
+	kit.box("metal_dk", Vector3(0, 0.08, 0), Vector3(1.8, 0.16, 0.8), 1)
+	kit.cyl("steel_blue", Vector3(-0.35, 0.5, 0), 0.3, 0.3, 0.8, 14, 0, Basis(Vector3.BACK, PI * 0.5))
+	for k in 6:
+		kit.box("steel_blue", Vector3(-0.35 - 0.4 + k * 0.16, 0.5, 0), Vector3(0.04, 0.68, 0.68), 0)
+	kit.cyl("metal", Vector3(0.25, 0.5, 0), 0.1, 0.1, 0.3, 10, 0, Basis(Vector3.BACK, PI * 0.5))
+	kit.cyl("ochre", Vector3(0.6, 0.5, 0), 0.32, 0.32, 0.3, 14, 0, Basis(Vector3.BACK, PI * 0.5))
+	kit.pole("metal_dk", Vector3(0.6, 0.85, 0), Vector3(0.6, 1.4, 0), 0.08)
+	kit.pole("metal_dk", Vector3(0.6, 1.4, 0), Vector3(0.6, 1.4, -1.2), 0.08)
+	kit.pole("metal_dk", Vector3(0.9, 0.5, 0), Vector3(1.2, 0.5, 0), 0.08)
+	kit.pole("metal_dk", Vector3(1.2, 0.5, 0), Vector3(1.2, -0.2, 0), 0.08)
+	kit.box("dark", Vector3(-0.35, 0.86, 0.2), Vector3(0.2, 0.14, 0.02), 0)
 
 static func _canopy(kit: Kit, d: Dictionary) -> void:
 	var w := float(d.get("w", 12.0))

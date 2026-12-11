@@ -71,7 +71,7 @@ export const DIALOGUE = {
           act: G => { G.take('sg_badge', 1); G.setFlag('sg_passed', 1); G.addXp(60); G.karma(3, 'Brought a dead Lamplighter\'s badge home'); }},
         {t: '[Charm] I read R.\'s message on the overpass terminal. She asked people to come and see a light.', if: G => G.stat('charm') >= 6 && !!G.flags.read_overpass, go: 'pass',
           act: G => { G.setFlag('sg_passed', 1); G.addXp(40); }},
-        {t: '[40 caps] For the lamp oil.', if: G => G.P.caps >= 40, go: 'pass', act: G => { G.addCaps(-40); G.setFlag('sg_passed', 1); }},
+        {t: '[40 chits] For the lamp oil.', if: G => G.P.caps >= 40, go: 'pass', act: G => { G.addCaps(-40); G.setFlag('sg_passed', 1); }},
         {t: 'Who are you people?', go: 'who'},
         {t: 'I\'ll go.'}]},
     who: {say: 'Lamplighters. We keep the lamps and the manuals. We don\'t keep visitors. Last ones who came up this road wanted the chapel\'s copper, and the chapel\'s bulb, and us gone.', opts: [{t: 'Back.', go: 'hub'}]},

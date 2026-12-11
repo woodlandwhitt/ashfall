@@ -472,7 +472,7 @@ func refresh() -> void:
 	weapon_l.offset_bottom = weapon_l.offset_top + 26.0
 	weapon_l.text = Game.iname(Game.weapon)
 	var stims := int(Game.inv.get("stimpak", 0))
-	stat_l.text = "LVL %d   XP %d/%d   CAPS %d" % [Game.level, Game.xp, Game.xp_need(), Game.caps] + ("\nSTIMS " + str(stims) if stims > 0 else "\n") + ("   RAD " + str(int(Game.rad)) if Game.rad >= 1.0 else "")
+	stat_l.text = "LVL %d   XP %d/%d   CHITS %d" % [Game.level, Game.xp, Game.xp_need(), Game.caps] + ("\nSTIMS " + str(stims) if stims > 0 else "\n") + ("   RAD " + str(int(Game.rad)) if Game.rad >= 1.0 else "")
 	var o := Game.current_objective()
 	quest_l.text = (String(o.title).to_upper() + "\n" + String(o.text)) if not o.is_empty() else ""
 

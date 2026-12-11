@@ -257,7 +257,7 @@ func _render_home() -> void:
 	var top := _row()
 	var t := _label(top, String(h.n).to_upper() + "  ·  " + String(h.town).to_upper(), 24)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(top, "%d caps" % Game.caps, 20, DIM)
+	_label(top, "%d chits" % Game.caps, 20, DIM)
 	_button(top, "X", close, 60)
 	var fac := String(h.fac)
 	var cut := Homes.faction_cut(fac)
@@ -284,7 +284,7 @@ func _render_home() -> void:
 					_label(row, "DONE", 20, DIM)
 				else:
 					var c := Homes.up_cost(id, k)
-					_button(row, "%d caps" % c, func(): Homes.buy_up(id, k); _render_home(), 150, Game.caps >= c)
+					_button(row, "%d chits" % c, func(): Homes.buy_up(id, k); _render_home(), 150, Game.caps >= c)
 		"furn":
 			for s in Homes.FURN_ORDER:
 				var f: Dictionary = Homes.FURNISH[s]

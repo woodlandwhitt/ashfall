@@ -698,6 +698,7 @@ func _world_erase() -> void:
 	_world_erased = true
 	if not ERASE.has("world"):
 		ERASE["world"] = []
+	ERASE["world"].append(HavenDoor.OLD_BOX)
 	var w0 = _json("res://data/world.json")
 	for p in (w0.get("pickups", []) if w0 is Dictionary else []):
 		if String(p.get("item", "")) == "glow_fungus" and p.has("y"):
@@ -747,6 +748,8 @@ func load_area(a: String) -> void:
 	z0 = float(region.region.z0)
 	if area == "world":
 		Woods.carve(self)
+		HavenDoor.carve(self)
+		HavenDoor.clear_old(self)
 	W = _json(dir() + "world.json") if FileAccess.file_exists(dir() + "world.json") else {}
 	if area == "world" and not STORY.is_empty():
 		if not W.has("points"):

@@ -183,11 +183,11 @@ func _cheats() -> void:
 		_btn(g, "x" + str(s), func(): Game.dev.speed = s, is_equal_approx(float(Game.dev.speed), s))
 
 func _player() -> void:
-	var g := _row("Player", "Level %d, %d caps, %d stat points, %d perk points" % [Game.level, Game.caps, Game.points, Game.perk_pts])
+	var g := _row("Player", "Level %d, %d chits, %d stat points, %d perk points" % [Game.level, Game.caps, Game.points, Game.perk_pts])
 	_btn(g, "HEAL", func(): run("heal"))
 	_btn(g, "+1 LEVEL", func(): run("level %d" % (Game.level + 1)))
 	_btn(g, "+5 LEVELS", func(): run("level %d" % (Game.level + 5)))
-	_btn(g, "+500 CAPS", func(): run("caps 500"))
+	_btn(g, "+500 CHITS", func(): run("caps 500"))
 	_btn(g, "+1000 XP", func(): run("xp 1000"))
 	_btn(g, "ALL PERKS", func(): run("perk all"))
 	_btn(g, "MAX STATS", func(): run("set all 10"))
@@ -652,7 +652,7 @@ func run(line: String) -> String:
 		"caps", "chits":
 			Game.caps = maxi(0, Game.caps + int(arg.call(1, "0")))
 			Game.stats_changed.emit()
-			return "%d caps" % Game.caps
+			return "%d chits" % Game.caps
 		"xp":
 			Game.add_xp(int(arg.call(1, "100")))
 			return "level %d" % Game.level

@@ -208,7 +208,7 @@ func show_tab(t: String) -> void:
 		"SYSTEM": _system()
 
 func _refresh_header() -> void:
-	header.text = "%s   LVL %d   CAPS %d   DAY %d  %s" % [Game.player_name.to_upper(), Game.level, Game.caps, Game.day, _clock()]
+	header.text = "%s   LVL %d   CHITS %d   DAY %d  %s" % [Game.player_name.to_upper(), Game.level, Game.caps, Game.day, _clock()]
 	for c in header_bars.get_children():
 		c.queue_free()
 	for b in [["HP", Game.hp, Game.hp_max, GREEN], ["AP", Game.ap, Game.ap_max, Color(0.5, 0.9, 1.0)], ["XP", Game.xp, Game.xp_need(), AMBERC]]:
@@ -546,7 +546,7 @@ func _general() -> void:
 	_row(L, "Terminal entries read", "%d / %d" % [reads, Game.DB.lore.size()])
 	_row(L, "Broadcasts heard", str(Game.flags.get("heard", []).size()))
 	_row(L, "Trips through the floor", str(int(Game.flags.get("kholes", 0))))
-	_row(L, "Caps", str(Game.caps))
+	_row(L, "Chits", str(Game.caps))
 	_title(R, "Kills")
 	var total := 0
 	var ks: Array = Game.kills.keys()
@@ -667,7 +667,7 @@ func _item_card(R: VBoxContainer, id: String) -> void:
 				for st in D.stats:
 					_row(R, String(Game.DB.statinfo.get(st, [st])[0]), "%+d" % int(D.stats[st]))
 	_row(R, "Weight", "%s lbs" % str(it.get("w", 0)))
-	_row(R, "Value", "%s caps" % str(it.get("v", 0)))
+	_row(R, "Value", "%s chits" % str(it.get("v", 0)))
 	if Game.count(id) > 1:
 		_row(R, "Carried", str(Game.count(id)))
 	var row := HBoxContainer.new()
@@ -788,7 +788,7 @@ func _quests() -> void:
 		if rw.has("xp"):
 			parts.append("%s XP" % str(rw.xp))
 		if rw.has("caps"):
-			parts.append("%s caps" % str(rw.caps))
+			parts.append("%s chits" % str(rw.caps))
 		for k in rw:
 			if not k in ["xp", "caps", "karma"] and Game.DB.items.has(k):
 				parts.append(Game.iname(k))

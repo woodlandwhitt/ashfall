@@ -40,10 +40,10 @@ const sale = (home) => ({
   price: {say: fn(`G => G.homeRefused('${home}') ? "No. The town won't have you under one of its roofs. I'm sorry."
       : 'For you: ' + G.homeQuote('${home}') + ". As it stands: the roof, the walls, the stove, a cot and Abe's footlocker. Abe would want it lived in."`),
     opts: [
-      T(fn(`G => "I'll take it. (" + G.homePrice('${home}') + ' caps)'`), 'sold', {if: fn(`G => !G.homeRefused('${home}') && G.caps >= G.homePrice('${home}')`), act: fn(`G => G.buyHome('${home}')`)}),
+      T(fn(`G => "I'll take it. (" + G.homePrice('${home}') + ' chits)'`), 'sold', {if: fn(`G => !G.homeRefused('${home}') && G.caps >= G.homePrice('${home}')`), act: fn(`G => G.buyHome('${home}')`)}),
       T('Could you do any better on the price?', 'haggle', {if: fn(`G => !G.homeRefused('${home}') && !G.flags.haggle_${home} && !G.flags.haggled_${home}`), check: ['charm', 6]}),
       T('Not yet. I\'ll be back.', 'hub')]},
-  haggle: {say: 'Hm. You talk like a man selling coffins. All right. A tenth off, and not a cap more.',
+  haggle: {say: 'Hm. You talk like a man selling coffins. All right. A tenth off, and not a chit more.',
     opts: [T('Thank you.', 'price', {act: fn(`G => G.setFlag('haggle_${home}', 1)`)})]},
   sold: {say: 'Then here\'s the key. The ledger by the door lists who in town will fit the place out. Mind the third step; it\'s soft.',
     opts: [T('Thank you, Ezra.', 'hub', {act: G => G.give('house_key', 1)})]},

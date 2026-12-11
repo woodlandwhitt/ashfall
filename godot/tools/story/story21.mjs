@@ -45,7 +45,7 @@ export const DIALOGUE = {
     hub: {say: G => G.questDone('toll_road') ? 'Road\'s open, and the salt\'s moving. Every hauler on the Kettle road owes you a drink. I\'m collecting them for you.'
         : G.questActive('toll_road') && G.allDead('ws', 4) ? 'No smoke over Wayside this morning. That you?'
         : G.questActive('toll_road') ? 'Wayside\'s that way, up the highway. Four of them, last I counted, and one with a long rifle up on the service shed.'
-        : 'Don\'t mind the truck. She\'s dry. Every drop of fuel between here and the Kettle road is sitting in Wayside 9\'s tanks, and the fellas sitting on it want fifty caps a wheel.',
+        : 'Don\'t mind the truck. She\'s dry. Every drop of fuel between here and the Kettle road is sitting in Wayside 9\'s tanks, and the fellas sitting on it want fifty chits a wheel.',
       opts: [
         T('Who runs Wayside 9?', 'who', {if: G => !G.questKnown('toll_road')}),
         T('It\'s done. Wayside\'s clear.', 'done', {if: G => G.questActive('toll_road') && G.allDead('ws', 4)}),

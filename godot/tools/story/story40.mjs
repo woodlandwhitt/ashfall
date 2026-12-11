@@ -96,7 +96,7 @@ const sale = (home, keeper, blurb, done) => ({
   price: {say: fn(`G => G.homeRefused('${home}') ? "Not to you. Not this year."
       : 'For you: ' + G.homeQuote('${home}') + ". ${blurb}"`),
     opts: [
-      T(fn(`G => "I'll take it. (" + G.homePrice('${home}') + ' caps)'`), 'sold', {if: fn(`G => !G.homeRefused('${home}') && G.caps >= G.homePrice('${home}')`), act: fn(`G => G.buyHome('${home}')`)}),
+      T(fn(`G => "I'll take it. (" + G.homePrice('${home}') + ' chits)'`), 'sold', {if: fn(`G => !G.homeRefused('${home}') && G.caps >= G.homePrice('${home}')`), act: fn(`G => G.buyHome('${home}')`)}),
       T('Not yet.', 'hub')]},
   sold: {say: done,
     opts: [T('Thank you, ' + keeper + '.', 'hub', {act: G => G.give('house_key', 1)})]},
@@ -118,7 +118,7 @@ export const DIALOGUE = {
       opts: [T('Back to it.', 'hub')]},
     prob: {say: 'Four runners gone in the wash since the thaw. The two that came back say they heard singing first. The Rust Choir: cutters. They sing while they take a car apart, and they don\'t much care if there\'s still someone in it. They took my cutting torch, too, which is personal.',
       opts: [T('I\'ll deal with them.', 'hub', {act: G => G.start('rust_choir')}), T('Not my fight.', 'hub')]},
-    done: {say: 'Venn too? Ha! You beautiful lunatic. Here: caps, and the town owes you. And the Teal House on the south row is yours for less, if you want a roof that only leaks in one place.',
+    done: {say: 'Venn too? Ha! You beautiful lunatic. Here: chits, and the town owes you. And the Teal House on the south row is yours for less, if you want a roof that only leaks in one place.',
       opts: [T('Glad to help.', 'hub', {act: G => { G.take('cutting_torch', 1); G.complete('rust_choir'); G.give('sj_tag', 1); }})]},
   }, sale('scrapjaw', 'Magda', 'The Teal House: tin walls, a stove that works, a bed, and the neighbours are only loud when they\'re selling.', 'Key. Teal door, south row. If the lock sticks, kick low.'))},
   sj_ollie: {name: 'Ollie Gearwhistle', nodes: {
@@ -168,7 +168,7 @@ export const DIALOGUE = {
       opts: [T('Glad to help.', 'hub', {act: G => { G.take('blight_sample', 1); G.complete('blight_roots'); G.give('med_herbs', 4); }})]},
   }},
   gr_mott: {name: 'Mott Farrow', nodes: {
-    hub: {say: 'Seed Exchange. Bring me seeds I haven\'t got and I\'ll trade you food for a week. Bring me caps and I\'ll trade you food for a week. I\'m easy.',
+    hub: {say: 'Seed Exchange. Bring me seeds I haven\'t got and I\'ll trade you food for a week. Bring me chits and I\'ll trade you food for a week. I\'m easy.',
       opts: [T('Let\'s trade.', null, {act: G => G.openTrade('gr_mott')}), T('Goodbye.')]},
   }},
   gr_hob: {name: 'Hob Ellery', nodes: {
