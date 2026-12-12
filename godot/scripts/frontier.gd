@@ -15,7 +15,7 @@ const SITES := {"stillwater": [-60.0, -748.0, 52.0], "old_meridian": [420.0, -76
 	"mercy_falls": [1120.0, 300.0, 64.0], "drivein": [690.0, 232.0, 38.0],
 	"scrapjaw": [710.0, -650.0, 46.0], "greenreach": [1240.0, -90.0, 44.0], "rust_choir": [735.0, -738.0, 16.0],
 	"lantern_row": [604.0, 120.0, 54.0], "starfall": [676.0, -418.0, 40.0], "havens_door": [0.0, 205.0, 18.0], "haven7": [-360.0, 405.0, 20.0],
-	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0], "hollowmouth": [1150.0, 130.0, 13.0], "assize": [1108.0, 162.0, 8.5]}
+	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0], "hollowmouth": [1150.0, 130.0, 13.0], "assize": [1108.0, 162.0, 8.5], "cotter": [1128.0, 190.0, 8.0]}
 
 # build 17: ground levelled under a site before the terrain is built (x, z, inner radius flat, outer radius blended)
 const FLAT := [[684.0, -424.0, 17.0, 32.0], [652.0, -397.0, 6.0, 12.0], [604.0, 120.0, 30.0, 46.0],
@@ -54,7 +54,7 @@ static var _rooms: Array = []
 static func indoors(x: float, z: float) -> bool:
 	if _rooms.is_empty():
 		for d in layout():
-			if String(d.k) in ["shack", "hall", "cabin", "longhouse"]:
+			if String(d.k) in ["shack", "hall", "cabin", "longhouse", "townhouse"]:
 				_rooms.append([float(d.x), float(d.z), int(d.r), float(d.get("w", 6)) * 0.5 - 0.1, float(d.get("d", 5)) * 0.5 - 0.1])
 		if _rooms.is_empty():
 			_rooms.append([INF, INF, 0, 0.0, 0.0])
@@ -70,7 +70,7 @@ static func indoors(x: float, z: float) -> bool:
 
 # (build 42: grass came up through floors: the glasshouses' concrete, homes' boards) any building with a floor of
 # its own, where no grass grows
-const FLOORED := ["shack", "hall", "cabin", "longhouse", "glasshouse", "garage", "blockhouse", "outhouse", "tipi", "silo", "reactor_hall", "stall", "pumphouse", "garden", "substation"]
+const FLOORED := ["shack", "hall", "cabin", "longhouse", "glasshouse", "garage", "blockhouse", "outhouse", "tipi", "silo", "reactor_hall", "stall", "pumphouse", "garden", "substation", "townhouse"]
 static var _floors := {}
 static var _floors_made := false
 static func floored(x: float, z: float) -> bool:
@@ -85,6 +85,10 @@ static func floored(x: float, z: float) -> bool:
 						_bld.get_or_add(Vector2i(gx, gz), []).append(eb)
 			if String(d.k) in FLOORED:
 				var e := [float(d.x), float(d.z), int(d.get("r", 0)), float(d.get("w", 6)) * 0.5 + 0.2, float(d.get("d", 5)) * 0.5 + 0.2]
+				# (build 51) the Calloway house's porch, its steps too
+				if String(d.k) == "townhouse":
+					var po := Basis(Vector3.UP, int(d.get("r", 0)) * PI * 0.5) * Vector3(0, 0, 1.75)
+					e = [float(d.x) + po.x, float(d.z) + po.z, int(d.get("r", 0)), float(d.w) * 0.5 + 0.4, float(d.d) * 0.5 + 1.95]
 				var rr := maxf(e[3], e[4]) + 1.0
 				for gx in range(floori((e[0] - rr) / 16.0), floori((e[0] + rr) / 16.0) + 1):
 					for gz in range(floori((e[1] - rr) / 16.0), floori((e[1] + rr) / 16.0) + 1):
@@ -560,6 +564,8 @@ static func _north(L: Array) -> void:
 	# build 27: Abe Corran's plank house on the west side of Dustwell, its door to the town; and what the Jackals left of
 	# Abe in the gully west of town
 	L.append(R("shack", -126, 86, 1, {"w": 8, "d": 7, "role": "player_home", "home": "dustwell", "m": "plank", "roof": "tin"}))
+	# (build 51) the Calloway house, standing again where its brick ruin was, its porch to the square
+	_calloway(L)
 	L.append(R("remains", -177.0, 130.0, 0, {"seed": 27}))
 	L.append(R("snag", -180.5, 127.0, 0))
 	# build 29: the Drowners' camp on the reservoir's north shore (Teo Lind in the cage), and the pilgrims' hollow
@@ -697,6 +703,19 @@ static func prepare() -> void:
 				Game.W.get_or_add("chests", []).append(c)
 			"bench":
 				Game.W.get_or_add("benches", []).append({"x": float(d.x), "z": float(d.z), "y": Game.height(d.x, d.z)})
+			"cotter":
+				var cb := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
+				for pt in [["hm_journal", COTTER_DESK + Vector3(0, 0, 0.5)], ["hm_cellar", COTTER_HATCH + Vector3(0, 0, -0.9)]]:
+					var lo: Vector3 = cb * (pt[1] as Vector3)
+					Game.W.get_or_add("points", []).append({"id": pt[0], "x": float(d.x) + lo.x, "z": float(d.z) + lo.z, "y": _ground(d) + 0.1, "r": 1.6})
+			"townhouse":
+				# (build 51) the Calloway house's papers (tools/story/story51.mjs)
+				var tg := _ground(d)
+				var tb := Basis(Vector3.UP, int(d.r) * PI * 0.5)
+				for pt in [["dw_cal_ledger", 2.8, -3.4, 0.16], ["dw_cal_note", 1.5, 4.9, 0.16], ["dw_cal_letters", -2.0, -3.1, TH_F2],
+						["dw_cal_photo", 2.6, -3.2, TH_F2], ["dw_cal_board", 0.2, 1.2, TH_F2]]:
+					var lo: Vector3 = tb * Vector3(pt[1], 0, pt[2])
+					Game.W.get_or_add("points", []).append({"id": pt[0], "x": float(d.x) + lo.x, "z": float(d.z) + lo.z, "y": tg + float(pt[3]) + 0.1, "r": 1.5})
 			"silo_shaft":
 				var sy := float(d.y)
 				var cap := Game.height(float(d.x), float(d.z))
@@ -706,7 +725,13 @@ static func prepare() -> void:
 			"haven7_in":
 				var hy := float(d.y)
 				var gy := Game.height(float(d.x), float(d.z) - 2.0)
-				for pt in [["h7_door", float(d.x), float(d.z) - 5.0, gy + 0.1], ["h7_inside", float(d.x) + 2.0, float(d.z), hy + 0.1],
+				# (build 51) the door's crack, in the tunnel (the outside is turned half round: local (x, z) is world
+				# (-x, -z)); and inside, the inner face of the door
+				var gyd := gy
+				var crack := Vector2(float(d.x) - H7_GAP.x, float(d.z) - H7_GAP.y)
+				Game.W.get_or_add("points", []).append({"id": "h7_door_at", "x": float(d.x), "z": float(d.z) - 1.4, "y": gyd + 0.1, "r": 1.0, "yaw": 0.0})
+				Game.W.get_or_add("points", []).append({"id": "h7_inside_at", "x": float(d.x) - 3.0, "z": float(d.z), "y": hy + 0.1, "r": 1.0, "yaw": -PI * 0.5})
+				for pt in [["h7_door", crack.x, crack.y, gyd + 0.1], ["h7_inside", float(d.x) - 3.9, float(d.z), hy + 0.1],
 						["h7_console", float(d.x) + 35.0, float(d.z) - 3.4, hy + 0.1], ["h7_proctor", float(d.x) + 39.0, float(d.z) + 2.6, hy + 0.1],
 						["h7_mural", float(d.x) + 17.0, float(d.z) - 4.8, hy + 0.1]]:
 					Game.W.get_or_add("points", []).append({"id": pt[0], "x": pt[1], "z": pt[2], "y": pt[3], "r": 2.0})
@@ -918,7 +943,7 @@ static func floor_at(x: float, z: float, upper = false) -> float:
 		if low < INF:
 			return low
 	for d in layout():
-		if not String(d.k) in ["shack", "hall", "cabin", "hospital", "longhouse", "ruin", "outhouse", "highrise", "blockhouse", "garage", "reactor_hall"]:
+		if not String(d.k) in ["shack", "hall", "cabin", "hospital", "longhouse", "ruin", "outhouse", "highrise", "blockhouse", "garage", "reactor_hall", "townhouse"]:
 			continue
 		var w := float(d.get("w", 2.0)) * 0.5
 		var dd := float(d.get("d", 2.0)) * 0.5
@@ -1449,6 +1474,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 	d["_sink"] = _sink(d)
 	match String(d.k):
 		"shack": _shack(kit, d, 2.7)
+		"townhouse": _townhouse(kit, d)
 		"hall": _shack(kit, d, 3.4)
 		"cabin": _cabin(kit, d)
 		"stall": _stall(kit, d)
@@ -1483,6 +1509,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"tanker": _tanker(kit, d)
 		"hollowmouth": _hollowmouth(kit, d)
 		"assize": _assize(kit, d)
+		"cotter": _cotter(kit, d)
 		"seventh": _seventh(kit, d)
 		"pumphouse": _pumphouse(kit, d)
 		"poleline": _poleline(kit, d)
@@ -1707,6 +1734,229 @@ static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 		# a ramp of boards up to the door (build 20: the old decorative step had no collision, and the floor's edge
 		# stopped you in the doorway)
 		_door_ramp(kit, d, door, hd, 1.4)
+
+# ---------------------------------------------------------------- build 51: the Calloway house, Dustwell
+# ("Roof floating in shack in Dustwell, make this building not collapsed anymore and a two story building with stairs
+# and lore and a porch with railings and loot and furniture.") The old map's brick ruin by the south road, its roof
+# slab hanging over it on a slant, is gone (cut out of the map, game.gd's _bld_erase) and the house it was stands
+# again: two storeys of brick on a concrete footing, a board floor, a stair of real treads up the west wall to the
+# bedroom floor (the stairwell railed off upstairs), windows on every side, a gable roof of red tin, and a deep porch
+# across the front with a rail all round, its posts carrying the porch roof, steps down from the door. Front to +Z.
+const TH_H1 := 3.0      # the ground floor's walls; the upper floor stands on the boards at TH_F2
+const TH_F2 := 3.2
+const TH_H2 := 2.7
+static func townhouse_floor2(d: Dictionary) -> float:
+	return _ground(d) + TH_F2
+const CALLOWAY := Vector2(-89.9, 119.3)
+static func _calloway(L: Array) -> void:
+	var c := CALLOWAY
+	var d0 := {"k": "townhouse", "x": c.x, "z": c.y, "r": 2, "w": 10.0, "d": 8.0}
+	L.append(R("townhouse", c.x, c.y, 2, {"w": 10.0, "d": 8.0, "wear": 0.55}))
+	var f1 := _ground(d0) + 0.16
+	var f2 := townhouse_floor2(d0)
+	# (the house is turned half round: its front, local +z, faces north, so local (x, z) is world (-x, -z) from c)
+	var at := func(lx: float, lz: float) -> Vector2: return Vector2(c.x - lx, c.y - lz)
+	# [kind, local x, z, quarter turns (seats, chests) or yaw (kits), id, floor, extra]
+	for q in [["kit", -2.4, 0.6, 0.0, "WoodenTable_01", f1, {"len": 1.7}], ["seat", -2.4, 1.6, 0, "SchoolChair_01", f1, {}],
+			["seat", -2.4, -0.4, 2, "SchoolChair_01", f1, {}], ["seat", -1.2, 3.0, 1, "Rockingchair_01", f1, {}],
+			["kit", 3.4, 3.3, PI, "Shelf_01", f1, {"len": 1.2}],
+			["chest", 4.3, -2.3, 1, "dw_calloway_pantry", f1, {"tier": "common", "name": "Pantry Crate"}],
+			["chest", 3.9, 1.95, 3, "dw_calloway_locker", f2, {"tier": "uncommon", "name": "Footlocker"}],
+			["kit", -2.0, -3.4, 0.0, "modern_desk", f2, {"len": 1.3}], ["seat", -2.0, -2.7, 2, "SchoolChair_01", f2, {}],
+			["kit", 1.3, -3.45, 0.0, "modern_wardrobe", f2, {"len": 1.2}], ["kit", 2.6, -3.5, 0.0, "ClassicNightstand_01", f2, {"len": 0.5}],
+			["seat", -3.4, 5.3, 0, "Rockingchair_01", f1 + 0.03, {}], ["seat", -2.2, 5.3, 0, "SchoolChair_01", f1 + 0.03, {}]]:
+		var p: Vector2 = at.call(q[1], q[2])
+		var e := {"y": q[5]}
+		e.merge(q[6])
+		if q[0] == "kit":
+			e["id"] = q[4]
+			e["yaw"] = q[3]
+			L.append(R("kit", p.x, p.y, 0, e))
+		else:
+			e["id"] = q[4]
+			L.append(R(q[0], p.x, p.y, int(q[3]), e))
+
+static func _townhouse(kit: Kit, d: Dictionary) -> void:
+	var w := float(d.get("w", 10.0))
+	var dd := float(d.get("d", 8.0))
+	var hw := w * 0.5
+	var hd := dd * 0.5
+	var t := 0.24
+	var ft := 0.8 + float(d.get("_sink", 0.0))
+	kit.box("concrete_dk", Vector3(0, -ft * 0.5, 0), Vector3(w + 0.16, ft, dd + 0.16), 1)
+	kit.box("plank_dk", Vector3(0, 0.08, 0), Vector3(w - 0.2, 0.16, dd - 0.2), 1)
+	# ground floor: the door and two windows at the front, two at the back, one east (the stair runs up the west wall)
+	var door_x := 1.5
+	var winb := 1.0
+	var wint := 2.1
+	_wall(kit, "brick", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), TH_H1, [[door_x, 1.2, 0.0, 2.25], [-2.6, 1.1, winb, wint], [3.7, 1.0, winb, wint]], t)
+	_wall(kit, "brick", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), TH_H1, [[-0.4, 1.1, winb, wint], [2.8, 1.1, winb, wint]], t)
+	_wall(kit, "brick", Vector3(-hw, 0, -hd + t * 0.5), Vector3(-hw, 0, hd - t * 0.5), TH_H1, [], t)
+	_wall(kit, "brick", Vector3(hw, 0, -hd + t * 0.5), Vector3(hw, 0, hd - t * 0.5), TH_H1, [[0.0, 1.1, winb, wint]], t)
+	# a course of dark brick and a stone sill band between the floors, round the outside
+	kit.box("concrete", Vector3(0, TH_H1 + 0.1, hd + 0.02), Vector3(w + 0.1, 0.2, t + 0.06), 0)
+	kit.box("concrete", Vector3(0, TH_H1 + 0.1, -hd - 0.02), Vector3(w + 0.1, 0.2, t + 0.06), 0)
+	kit.box("concrete", Vector3(-hw - 0.02, TH_H1 + 0.1, 0), Vector3(t + 0.06, 0.2, dd + 0.1), 0)
+	kit.box("concrete", Vector3(hw + 0.02, TH_H1 + 0.1, 0), Vector3(t + 0.06, 0.2, dd + 0.1), 0)
+	# the upper floor's boards on joists, with the stairwell left open over the stair (west wall, rising to the back)
+	var sx0 := -hw + t * 0.5
+	var sx1 := sx0 + 1.15
+	var sz_bot := 2.3                  # the stair's foot (toward the front)
+	var sz_top := -2.3                 # its head, on the landing at the back
+	var hole_z1 := 1.9
+	var fy := TH_F2 - 0.1
+	kit.box("plank_dk", Vector3((sx1 + hw - t * 0.5) * 0.5, fy, 0), Vector3(hw - t * 0.5 - sx1, 0.2, dd - t), 2)
+	kit.box("plank_dk", Vector3((sx0 + sx1) * 0.5, fy, (-hd + t * 0.5 + sz_top) * 0.5), Vector3(sx1 - sx0, 0.2, sz_top + hd - t * 0.5), 2)
+	kit.box("plank_dk", Vector3((sx0 + sx1) * 0.5, fy, (hole_z1 + hd - t * 0.5) * 0.5), Vector3(sx1 - sx0, 0.2, hd - t * 0.5 - hole_z1), 2)
+	for jz in range(-3, 4):
+		if absf(jz) < 3.6:
+			kit.box("plank", Vector3(0, TH_F2 - 0.29, float(jz) * 1.1), Vector3(w - t, 0.18, 0.12), 0)
+	# the stair: a slope to walk (its own collider), treads and risers on it, a stringer, and a handrail on posts on
+	# its open side
+	var rise := TH_F2 - 0.16
+	var run := sz_bot - sz_top
+	var L := sqrt(rise * rise + run * run)
+	var th := atan2(rise, run)
+	var sxm := (sx0 + sx1) * 0.5
+	kit.box("plank_dk", Vector3(sxm, (0.16 + TH_F2) * 0.5 - 0.12, (sz_bot + sz_top) * 0.5), Vector3(sx1 - sx0, 0.08, L), 2, Basis(Vector3.RIGHT, th))
+	var steps := 16
+	for i in steps:
+		var f := (i + 0.5) / steps
+		var y := 0.16 + rise * (i + 1.0) / steps
+		var z := lerpf(sz_bot, sz_top, f)
+		kit.box("plank", Vector3(sxm, y - 0.03, z), Vector3(sx1 - sx0, 0.05, run / steps + 0.04), 0)
+		kit.box("plank_dk", Vector3(sxm, y - rise / steps * 0.5 - 0.03, z + run / steps * 0.5), Vector3(sx1 - sx0 - 0.02, rise / steps, 0.03), 0)
+	kit.box("plank_dk", Vector3(sx1 + 0.03, (0.16 + TH_F2) * 0.5 - 0.2, (sz_bot + sz_top) * 0.5), Vector3(0.06, 0.3, L), 0, Basis(Vector3.RIGHT, th))
+	for i in 5:
+		var f2 := (i + 0.5) / 5.0
+		var z2 := lerpf(sz_bot - 0.1, sz_top + 0.3, f2)
+		var y2 := 0.16 + rise * clampf((sz_bot - z2) / run, 0.0, 1.0)
+		kit.box("plank_dk", Vector3(sx1 + 0.05, y2 + 0.45, z2), Vector3(0.06, 0.9, 0.06), 0)
+	kit.box("plank", Vector3(sx1 + 0.05, (0.16 + TH_F2) * 0.5 + 0.9, (sz_bot + sz_top) * 0.5 + 0.1), Vector3(0.07, 0.06, L - 0.2), 0, Basis(Vector3.RIGHT, th))
+	# upstairs, the stairwell railed: along its open side and across its front end
+	var ry := TH_F2
+	_rail(kit, Vector3(sx1 + 0.04, ry, sz_top + 0.05), Vector3(sx1 + 0.04, ry, hole_z1), 2)
+	_rail(kit, Vector3(sx0 + 0.05, ry, hole_z1 - 0.04), Vector3(sx1 + 0.04, ry, hole_z1 - 0.04), 2)
+	# upper floor walls: windows all round, a door out onto the porch roof's ridge, no: a window over the porch
+	var y0 := TH_F2
+	_wall(kit, "brick", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), TH_H2, [[-2.4, 1.1, 0.85, 1.95], [door_x, 1.1, 0.85, 1.95], [3.9, 0.8, 0.85, 1.95]], t, y0)
+	_wall(kit, "brick", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), TH_H2, [[-1.5, 1.1, 0.85, 1.95], [2.4, 1.1, 0.85, 1.95]], t, y0)
+	_wall(kit, "brick", Vector3(-hw, 0, -hd + t * 0.5), Vector3(-hw, 0, hd - t * 0.5), TH_H2, [[1.6, 0.9, 0.85, 1.95]], t, y0)
+	_wall(kit, "brick", Vector3(hw, 0, -hd + t * 0.5), Vector3(hw, 0, hd - t * 0.5), TH_H2, [[-1.2, 1.0, 0.85, 1.95], [1.8, 1.0, 0.85, 1.95]], t, y0)
+	# frames, sills and dusty panes in every window (the ground floor's west wall has none: the stair)
+	var wins := [[Vector3(-2.6, 0, hd), 1.1, winb, wint, 0], [Vector3(3.7, 0, hd), 1.0, winb, wint, 0], [Vector3(-0.4, 0, -hd), 1.1, winb, wint, 0],
+		[Vector3(2.8, 0, -hd), 1.1, winb, wint, 0], [Vector3(hw, 0, 0.0), 1.1, winb, wint, 1],
+		[Vector3(-2.4, 0, hd), 1.1, y0 + 0.85, y0 + 1.95, 0], [Vector3(door_x, 0, hd), 1.1, y0 + 0.85, y0 + 1.95, 0], [Vector3(3.9, 0, hd), 0.8, y0 + 0.85, y0 + 1.95, 0],
+		[Vector3(-1.5, 0, -hd), 1.1, y0 + 0.85, y0 + 1.95, 0], [Vector3(2.4, 0, -hd), 1.1, y0 + 0.85, y0 + 1.95, 0],
+		[Vector3(-hw, 0, 1.6), 0.9, y0 + 0.85, y0 + 1.95, 1], [Vector3(hw, 0, -1.2), 1.0, y0 + 0.85, y0 + 1.95, 1], [Vector3(hw, 0, 1.8), 1.0, y0 + 0.85, y0 + 1.95, 1]]
+	for wv in wins:
+		var c: Vector3 = wv[0]
+		var ww: float = wv[1]
+		var b0: float = wv[2]
+		var b1: float = wv[3]
+		var side: bool = int(wv[4]) == 1
+		var sz := func(a: float, b: float, c2: float) -> Vector3: return Vector3(c2, b, a) if side else Vector3(a, b, c2)
+		var cy := (b0 + b1) * 0.5
+		var out := (1.0 if (c.x > 0.0 if side else c.z > 0.0) else -1.0)
+		var o := Vector3(out * 0.0, 0, 0) if side else Vector3()
+		kit.box("concrete", c + Vector3(0, b0 - 0.04, 0) + (Vector3(out * 0.08, 0, 0) if side else Vector3(0, 0, out * 0.08)), sz.call(ww + 0.2, 0.08, t + 0.18), 0)
+		kit.box("plank_dk", c + Vector3(0, b1 + 0.05, 0) + o, sz.call(ww + 0.16, 0.1, t + 0.04), 0)
+		for s in [-1.0, 1.0]:
+			kit.box("plank_dk", c + (Vector3(0, cy, s * (ww * 0.5 + 0.04)) if side else Vector3(s * (ww * 0.5 + 0.04), cy, 0)), sz.call(0.08, b1 - b0, t + 0.04), 0)
+		kit.box("plank_dk", c + Vector3(0, cy, 0), sz.call(0.04, b1 - b0, 0.05), 0)
+		kit.box("plank_dk", c + Vector3(0, cy, 0), sz.call(ww, 0.04, 0.05), 0)
+		kit.box("glass", c + Vector3(0, cy, 0), sz.call(ww, b1 - b0, 0.02), 0)
+	# the roof: a gable over the long side, red tin on purlins, a ceiling over the bedroom
+	var top := y0 + TH_H2
+	var pitch := 1.7
+	var over := 0.45
+	var sl := sqrt(pow(hd + over, 2) + pitch * pitch)
+	var ang := atan2(pitch, hd + over)
+	for s2 in [-1.0, 1.0]:
+		kit.box("tin_red", Vector3(0, top + pitch * 0.5 + 0.06, s2 * (hd + over) * 0.5), Vector3(w + 0.8, 0.06, sl), 0, Basis(Vector3.RIGHT, s2 * ang))
+		kit.box("plank_dk", Vector3(0, top - 0.02, s2 * (hd + over - 0.06)), Vector3(w + 0.8, 0.18, 0.06), 0)
+	kit.box("metal_dk", Vector3(0, top + pitch + 0.1, 0), Vector3(w + 0.85, 0.1, 0.22), 0)
+	kit.box("plank_dk", Vector3(0, top + 0.05, 0), Vector3(w - t, 0.1, dd - t), 0)
+	for sx in [-hw, hw]:
+		kit.tri3("brick", Vector3(sx, top, -hd), Vector3(sx, top, hd), Vector3(sx, top + pitch, 0))
+		kit.tri3("brick", Vector3(sx, top, hd), Vector3(sx, top, -hd), Vector3(sx, top + pitch, 0))
+	# a chimney up the east gable
+	kit.box("brick", Vector3(hw - 0.5, top + pitch * 0.5 + 0.6, -1.1), Vector3(0.7, pitch + 1.6, 0.7), 0)
+	kit.box("concrete", Vector3(hw - 0.5, top + pitch + 1.45, -1.1), Vector3(0.82, 0.1, 0.82), 0)
+	# the front door, standing open into the room
+	var dl := Basis(Vector3.UP, -1.75)
+	kit.box("door_wood", Vector3(door_x - 0.6, 0.16, hd - 0.1) + dl * Vector3(0.55, 1.05, 0.03), Vector3(1.1, 2.08, 0.05), 0, dl)
+	kit.box("plank_dk", Vector3(door_x, 2.3, hd), Vector3(1.4, 0.1, t + 0.06), 0)
+	# the porch: a deck across the front, posts, a rail all round but at the steps, and a tin roof on rafters
+	var pd := 2.6
+	var pz0 := hd
+	var pz1 := hd + pd
+	kit.box("plank_dk", Vector3(0, -0.1, (pz0 + pz1) * 0.5), Vector3(w + 0.4, 0.52, pd), 1)
+	for i in int(w / 0.5) + 1:
+		kit.box("plank", Vector3(-hw - 0.1 + i * 0.5, 0.17, (pz0 + pz1) * 0.5), Vector3(0.46, 0.03, pd - 0.04), 0)
+	var posts := [-hw - 0.1, -1.6, door_x - 0.85, door_x + 0.85, hw + 0.1]
+	var ptop := TH_H1 - 0.15
+	for px in posts:
+		kit.box("plank_dk", Vector3(px, ptop * 0.5 + 0.1, pz1 - 0.1), Vector3(0.16, ptop, 0.16), 2)
+	kit.box("plank_dk", Vector3(0, ptop + 0.1, pz1 - 0.1), Vector3(w + 0.5, 0.18, 0.2), 0)
+	for i in 7:
+		var rx := -hw + i * w / 6.0
+		kit.box("plank_dk", Vector3(rx, ptop + 0.2 + 0.08, (pz0 + pz1) * 0.5), Vector3(0.08, 0.12, pd + 0.2), 0, Basis(Vector3.RIGHT, -0.06))
+	kit.box("tin", Vector3(0, ptop + 0.38, (pz0 + pz1) * 0.5 + 0.2), Vector3(w + 0.9, 0.05, pd + 0.6), 0, Basis(Vector3.RIGHT, 0.1))
+	_rail(kit, Vector3(-hw - 0.1, 0.18, pz1 - 0.1), Vector3(door_x - 0.85, 0.18, pz1 - 0.1), 1)
+	_rail(kit, Vector3(door_x + 0.85, 0.18, pz1 - 0.1), Vector3(hw + 0.1, 0.18, pz1 - 0.1), 1)
+	_rail(kit, Vector3(-hw - 0.1, 0.18, pz0 + 0.1), Vector3(-hw - 0.1, 0.18, pz1 - 0.1), 1)
+	_rail(kit, Vector3(hw + 0.1, 0.18, pz0 + 0.1), Vector3(hw + 0.1, 0.18, pz1 - 0.1), 1)
+	# steps down from the porch at the door
+	for i in 2:
+		kit.box("plank_dk", Vector3(door_x, -0.04 - i * 0.17, pz1 + 0.18 + i * 0.34), Vector3(1.6, 0.17 + (1 - i) * 0.17, 0.36), 1)
+	# a lamp under the porch roof and one in each room, hung
+	kit.lamps.append([Vector3(door_x, ptop - 0.2, hd + 1.2), Color(1.0, 0.8, 0.55), 6.0])
+	kit.lamps.append([Vector3(1.0, TH_F2 - 0.6, 0.0), Color(1.0, 0.84, 0.6), 8.0])
+	kit.lamps.append([Vector3(1.5, top - 0.5, 0.0), Color(1.0, 0.84, 0.6), 7.0])
+	# --- inside, downstairs: a kitchen along the back, a table, a stove and its pipe, shelves
+	kit.box("plank", Vector3(2.0, 0.6, -hd + 0.45), Vector3(4.6, 0.9, 0.6), 1)
+	kit.box("plank_dk", Vector3(2.0, 1.07, -hd + 0.45), Vector3(4.7, 0.05, 0.66), 0)
+	kit.box("metal", Vector3(1.0, 1.06, -hd + 0.45), Vector3(0.7, 0.06, 0.45), 0)
+	kit.box("metal_dk", Vector3(hw - 0.6, 0.56, -1.1), Vector3(0.8, 0.8, 0.7), 1)
+	kit.cyl("metal_dk", Vector3(hw - 0.6, 0.96, -1.1), 0.08, 0.08, TH_F2 - 0.96, 8, 0)
+	for sy in [1.5, 1.95]:
+		kit.box("plank_dk", Vector3(2.0, sy, -hd + t * 0.5 + 0.16), Vector3(3.2, 0.04, 0.3), 0)
+	kit.item("cram", Vector3(1.2, 1.55, -hd + 0.3), 0.3)
+	kit.item("stew", Vector3(1.45, 1.55, -hd + 0.3), -0.2)
+	kit.item("purified_water", Vector3(2.6, 1.56, -hd + 0.3), 0.0)
+	kit.item("dirty_water", Vector3(3.0, 1.12, -hd + 0.45), 0.4)
+	# --- upstairs: a bed under the east windows, a rag rug, a crate for a table
+	var u := TH_F2
+	kit.box("plank_dk", Vector3(hw - 1.1, u + 0.2, 0.3), Vector3(1.5, 0.3, 2.1), 1)
+	kit.box("mattress", Vector3(hw - 1.1, u + 0.42, 0.3), Vector3(1.4, 0.16, 2.0), 0)
+	kit.box("cloth_white", Vector3(hw - 1.1, u + 0.53, -0.5), Vector3(0.9, 0.1, 0.35), 0)
+	kit.box("cloth_red", Vector3(hw - 1.1, u + 0.51, 0.65), Vector3(1.42, 0.04, 1.3), 0)
+	kit.box("plank_dk", Vector3(hw - 1.1, u + 0.6, -0.8), Vector3(1.5, 0.9, 0.08), 0)
+	kit.box("cloth_red", Vector3(0.8, u + 0.012, 0.2), Vector3(2.0, 0.02, 1.4), 0)
+
+# a rail along a run: posts, a top and bottom rail, balusters (base: the floor it stands on); col 1 a collider
+static func _rail(kit: Kit, a: Vector3, b: Vector3, col := 1) -> void:
+	var v := b - a
+	var L := v.length()
+	if L < 0.05:
+		return
+	var u := v / L
+	var along_x := absf(u.x) > absf(u.z)
+	var size_of := func(l: float, h: float, th: float) -> Vector3: return Vector3(l, h, th) if along_x else Vector3(th, h, l)
+	var mid := (a + b) * 0.5
+	kit.box("plank_dk", Vector3(mid.x, a.y + 0.95, mid.z), size_of.call(L + 0.08, 0.07, 0.09), 0)
+	kit.box("plank_dk", Vector3(mid.x, a.y + 0.2, mid.z), size_of.call(L, 0.05, 0.05), 0)
+	var n := maxi(1, int(L / 1.6))
+	for i in n + 1:
+		var p := a + u * (L * i / n)
+		kit.box("plank_dk", Vector3(p.x, a.y + 0.5, p.z), Vector3(0.09, 1.0, 0.09), 0)
+	var nb := int(L / 0.14)
+	for i in nb:
+		var p2 := a + u * (L * (i + 0.5) / nb)
+		kit.box("plank", Vector3(p2.x, a.y + 0.57, p2.z), Vector3(0.035, 0.72, 0.035), 0)
+	if col > 0:
+		kit.shape(Vector3(mid.x, a.y + 0.55, mid.z), size_of.call(L, 1.1, 0.12))
 
 # boards sloping from the ground up to a floor's edge (local z = edge, outward +z), gentle enough to walk up
 static func _door_ramp(kit: Kit, d: Dictionary, x: float, edge: float, width: float) -> void:
@@ -2859,6 +3109,8 @@ static func _bad_water(L: Array) -> void:
 	L.append(R("tanker", -138.0, -24.0, 0, {"yaw": 0.55}))
 	L.append(R("hollowmouth", 1150.0, 130.0, 0, {"yaw": 2.75}))
 	L.append(R("assize", 1108.0, 162.0, 0, {"yaw": 1.9}))
+	# (build 51) and north of it, in the trees, the house the judge who kept the Assize Book lived on in, alone
+	L.append(R("cotter", 1128.0, 190.0, 0, {"yaw": 2.3}))
 	L.append(R("tent", -122.5, -41.0, 0, {"yaw": 2.6}))
 	L.append(R("campfire", -119.0, -40.5, 0, {"s": 0.6}))
 	L.append(R("log_seat", -117.4, -42.4, 0, {"yaw": 0.6}))
@@ -3168,6 +3420,72 @@ static func _hollowmouth(kit: Kit, d: Dictionary) -> void:
 # and timber where they held the assizes. Two walls standing to the eaves, two fallen to knee height, the roof long
 # gone but for one rafter across; benches rotted where they stood, the judge's table under the gable, and on it the
 # lectern with the Assize Book still open
+# (build 51) Josiah Cotter's house in the Ashwood: two rooms of dry-stone, the roof long gone but for a ridge beam and
+# a few rafters, the door off its hinges. His desk under the window with the journal on it, his chair knocked over,
+# his bed a frame of rotten rope; and in the back room the cellar hatch, its trapdoor flung back, a ladder going down
+# into the dark, a noose hung from the ridge beam straight over it. Roots have come up through the floor, white ones,
+# all running the same way: south-east, toward the oak.
+const COTTER_DESK := Vector3(-1.6, 0, -1.9)
+const COTTER_HATCH := Vector3(1.4, 0, 1.6)
+static func _cotter(kit: Kit, d: Dictionary) -> void:
+	var b := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
+	var P := func(v: Vector3) -> Vector3: return b * v
+	var w := 6.0
+	var l := 7.0
+	kit.box("soil", P.call(Vector3(0, 0.02, 0)), Vector3(w, 0.04, l), 0, b)
+	kit.box("plank_dk", P.call(Vector3(0, 0.05, 0)), Vector3(w - 0.6, 0.04, l - 0.6), 0, b)
+	# dry-stone walls, waist to head high, broken down at the front corner; the door gap at the front
+	var walls := [[Vector3(0, 0, -l * 0.5), Vector3(w, 0, 0), 2.5], [Vector3(-w * 0.5, 0, 0), Vector3(0, 0, l), 2.3], [Vector3(w * 0.5, 0, 0), Vector3(0, 0, l), 1.9], [Vector3(0, 0, l * 0.5), Vector3(w, 0, 0), 1.4]]
+	for wl in walls:
+		var c: Vector3 = wl[0]
+		var span: Vector3 = wl[1]
+		var hh: float = wl[2]
+		var n := int(span.length() / 0.6)
+		for i in n:
+			var t := (i + 0.5) / n - 0.5
+			var cc := c + span * t
+			# the door, in the front wall's middle
+			if wl == walls[3] and absf(t * w) < 0.6:
+				continue
+			var hi := hh * (0.75 + 0.25 * fmod(i * 0.618, 1.0))
+			if wl == walls[2] and t > 0.25:
+				hi *= 0.45
+			kit.box("rock", P.call(cc + Vector3(0, hi * 0.5, 0)), Vector3(absf(span.x) / n + 0.05 if span.x != 0.0 else 0.5, hi, absf(span.z) / n + 0.05 if span.z != 0.0 else 0.5), 1, b)
+	# the partition between the two rooms, a doorway in it
+	for sx in [-1.0, 1.0]:
+		kit.box("rock", P.call(Vector3(sx * 1.85, 1.0, 0.2)), Vector3(2.3, 2.0, 0.4), 1, b)
+	# the ridge beam and three rafters left; the noose hangs from the beam over the hatch
+	kit.pole("plank_dk", P.call(Vector3(0.0, 2.9, -l * 0.5)), P.call(Vector3(0.1, 2.6, l * 0.5)), 0.12)
+	for rz in [-2.2, 0.9, 2.6]:
+		kit.pole("plank_dk", P.call(Vector3(-w * 0.5, 2.2, rz)), P.call(Vector3(0.0, 2.85, rz + 0.1)), 0.07)
+	var hx := COTTER_HATCH
+	kit.pole("straw", P.call(Vector3(0.05, 2.72, hx.z)), P.call(Vector3(0.05, 1.55, hx.z)), 0.02)
+	kit.cyl("straw", P.call(Vector3(0.05, 1.38, hx.z)), 0.16, 0.16, 0.04, 10, 0, b * Basis(Vector3.RIGHT, PI * 0.5))
+	# the cellar: a black square in the floor, its trapdoor flung back, the ladder's rails showing
+	kit.box("dark", P.call(hx + Vector3(0, 0.07, 0)), Vector3(1.1, 0.01, 1.1), 0, b)
+	kit.box("plank_dk", P.call(hx + Vector3(0, 0.08, 0)), Vector3(1.3, 0.06, 0.1), 0, b)
+	kit.box("plank_dk", P.call(hx + Vector3(0, 0.6, -0.6)), Vector3(1.1, 1.1, 0.06), 0, b * Basis(Vector3.RIGHT, -0.15))
+	for sx in [-0.35, 0.35]:
+		kit.box("plank_dk", P.call(hx + Vector3(sx, 0.2, 0.25)), Vector3(0.06, 0.5, 0.06), 0, b)
+	# the desk under the window, the journal on it, a candle burned to nothing; the chair on its back; the bed
+	var dk := COTTER_DESK
+	kit.box("plank_dk", P.call(dk + Vector3(0, 0.75, 0)), Vector3(1.2, 0.06, 0.6), 1, b)
+	for lx in [-0.55, 0.55]:
+		kit.box("plank_dk", P.call(dk + Vector3(lx, 0.37, 0)), Vector3(0.06, 0.74, 0.55), 0, b)
+	kit.box("hide", P.call(dk + Vector3(0.1, 0.8, 0.05)), Vector3(0.36, 0.05, 0.26), 0, b * Basis(Vector3.UP, 0.2))
+	kit.cyl("cloth_white", P.call(dk + Vector3(-0.4, 0.78, -0.12)), 0.03, 0.03, 0.03, 8, 0)
+	kit.box("plank_dk", P.call(dk + Vector3(0.2, 0.22, 0.85)), Vector3(0.45, 0.05, 0.45), 0, b * Basis(Vector3.RIGHT, 1.45))
+	kit.box("plank_dk", P.call(Vector3(-1.9, 0.3, 2.0)), Vector3(1.0, 0.08, 2.0), 0, b)
+	kit.box("hide", P.call(Vector3(-1.9, 0.36, 2.2)), Vector3(0.9, 0.04, 1.3), 0, b)
+	# white roots up through the boards, all running south-east, toward the oak
+	for k in 9:
+		var rp := Vector3(-2.4 + fmod(k * 1.7, 4.8), 0.05, -3.0 + fmod(k * 2.3, 6.0))
+		var to := rp + Vector3(0.9 + fmod(k * 0.3, 0.6), 0.05, 0.4 + fmod(k * 0.7, 0.5))
+		kit.pole("bone", P.call(rp), P.call(to), 0.03 + fmod(k * 0.013, 0.03))
+	# the one thing still kept here: a lantern by the hatch, lit by nobody
+	kit.lamps.append([P.call(hx + Vector3(-0.8, 0.5, 0.4)), Color(1.0, 0.6, 0.3), 3.5])
+	kit.box("warm", P.call(hx + Vector3(-0.8, 0.2, 0.4)), Vector3(0.12, 0.2, 0.12), 0, b)
+
 static func _assize(kit: Kit, d: Dictionary) -> void:
 	var b := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
 	var P := func(v: Vector3) -> Vector3: return b * v
@@ -5629,33 +5947,120 @@ static func _silo_shaft(kit: Kit) -> void:
 
 # Haven 7's door: a concrete portal set in the slope, the cog door rolled aside on its track, a decontamination
 # arch; the door faces +z here (it's turned to face down the hill)
+# (build 51: "Haven 7 I can walk into the vault and clip through. Fix this and the exterior. Make the entrance more
+# realistic than clicking the ground.") The old front was a concrete block with no body to it, a round door painted on
+# its face and a ring on the ground to click. Now: a headwall of poured concrete set into the hillside (rock and
+# earth banked round it and over its top), solid all through, with a real round mouth in it: a ringed collar with
+# its hazard band, a short lined tunnel into the hill, and at its end the great cog door on its track, rolled aside
+# just far enough to leave a dark crack to squeeze through. You walk into the mouth, up to the crack, and go in there.
+# Front to +Z; the ground at the mouth is 0.
+# (build 51) the hill cut back for it: a level apron in front of the headwall, and the ground taken down out of the
+# tunnel (its sides and back are inside the concrete). The apron's level is the ground's own where the site stands,
+# so the door's height doesn't move.
+static func h7_carve(g) -> void:
+	var hm: PackedFloat32Array = g.hm
+	var ix0 := int(H7.x) - int(g.x0)
+	var iz0 := int(H7.y) - int(g.z0)
+	var g0: float = g.height(H7.x, H7.y - 2.0)
+	for dz in range(-10, 7):
+		for dxx in range(-12, 13):
+			var ix := ix0 + dxx
+			var iz := iz0 + dz
+			if ix < 0 or iz < 0 or ix >= g.hw or iz >= g.hd:
+				continue
+			var i: int = iz * g.hw + ix
+			var h: float = hm[i]
+			var ax := absf(float(dxx))
+			# the tunnel, into the hill (world +z is into it: the site is turned half round)
+			if dz >= 0 and dz <= 5 and ax <= 3.6:
+				hm[i] = minf(h, g0 - 0.1)
+				continue
+			# the apron: level, feathered out to the hill's own ground at its edges
+			if dz < 1:
+				var t := (1.0 - smoothstep(8.5, 12.0, ax)) * (1.0 - smoothstep(8.0, 10.0, -float(dz)))
+				hm[i] = lerpf(h, g0, t)
+	g.hm = hm
+
+const H7_R := 2.6          # the mouth's radius; its middle is H7_R up
+const H7_TUN := 3.2        # how deep the tunnel runs into the hill before the door
+const H7_GAP := Vector2(-1.55, -3.0)   # where you stand at the crack (local x, z)
 static func _haven7(kit: Kit) -> void:
-	kit.box("concrete", Vector3(0, 3.0, -1.0), Vector3(12.0, 7.0, 4.0), 0)
-	kit.box("concrete_dk", Vector3(0, 6.8, 0.6), Vector3(12.4, 0.6, 1.4), 0)
-	for s in [-1.0, 1.0]:
-		kit.box("concrete_dk", Vector3(s * 5.6, 3.0, 1.2), Vector3(0.8, 6.0, 1.2), 2)
-		kit.box("ochre", Vector3(s * 5.6, 2.0, 1.82), Vector3(0.82, 0.25, 0.02), 0)
-	# the round opening, dark, with the cog door rolled to the right of it
-	# (a ring of hazard paint round the opening, the opening itself dark, the cog door rolled aside: steel with a
-	# great painted 7, its teeth round the rim)
-	kit.cyl("ochre", Vector3(-1.2, 2.6, 1.0), 2.75, 2.75, 0.04, 24, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("dark", Vector3(-1.2, 2.6, 1.03), 2.3, 2.3, 0.05, 24, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("metal", Vector3(2.6, 2.6, 1.25), 2.4, 2.4, 0.7, 24, 2, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("metal_dk", Vector3(2.6, 2.6, 1.61), 1.5, 1.5, 0.04, 24, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	for k in 12:
-		var ca := k * TAU / 12.0
-		kit.box("metal_dk", Vector3(2.6 + cos(ca) * 2.45, 2.6 + sin(ca) * 2.45, 1.25), Vector3(0.45, 0.45, 0.6), 0, Basis(Vector3.BACK, ca))
-	kit.box("ochre", Vector3(2.6, 3.25, 1.65), Vector3(1.1, 0.22, 0.02), 0)
-	kit.box("ochre", Vector3(2.75, 2.45, 1.65), Vector3(0.22, 1.5, 0.02), 0, Basis(Vector3.BACK, -0.35))
-	kit.box("metal", Vector3(0.6, 0.15, 1.6), Vector3(7.0, 0.3, 0.4), 0)
-	# the hill's earth heaped round it, a lamp on a bracket, an intercom by the door
-	for s in [-1.0, 1.0]:
-		kit.pile("rock", Vector2(s * 7.6, -0.5), 0.0, Vector3(3.2, 3.6, 4.0), s * 0.4, 0.1, 0)
-	kit.box("metal_dk", Vector3(-4.6, 1.4, 1.85), Vector3(0.35, 0.5, 0.12), 0)
-	kit.box("red", Vector3(-4.6, 1.5, 1.92), Vector3(0.1, 0.1, 0.02), 0)
-	kit.lamps.append([Vector3(-1.2, 5.6, 2.6), Color(1.0, 0.8, 0.5), 11.0])
-	kit.lamps.append([Vector3(-1.2, 2.0, -0.4), Color(0.6, 0.9, 0.7), 4.0])
-	kit.box("warm", Vector3(-1.2, 5.9, 2.0), Vector3(0.5, 0.15, 0.3), 0)
+	var R := H7_R
+	var cy := R
+	var wall_w := 17.0
+	var wall_h := 8.6
+	var th := H7_TUN + 0.6
+	# the headwall: solid blocks round a square hole the collar rounds off
+	kit.box("concrete", Vector3(-(wall_w * 0.5 + R) * 0.5, wall_h * 0.5 - 0.3, -th * 0.5), Vector3(wall_w * 0.5 - R, wall_h + 0.6, th), 2)
+	kit.box("concrete", Vector3((wall_w * 0.5 + R) * 0.5, wall_h * 0.5 - 0.3, -th * 0.5), Vector3(wall_w * 0.5 - R, wall_h + 0.6, th), 2)
+	kit.box("concrete", Vector3(0, (2.0 * R + wall_h) * 0.5, -th * 0.5), Vector3(2.0 * R + 0.02, wall_h - 2.0 * R, th), 2)
+	# a cornice along the top, buttresses either side with their hazard bands
+	kit.box("concrete_dk", Vector3(0, wall_h + 0.1, 0.15), Vector3(wall_w + 0.4, 0.5, 0.9), 0)
+	for sx in [-1.0, 1.0]:
+		kit.box("concrete_dk", Vector3(sx * (wall_w * 0.5 - 0.6), wall_h * 0.5 - 0.3, 0.45), Vector3(1.2, wall_h + 0.6, 0.9), 2)
+		for i in 4:
+			kit.box("ochre" if i % 2 == 0 else "dark", Vector3(sx * (wall_w * 0.5 - 0.6), 0.4 + i * 0.3, 0.91), Vector3(1.22, 0.3, 0.02), 0)
+	# the round collar: an annulus of segments filling the hole's corners, a raised lip at the mouth, the hazard ring;
+	# and the tunnel lined behind it the same way, the floor left clear
+	var segs := 28
+	for k in segs:
+		var a0 := k * TAU / segs
+		var am := a0 + TAU / segs * 0.5
+		var dir := Vector2(cos(am), sin(am))
+		var arc := TAU / segs * (R + 0.6) + 0.06
+		var c := Vector3(dir.x * (R + 0.6), cy + dir.y * (R + 0.6), -0.3)
+		if c.y < 0.25:
+			continue
+		var b := Basis(Vector3.BACK, am - PI * 0.5)
+		kit.box("concrete", c, Vector3(arc, 1.2, 0.6), 2, b)
+		kit.box("concrete_dk", Vector3(dir.x * (R + 0.1), cy + dir.y * (R + 0.1), 0.12), Vector3(TAU / segs * R + 0.05, 0.3, 0.3), 0, b)
+		kit.box("ochre" if k % 2 == 0 else "dark", Vector3(dir.x * (R + 0.45), cy + dir.y * (R + 0.45), 0.02), Vector3(TAU / segs * (R + 0.45) + 0.04, 0.32, 0.04), 0, b)
+		# the tunnel's lining, in two rings of panels with a rib between
+		var tc := Vector3(dir.x * (R + 0.1), cy + dir.y * (R + 0.1), -H7_TUN * 0.5 - 0.3)
+		if tc.y > 0.3:
+			kit.box("concrete_dk", tc, Vector3(TAU / segs * R + 0.05, 0.2, H7_TUN - 0.4), 2, b)
+	for rz in [-1.2, -2.4]:
+		for k in segs:
+			var am2 := (k + 0.5) * TAU / segs
+			var d2 := Vector2(cos(am2), sin(am2))
+			var cc := Vector3(d2.x * (R - 0.02), cy + d2.y * (R - 0.02), rz)
+			if cc.y > 0.3:
+				kit.box("metal_dk", cc, Vector3(TAU / segs * R + 0.04, 0.12, 0.14), 0, Basis(Vector3.BACK, am2 - PI * 0.5))
+	# the tunnel floor, scuffed concrete, a drain down its middle, the door's track across its end
+	kit.box("concrete_dk", Vector3(0, 0.03, -H7_TUN * 0.5), Vector3(2.0 * R - 0.3, 0.06, H7_TUN + 0.4), 0)
+	kit.box("dark", Vector3(0, 0.065, -H7_TUN * 0.5), Vector3(0.25, 0.01, H7_TUN), 0)
+	kit.box("metal", Vector3(0.9, 0.08, -H7_TUN - 0.05), Vector3(7.5, 0.12, 0.3), 0)
+	# the cog door at the tunnel's end, rolled right on its track to leave a crack on the left; steel, its teeth round
+	# the rim, a great painted 7, and the dark of the hall behind the crack
+	var dx := 1.75
+	var dz := -H7_TUN - 0.45
+	kit.cyl("metal", Vector3(dx, cy, dz), R - 0.05, R - 0.05, 0.8, 32, 2, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("metal_dk", Vector3(dx, cy, dz + 0.41), 1.6, 1.6, 0.04, 28, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("steel_blue", Vector3(dx, cy, dz + 0.43), 0.5, 0.5, 0.06, 20, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	for k in 14:
+		var ca := k * TAU / 14.0
+		kit.box("metal_dk", Vector3(dx + cos(ca) * (R - 0.15), cy + sin(ca) * (R - 0.15), dz), Vector3(0.36, 0.34, 0.86), 0, Basis(Vector3.BACK, ca))
+	kit.box("ochre", Vector3(dx, cy + 0.65, dz + 0.45), Vector3(1.1, 0.22, 0.02), 0)
+	kit.box("ochre", Vector3(dx + 0.15, cy - 0.15, dz + 0.45), Vector3(0.22, 1.5, 0.02), 0, Basis(Vector3.BACK, -0.35))
+	kit.box("dark", Vector3(0, cy, dz - 0.6), Vector3(2.0 * R, 2.0 * R, 0.1), 2)
+	# the crack's edge: bent steel, a scrape down the frame where the door stuck
+	kit.box("rust", Vector3(dx - R + 0.1, cy, dz + 0.42), Vector3(0.06, 2.2, 0.02), 0)
+	# the hill banked round it and over it: rock, earth heaped on, the headwall's top half buried
+	for s3 in [-1.0, 1.0]:
+		kit.pile("rock", Vector2(s3 * (wall_w * 0.5 + 1.0), -1.2), 0.0, Vector3(2.6, 2.4, 3.0), s3 * 0.4, 0.15, 2)
+		kit.pile("rock", Vector2(s3 * (wall_w * 0.5 + 0.4), 0.6), 0.0, Vector3(2.0, 1.6, 1.8), s3 * 1.1, 0.2, 2)
+	kit.box("soil", Vector3(0, wall_h + 0.7, -2.2), Vector3(wall_w + 4.0, 1.8, 5.0), 0, Basis(Vector3.RIGHT, 0.32))
+	kit.box("rock", Vector3(-4.0, wall_h + 0.5, -0.8), Vector3(2.4, 1.0, 1.6), 0, Basis(Vector3.UP, 0.4) * Basis(Vector3.BACK, 0.2))
+	kit.box("rock", Vector3(5.2, wall_h + 0.4, -1.1), Vector3(1.8, 0.8, 1.4), 0, Basis(Vector3.UP, -0.7))
+	# a lamp on a bracket over the mouth, an intercom with its dead red light, a stencilled plate
+	kit.box("metal_dk", Vector3(0, 2.0 * R + 0.95, 0.55), Vector3(0.12, 0.12, 0.9), 0)
+	kit.box("warm", Vector3(0, 2.0 * R + 0.82, 0.95), Vector3(0.5, 0.12, 0.3), 0)
+	kit.lamps.append([Vector3(0, 2.0 * R + 0.5, 1.4), Color(1.0, 0.8, 0.5), 11.0])
+	kit.lamps.append([Vector3(-1.2, 1.6, -H7_TUN + 0.4), Color(0.6, 0.9, 0.7), 3.5])
+	kit.box("metal_dk", Vector3(-R - 1.0, 1.4, 0.05), Vector3(0.35, 0.5, 0.12), 0)
+	kit.box("red", Vector3(-R - 1.0, 1.5, 0.12), Vector3(0.1, 0.1, 0.02), 0)
+	kit.box("paint_white", Vector3(R + 1.6, 3.4, 0.02), Vector3(1.6, 0.7, 0.03), 0)
+	kit.box("red", Vector3(R + 1.6, 3.62, 0.04), Vector3(1.4, 0.12, 0.01), 0)
 
 # Haven 7 inside: the entrance hall, the atrium where the Keepers lived, and the control room that ran the Havens
 static func _haven7_in(kit: Kit) -> void:
@@ -5786,6 +6191,8 @@ static func _mat(k: String) -> Material:
 		"canvas": [3, Color(0.62, 0.56, 0.43), Color(0.36, 0.3, 0.22)], "canvas_red": [3, Color(0.6, 0.26, 0.2), Color(0.35, 0.2, 0.15)],
 		"hide": [3, Color(0.56, 0.43, 0.31), Color(0.32, 0.23, 0.16)], "mattress": [3, Color(0.7, 0.66, 0.56), Color(0.5, 0.44, 0.36)],
 		"log": [4, Color(0.42, 0.32, 0.23), Color(0.23, 0.17, 0.12)], "burnt": [4, Color(0.11, 0.1, 0.09), Color(0.05, 0.05, 0.05)],
+		# (build 51) brick, in courses, for the Calloway house
+		"brick": [8, Color(0.52, 0.26, 0.17), Color(0.62, 0.58, 0.52)],
 		"facade": [6, Color(0.47, 0.45, 0.42)], "canvas_green": [3, Color(0.3, 0.42, 0.22), Color(0.2, 0.26, 0.15)],
 		"concrete": [5, Color(0.47, 0.45, 0.42)], "concrete_dk": [5, Color(0.33, 0.32, 0.3)], "paint": [5, Color(0.72, 0.7, 0.65)],
 		# (build 49) the Hollowmouth's bark

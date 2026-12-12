@@ -555,6 +555,11 @@ static func _cut_one(C: Dictionary, x: float, z: float) -> float:
 
 # roof slabs the export left in mid-air come down onto whatever is under them (data/settle.json, from --roofscan:
 # per chunk file, per mesh and surface, the vertices of each loose slab and how far it drops)
+# (build 51) the vertices are named by their positions now, not their numbers: Godot 4.8 re-imported the valley's
+# chunk files with their vertices in a different order, and the old numbers picked out other things: Dustwell's
+# fallen roof slab floated again over the brick ruin while the shed down the road had its roof sunk into its walls,
+# and bits of the reactor's north wall were folded away. A piece: {"p": [x, y, z, ...] in the mesh's own frame,
+# "d": how far down, "hide": fold away instead} or {"all": true, ...} for the whole surface.
 static var settle: Dictionary = {}
 static var settle_loaded := false
 func _settle_slabs(root: Node3D, fname: String) -> void:
@@ -594,7 +599,7 @@ func _settle_slabs(root: Node3D, fname: String) -> void:
 		# baked explosive drums: the whole little mesh is the drum, so it just goes (live drums replace them)
 		var hide := false
 		for piece in settle[fname][key]:
-			if piece.size() > 2 and String(piece[2]) == "hide" and m.get_surface_count() == 1 and (piece[0] as Array).size() >= m.surface_get_array_len(0):
+			if piece.get("hide", false) and piece.get("all", false) and m.get_surface_count() == 1:
 				hide = true
 		if hide:
 			mi.queue_free()
@@ -606,14 +611,47 @@ func _settle_slabs(root: Node3D, fname: String) -> void:
 			if s == si:
 				var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 				for piece in settle[fname][key]:
-					if piece.size() > 2:
-						var at: Vector3 = V[int(piece[0][0])]
-						for i in piece[0]:
-							V[int(i)] = at
+					var idx := PackedInt32Array()
+					if piece.get("all", false):
+						idx = PackedInt32Array(range(V.size()))
+					else:
+						var want := {}
+						var P: Array = piece.get("p", [])
+						for pi in range(0, P.size() - 2, 3):
+							want[Vector3i(roundi(float(P[pi]) * 1000.0), roundi(float(P[pi + 1]) * 1000.0), roundi(float(P[pi + 2]) * 1000.0))] = true
+						var hit := PackedByteArray()
+						hit.resize(V.size())
+						for i in V.size():
+							var v := V[i]
+							var q := Vector3i(roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0))
+							if want.has(q):
+								hit[i] = 1
+								continue
+							# a hair either side of the rounding
+							for dq in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+								if want.has(q + dq):
+									hit[i] = 1
+									break
+						# only whole triangles of the piece: a neighbour that merely shares a corner with it stays put
+						var I = arr[Mesh.ARRAY_INDEX]
+						var tri: PackedInt32Array = I if I != null and (I as PackedInt32Array).size() > 0 else PackedInt32Array(range(V.size()))
+						var take := {}
+						for ti in range(0, tri.size() - 2, 3):
+							if hit[tri[ti]] == 1 and hit[tri[ti + 1]] == 1 and hit[tri[ti + 2]] == 1:
+								take[tri[ti]] = true
+								take[tri[ti + 1]] = true
+								take[tri[ti + 2]] = true
+						idx = PackedInt32Array(take.keys())
+					if idx.is_empty():
 						continue
-					var off: Vector3 = inv * Vector3(0, -float(piece[1]), 0)
-					for i in piece[0]:
-						V[int(i)] += off
+					if piece.get("hide", false):
+						var at: Vector3 = V[idx[0]]
+						for i in idx:
+							V[i] = at
+						continue
+					var off: Vector3 = inv * Vector3(0, -float(piece.get("d", 0.0)), 0)
+					for i in idx:
+						V[i] += off
 				arr[Mesh.ARRAY_VERTEX] = V
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			am.surface_set_material(s, m.surface_get_material(s))

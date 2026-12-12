@@ -44,6 +44,20 @@ var look := Vector2.ZERO
 var gape := 0.0
 var ending := ""
 var talking := false
+# (build 51: "the talking tree's mouth doesn't move. Let's make the tree more animated, eerie") on a phone with no
+# voice files, or where the voice bus gives the analyser nothing, the jaw had nothing to follow and never moved: now,
+# whenever the voice isn't heard, it shapes the words itself, syllable by syllable, for as long as the line would
+# take to say; the trunk breathes; forty-one more eyes open in the bark all round it as you come near, wide when it
+# speaks, the hanged, looking at you; and the roots whisper
+var real_t := 9.0          # since the analyser last heard the voice
+var say_left := 0.0        # how long the line it's saying still has to run, when it's shaping the words itself
+var syl_t := 0.0
+var syl := 0.0
+var last_node := ""
+var bark_eyes: Array = []  # [lid MeshInstance3D, ember MeshInstance3D, phase]
+var bark_ember: StandardMaterial3D
+var wake := 0.0            # how far the bark eyes are open
+var whisper: AudioStreamPlayer3D
 
 func setup(d: Dictionary) -> void:
 	b = Basis(Vector3.UP, float(d.get("yaw", 0.0)))
@@ -144,7 +158,68 @@ func _ready() -> void:
 	_crows()
 	_particles()
 	_mist()
+	_bark_eyes()
+	_whisper()
 	_states(true)
+
+# (build 51) forty-one eyes in the bark up and down the trunk and its limbs, each a crack that opens on an ember
+func _bark_eyes() -> void:
+	bark_ember = StandardMaterial3D.new()
+	bark_ember.albedo_color = Color(0.4, 0.03, 0.01)
+	bark_ember.emission_enabled = true
+	bark_ember.emission = Color(1.0, 0.2, 0.05)
+	bark_ember.emission_energy_multiplier = 0.0
+	var bark: Material = Frontier._mat("hbark")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for i in 41:
+		# round the trunk, at heights from the roots to where the limbs begin; never across the face itself
+		var a := rng.randf_range(-PI, PI)
+		if absf(a) < 0.75:
+			a += 1.5 * signf(a + 0.001)
+		var y := rng.randf_range(0.6, 5.4)
+		var r := 1.62 - y * 0.06
+		var node := Node3D.new()
+		node.position = Vector3(sin(a) * r, y, cos(a) * r)
+		node.rotation.y = a
+		face.add_child(node)
+		var s := rng.randf_range(0.55, 1.0)
+		var em := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.03 * s
+		sm.height = 0.05 * s
+		sm.radial_segments = 8
+		sm.rings = 4
+		em.mesh = sm
+		em.material_override = bark_ember
+		em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(em)
+		var lid := MeshInstance3D.new()
+		var lb := BoxMesh.new()
+		lb.size = Vector3(0.16 * s, 0.07 * s, 0.06)
+		lid.mesh = lb
+		lid.material_override = bark
+		lid.position = Vector3(0, 0, 0.02)
+		lid.rotation.z = rng.randf_range(-0.3, 0.3)
+		lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(lid)
+		bark_eyes.append([lid, em, rng.randf() * TAU, s])
+
+# (build 51) a bed of whispering from the roots, louder the nearer you come, and loudest while it talks
+func _whisper() -> void:
+	var st: AudioStream = load("res://sfx/o_whisper.ogg") if ResourceLoader.exists("res://sfx/o_whisper.ogg") else null
+	if st == null:
+		return
+	var s2 := st.duplicate()
+	if s2 is AudioStreamOggVorbis:
+		(s2 as AudioStreamOggVorbis).loop = true
+	whisper = AudioStreamPlayer3D.new()
+	whisper.stream = s2
+	whisper.unit_size = 4.0
+	whisper.max_distance = 30.0
+	whisper.volume_db = -14.0
+	whisper.position = Vector3(0, 1.0, 0)
+	add_child(whisper)
 
 func _candles() -> void:
 	# the candles Greenreach leaves at its foot, on the face side, in the roots: stubs of tallow, guttering
@@ -418,7 +493,24 @@ func _process(d: float) -> void:
 	var want := 0.12 + 0.05 * sin(t * 0.45) + 0.03 * sin(t * 1.3)
 	if talking:
 		var lv := Face.levels()
-		want = 0.12 + lv.x * 0.95
+		real_t = 0.0 if lv.x > 0.06 else real_t + d
+		# a new line: how long it would take to say, slowly, the way it speaks (narration in [brackets] is not said)
+		if String(main.dialog_node) != last_node:
+			last_node = String(main.dialog_node)
+			var say := String(Game.dlg_say("hollowmouth", last_node))
+			say_left = 0.0 if say.begins_with("[") else clampf(say.length() / 11.0, 1.2, 14.0)
+		say_left = maxf(0.0, say_left - d)
+		var heard: float = lv.x
+		if real_t > 0.5 and say_left > 0.0:
+			# it shapes the words itself: syllables, the jaw dropping and closing on each, a pause at every few
+			syl_t -= d
+			if syl_t <= 0.0:
+				syl_t = randf_range(0.16, 0.34)
+				syl = 0.0 if randf() < 0.18 else randf_range(0.35, 0.95)
+			heard = syl * (0.75 + 0.25 * sin(t * 23.0))
+		want = 0.12 + heard * 0.95
+	else:
+		last_node = ""
 	gape = maxf(0.0, gape - d * 0.4)
 	want = maxf(want, gape)
 	if ending == "free":
@@ -428,6 +520,33 @@ func _process(d: float) -> void:
 	open = lerpf(open, want, 1.0 - exp(-d * (14.0 if talking else 3.0)))
 	jaw.position = Vector3(0, 2.0 - open * 0.34, FZ - 0.15 + open * 0.06)
 	jaw.rotation.x = open * 0.22
+	# ---- the trunk breathes (the face's moving parts swell and settle with it, slowly)
+	face.basis = b
+	var br := 1.0 + (0.0 if dead else 0.008 * sin(t * 0.7) + open * 0.006)
+	face.scale = Vector3(br, 1.0 + (br - 1.0) * 0.4, br)
+	# ---- the bark's eyes: open as you come near, wide while it speaks, every one on you
+	var wake_to := 0.0
+	if not dead:
+		wake_to = clampf((14.0 - dist) / 10.0, 0.0, 0.6) + (0.4 if talking else 0.0)
+		if ending == "fed":
+			wake_to = clampf(wake_to + 0.3, 0.0, 1.0)
+	wake = lerpf(wake, wake_to, 1.0 - exp(-d * 0.9))
+	bark_ember.emission_energy_multiplier = wake * (3.5 + 1.5 * sin(t * 2.3))
+	for be in bark_eyes:
+		var ph: float = be[2]
+		# each opens in its own time, and now and then, one at a time, blinks
+		var o := clampf(wake * 1.6 - fmod(ph, 1.0) * 0.6, 0.0, 1.0) * (0.0 if fmod(t * 0.37 + ph * 7.0, 9.0) < 0.12 else 1.0)
+		var lid: MeshInstance3D = be[0]
+		lid.position.y = o * 0.05 * float(be[3])
+		var em: MeshInstance3D = be[1]
+		em.visible = o > 0.05
+	if whisper:
+		var wv := -40.0 if dead or dist > 32.0 else lerpf(-26.0, -9.0, clampf((32.0 - dist) / 28.0, 0.0, 1.0)) + (5.0 if talking else 0.0)
+		whisper.volume_db = lerpf(whisper.volume_db, wv, 1.0 - exp(-d * 1.5))
+		if wv > -39.0 and not whisper.playing:
+			whisper.play(randf() * 5.0)
+		elif wv <= -39.0 and whisper.playing and whisper.volume_db < -36.0:
+			whisper.stop()
 	var bot := 1.28 - open * 0.34
 	mouth_in.scale = Vector3(1.0, 2.2 - bot, 1.0)
 	mouth_in.position = Vector3(0, (2.2 + bot) * 0.5, FZ - 0.08)

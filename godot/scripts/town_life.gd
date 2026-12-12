@@ -29,6 +29,7 @@ const CELL := 0.1
 const CELL_H := 0.05
 const TILE := 32.0
 var obstacle: NavigationObstacle3D   # you: people step round you
+const NO_OBSTACLE := true
 var _near_t := 0.0
 
 func _ready() -> void:
@@ -47,6 +48,14 @@ func _exit_tree() -> void:
 
 func _process(_d: float) -> void:
 	# a moving obstacle on the player, so a person walking your way steps aside instead of into you
+	# (build 51: it was most of every frame in a town, 30 ms of the navigation server's time on a desktop: townsfolk
+	# step round you by themselves now, npc.gd)
+	if NO_OBSTACLE:
+		_near_t -= _d
+		if _near_t <= 0.0 and Game.area == "world" and Game.main and not Game.main.party.is_empty() and Game.player:
+			_near_t = 2.0
+			bake_outdoor(Game.player.global_position)
+		return
 	if obstacle == null and Game.player and Game.player.is_inside_tree():
 		obstacle = NavigationObstacle3D.new()
 		obstacle.radius = 0.45

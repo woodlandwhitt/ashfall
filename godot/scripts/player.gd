@@ -53,6 +53,7 @@ func _ready() -> void:
 	gun = Node3D.new()
 	cam.add_child(gun)
 	flash = OmniLight3D.new()
+	flash.set_meta("keep", true)
 	flash.light_color = Color(1.0, 0.75, 0.4)
 	flash.omni_range = 7.0
 	flash.light_energy = 0.0
@@ -449,11 +450,31 @@ func _process(d: float) -> void:
 			Game.stats_changed.emit()
 	holster_k = move_toward(holster_k, 1.0 if holstered else 0.0, d * 4.0)
 	target += Vector3(0.06, -0.5, 0.12) * holster_k
+	# (build 51: "prioritize gun clipping") up against a wall, a door, a crate, the gun no longer pokes through it: it
+	# comes back to the chest and its muzzle dips, the way you'd carry it through a tight doorway, as far as the wall
+	# is near. Three short rays from the eye (where the gun points, and just right of and below that, where the
+	# barrel actually is), as long as the gun reaches past the eye.
+	tuck_t -= d
+	if tuck_t <= 0.0 and gun.visible:
+		tuck_t = 0.05
+		var reach := 0.62
+		if vm and vm.get("l_long"):
+			reach = 0.95
+		var c0 := cam.global_position
+		var fw := -cam.global_basis.z
+		var near := INF
+		for o in [Vector3.ZERO, cam.global_basis.x * 0.12 - cam.global_basis.y * 0.1, cam.global_basis.x * 0.2 - cam.global_basis.y * 0.17]:
+			if Game.ray_hit(get_world_3d().direct_space_state, c0, c0 + o + fw * reach, 1, [get_rid()]):
+				near = minf(near, c0.distance_to(Game.ray_res.get_position()))
+		tuck_want = 0.0 if near == INF else clampf((reach - near) / (reach * 0.5), 0.0, 1.0)
+	tuck_k = move_toward(tuck_k, tuck_want, d * 5.0)
+	target += Vector3(-0.02, -0.06, 0.22) * tuck_k
 	# the arms and gun are drawn as if through the field of view the setting asks for, whatever the world's view is
 	# narrowed to: grown about the eye by the ratio of the two, they cover the same part of the screen as before
 	var vk := tan(deg_to_rad(Quality.fov * 0.5)) / maxf(0.05, tan(deg_to_rad(cam.fov * 0.5)))
 	gun.position = gun.position.lerp(target * vk, 1.0 - exp(-20.0 * d))
-	gun.rotation.x = recoil * 0.06 - 1.0 * holster_k
+	gun.rotation.x = recoil * 0.06 - 1.0 * holster_k - 0.75 * tuck_k
+	gun.rotation.y = 0.35 * tuck_k
 	gun.scale = Vector3.ONE * vk
 	if flash.light_energy > 0.0:
 		flash.light_energy = maxf(0.0, flash.light_energy - d * 60.0)
@@ -469,6 +490,9 @@ func toggle_view() -> void:
 # put the gun away (or draw it): lowered out of sight, it can't fire until it's drawn again
 var holstered := false
 var holster_k := 0.0
+var tuck_k := 0.0
+var tuck_want := 0.0
+var tuck_t := 0.0
 func toggle_holster() -> void:
 	if Game.weapon == "" and not holstered:
 		return
@@ -665,6 +689,7 @@ func _splash(at: Vector3, r: float, dmg: float, col: Color) -> void:
 			if dd < r + 0.4:
 				e.hit(dmg * (1.0 - dd / (r + 0.4) * 0.5), e.global_position + Vector3.UP, (e.global_position - at).normalized())
 	var l := OmniLight3D.new()
+	l.set_meta("keep", true)
 	l.light_color = col
 	l.light_energy = 3.0
 	l.omni_range = r * 3.0

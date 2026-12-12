@@ -191,6 +191,8 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 	agent.path_desired_distance = 1.0
 	agent.target_desired_distance = 1.2
 	agent.radius = 0.5
+	if "path_search_max_polygons" in agent:
+		agent.set("path_search_max_polygons", 1500)
 	add_child(agent)
 	target = home
 
@@ -596,6 +598,30 @@ static func _may_fire() -> bool:
 func _fired() -> void:
 	shots.append(Time.get_ticks_msec() / 1000.0)
 
+# (build 51, the performance pass) someone you can see but who isn't close (20 m and more) is animated a third as
+# often: their animation is stepped by hand every third frame, by the time that's passed, instead of every frame.
+# In a town square that's most of the people, and their skeletons were a good share of every frame.
+var agent_on := true
+var anim_mid := false
+var anim_acc := 0.0
+var anim_n := 0
+func _anim_lod(a: AnimationPlayer, far_sq: float, d: float) -> void:
+	if a == null or not a.active:
+		return
+	var mid := far_sq > 400.0
+	if mid != anim_mid:
+		anim_mid = mid
+		a.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if mid else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		anim_acc = 0.0
+		anim_n = 0
+	if mid:
+		anim_acc += d
+		anim_n += 1
+		if anim_n >= 3:
+			a.advance(anim_acc)
+			anim_acc = 0.0
+			anim_n = 0
+
 func _physics_process(d: float) -> void:
 	if Game.dev.noai and not dead:
 		velocity = Vector3.ZERO
@@ -670,6 +696,16 @@ func _physics_process(d: float) -> void:
 	elif fap and is_near != near:
 		near = is_near
 		fap.active = near
+	# (build 51) way-finding only near you, or on your trail (see npc.gd)
+	var ag_on: bool = dist < 60.0 or state == "chase"
+	if agent and ag_on != agent_on:
+		agent_on = ag_on
+		agent.process_mode = Node.PROCESS_MODE_INHERIT if ag_on else Node.PROCESS_MODE_DISABLED
+	# (build 51) the ones not in your face animated a third as often (see npc.gd), unless they're after you
+	if state != "chase" or dist > 25.0:
+		_anim_lod(ap if ap else fap, dist * dist, d)
+	elif anim_mid:
+		_anim_lod(ap if ap else fap, 0.0, d)
 	if dist > 90.0 and state != "chase":
 		return
 	act_t -= d

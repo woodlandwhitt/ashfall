@@ -856,6 +856,26 @@ Keep every existing quest and line, then deepen them:
    now), the two lost climbers' tags, a terminal of the company's last messages. **Fixes:** story spawns can stand up
    on a building's floor; you're no longer offered a talk with someone on the floor above or below; townsfolk no
    longer panic at something on another floor of their building.
-49. **godot-51:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+49. **godot-51:** **Godot 4.8 fallout found and fixed:** the characters' skinned meshes came in from 4.8's importer
+   with no skeleton bound, so every body drew in its bind pose (the first-person arms stuck out to the sides instead
+   of on the gun: "hand placement on all weapons"); any skinned mesh entering the tree without a skeleton is now bound
+   to the one it hangs under. The bodies' baked rest meshes are cached per engine version (4.5's no longer fit 4.8's
+   imports), the IK's shoulder no longer creeps frame on frame, and `data/settle.json` names vertices by position, not
+   number (4.8's re-import reordered them: Dustwell's fallen roof slab floated again over the brick ruin and the shed
+   down the road had its roof sunk instead). **Lights:** at most eight lit at once, nearest first, held in place
+   (`light_budget.gd`): no more flicker where a big mesh had more lamps than the phone draws (the vault, the Spire),
+   and fewer lights to shade. **The vault:** no glow (it blew a bad pixel into black squares), no weather particles
+   indoors, a NaN guard in the weathering shader. **The Spire:** the lift's own centred brass panel, unvoiced, its
+   seventh button taped over until you've the key. **Dustwell:** the brick ruin is the Calloway house again, two
+   storeys, a real stair, a porch with rails, furniture, a pantry crate and a footlocker, a loose floorboard, and its
+   papers (how Dustwell got its name, and why the house "fell in"). **Haven 12:** the recycler service station rebuilt
+   against the headwall; round the door the wild is a few scuttlers. **Haven 7:** a solid headwall in the hill, a real
+   tunnel mouth, and the crack in the rolled-back cog door to squeeze through, with a passage between. **The
+   Hollowmouth:** its jaw shapes the words when no voice can be heard, the face turns to follow you, the trunk breathes,
+   forty-one eyes open in its bark, the roots whisper; the quest goes on through Judge Cotter's house and journal,
+   the cellar of jars, a forty-second jar with your name on it, and the hanged walking home, and the tree tells you
+   whose voice is under the others. **Guns:** carried back to the chest when you're up against a wall. **Performance:**
+   the light budget, people past 20 m animated a third as often.
+50. **godot-52:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors (two, three, eight,
    nine, twelve), and the WebView build retired.

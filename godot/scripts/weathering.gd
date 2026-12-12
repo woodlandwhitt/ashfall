@@ -76,7 +76,11 @@ void fragment(){
 		vec3 r2 = cross(NORMAL, dpx);
 		float det = dot(dpx, r1);
 		vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-		NORMAL = normalize(abs(det) * NORMAL - grad * 0.012 * fine);
+		// (build 51) guarded: edge-on, or with a phone's half floats, det and grad both underflow to zero and the
+		// normal became normalize(0) = NaN, a black pixel that the glow blew up into a black square
+		vec3 nn = abs(det) * NORMAL - grad * 0.012 * fine;
+		float nl = dot(nn, nn);
+		if (nl > 1e-12 && abs(det) > 1e-9) { NORMAL = nn * inversesqrt(nl); }
 	}
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.25;

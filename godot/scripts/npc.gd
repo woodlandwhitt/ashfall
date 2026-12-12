@@ -167,6 +167,12 @@ func setup(d: Dictionary) -> void:
 		agent.max_speed = 1.6
 		agent.neighbor_distance = 4.0
 		agent.velocity_computed.connect(func(v: Vector3): safe_v = v)
+		# (build 51) a townsperson's errands are across a square, not across the valley: the way-finder looks no
+		# further than that, so each time the map grows (a new piece of town baked as you walk) the re-planning is cheap
+		if "path_search_max_polygons" in agent:
+			agent.set("path_search_max_polygons", 900)
+		if "path_search_max_distance" in agent:
+			agent.set("path_search_max_distance", 60.0)
 		add_child(agent)
 		if Game.main and Game.main.town:
 			Game.main.town.adopt(agent)
@@ -206,6 +212,42 @@ func _gun_carry() -> void:
 	if hm:
 		(hm as Node3D).visible = true
 
+# (build 51, the performance pass: "the navigation server" was 13 to 40 ms of every frame in a town, standing still)
+# a way-finding agent works, and steps round others, only within 40 m of you; past that it's switched off, and its
+# place in the crowd's avoidance with it
+var agent_on := true
+func _agent_gate(on: bool) -> void:
+	if agent == null or on == agent_on:
+		return
+	agent_on = on
+	agent.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	agent.avoidance_enabled = on
+	if not on:
+		safe_v = Vector3.ZERO
+
+# (build 51, the performance pass) someone you can see but who isn't close (20 m and more) is animated a third as
+# often: their animation is stepped by hand every third frame, by the time that's passed, instead of every frame.
+# In a town square that's most of the people, and their skeletons were a good share of every frame.
+var anim_mid := false
+var anim_acc := 0.0
+var anim_n := 0
+func _anim_lod(a: AnimationPlayer, far_sq: float, d: float) -> void:
+	if a == null or not a.active:
+		return
+	var mid := far_sq > 400.0
+	if mid != anim_mid:
+		anim_mid = mid
+		a.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if mid else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		anim_acc = 0.0
+		anim_n = 0
+	if mid:
+		anim_acc += d
+		anim_n += 1
+		if anim_n >= 3:
+			a.advance(anim_acc)
+			anim_acc = 0.0
+			anim_n = 0
+
 func _physics_process(d: float) -> void:
 	t += d
 	_gun_carry()
@@ -221,9 +263,22 @@ func _physics_process(d: float) -> void:
 		near = is_near
 		if ap:
 			ap.active = near
+	_anim_lod(ap, pd, d)
+	# (on only while they're walking somewhere by it: one standing about re-planned its way every time the map grew)
+	_agent_gate(pd < 1600.0 and (life in ["go", "back"] or follow or t - path_used_t < 1.5 or hostile))
+	# (and the crowd's stepping round each other only close to you, where you'd see it)
+	if agent and agent_on:
+		var av := pd < 225.0
+		if agent.avoidance_enabled != av:
+			agent.avoidance_enabled = av
+			if not av:
+				safe_v = Vector3.ZERO
 	if pd > 8100.0:
 		return
 	if not talking and _defend(d):
+		return
+	# (build 51) past 40 m the townsfolk keep to where they are: their way-finding was most of every frame in a town
+	if agent and pd >= 1600.0 and not talking:
 		return
 	var spd := 0.0
 	if talking and Game.player:
@@ -326,6 +381,7 @@ func _life(d: float) -> float:
 					var a := randf() * TAU
 					var p: Vector3 = Game.main.town.closest(home + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 5.0))
 					spot = {"kind": "stand", "p": p, "at": p, "yaw": randf() * TAU, "anim": ["Idle_FoldArms", "Idle", "Idle"][randi() % 3], "who": self}
+				_agent_gate(true)
 				agent.target_position = Game.main.town.closest(spot.p)
 				life = "go"
 				stuck_t = 0.0
@@ -339,6 +395,9 @@ func _life(d: float) -> float:
 					_go_home(false)
 					return 0.0
 			if arrived:
+				# (build 51) arrived: the way-finder's goal put where you stand, so that when the map changes (another
+				# piece of the town baked as you walk) it isn't worked out again across the town for nothing
+				agent.target_position = global_position
 				if life == "go":
 					life = "act"
 					life_t = randf_range(10.0, 30.0)
@@ -365,6 +424,15 @@ func _life(d: float) -> float:
 			to.y = 0
 			if to.length() > 0.01:
 				var want := to.normalized() * 1.2
+				# (build 51) you in the way: step round you to the side you're not on
+				if Game.player:
+					var pv: Vector3 = Game.player.global_position - global_position
+					pv.y = 0
+					if pv.length() < 1.1 and want.normalized().dot(pv.normalized()) > 0.6 and global_position.distance_to(agent.target_position) > 1.6:
+						var side := Vector3(-want.z, 0, want.x).normalized()
+						if side.dot(pv) > 0.0:
+							side = -side
+						want = (want.normalized() * 0.8 + side * 0.6).normalized() * 1.2
 				agent.velocity = want
 				var v := safe_v if safe_v.length() > 0.05 else want
 				velocity = Vector3(v.x, velocity.y, v.z)
@@ -392,9 +460,13 @@ func _life(d: float) -> float:
 
 # the way toward a goal round walls and furniture, where the townspeople's map has been baked; straight otherwise
 var _repath := 0.0
+var path_used_t := -9.0
 func _path_dir(goal: Vector3, straight: Vector3) -> Vector3:
 	if agent == null or Game.main == null or Game.main.town == null or not Game.main.town.ready_at(global_position):
 		return straight
+	path_used_t = t
+	if not agent_on:
+		_agent_gate(true)
 	_repath -= get_physics_process_delta_time()
 	if _repath <= 0.0:
 		agent.target_position = goal
@@ -496,6 +568,7 @@ func _go_home(stuck: bool) -> void:
 			global_position = home
 			stuck_n = 0
 	life = "back"
+	_agent_gate(true)
 	agent.target_position = home
 	stuck_t = 0.0
 	last_p = global_position

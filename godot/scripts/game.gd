@@ -593,6 +593,7 @@ func reset() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().node_added.connect(_bind_skin)
 	var gf := FileAccess.open("res://data/game.json", FileAccess.READ)
 	DB = JSON.parse_string(gf.get_as_text())
 	for k in EXTRA_ITEMS:
@@ -723,6 +724,31 @@ func _vault_doorways() -> void:
 # is the fungus now, so the capsules go
 var _world_erased := false
 # (build 47) the building footprints: cut out of the old map's things, never out of the ground itself
+# (build 51) Godot 4.8 imports the characters' skinned meshes with no skeleton path set (4.5 set it to their parent
+# skeleton), and a skinned mesh with no skeleton draws in its bind pose: every body in the T-pose whatever the
+# animation, the first-person arms stuck out sideways instead of on the gun (the hands "not holding" the weapons).
+# Any skinned mesh that comes into the tree without a skeleton is bound to the one it hangs under.
+func _bind_skin(n: Node) -> void:
+	if not n is MeshInstance3D:
+		return
+	var mi := n as MeshInstance3D
+	if mi.skin == null or String(mi.skeleton) != "":
+		return
+	var p := mi.get_parent()
+	if p is Skeleton3D:
+		mi.skeleton = NodePath("..")
+		return
+	# (or the nearest one up the tree, or beside it)
+	var up := p
+	while up != null and not up is Skeleton3D:
+		var s := up.find_child("Skeleton3D", false, false) if up != null else null
+		if s is Skeleton3D:
+			mi.skeleton = mi.get_path_to(s)
+			return
+		up = up.get_parent()
+	if up is Skeleton3D:
+		mi.skeleton = mi.get_path_to(up)
+
 var ERASE_BLD: Array = []
 var _bld_erased := false
 func _world_erase() -> void:
@@ -747,7 +773,7 @@ func _bld_erase() -> void:
 	for d in Frontier.layout():
 		# (houses and halls with a floor of their own, not yards, gardens or the plant's old halls; and only above the
 		# floor, so the ground itself is never cut)
-		if String(d.k) in ["shack", "hall", "cabin", "longhouse", "garage", "blockhouse", "glasshouse", "outhouse", "pumphouse"] and d.has("w") and not d.has("y"):
+		if String(d.k) in ["shack", "hall", "cabin", "longhouse", "garage", "blockhouse", "glasshouse", "outhouse", "pumphouse", "townhouse"] and d.has("w") and not d.has("y"):
 			var hw := float(d.w) * 0.5 - 0.15
 			var hd := float(d.get("d", 5.0)) * 0.5 - 0.15
 			if int(d.get("r", 0)) % 2 == 1:
@@ -803,6 +829,7 @@ func load_area(a: String) -> void:
 		Woods.carve(self)
 		HavenDoor.carve(self)
 		HavenDoor.clear_old(self)
+		Frontier.h7_carve(self)
 	W = _json(dir() + "world.json") if FileAccess.file_exists(dir() + "world.json") else {}
 	if area == "world" and not STORY.is_empty():
 		if not W.has("points"):

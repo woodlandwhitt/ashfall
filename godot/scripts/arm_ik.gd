@@ -26,6 +26,10 @@ func _process_modification_with_delta(_d: float) -> void:
 	if sk == null or upper < 0 or lower < 0 or hand < 0 or not is_instance_valid(target) or not sk.is_inside_tree() or not target.is_inside_tree():
 		return
 	var t: Vector3 = sk.global_transform.affine_inverse() * target.global_position
+	# (build 51) the shoulder starts each frame where the skeleton's rest puts it: under Godot 4.8 nothing puts the
+	# upper arm's position back between frames once a still pose has played out, and the drop and the stretch below
+	# piled up frame on frame, the support hand drifting off the handguard down out of view
+	sk.set_bone_pose_position(upper, sk.get_bone_rest(upper).origin)
 	if shoulder != Vector3.ZERO:
 		var pu1 := sk.get_bone_parent(upper)
 		var pb1: Basis = sk.get_bone_global_pose(pu1).basis if pu1 >= 0 else Basis()

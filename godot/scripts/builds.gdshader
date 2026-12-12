@@ -2,7 +2,7 @@
 //   mode 0  weathered boards, laid flat (walls)      mode 1  boards standing up (fences, doors)
 //   mode 2  corrugated sheet metal, rust creeping in  mode 3  canvas and hide
 //   mode 4  bark (palisade logs, posts)               mode 5  cast concrete, stained and cracked
-//   mode 6  a tower's concrete face with its rows of empty windows
+//   mode 6  a tower's concrete face with its rows of empty windows   mode 7  oak bark   mode 8  brick
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 
@@ -127,6 +127,26 @@ void fragment() {
 		float crack = smoothstep(0.008 + px * 0.5, 0.0, abs(vn(uv * 1.7) - 0.5)) * smoothstep(0.62, 0.74, vn(uv * 0.23 + 4.0));
 		col *= 1.0 - crack * 0.3 * mid;
 		rough = 0.95;
+	}
+	if (mode == 8) {
+		// (build 51) brick in running bond: 23 by 7.5 cm faces, each half a brick over from the course under it, the
+		// mortar recessed and pale, every brick its own shade of fired clay, soot and lime bloom in patches. On a
+		// face pointing up or down (a sill, a chimney top) the courses run across it the same way.
+		vec2 p = vec2(uv.x / 0.24, uv.y / 0.085);
+		float row = floor(p.y);
+		p.x += mod(row, 2.0) * 0.5;
+		vec2 id = floor(p);
+		vec2 f = fract(p);
+		float mortar = max(1.0 - smoothstep(0.0, 0.06, min(f.x, 1.0 - f.x)), 1.0 - smoothstep(0.0, 0.14, min(f.y, 1.0 - f.y)));
+		mortar *= mid;
+		float h = hash(id);
+		vec3 bc = mix(base * 0.78, base * 1.18, h);
+		bc = mix(bc, base * vec3(0.7, 0.62, 0.58), step(0.86, hash(id + 5.0)) * 0.7);
+		bc *= 0.9 + vn(uv * 9.0) * 0.2 * fine;
+		col = mix(bc, alt * (0.85 + vn(uv * 20.0) * 0.15), mortar);
+		float bloom = smoothstep(0.62, 0.86, fbm(uv * 0.6 + 21.0));
+		col = mix(col, vec3(0.66, 0.62, 0.55), bloom * 0.3);
+		rough = 0.93;
 	}
 	if (mode == 7) {
 		// (build 49) old oak bark: deep, wavering furrows running up the wood, ridges split into plates across them,

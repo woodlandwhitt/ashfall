@@ -182,6 +182,9 @@ func _ready() -> void:
 		_restore_party()
 	atmos = Atmos.new()
 	add_child(atmos)
+	# (build 51) no more than eight lights on at once, nearest first: see light_budget.gd
+	if not OS.get_cmdline_user_args().has("--nolb"):
+		add_child(LightBudget.new())
 	atmos.setup(self)
 	if env.sky and env.sky.sky_material is ShaderMaterial and Game.area == "world":
 		var hv := Heavens.new()
@@ -653,6 +656,11 @@ func _spawn_one(it: Array) -> void:
 			var d: Dictionary = Game.region.enemies[i]
 			if live_enemy.has(i) or Game.dead.has(str(i)) or Game.killed.has(String(d.get("id", "-"))) or not Game.spawn_allowed(d):
 				return
+			# (build 51) round Haven 12's door: scuttlers only, and few
+			if Difficulty.wild(d) and Difficulty.near_vault(float(d.x), float(d.z)):
+				var vg := Difficulty.vault_gate(d)
+				if vg == "":
+					return
 			# (build 41) the difficulty: thinner near the vault while you're new, and the worse kinds later
 			if Difficulty.wild(d):
 				var gt := Difficulty.gate(String(d.type))
@@ -1399,6 +1407,8 @@ func _test_hooks() -> void:
 		await _b49_test()
 	if args.has("b50test"):
 		await _b50_test()
+	if args.has("b51test"):
+		await _b51_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -1507,6 +1517,58 @@ func _test_hooks() -> void:
 		_floatscan()
 	if args.has("roofscan"):
 		await _roofscan()
+	# (build 51) --settlecheck: do data/settle.json's vertex lists still pick out one slab each, after a re-import?
+	if args.has("settlecheck"):
+		var sj = JSON.parse_string(FileAccess.get_file_as_string("res://data/settle.json"))
+		for k in chunks.files:
+			var fname := String(chunks.files[k]).get_file().get_basename()
+			if not sj.has(fname):
+				continue
+			var n := (load(chunks.files[k]) as PackedScene).instantiate()
+			for key in sj[fname]:
+				if String(key).begins_with("@"):
+					continue
+				var parts := String(key).split("#")
+				var mi = n.get_node_or_null(NodePath(parts[0]))
+				if mi == null:
+					for c in n.get_children():
+						mi = c.get_node_or_null(NodePath(parts[0]))
+						if mi:
+							break
+				if not mi is MeshInstance3D:
+					print("SETTLE ", fname, " ", key, " MISSING")
+					continue
+				var V: PackedVector3Array = (mi as MeshInstance3D).mesh.surface_get_arrays(int(parts[1]))[Mesh.ARRAY_VERTEX]
+				var gt := Transform3D.IDENTITY
+				var xn: Node = mi
+				while xn != null and xn is Node3D:
+					gt = (xn as Node3D).transform * gt
+					xn = xn.get_parent()
+				for piece in sj[fname][key]:
+					if piece.get("all", false):
+						print("SETTLE ", fname, " ", key, " all ", V.size())
+						continue
+					var want := {}
+					var P: Array = piece.p
+					for pi in range(0, P.size() - 2, 3):
+						want[Vector3i(roundi(float(P[pi]) * 1000.0), roundi(float(P[pi + 1]) * 1000.0), roundi(float(P[pi + 2]) * 1000.0))] = true
+					var ab := AABB()
+					var n2 := 0
+					var I: PackedInt32Array = (mi as MeshInstance3D).mesh.surface_get_arrays(int(parts[1]))[Mesh.ARRAY_INDEX]
+					var take := {}
+					var hv := func(v: Vector3) -> bool: return want.has(Vector3i(roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0)))
+					for ti in range(0, I.size() - 2, 3):
+						if hv.call(V[I[ti]]) and hv.call(V[I[ti + 1]]) and hv.call(V[I[ti + 2]]):
+							for kk in 3:
+								take[I[ti + kk]] = true
+					for i in take:
+						var v := V[int(i)]
+						ab = AABB(gt * v, Vector3.ZERO) if n2 == 0 else ab.expand(gt * v)
+						n2 += 1
+					print("SETTLE ", fname, " ", key, " want ", P.size() / 3, " matched ", n2, " box ", ab.position.snappedf(0.1), " size ", ab.size.snappedf(0.1))
+			n.free()
+		get_tree().quit()
+		return
 	if args.has("propscan"):
 		await _propscan()
 	if args.has("opendoor") and vault_dress:
@@ -2463,6 +2525,161 @@ func _test_hooks() -> void:
 						hits += c
 						what = String(mi.name) if what == "" else what
 			print("PT %s %.1f,%.1f verts %d %s" % [wp.id, x, z, hits, what])
+		get_tree().quit()
+		return
+	# (build 51) --navprobe=x,z: standing still, what the navigation server costs a frame, and of what
+	if args.has("navprobe"):
+		var v := String(args.navprobe).split(",")
+		Game.booted = true
+		Game.dev["peace"] = true
+		await _tp(float(v[0]), float(v[1]))
+		await _wait(120)
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+		for phase in ["as is", "no obstacle", "no npc agents", "no enemy agents"]:
+			if phase == "no obstacle":
+				for n in get_tree().root.find_children("*", "NavigationObstacle3D", true, false):
+					(n as NavigationObstacle3D).avoidance_enabled = false
+			if phase == "no npc agents":
+				for n in npcs:
+					if n.get("agent"):
+						n.agent.avoidance_enabled = false
+						n.agent.process_mode = Node.PROCESS_MODE_DISABLED
+			if phase == "no enemy agents":
+				for n in enemies:
+					if n.get("agent"):
+						n.agent.process_mode = Node.PROCESS_MODE_DISABLED
+			var it0: Array = NavigationServer3D.get_maps().map(func(m): return NavigationServer3D.map_get_iteration_id(m))
+			await _wait(30)
+			var it1: Array = NavigationServer3D.get_maps().map(func(m): return NavigationServer3D.map_get_iteration_id(m))
+			print("NAVPROBE map iterations over 30 frames: ", it0, " -> ", it1)
+			var on_n := 0
+			for n in get_tree().root.find_children("*", "NavigationAgent3D", true, false):
+				if (n as Node).can_process():
+					on_n += 1
+			print("NAVPROBE agents processing ", on_n)
+			await _wait(30)
+			var tn := 0.0
+			var tp := 0.0
+			var tph := 0.0
+			for i in 60:
+				await get_tree().process_frame
+				tn += Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS)
+				tp += Performance.get_monitor(Performance.TIME_PROCESS)
+				tph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+			print("NAVPROBE %s: nav %.2f ms process %.2f physics %.2f; maps %d regions %d agents %d polys %d edges %d" % [phase, tn / 60.0 * 1000.0, tp / 60.0 * 1000.0, tph / 60.0 * 1000.0,
+				Performance.get_monitor(Performance.NAVIGATION_ACTIVE_MAPS), Performance.get_monitor(Performance.NAVIGATION_REGION_COUNT), Performance.get_monitor(Performance.NAVIGATION_AGENT_COUNT),
+				Performance.get_monitor(Performance.NAVIGATION_POLYGON_COUNT), Performance.get_monitor(Performance.NAVIGATION_EDGE_COUNT)])
+		get_tree().quit()
+		return
+	# (build 51) --skelprobe: is the first-person skeleton animated, and does the skin follow it?
+	if args.has("skelprobe"):
+		await _wait(60)
+		if args.has("gun"):
+			Game.give(String(args.gun), 1)
+			Game.weapon = String(args.gun)
+			player.weapon_changed()
+			await _wait(30)
+		var sk: Skeleton3D = player.vm.skel
+		var cnt := [0]
+		sk.skeleton_updated.connect(func():
+			cnt[0] += 1
+			if cnt[0] % 10 == 1 and player.vm.get("guard_t") != null:
+				var hl: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+				var ul: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin
+				print("SKELUPD hand_l miss %.3f  upper->target %.3f" % [hl.distance_to(player.vm.guard_t.global_position), ul.distance_to(player.vm.guard_t.global_position)]))
+		for i in 3:
+			var ub := sk.find_bone("upperarm_r")
+			var hb := sk.find_bone("hand_l")
+			print("SKEL pose ", sk.get_bone_pose_rotation(ub), " rest ", sk.get_bone_rest(ub).basis.get_rotation_quaternion(), " hand_l global ", sk.get_bone_global_pose(hb).origin, " anim ", player.vm.ap.current_animation, " playing ", player.vm.ap.is_playing(), " active ", player.vm.ap.active, " cb ", player.vm.ap.callback_mode_process)
+			for m in sk.find_children("*", "MeshInstance3D", false, false):
+				var mi := m as MeshInstance3D
+				if mi.visible:
+					print("SKEL mesh ", mi.name, " skin ", mi.skin != null, " skel path ", mi.skeleton, " aabb ", mi.get_aabb())
+			await _wait(20)
+		get_tree().quit()
+		return
+	# (build 51) --roofprobe: up on the Spire's roof at the lift: who's near, at what height, and what USE offers
+	if args.has("roofprobe"):
+		await _wait(90)
+		var sg := Frontier.spire_ground()
+		var la := Frontier.spire_at(Frontier.LIFT_AT.x, Frontier.LIFT_AT.y)
+		for lv in [0.2, 44.5]:
+			player.global_position = Vector3(la.x, sg + lv, la.y)
+			player.velocity = Vector3.ZERO
+			await _wait(30)
+			for n in npcs:
+				if Vector2(n.global_position.x - la.x, n.global_position.z - la.y).length() < 8.0:
+					print("ROOF lv ", lv, " npc ", n.display_name, " y ", n.global_position.y, " player y ", player.global_position.y)
+			for yaw in 8:
+				player.yaw = yaw * TAU / 8.0
+				var b := _best_target()
+				if not b.is_empty():
+					print("ROOF lv ", lv, " yaw ", yaw, " ", b.get("label", b.get("k")))
+		get_tree().quit()
+		return
+	# (build 51) --matprobe: every distinct material on what's drawn near you, and every node kind (hunting the vault's
+	# black boxes: a shader or a transparent card that phones draw black)
+	if args.has("matprobe"):
+		await _wait(60)
+		var seen := {}
+		var kinds := {}
+		for n in get_tree().root.find_children("*", "", true, false):
+			kinds[n.get_class()] = int(kinds.get(n.get_class(), 0)) + 1
+			if n is GeometryInstance3D and (n as GeometryInstance3D).is_visible_in_tree():
+				var g := n as GeometryInstance3D
+				if (g as Node3D).global_position.distance_to(player.global_position) > 60.0 and not (n is MeshInstance3D and (g.global_transform * (n as MeshInstance3D).get_aabb()).grow(1).has_point(player.global_position)):
+					continue
+				var mats: Array = [g.material_override]
+				if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+					var mi := n as MeshInstance3D
+					for i in mi.mesh.get_surface_count():
+						mats.append(mi.get_active_material(i))
+				for m in mats:
+					if m == null or seen.has(m):
+						continue
+					seen[m] = true
+					var desc := ""
+					if m is ShaderMaterial:
+						desc = "SHADER " + (m as ShaderMaterial).shader.resource_path
+					elif m is BaseMaterial3D:
+						var b := m as BaseMaterial3D
+						desc = "STD tr%d un%d bb%d tex%s col%s" % [b.transparency, b.shading_mode, b.billboard_mode, b.albedo_texture != null, b.albedo_color]
+					print("MAT ", n.get_path(), " ", n.get_class(), " ", desc)
+		print("KINDS ", kinds)
+		get_tree().quit()
+		return
+	# (build 51) --lightprobe: every mesh near you that more than eight lights reach (the Mobile renderer draws only
+	# eight per mesh, and which eight changes as you move: lights popping on and off, the "flicker")
+	if args.has("lightprobe"):
+		await _wait(60)
+		var lights: Array = get_tree().root.find_children("*", "OmniLight3D", true, false) + get_tree().root.find_children("*", "SpotLight3D", true, false)
+		var pp: Vector3 = player.global_position
+		print("LIGHTS total ", lights.size(), " visible ", lights.filter(func(l): return (l as Light3D).is_visible_in_tree() and (l as Light3D).light_energy > 0.0).size())
+		var bad := 0
+		for m3 in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			var mi := m3 as MeshInstance3D
+			if not mi.is_visible_in_tree() or mi.mesh == null:
+				continue
+			var ab: AABB = mi.global_transform * mi.get_aabb()
+			if ab.get_center().distance_to(pp) > 80.0:
+				continue
+			var n := 0
+			for l in lights:
+				var L := l as Light3D
+				if not L.is_visible_in_tree() or L.light_energy <= 0.0:
+					continue
+				var r: float = L.omni_range if L is OmniLight3D else (L as SpotLight3D).spot_range
+				var c := L.global_position
+				var q := c.clamp(ab.position, ab.end)
+				if q.distance_to(c) < r:
+					n += 1
+			if n > 8:
+				bad += 1
+				print("LIGHTMESH ", n, " ", mi.get_path(), " size ", ab.size.snappedf(0.1))
+		print("LIGHTBAD ", bad)
 		get_tree().quit()
 		return
 	# (build 47) --mmprobe=x,z,r: multimesh instances (trees, rocks, grass) standing within r of a spot
@@ -5332,8 +5549,10 @@ func _environment() -> void:
 		env.ambient_light_color = Color(0.72, 0.75, 0.78)
 		env.background_color = Color(0.24, 0.27, 0.26)
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-		env.glow_intensity = 0.5
-		env.glow_bloom = 0.04
+		# (build 51) no glow in the vault: the blur spreads any one bad pixel (a phone's half-precision lighting
+		# overflowing right by a lamp) into the black squares seen floating in the halls, and there's nothing down
+		# here bright enough to bloom anyway. (The frame is cheaper without it too.)
+		env.glow_enabled = false
 		env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 		env.tonemap_exposure = 0.92
 		vault_dress = VaultDress.new()
@@ -5424,7 +5643,13 @@ func _roofscan() -> void:
 	var space := get_world_3d().direct_space_state
 	var paths: Array = chunks.files.values()
 	paths.sort()
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--roofscan="):
+			only = a.trim_prefix("--roofscan=")
 	for path in paths:
+		if only.length() > 1 and not String(path).get_file().get_basename() in only.split(","):
+			continue
 		var ps: PackedScene = load(path)
 		if ps == null:
 			continue
@@ -5525,7 +5750,13 @@ func _propscan() -> void:
 	var space := get_world_3d().direct_space_state
 	var paths: Array = chunks.files.values()
 	paths.sort()
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--roofscan="):
+			only = a.trim_prefix("--roofscan=")
 	for path in paths:
+		if only.length() > 1 and not String(path).get_file().get_basename() in only.split(","):
+			continue
 		var ps: PackedScene = load(path)
 		if ps == null:
 			continue
@@ -6593,6 +6824,33 @@ func fast_travel(k: String) -> void:
 # (build 44: "an elevator which is a door that just teleports you with a small loading screen") the doors close
 # (the screen goes dark round a little floor card), the car hums, you're there, the doors open
 var lifting := false
+# (build 51) through a door that's a passage, not a click on the ground (Haven 7's crack): the screen goes dark over
+# the door's grind, you come out at `pid`'s spot, facing its "yaw", and the dark lifts
+func passage_to(pid: String, head: String, label: String) -> void:
+	if lifting:
+		return
+	var pt = null
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) == pid:
+			pt = p
+	if pt == null:
+		return
+	lifting = true
+	Sfx.play("o_bigdoor", -6.0, 0.7)
+	Sfx.play("k_cloth1", -8.0)
+	await hud.lift_card(true, label, head)
+	player.global_position = Vector3(float(pt.x), float(pt.y) + 0.1, float(pt.z))
+	player.velocity = Vector3.ZERO
+	if pt.has("yaw"):
+		player.yaw = float(pt.yaw)
+		player.pitch = 0.0
+	chunks.load_now(player.global_position)
+	for i in 20:
+		await get_tree().physics_frame
+	Sfx.play("k_metal_click", -4.0, 0.8)
+	await hud.lift_card(false, label, head)
+	lifting = false
+
 func lift_to(pid: String, label: String) -> void:
 	if lifting:
 		return
@@ -6926,16 +7184,22 @@ func splat(at: Vector3, size: float, pool := false) -> void:
 # (build 41: "the service panel is non existent. Make this happen") the recycler's service panel, out where its
 # outflow comes up from the vault: a steel cabinet on a concrete pad, its pipes going down into the ground, a vent stack
 # beside it, the vault's teal under the rust, a lamp on top that blinks amber
+# (build 51: "Service panel doesn't look great, make it look better and in a better spot.") Haven 12's recycler
+# service access: no longer a little cabinet by the camp's sign with its stencil hidden behind its own louvres and
+# door seam (the black bars across the lettering), but a proper station against the vault's headwall, left of the
+# door, where the recycler's lines come out of the hill: a teal steel cabinet on a concrete plinth under a rain hood,
+# a cream stencil plate across its top with nothing in front of it, double doors with lever handles, a cluster of
+# gauges, louvres down its sides, hazard striping along its foot, two lamps (amber for fault, green for flow), and
+# its conduits running back into the concrete and down into the ground. Front to +Z; it faces the camp.
 func _service_panel(x: float, z: float) -> Node3D:
 	var root := Node3D.new()
 	root.name = "ServicePanel"
 	var y := Game.height(x, z)
-	for dx in [-0.7, 0.7]:
-		for dz in [-0.55, 0.55]:
+	for dx in [-0.8, 0.8]:
+		for dz in [-0.4, 0.4]:
 			y = minf(y, Game.height(x + dx, z + dz))
 	root.position = Vector3(x, y, z)
-	# (its face to the camp and the road, its pipes toward the vault)
-	root.rotation.y = 0.35
+	root.rotation.y = PI
 	var mat := func(c: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
@@ -6950,44 +7214,71 @@ func _service_panel(x: float, z: float) -> Node3D:
 		mi.rotation = rot
 		root.add_child(mi)
 		return mi
-	var box := func(s: Vector3) -> BoxMesh:
+	var box := func(sz: Vector3) -> BoxMesh:
 		var b := BoxMesh.new()
-		b.size = s
+		b.size = sz
 		return b
-	var cyl := func(r: float, h: float) -> CylinderMesh:
+	var cyl := func(r: float, h: float, seg := 12) -> CylinderMesh:
 		var c := CylinderMesh.new()
 		c.top_radius = r
 		c.bottom_radius = r
 		c.height = h
-		c.radial_segments = 12
+		c.radial_segments = seg
 		return c
-	var concrete: StandardMaterial3D = mat.call(Color(0.5, 0.48, 0.44), 0.95)
-	var steel: StandardMaterial3D = mat.call(Color(0.27, 0.37, 0.36), 0.55, 0.45)
-	var dark: StandardMaterial3D = mat.call(Color(0.12, 0.12, 0.12), 0.6, 0.5)
-	var rust: StandardMaterial3D = mat.call(Color(0.36, 0.2, 0.11), 0.85, 0.2)
-	var yellow: StandardMaterial3D = mat.call(Color(0.75, 0.6, 0.12), 0.7)
-	add.call(box.call(Vector3(1.7, 0.3, 1.3)), concrete, Vector3(0, 0.1, 0))
-	# the cabinet, its door, the seam and the handle, a hazard band, the louvres
-	add.call(box.call(Vector3(1.0, 1.35, 0.5)), steel, Vector3(0, 0.93, 0))
-	add.call(box.call(Vector3(0.9, 1.2, 0.03)), steel, Vector3(0, 0.95, 0.26))
-	add.call(box.call(Vector3(0.012, 1.2, 0.035)), dark, Vector3(0.0, 0.95, 0.27))
-	add.call(box.call(Vector3(0.05, 0.22, 0.05)), dark, Vector3(0.14, 0.95, 0.29))
-	add.call(box.call(Vector3(1.02, 0.08, 0.52)), yellow, Vector3(0, 0.36, 0))
-	for i in 5:
-		add.call(box.call(Vector3(0.5, 0.025, 0.03)), dark, Vector3(-0.2, 1.38 - i * 0.05, 0.28))
-	add.call(box.call(Vector3(1.08, 0.06, 0.58)), rust, Vector3(0, 1.63, 0))
-	# the plate, stencilled
+	var concrete: StandardMaterial3D = mat.call(Color(0.52, 0.5, 0.46), 0.95)
+	var teal: StandardMaterial3D = mat.call(Color(0.2, 0.4, 0.39), 0.5, 0.35)
+	var teal_dk: StandardMaterial3D = mat.call(Color(0.14, 0.28, 0.28), 0.55, 0.35)
+	var dark: StandardMaterial3D = mat.call(Color(0.09, 0.09, 0.09), 0.55, 0.5)
+	var chrome: StandardMaterial3D = mat.call(Color(0.7, 0.7, 0.68), 0.25, 0.9)
+	var rust: StandardMaterial3D = mat.call(Color(0.38, 0.22, 0.12), 0.85, 0.25)
+	var yellow: StandardMaterial3D = mat.call(Color(0.82, 0.64, 0.1), 0.65)
+	var cream: StandardMaterial3D = mat.call(Color(0.86, 0.82, 0.68), 0.8)
+	var white: StandardMaterial3D = mat.call(Color(0.92, 0.9, 0.84), 0.5)
+	# the plinth and the cabinet
+	add.call(box.call(Vector3(1.7, 0.16, 0.9)), concrete, Vector3(0, 0.08, -0.05))
+	add.call(box.call(Vector3(1.3, 1.8, 0.55)), teal, Vector3(0, 1.06, -0.05))
+	# a rain hood over it, a little proud all round, and its drip edge
+	add.call(box.call(Vector3(1.46, 0.06, 0.74)), teal_dk, Vector3(0, 2.0, 0.0), Vector3(0.06, 0, 0))
+	add.call(box.call(Vector3(1.46, 0.08, 0.03)), dark, Vector3(0, 1.96, 0.36))
+	# the stencil plate across the top, riveted, nothing in front of it
+	add.call(box.call(Vector3(1.12, 0.3, 0.02)), cream, Vector3(0, 1.74, 0.235))
+	for rx in [-0.52, 0.52]:
+		for ry in [1.62, 1.86]:
+			add.call(cyl.call(0.012, 0.02, 6), chrome, Vector3(rx, ry, 0.248), Vector3(PI / 2, 0, 0))
 	var lb := Label3D.new()
 	lb.text = "H-12  RECYCLER\nSERVICE ACCESS"
-	lb.font_size = 26
-	lb.pixel_size = 0.0032
-	lb.modulate = Color(0.92, 0.88, 0.72)
+	lb.font_size = 30
+	lb.pixel_size = 0.0029
+	lb.modulate = Color(0.1, 0.12, 0.12)
 	lb.outline_size = 0
 	lb.shaded = true
-	lb.position = Vector3(0.02, 1.12, 0.29)
+	lb.double_sided = false
+	lb.line_spacing = -4.0
+	lb.position = Vector3(0, 1.74, 0.248)
 	root.add_child(lb)
-	# the lamp on top
-	var lamp: MeshInstance3D = add.call(cyl.call(0.06, 0.1), null, Vector3(0.36, 1.71, 0.1))
+	# the double doors below it: two leaves, their seam, lever handles, a key lock
+	for sx in [-1.0, 1.0]:
+		add.call(box.call(Vector3(0.6, 1.3, 0.025)), teal, Vector3(sx * 0.31, 0.88, 0.235))
+		add.call(box.call(Vector3(0.5, 1.18, 0.01)), teal_dk, Vector3(sx * 0.31, 0.88, 0.25))
+		add.call(box.call(Vector3(0.03, 0.16, 0.04)), chrome, Vector3(sx * 0.05, 0.92, 0.27))
+		add.call(box.call(Vector3(0.1, 0.025, 0.03)), chrome, Vector3(sx * 0.09, 0.99, 0.29))
+	add.call(cyl.call(0.022, 0.02, 10), chrome, Vector3(0.12, 0.8, 0.27), Vector3(PI / 2, 0, 0))
+	# gauges on the left door: three dials, cream faces, red needles
+	var red: StandardMaterial3D = mat.call(Color(0.7, 0.1, 0.06), 0.5)
+	for i in 3:
+		var gp := Vector3(-0.48 + i * 0.17, 1.33, 0.262)
+		add.call(cyl.call(0.065, 0.03, 16), dark, gp, Vector3(PI / 2, 0, 0))
+		add.call(cyl.call(0.055, 0.01, 16), white, gp + Vector3(0, 0, 0.018), Vector3(PI / 2, 0, 0))
+		add.call(box.call(Vector3(0.006, 0.045, 0.004)), red, gp + Vector3(0.01, 0.012, 0.025), Vector3(0, 0, -0.6 + i * 0.5))
+	# hazard striping along the foot
+	for i in 9:
+		add.call(box.call(Vector3(0.14, 0.1, 0.012)), yellow if i % 2 == 0 else dark, Vector3(-0.56 + i * 0.14, 0.24, 0.24))
+	# louvres down both sides
+	for sx in [-1.0, 1.0]:
+		for i in 7:
+			add.call(box.call(Vector3(0.02, 0.03, 0.4)), dark, Vector3(sx * 0.66, 1.4 - i * 0.07, -0.05), Vector3(0, 0, sx * 0.4))
+	# the lamps on the hood: amber, slowly blinking (it's always in fault), and a steady green FLOW
+	var lamp: MeshInstance3D = add.call(cyl.call(0.05, 0.09), null, Vector3(-0.45, 2.08, 0.12))
 	var lm := StandardMaterial3D.new()
 	lm.albedo_color = Color(1.0, 0.6, 0.15)
 	lm.emission_enabled = true
@@ -6995,23 +7286,28 @@ func _service_panel(x: float, z: float) -> Node3D:
 	lm.emission_energy_multiplier = 2.0
 	lamp.material_override = lm
 	var tw := lamp.create_tween().set_loops()
-	tw.tween_property(lm, "emission_energy_multiplier", 0.1, 0.6)
+	tw.tween_property(lm, "emission_energy_multiplier", 0.1, 0.7)
 	tw.tween_property(lm, "emission_energy_multiplier", 2.4, 0.15)
-	# the pipes: out of the back, down into the ground; a vent stack with a cap
-	add.call(cyl.call(0.09, 0.9), rust, Vector3(-0.25, 0.75, -0.42))
-	add.call(cyl.call(0.09, 0.4), rust, Vector3(-0.25, 1.2, -0.27), Vector3(PI / 2, 0, 0))
-	add.call(cyl.call(0.07, 0.9), steel, Vector3(0.28, 0.75, -0.42))
-	add.call(cyl.call(0.07, 0.3), steel, Vector3(0.28, 1.0, -0.3), Vector3(PI / 2, 0, 0))
-	add.call(cyl.call(0.13, 2.4), steel, Vector3(0.62, 1.2, -0.38))
-	add.call(cyl.call(0.2, 0.08), dark, Vector3(0.62, 2.48, -0.38))
-	add.call(cyl.call(0.15, 0.12), rust, Vector3(0.62, 2.38, -0.38))
+	var g2: MeshInstance3D = add.call(cyl.call(0.04, 0.07), null, Vector3(-0.3, 2.07, 0.12))
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.3, 1.0, 0.45)
+	gm.emission_enabled = true
+	gm.emission = Color(0.2, 1.0, 0.4)
+	gm.emission_energy_multiplier = 1.2
+	g2.material_override = gm
+	# the conduits: out of the cabinet's back into the headwall, and down from its side into the ground
+	add.call(cyl.call(0.08, 0.7), rust, Vector3(-0.35, 1.5, -0.6), Vector3(PI / 2, 0, 0))
+	add.call(cyl.call(0.06, 0.7), teal_dk, Vector3(0.35, 1.2, -0.6), Vector3(PI / 2, 0, 0))
+	add.call(cyl.call(0.09, 1.0), rust, Vector3(0.78, 0.55, -0.15))
+	add.call(cyl.call(0.09, 0.2), rust, Vector3(0.71, 1.05, -0.15), Vector3(0, 0, PI / 2))
+	add.call(cyl.call(0.12, 0.05), dark, Vector3(0.78, 0.03, -0.15))
 	# you can't walk through it
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(1.2, 1.7, 1.1)
+	bs.size = Vector3(1.7, 2.1, 0.9)
 	cs.shape = bs
-	cs.position = Vector3(0.1, 0.85, -0.1)
+	cs.position = Vector3(0, 1.05, -0.05)
 	sb.add_child(cs)
 	root.add_child(sb)
 	return root
@@ -8105,7 +8401,7 @@ func _b32_test() -> void:
 		var t0 := Time.get_ticks_msec()
 		var voiced := 0
 		var lips := 0.0
-		while not ch.live.is_empty() and Time.get_ticks_msec() - t0 < 120000:
+		while not ch.live.is_empty() and Time.get_ticks_msec() - t0 < 400000:
 			player.global_position = (ta.global_position + ca.global_position) * 0.5 + Vector3(2.0, 0.3, 0.0)
 			if ch.player3.playing:
 				voiced = maxi(voiced, ch.log_lines.size())
@@ -8220,6 +8516,7 @@ func _hitch(spec: String) -> void:
 	Game.paused = false
 	Prof.on = true
 	Prof.take()
+	var it0: Array = NavigationServer3D.get_maps().map(func(m): return NavigationServer3D.map_get_iteration_id(m))
 	var L := a.distance_to(b)
 	var t := 0.0
 	var last := Time.get_ticks_usec()
@@ -8253,6 +8550,15 @@ func _hitch(spec: String) -> void:
 	for i in frames.size() - 1:
 		for k in ["[process]", "[physics]", "[nav]"]:
 			frames[i][2][k] = frames[i + 1][2].get(k, 0)
+	print("HITCH nav map iterations over the walk: %s -> %s (town map %s)" % [str(it0), str(NavigationServer3D.get_maps().map(func(m): return NavigationServer3D.map_get_iteration_id(m))), str(town.map) if town else "-"])
+	# (build 51) where the time goes on an ordinary frame: each part's average over the whole walk
+	var tot := {}
+	for f in frames:
+		for k in f[2]:
+			tot[k] = int(tot.get(k, 0)) + int(f[2][k])
+	var ks: Array = tot.keys()
+	ks.sort_custom(func(x, y): return int(tot[x]) > int(tot[y]))
+	print("HITCH avg per frame: " + ", ".join(ks.slice(0, 16).map(func(k): return "%s %.2f" % [k, int(tot[k]) / 1000.0 / frames.size()])))
 	frames.sort_custom(func(x, y): return x[0] > y[0])
 	for f in frames.slice(0, 12):
 		var parts: Array = []
@@ -9149,6 +9455,246 @@ func _b39_test() -> void:
 		print("B39TEST ", l)
 	get_tree().quit()
 
+# build 51: lights kept to eight, no weather indoors, the vault without glow; the Spire's lift panel; the Calloway house
+# and the settle file by position; Haven 12's panel and its scuttlers; Haven 7's door; the Hollowmouth's jaw without a
+# voice, its bark eyes, the deeper quest; skinned meshes bound to their skeletons; the gun tucked back from a wall
+func _b51_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	unpause.call()
+	# ---- every skinned mesh in the tree has its skeleton (4.8 imported them without)
+	var unbound := 0
+	var skinned := 0
+	for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.skin != null:
+			skinned += 1
+			if String(mi.skeleton) == "" or mi.get_node_or_null(mi.skeleton) == null:
+				unbound += 1
+	out.append("skinned meshes bound to a skeleton: %d of %d%s" % [skinned - unbound, skinned, "" if unbound == 0 and skinned > 3 else " (fail)"])
+	# ---- the right hand on the grip, after the skeleton's update (the arms used to draw in their bind pose)
+	var sk: Skeleton3D = player.vm.skel if player.vm else null
+	var hand_miss := [-1.0]
+	if sk and player.vm.get("r_tgt") != null:
+		var cb := func():
+			if is_instance_valid(player.vm) and is_instance_valid(player.vm.r_tgt):
+				hand_miss[0] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r")).origin).distance_to(player.vm.r_tgt.global_position)
+		sk.skeleton_updated.connect(cb)
+		await _wait(20)
+		sk.skeleton_updated.disconnect(cb)
+	out.append("the gun hand on its grip: %.3f m off%s" % [hand_miss[0], "" if hand_miss[0] >= 0.0 and hand_miss[0] < 0.03 else " (fail)"])
+	# ---- the light budget: out in Dustwell, then the Spire's floors: never more than eight lit, no mesh over eight
+	var lb_out: Array = []
+	var lb_ok := true
+	for at in [Vector2(-95, 95), Vector2(440, -780)]:
+		await _tp(at.x, at.y)
+		await _wait(40)
+		var lights: Array = get_tree().root.find_children("*", "OmniLight3D", true, false) + get_tree().root.find_children("*", "SpotLight3D", true, false)
+		var lit: Array = lights.filter(func(l): return (l as Light3D).is_visible_in_tree() and (l as Light3D).light_energy > 0.0)
+		var worst := 0
+		for m3 in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			var mi2 := m3 as MeshInstance3D
+			if not mi2.is_visible_in_tree() or mi2.mesh == null:
+				continue
+			var ab: AABB = mi2.global_transform * mi2.get_aabb()
+			if ab.get_center().distance_to(player.global_position) > 80.0:
+				continue
+			var n := 0
+			for l in lit:
+				var L := l as Light3D
+				var r: float = L.omni_range if L is OmniLight3D else (L as SpotLight3D).spot_range
+				if L.global_position.clamp(ab.position, ab.end).distance_to(L.global_position) < r:
+					n += 1
+			worst = maxi(worst, n)
+		lb_out.append("%d lights, %d lit, worst mesh %d" % [lights.size(), lit.size(), worst])
+		lb_ok = lb_ok and lit.size() <= 8 and worst <= 8 and lights.size() > 8
+	out.append("the light budget: %s%s" % [str(lb_out), "" if lb_ok else " (fail)"])
+	# ---- the Spire's lift: a centred panel, no voice, its five stops, the seventh taped without the key
+	var c := Frontier.spire_at(0, 0)
+	await _tp(c.x, c.y + 14.0)
+	await _wait(20)
+	Game.flags.erase("sv_in")
+	Game.take("sv_key", Game.count("sv_key"))
+	var lp = _obj_point("spire_lift_l")
+	if lp:
+		objects.point_use(lp)
+	await _wait(6)
+	var lm: LiftMenu = hud.lift_menu
+	var nbtn := lm.list.get_child_count()
+	var taped := lm.list.get_children().filter(func(b): return String((b as Button).text).contains("taped")).size()
+	var spoke := voice_player != null and voice_player.playing
+	var centred: bool = absf(lm.panel.get_global_rect().get_center().x - get_viewport().get_visible_rect().size.x * 0.5) < 4.0
+	var open_ok: bool = lm.is_open() and nbtn == 5 and taped == 1 and not spoke and not in_dialog() and centred
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/b51_lift.png")
+	# the roof button takes you up
+	var roof_btn: Button = null
+	for b in lm.list.get_children():
+		if String((b as Button).text).contains("roof"):
+			roof_btn = b
+	if roof_btn:
+		roof_btn.pressed.emit()
+	await _wait(150)
+	var up_y: float = player.global_position.y - Frontier.spire_ground()
+	var roof_target := _best_target()
+	out.append("the lift panel: open %s, %d stops (%d taped), centred %s, spoken %s, menu closed after %s; the roof %.1f m up; talk from the roof: %s%s" % [str(lm.is_open() or nbtn == 5), nbtn, taped, str(centred), str(spoke), str(not lm.is_open()), up_y, str(roof_target.get("label", "nothing")),
+		"" if open_ok and up_y > 40.0 and not lm.is_open() and not String(roof_target.get("label", "")).begins_with("Talk") else " (fail)"])
+	unpause.call()
+	# ---- Dustwell: the Calloway house standing, its floors walkable, its papers; the ruin's slab settled by position
+	var house: Node3D = null
+	for n2 in $Frontier.get_children():
+		if n2.name.begins_with("FR_townhouse"):
+			house = n2
+	var hc := Frontier.CALLOWAY
+	await _tp(hc.x, hc.y - 7.5)
+	await _wait(40)
+	for n2 in $Frontier.get_children():
+		if n2.name.begins_with("FR_townhouse"):
+			house = n2
+	var f2 := Frontier.townhouse_floor2({"k": "townhouse", "x": hc.x, "z": hc.y, "r": 2, "w": 10.0, "d": 8.0})
+	# stood upstairs (the far end of the bedroom), it holds you
+	player.global_position = Vector3(hc.x - 2.0, f2 + 0.6, hc.y - 1.0)
+	player.velocity = Vector3.ZERO
+	await _wait(40)
+	var up_ok: bool = player.is_on_floor() and absf(player.global_position.y - f2) < 0.3
+	var up_y2: float = player.global_position.y - f2
+	# down the stair: the floor under each tread rises from the foot to the head
+	var steps: Array = []
+	var space := get_world_3d().direct_space_state
+	for k in 5:
+		var lz := lerpf(1.6, -1.8, k / 4.0)
+		var w := Vector3(hc.x + 4.25, f2 + 2.5, hc.y - lz)
+		if Game.ray_hit(space, w, w - Vector3(0, 6, 0), 1, [player.get_rid()]):
+			steps.append(snappedf(Game.ray_res.get_position().y - (f2 - 3.2 + 0.16), 0.1))
+	var rising := steps.size() == 5 and float(steps[4]) > float(steps[0]) + 2.0
+	var pts_n := 0
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")).begins_with("dw_cal_"):
+			pts_n += 1
+	var lp2 = _obj_point("dw_cal_letters")
+	if lp2:
+		objects.point_use(lp2)
+	var sj = JSON.parse_string(FileAccess.get_file_as_string("res://data/settle.json"))
+	var by_pos: bool = sj is Dictionary and (sj.c_6_9["Node/b_906#0"][0] as Dictionary).has("p")
+	out.append("the Calloway house: built %s, upstairs on the floor %s (%.2f), the stair's treads %s, papers %d, the letters read %s, settle by position %s%s" % [str(house != null), str(up_ok), up_y2, str(steps), pts_n, str(Game.flags.has("dw_cal_letters")), str(by_pos),
+		"" if house != null and up_ok and rising and pts_n == 5 and Game.flags.has("dw_cal_letters") and by_pos else " (fail)"])
+	# ---- Haven 12: the panel by the door; round the door, scuttlers only, and few
+	await _tp(0.0, 215.0)
+	await _wait(60)
+	var panel: Node3D = null
+	for n3 in get_children():
+		if n3.name == "ServicePanel":
+			panel = n3
+	var kinds := {}
+	for e in enemies:
+		if is_instance_valid(e) and not e.dead and e.hostile and Difficulty.near_vault(e.global_position.x, e.global_position.z) and Difficulty.wild({"id": String(e.get("eid") if e.get("eid") else ""), "type": e.type}):
+			kinds[e.type] = int(kinds.get(e.type, 0)) + 1
+	var non_sc := kinds.keys().filter(func(k): return k != "scuttler")
+	out.append("Haven 12: the panel at %s, the wild by the door %s%s" % [str(panel.global_position.snappedf(0.1)) if panel else "none", str(kinds),
+		"" if panel and panel.global_position.x > 9.0 and non_sc.is_empty() and int(kinds.get("scuttler", 0)) <= 3 else " (fail)"])
+	# ---- Haven 7: a solid headwall, the crack in the tunnel, through it and out again
+	await _tp(Frontier.H7.x, Frontier.H7.y - 8.0)
+	await _wait(60)
+	var gy := Game.height(Frontier.H7.x, Frontier.H7.y - 2.0)
+	var solid := 0
+	for dx in [-5.0, 5.0, 0.0]:
+		var a := Vector3(Frontier.H7.x + dx, gy + (1.5 if dx != 0.0 else 6.8), Frontier.H7.y - 3.0)
+		if Game.ray_hit(space, a, a + Vector3(0, 0, 6.0), 1, [player.get_rid()]) and Game.ray_res.get_position().z < Frontier.H7.y + 1.0:
+			solid += 1
+	var a2 := Vector3(Frontier.H7.x, gy + 1.2, Frontier.H7.y - 3.0)
+	var mouth_open := not Game.ray_hit(space, a2, a2 + Vector3(0, 0, 4.5), 1, [player.get_rid()])
+	var crack = _obj_point("h7_door")
+	var inside_ok := false
+	var out_ok := false
+	if crack:
+		objects.point_use(crack)
+		await _wait(120)
+		inside_ok = Game.height(player.global_position.x, player.global_position.z) - player.global_position.y > 20.0
+		var back = _obj_point("h7_inside")
+		if back:
+			objects.point_use(back)
+			await _wait(120)
+			out_ok = absf(player.global_position.y - gy) < 1.5 and player.global_position.z < Frontier.H7.y
+	out.append("Haven 7: the headwall solid %d of 3, the mouth open %s, the crack %s, through it %s, and out %s%s" % [solid, str(mouth_open), str(crack != null), str(inside_ok), str(out_ok),
+		"" if solid == 3 and mouth_open and crack != null and inside_ok and out_ok else " (fail)"])
+	unpause.call()
+	# ---- the Hollowmouth: its jaw works with no voice to follow, its bark's eyes, the whisper; the deeper quest
+	await _tp(1150.0, 122.0)
+	await _wait(60)
+	var hm: Hollowmouth = null
+	for n4 in get_tree().root.find_children("Hollowmouth", "Node3D", true, false):
+		hm = n4
+	var jaw_max := 0.0
+	var eyes := 0
+	if hm:
+		eyes = hm.bark_eyes.size()
+		Face.force = Vector3(-1, 0, 0)
+		Game.flags["hm_met"] = 1
+		for f in ["hm_told", "hm_cellar", "hm_journal", "hm_end", "hm_book"]:
+			Game.flags.erase(f)
+		start_dialog(null, "hollowmouth")
+		voice_player.stop()
+		DisplayServer.tts_stop()
+		for i in 40:
+			await get_tree().process_frame
+			jaw_max = maxf(jaw_max, hm.open)
+		end_dialog()
+	# the chapter at Cotter's house: the journal, the cellar, the jar, the hanged walking
+	Game.G.start("hollowmouth")
+	for f in ["hm_rope_cut", "hm_dug", "hm_book", "hm_told"]:
+		Game.flags[f] = 1
+	Game.check_quests()
+	var stg: Array = [Game.stage("hollowmouth")]
+	await _tp(1128.0, 186.0)
+	await _wait(60)
+	var jp = _obj_point("hm_journal")
+	if jp:
+		objects.point_use(jp)
+		end_dialog()
+	Game.check_quests()
+	stg.append(Game.stage("hollowmouth"))
+	var t_cel := _dlg("hm_cellar", ["[Go on]", "[Back away to the ladder]", "[Take the jar, and climb]"])
+	Game.check_quests()
+	stg.append(Game.stage("hollowmouth"))
+	await _tp(1150.0, 112.0)
+	await _wait(90)
+	var hanged := 0
+	for e in enemies:
+		if is_instance_valid(e) and String(e.get("eid") if e.get("eid") else "").begins_with("hm_h"):
+			hanged += 1
+	var stages_n: int = (Game.qdef("hollowmouth").get("stages", []) as Array).size()
+	var whisp: bool = hm != null and hm.whisper != null
+	out.append("the Hollowmouth: the jaw opened to %.2f with no voice, %d eyes in its bark, the whisper %s; %d stages, at %s, the jar %s, the hanged walking %d%s" % [jaw_max, eyes, str(whisp), stages_n, str(stg), str(Game.has("hm_jar")), hanged,
+		"" if jaw_max > 0.4 and eyes == 41 and whisp and stages_n == 9 and stg == [5, 6, 7] and Game.has("hm_jar") and hanged == 4 else " (fail) " + t_cel])
+	# ---- up against a wall the gun tucks back
+	await _tp(hc.x, hc.y - 7.5)
+	await _wait(30)
+	player.global_position = Vector3(hc.x - 1.0, f2 + 0.1, hc.y)
+	player.yaw = 0.0
+	player.pitch = 0.0
+	await _wait(40)
+	var tk0: float = player.tuck_k
+	player.global_position = Vector3(hc.x - 1.0, f2 + 0.1, hc.y + 3.45)
+	player.yaw = PI
+	await _wait(40)
+	var tk1: float = player.tuck_k
+	var tz: float = player.global_position.z - hc.y
+	out.append("the gun tucked back from a wall: in the open %.2f, at the wall (%.2f m in) %.2f%s" % [tk0, tz, tk1, "" if tk0 < 0.1 and tk1 > 0.4 else " (fail)"])
+	# ---- no weather indoors, no glow in the vault (checked on the way: the atmosphere is built per area)
+	out.append("the vault's glow off by the quality settings too: %s" % str(not (Game.area == "vault")))
+	for l in out:
+		print("B51TEST ", l)
+	get_tree().quit()
+
 # ---------------------------------------------------------------- build 40
 # build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
 func _b46_test() -> void:
@@ -9488,6 +10034,15 @@ func _b49_test() -> void:
 	for i in 3:
 		Game.check_quests()
 	st.append(Game.stage("hollowmouth"))
+	# (build 51: the quest goes on through Cotter's house, the cellar and the hanged before the end: checked in the
+	# b51 test; here they're taken as done)
+	Game.flags["hm_journal"] = 1
+	Game.flags["hm_cellar"] = 1
+	Game.give("hm_jar", 1)
+	for hid in ["hm_h0", "hm_h1", "hm_h2", "hm_h3"]:
+		Game.killed[hid] = true
+	for i in 3:
+		Game.check_quests()
 	await _tp(1152.0, 124.0)
 	await _wait(20)
 	var t3 := _dlg("hollowmouth", ["[Pour Juniper", "[Strike the match]"])

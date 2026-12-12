@@ -76,7 +76,7 @@ func spot() -> Variant:
 			if Vector2(float(L.x) - x, float(L.z) - z).length() < float(L.get("r", 30)) + 25.0:
 				near_town = true
 				break
-		if near_town:
+		if near_town or Difficulty.near_vault(x, z):
 			continue
 		var h := Game.height(x, z)
 		if absf(Game.height(x + 3, z) - h) > 1.4 or absf(Game.height(x, z + 3) - h) > 1.4:
@@ -264,6 +264,9 @@ func _hunt(dt: float) -> void:
 		var L: Dictionary = Game.DB.locs[k]
 		if Vector2(pp.x - float(L.x), pp.z - float(L.z)).length() < float(L.get("r", 30)) * 1.3:
 			return
+	# (build 51) nobody hunts you by Haven 12's door
+	if Difficulty.near_vault(pp.x, pp.z):
+		return
 	Game.flags["huntT"] = float(Game.flags.get("huntT", 240.0)) - dt
 	if float(Game.flags.huntT) > 0.0:
 		return
@@ -317,6 +320,10 @@ func _raid(dt: float) -> void:
 		return
 	var kind: String = kinds[randi() % kinds.size()]
 	var n := (2 if kind == "raider" or kind == "marauder" else 3) + (1 if Game.level > 6 else 0)
+	# (build 51) at the Camp of the Door, only ever a couple of scuttlers
+	if Difficulty.near_vault(c.x, c.z) and Game.region.etypes.has("scuttler"):
+		kind = "scuttler"
+		n = 2
 	for tries in 24:
 		var a := randf() * TAU
 		var x := c.x + sin(a) * randf_range(44.0, 52.0)
@@ -336,7 +343,7 @@ func _raid(dt: float) -> void:
 			var e = _enemy(kind, x + randf_range(-3, 3), z + randf_range(-3, 3), true)
 			e.state = "chase"
 			e.home = c
-		var what: String = {"raider": "Raiders", "marauder": "Marauders", "hound": "A hound pack", "ghoul": "Ghouls"}.get(kind, "Raiders")
+		var what: String = {"raider": "Raiders", "marauder": "Marauders", "hound": "A hound pack", "ghoul": "Ghouls", "scuttler": "Scuttlers"}.get(kind, "Raiders")
 		Game.banner("RAID", what + " are coming into town")
 		Game.msg(what + " are coming in! The guards are moving to meet them.")
 		Sfx.play("o_creature1", -2.0)

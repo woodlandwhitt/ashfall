@@ -75,7 +75,8 @@ static func apply(main: Node, l: int) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if sh == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [0.0, 40.0, 70.0, 90.0][sh]
 	RenderingServer.directional_shadow_atlas_set_size(4096 if sh == 3 else 2048, true)
-	main.env.glow_enabled = bool(q.glow)
+	# (build 51) never in the vault (see main.gd)
+	main.env.glow_enabled = bool(q.glow) and Game.area != "vault"
 	# (build 35) how fine the walls', props' and ground's own detail is drawn (noise.gdshaderinc), and the texture
 	# filtering that keeps it sharp at a slant
 	var td := int(q.get("tex", 1))

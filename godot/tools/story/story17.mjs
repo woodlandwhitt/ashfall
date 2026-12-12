@@ -418,7 +418,7 @@ export const WORLD_POINTS = [
   {id: 'sr_strongbox', x: 329.0, z: 58.0, r: 2.2},
   {id: 'kf_rig', x: 292.0, z: -322.0, r: 2.4},
   {id: 'quarry_furnace', x: 158.0, z: 362.0, r: 3.0},
-  {id: 'hd_panel', x: -3.0, z: 219.5, r: 2.4},
+  {id: 'hd_panel', x: 10.5, z: 233.1, r: 2.4},
   {id: 'hd_cache', x: -10.5, z: 211.5, r: 2.2},
   {id: 'ufo_breach', x: 689.5, z: -427.5, r: 3.0},
   {id: 'ufo_pod', x: 700.0, z: -436.0, r: 2.6},

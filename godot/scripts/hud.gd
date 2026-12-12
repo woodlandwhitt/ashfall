@@ -27,6 +27,7 @@ var dev: DevMenu
 var screens: Screens
 var casino: Casino
 var term: Terminal
+var lift_menu: LiftMenu
 var focus: Focus
 var ap_bar: ProgressBar
 var clock_t := 0.0
@@ -236,6 +237,8 @@ func _ready() -> void:
 	root.add_child(casino)
 	term = Terminal.new()
 	root.add_child(term)
+	lift_menu = LiftMenu.new()
+	root.add_child(lift_menu)
 	_build_dialogue()
 	# (build 42: "load from last save when dead") the last save first; getting dragged back to town still there
 	dead_panel = _center_panel("You died", [["Load last save", func():
@@ -562,7 +565,7 @@ func flash_hurt(a: float) -> void:
 # (build 44) the elevator's little loading screen: dark, a floor card in the middle, an arrow running
 var lift_l: ColorRect
 var lift_t: Label
-func lift_card(on: bool, label: String) -> void:
+func lift_card(on: bool, label: String, head := "ELEVATOR") -> void:
 	if lift_l == null:
 		lift_l = ColorRect.new()
 		lift_l.color = Color(0.02, 0.02, 0.02, 1.0)
@@ -576,7 +579,7 @@ func lift_card(on: bool, label: String) -> void:
 		lift_t.add_theme_font_size_override("font_size", 30)
 		lift_t.add_theme_color_override("font_color", Color(1.0, 0.8, 0.5))
 		lift_l.add_child(lift_t)
-	lift_t.text = "ELEVATOR\n\n" + label.to_upper()
+	lift_t.text = head + "\n\n" + label.to_upper()
 	lift_l.visible = true
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -588,7 +591,7 @@ func lift_card(on: bool, label: String) -> void:
 		var dots := 0
 		for i in 6:
 			dots = (dots + 1) % 4
-			lift_t.text = "ELEVATOR\n" + ".".repeat(dots + 1) + "\n" + label.to_upper()
+			lift_t.text = head + "\n" + ".".repeat(dots + 1) + "\n" + label.to_upper()
 			await get_tree().create_timer(0.12, true).timeout
 	else:
 		tw.tween_property(lift_l, "modulate:a", 0.0, 0.35)

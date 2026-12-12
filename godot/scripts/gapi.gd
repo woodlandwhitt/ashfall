@@ -351,6 +351,15 @@ func moveTo(id = "") -> void:
 			pl.velocity = Vector3.ZERO
 			Sfx.play("k_cloth1", -8.0)
 			return
+# (build 51) through a door into another place, the screen dark between (see Main.passage_to)
+func passTo(id = "", head = "", label = "") -> void:
+	if Game.main:
+		Game.main.call_deferred("passage_to", _s(id), _s(head), _s(label))
+# (build 51) the Spire's elevator panel: a centred menu of its stops, called from the stop `at` (lift_at's numbers)
+func liftMenu(at = 0) -> void:
+	if Game.main and Game.main.hud:
+		Game.flags["lift_at"] = int(at)
+		Game.main.hud.lift_menu.call_deferred("open", int(at))
 # (build 44) the Spire's elevator: a short dark ride to the door of the same name on another level
 func lift(id = "", label = "") -> void:
 	if Game.main:

@@ -54,6 +54,21 @@ static func wild(d: Dictionary) -> bool:
 			return true
 	return id == ""
 
+# (build 51: "too many enemies still swarm straight out the vault of haven 12, let's limit this to scuttlers and not
+# many of them") round Haven 12's door the wild is scuttlers only, and few: whatever else the old map stood there
+# (raiders at the camps by the road, a stalker, boars, vultures) isn't sent at all, and a raid on the Camp of the Door
+# is a couple of scuttlers out of the rocks. Quest people and the ones with names are still where the story put them.
+const VAULT_R := 150.0
+static func near_vault(x: float, z: float) -> bool:
+	return Game.area == "world" and Vector2(x - START.x, z - START.y).length() < VAULT_R
+
+# what the wild near the vault sends in place of this one: "scuttler", or "" for nothing
+static func vault_gate(d: Dictionary) -> String:
+	var t := String(d.get("type", ""))
+	if t == "ox":
+		return t
+	return "scuttler" if t == "scuttler" else ""
+
 # how readily it notices you: near the vault while you're new, one in two of the wild ones is dozing (it only
 # notices you close by, and doesn't come running from forty metres). Every one still spawns: quests count them
 static func calm(d: Dictionary, idx: int) -> float:

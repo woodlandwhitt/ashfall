@@ -74,6 +74,7 @@ func _ready() -> void:
 		tr.color_ramp = g
 		add_child(tr)
 		var l := OmniLight3D.new()
+		l.set_meta("keep", true)
 		l.light_color = Color(1.0, 0.7, 0.35)
 		l.light_energy = 2.0
 		l.omni_range = 5.0
@@ -390,6 +391,7 @@ func _flash(at: Vector3, col: Color, r: float) -> void:
 static func _flash_at(at: Vector3, col: Color, r: float) -> void:
 	var main: Node = Game.main
 	var l := OmniLight3D.new()
+	l.set_meta("keep", true)
 	l.light_color = col
 	l.light_energy = 6.0
 	l.omni_range = r * 2.0
@@ -425,6 +427,7 @@ class Fire extends Node3D:
 
 	func _ready() -> void:
 		light = OmniLight3D.new()
+		light.set_meta("keep", true)
 		light.light_color = Color(1.0, 0.5, 0.15)
 		light.light_energy = 3.0
 		light.omni_range = r * 3.0
@@ -552,6 +555,7 @@ class Cloud extends Node3D:
 		add_child(parts)
 		if kind == "rad":
 			var l := OmniLight3D.new()
+			l.set_meta("keep", true)
 			l.light_color = Color(0.6, 1.0, 0.3)
 			l.light_energy = 1.2
 			l.omni_range = r * 2.0

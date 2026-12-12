@@ -58,8 +58,11 @@ static func rest_mesh(src: Mesh) -> Mesh:
 	var out: Mesh = src
 	# made once on this phone and kept: the next time the game starts, it's read back instead of worked out again
 	var cpath := ""
+	# (build 51) kept per engine: what Godot 4.5 baked from its import of a body doesn't fit 4.8's import of it (the
+	# bones' weights in another order), and read back under 4.8 it pulled hands and sleeves out of shape
+	var cdir := "user://rest_%d.%d/" % [int(Engine.get_version_info().major), int(Engine.get_version_info().minor)]
 	if src.resource_path != "":
-		cpath = "user://rest42/" + (src.resource_path + "|" + str(src.get_surface_count())).md5_text() + ".res"
+		cpath = cdir + (src.resource_path + "|" + str(src.get_surface_count())).md5_text() + ".res"
 		if ResourceLoader.exists(cpath):
 			var cached = ResourceLoader.load(cpath)
 			if cached is Mesh:
@@ -90,7 +93,7 @@ static func rest_mesh(src: Mesh) -> Mesh:
 			out = im.get_mesh()
 			out.set_meta("rest", true)
 			if cpath != "":
-				DirAccess.make_dir_recursive_absolute("user://rest42")
+				DirAccess.make_dir_recursive_absolute(cdir)
 				ResourceSaver.save(out, cpath)
 	_rest_meshes[key] = out
 	return out

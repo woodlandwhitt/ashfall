@@ -39,7 +39,11 @@ func _init():
 						picked[int(I[ti + k])] = true
 			if not picked.is_empty():
 				var key := String(n.get_path_to(mi)) + "#" + str(si)
-				out.get_or_add(fname, {})[key] = [[picked.keys(), drop]]
+				# (build 51) by position, in the mesh's own frame: vertex numbers change when the file is re-imported
+				var P := []
+				for i in picked:
+					P.append_array([snappedf(V[i].x, 0.0001), snappedf(V[i].y, 0.0001), snappedf(V[i].z, 0.0001)])
+				out.get_or_add(fname, {})[key] = [{"p": P, "d": drop}]
 				print("SETTLE ", fname, " ", key, " vertices ", picked.size(), " drop ", drop)
 	var f := FileAccess.open("res://data/settle.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))

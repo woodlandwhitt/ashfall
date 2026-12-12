@@ -72,6 +72,12 @@ func setup(m) -> void:
 	var dm := ShaderMaterial.new()
 	dm.shader = preload("res://scripts/dust.gdshader")
 	(dust_p.mesh as QuadMesh).material = dm
+	# (build 51) indoors there's no weather: both used to sit emitting at the world origin all the same (rain streaks
+	# and dust cards across the vault's ceiling, "black boxes" on phones)
+	if Game.interior():
+		for p in [rain_p, dust_p]:
+			p.emitting = false
+			p.visible = false
 	# build 28: the puffs drew as hard brown discs on phones (and glowed at night): tumbleweeds blow about instead,
 	# and the dust is in the haze
 	if Game.area == "world":
