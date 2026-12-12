@@ -124,7 +124,10 @@ func _ready() -> void:
 		s.global_position = p
 		steam.append(s)
 	var hum := AudioStreamPlayer3D.new()
-	hum.stream = load("res://sfx/o_hum.ogg")
+	# (build 49) its own looping copy: it used to loop only because the weather had made the shared recording loop
+	var hs: AudioStreamOggVorbis = (load("res://sfx/o_hum.ogg") as AudioStreamOggVorbis).duplicate()
+	hs.loop = true
+	hum.stream = hs
 	hum.volume_db = -6.0
 	hum.max_distance = 30.0
 	hum.autoplay = true

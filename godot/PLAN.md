@@ -830,6 +830,20 @@ Keep every existing quest and line, then deepen them:
    costing 50-80 ms whenever a chunk came in: each mesh is now tested only against the buildings it reaches (the
    chunk build back to under 10 ms; on the test run the slowest frame 163 ms on 4.5 to 106 ms, 95th percentile
    33 to 28 ms).
-47. **godot-49:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+47. **godot-49:** *Status: shipped as a patch (to build 48).* **The drone:** a sound looped for the weather (the
+   radiation hum, wind, rain, the radio's static) used to switch looping on in the one shared recording, so every
+   one-off play of it afterwards never stopped: the eclipse's and the blood moon's hum, played low for the whole world,
+   droned on like an idling engine, and a save made during one started it again on every load. Loops now play their
+   own copy; one-offs always stop. **The Hollowmouth, alive:** its eyes are embers that follow you round the clearing,
+   breathe, flare when it speaks, under bark lids that narrow as you come close and blink; its jaw drops with its
+   voice and breathes between words, a red glow down its throat; your view is drawn to its face while it talks; ash
+   motes in the air, leaves falling, sap dripping from its mouth, mist turning over the roots, candles guttering at its
+   foot, crows on its limbs watching you, a groan now and then. New furrowed bark, burls, bracket fungus, moss, hanging
+   strands, forty-one notches cut beside the face, a doll nailed to it. The noose is gone once you cut it; the grave
+   lies open, bones and all, once you dig it. **What the Roots Keep, longer:** six stages: the locket's name sends you
+   west to Marsh Hollow's ruined assize hall and its Assize Book, which ends in three new names written in sap
+   (Greenreach's children); Sister Juniper gives you her lamp oil; and a third ending, burning it (a black, smoking husk
+   with its mouth open in the scream), beside naming and feeding it. Juniper pays you, or doesn't, by how it ended.
+48. **godot-50:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView
    build retired.

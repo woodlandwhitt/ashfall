@@ -128,6 +128,20 @@ void fragment() {
 		col *= 1.0 - crack * 0.3 * mid;
 		rough = 0.95;
 	}
+	if (mode == 7) {
+		// (build 49) old oak bark: deep, wavering furrows running up the wood, ridges split into plates across them,
+		// lichen grey-green in patches, the furrows near black
+		vec2 p = uv;
+		float wav = vn(vec2(p.x * 1.1, p.y * 0.35)) * 1.6;
+		float ridge = vn(vec2(p.x * 6.5 + wav, p.y * 0.55));
+		float furrow = smoothstep(0.42, 0.62, ridge);
+		float plate = smoothstep(0.35, 0.6, vn(vec2(p.x * 6.5 + wav, p.y * 2.6) + 3.0));
+		col = mix(alt, base * (0.75 + plate * 0.35), mix(0.35, 1.0, furrow * mid + (1.0 - mid) * 0.6));
+		float lich = smoothstep(0.58, 0.78, fbm(p * 0.8 + 13.0));
+		col = mix(col, vec3(0.42, 0.45, 0.36), lich * furrow * 0.55);
+		rough = 0.97;
+		nw = normalize(wn + ax * (ridge - 0.5) * 0.9 * mid);
+	}
 	if (mode == 6) {
 		float n = fbm(uv * 0.9);
 		col = base * (0.8 + n * 0.3);

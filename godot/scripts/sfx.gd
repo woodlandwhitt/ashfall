@@ -49,8 +49,26 @@ func _process(d: float) -> void:
 		play(n, -3.0)
 		_cue_t = float(CUE_GAP.get(n, 1.2))
 
+# (build 49: "it sounds like an engine is running all the time, certain saves") loop() used to switch looping on in the
+# one shared recording, so once the weather had looped the radiation hum (or the radio its static), every one-off play
+# of it afterwards looped too and never stopped: the eclipse's and the blood moon's hum, played low and flat for the
+# whole world to hear, droned on like an idling engine for the rest of the session, and every load into one started it
+# again. Loops now get their own copy of the recording; one-offs always play the recording through once and stop.
+func _once(s: AudioStream) -> AudioStream:
+	if s is AudioStreamOggVorbis and (s as AudioStreamOggVorbis).loop or s is AudioStreamMP3 and (s as AudioStreamMP3).loop \
+			or s is AudioStreamWAV and (s as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED:
+		var c: AudioStream = s.duplicate()
+		if c is AudioStreamOggVorbis:
+			(c as AudioStreamOggVorbis).loop = false
+		elif c is AudioStreamMP3:
+			(c as AudioStreamMP3).loop = false
+		elif c is AudioStreamWAV:
+			(c as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_DISABLED
+		return c
+	return s
+
 func play(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
-	var s := stream(name)
+	var s := _once(stream(name)) if stream(name) != null else null
 	if s == null:
 		return
 	for p in pool:
@@ -63,7 +81,7 @@ func play(name: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 
 var hush := false     # (build 40) while the effects are made once at load, out of hearing
 func play_at(name: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0) -> void:
-	var s := stream(name)
+	var s := _once(stream(name)) if stream(name) != null else null
 	if s == null or not is_inside_tree() or hush:
 		return
 	var root := get_tree().current_scene
@@ -91,9 +109,10 @@ func play_at(name: String, pos: Vector3, vol_db: float = 0.0, pitch: float = 1.0
 	p.play()
 
 func loop(name: String, vol_db: float) -> AudioStreamPlayer:
-	var s := stream(name)
-	if s == null:
+	var s0 := stream(name)
+	if s0 == null:
 		return null
+	var s: AudioStream = s0.duplicate()
 	if s is AudioStreamOggVorbis:
 		(s as AudioStreamOggVorbis).loop = true
 	elif s is AudioStreamMP3:

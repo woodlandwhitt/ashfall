@@ -229,7 +229,9 @@ func _launch() -> void:
 	Sfx.play_at("x_boom3", CAP + Vector3(0, cap_y, 0), 12.0, 0.45)
 	Sfx.play_at("x_boom1", CAP + Vector3(0, cap_y, 0), 10.0, 0.35)
 	var roar := AudioStreamPlayer3D.new()
-	roar.stream = load("res://sfx/o_hum.ogg")
+	var rs: AudioStreamOggVorbis = (load("res://sfx/o_hum.ogg") as AudioStreamOggVorbis).duplicate()
+	rs.loop = true
+	roar.stream = rs
 	roar.pitch_scale = 0.5
 	roar.volume_db = 14.0
 	roar.max_distance = 1500.0

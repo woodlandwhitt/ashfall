@@ -1395,6 +1395,8 @@ func _test_hooks() -> void:
 		await _b47_test()
 	if args.has("b48test"):
 		await _b48_test()
+	if args.has("b49test"):
+		await _b49_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -8784,7 +8786,8 @@ func _voice_check(list := false) -> Array:
 			var say := ""
 			if (d.nodes as Dictionary).has(nk) or nk == nodes[0]:
 				say = String(Game.dlg_say(id, nk))
-			if say.strip_edges() == "" or say.begins_with("*") and say.ends_with("*") or say.begins_with(">"):
+			# (build 49) and what's all in [brackets] is the narrator's, read, not spoken
+			if say.strip_edges() == "" or say.begins_with("*") and say.ends_with("*") or say.begins_with(">") or say.begins_with("[") and say.strip_edges().ends_with("]"):
 				continue
 			said += 1
 			if not ResourceLoader.exists(voice_path(say, id)):
@@ -9252,6 +9255,141 @@ func _b46_test() -> void:
 		print("B46TEST ", l)
 	get_tree().quit()
 
+func _b49_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the drone: a sound looped somewhere (the weather's hum) no longer makes every one-off play of it loop forever
+	var lp: AudioStreamPlayer = Sfx.loop("o_hum", -80.0)
+	Sfx.play("o_hum", -80.0, 0.5)
+	var one: AudioStreamPlayer = null
+	for p in Sfx.pool:
+		if p.playing and p.stream != null and p.stream.resource_path.ends_with("o_hum.ogg") or (p.playing and p.stream is AudioStreamOggVorbis and p.volume_db < -79.0):
+			one = p
+	var s_ok: bool = lp != null and (lp.stream as AudioStreamOggVorbis).loop and one != null and not (one.stream as AudioStreamOggVorbis).loop and not (Sfx.stream("o_hum") as AudioStreamOggVorbis).loop
+	out.append("the hum: the loop loops %s, the one-off plays once %s, the shared recording left alone %s%s" % [str(lp != null and (lp.stream as AudioStreamOggVorbis).loop), str(one != null and not (one.stream as AudioStreamOggVorbis).loop),
+		str(not (Sfx.stream("o_hum") as AudioStreamOggVorbis).loop), "" if s_ok else " (fail)"])
+	if lp:
+		lp.queue_free()
+	if one:
+		one.stop()
+	# ---- the tree: built and alive
+	for f in ["hm_met", "hm_rope_cut", "hm_dug", "hm_book", "hm_told", "hm_end", "hm_paid"]:
+		Game.flags.erase(f)
+	await _tp(1152.0, 124.0)
+	await _wait(40)
+	var hm: Hollowmouth = null
+	for n in get_tree().root.find_children("Hollowmouth", "Node3D", true, false):
+		if n is Hollowmouth:
+			hm = n
+	if hm == null:
+		out.append("the Hollowmouth's face isn't there (fail)")
+		for l in out:
+			print("B49TEST ", l)
+		get_tree().quit()
+		return
+	hm.groan_t = 999.0
+	var site := hm.get_parent()
+	var rope0: bool = site.get_node("Rope").visible
+	var grave0: bool = site.get_node("Grave").visible and not site.get_node("GraveOpen").visible
+	# the eyes follow you: step to one side, then the other
+	await _tp(1146.0, 124.5)
+	await _wait(60)
+	var ex0: float = hm.embers[0].position.x
+	await _tp(1157.0, 126.5)
+	await _wait(60)
+	var ex1: float = hm.embers[0].position.x
+	await _tp(1152.0, 124.0)
+	await _wait(10)
+	out.append("the eyes follow you: %.3f -> %.3f%s" % [ex0, ex1, "" if absf(ex1 - ex0) > 0.03 else " (fail)"])
+	# ---- the whole quest, the long way round, ending in fire
+	var t0 := _dlg("gr_juniper", ["Anything out of the ordinary"])
+	await _tp(1152.0, 124.0)
+	await _wait(20)
+	var t1 := _dlg("hollowmouth", ["Who said that?", "What are you?", "What do you want", "All right."])
+	for i in 3:
+		Game.check_quests()
+	var st: Array = [Game.stage("hollowmouth")]
+	var rp = _obj_point("hm_rope")
+	if rp:
+		objects.point_use(rp)
+	await _wait(45)
+	var rope1: bool = site.get_node("Rope").visible
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("hollowmouth"))
+	var gp = _obj_point("hm_roots")
+	if gp:
+		objects.point_use(gp)
+	await _wait(45)
+	var grave1: bool = site.get_node("GraveOpen").visible and not site.get_node("Grave").visible
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("hollowmouth"))
+	# the tree sends you to the hall; while it speaks, the jaw drops with its voice
+	Face.force = Vector3(1.0, 0.0, 0.0)
+	start_dialog(null, "hollowmouth")
+	var nd0 := dialog_node
+	await _wait(50)
+	var jaw_open: float = hm.open
+	get_viewport().get_texture().get_image().save_png("/tmp/hm_talk.png")
+	Face.force = Vector3(-1, -1, -1)
+	end_dialog()
+	await _wait(60)
+	var jaw_shut: float = hm.open
+	await _tp(1104.0, 163.5)
+	await _wait(40)
+	var bp = _obj_point("hm_book")
+	if bp:
+		objects.point_use(bp)
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("hollowmouth"))
+	var hall := false
+	for d in Frontier.layout():
+		if String(d.k) == "assize":
+			hall = true
+	await _tp(1152.0, 124.0)
+	await _wait(20)
+	start_dialog(null, "hollowmouth")
+	var nd1 := dialog_node
+	end_dialog()
+	var t2 := _dlg("gr_juniper", ["The book in Marsh Hollow"])
+	var oil := Game.has("hm_oil")
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("hollowmouth"))
+	await _tp(1152.0, 124.0)
+	await _wait(20)
+	var t3 := _dlg("hollowmouth", ["[Pour Juniper", "[Strike the match]"])
+	for i in 3:
+		Game.check_quests()
+	await _wait(45)
+	var burnt: bool = site.get_node("Burnt").visible and hm.smoke.emitting and hm.ember_mat.emission_energy_multiplier < 0.01
+	var caps0 := Game.caps
+	var t4 := _dlg("gr_juniper", ["It's burnt"])
+	var paid := Game.caps - caps0
+	if hud.screens.is_open():
+		hud.screens.close()
+	var vo := ResourceLoader.exists(voice_path("...Because... I have been... writing in it.", "hollowmouth")) and ResourceLoader.exists(voice_path("...Fire. ...They burned the town... after... and I drank... the ash. ...Go on, then. ...Light it. ...And listen... to all forty-one of us... scream.", "hollowmouth"))
+	var q_ok: bool = st == [1, 2, 3, 4, 5] and Game.is_done("hollowmouth") and String(Game.flags.get("hm_end", "")) == "burn" and oil and hall and nd0 == "named" and nd1 == "read"
+	out.append("the long way: stages %s, the tree sends you to the hall (%s) and taunts you after (%s), the hall built %s, oil from Juniper %s, ended %s, done %s, paid %d%s" % [str(st), nd0, nd1, str(hall), str(oil),
+		str(Game.flags.get("hm_end", "-")), str(Game.is_done("hollowmouth")), paid, "" if q_ok and paid == 150 else " (fail) " + str([t0, t1, t2, t3, t4])])
+	var v_ok: bool = rope0 and not rope1 and grave0 and grave1 and burnt
+	out.append("what you see change: noose there %s then gone %s; grave shut %s then open %s; burnt, smoking, eyes out %s%s" % [str(rope0), str(not rope1), str(grave0), str(grave1), str(burnt), "" if v_ok else " (fail)"])
+	out.append("the jaw: open %.2f while it speaks, %.2f after%s" % [jaw_open, jaw_shut, "" if jaw_open > 0.7 and jaw_shut < 0.4 else " (fail)"])
+	out.append("its new lines voiced: %s%s" % [str(vo), "" if vo else " (fail)"])
+	for l in out:
+		print("B49TEST ", l)
+	get_tree().quit()
+
 func _b48_test() -> void:
 	var out: Array = []
 	Game.booted = true
@@ -9339,7 +9477,7 @@ func _b47_test() -> void:
 	var built := false
 	for n in get_tree().root.find_children("*", "MeshInstance3D", true, false):
 		var ab: AABB = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
-		if String(n.name) == "M_eye" and ab.get_center().distance_to(Vector3(1150.0, ab.get_center().y, 130.0)) < 5.0:
+		if String(n.name) == "M_hbark" and ab.get_center().distance_to(Vector3(1150.0, ab.get_center().y, 130.0)) < 5.0:
 			built = true
 	var s0 := Game.stage("hollowmouth")
 	var t1 := _dlg("hollowmouth", ["Who said that?", "What are you?", "What do you want", "All right."])
@@ -9358,15 +9496,15 @@ func _b47_test() -> void:
 	for i in 3:
 		Game.check_quests()
 	var s3 := Game.stage("hollowmouth")
-	var t2 := _dlg("hollowmouth", ["[Burn the rope"])
-	for i in 3:
-		Game.check_quests()
+	# (build 49: the quest runs longer now: with the rope and the locket, the tree sends you west to the hall)
+	start_dialog(null, "hollowmouth")
+	var t2 := dialog_node
+	end_dialog()
 	if hud.screens.is_open():
 		hud.screens.close()
 	var vo := ResourceLoader.exists(voice_path("...Cut the rope. ...The last one... still hangs from my arm. ...When the wind moves it... it cuts. ...And dig... where the earth is soft. ...They buried something... with the last one. ...Bring it... to me.", "hollowmouth"))
-	var hm_ok: bool = qk and built and s0 == 0 and s1 == 1 and s2 == 2 and s3 == 3 and Game.is_done("hollowmouth") and String(Game.flags.get("hm_end", "")) == "free" and not Game.has("hm_locket") and Game.flags.get("notes", {}).has("hm_free") and vo
-	out.append("what the roots keep: warned %s, the tree built %s; %d -> %d -> rope %d -> grave %d -> %s, done %s; noted %s; voiced %s%s" % [str(qk), str(built), s0, s1, s2, s3,
-		str(Game.flags.get("hm_end", "-")), str(Game.is_done("hollowmouth")), str(Game.flags.get("notes", {}).has("hm_free")), str(vo), "" if hm_ok else " (fail) " + str([t0, t1, t2])])
+	var hm_ok: bool = qk and built and s0 == 0 and s1 == 1 and s2 == 2 and s3 == 3 and t2 == "named" and vo
+	out.append("what the roots keep: warned %s, the tree built %s; %d -> %d -> rope %d -> grave %d -> the tree sends you on (%s); voiced %s%s" % [str(qk), str(built), s0, s1, s2, s3, t2, str(vo), "" if hm_ok else " (fail) " + str([t0, t1])])
 	for l in out:
 		print("B47TEST ", l)
 	get_tree().quit()
