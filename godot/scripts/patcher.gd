@@ -10,7 +10,11 @@ var patched := false
 func _init() -> void:
 	base_build = int(_read_build().get("base", 0))
 	var info := _patch_info()
-	if FileAccess.file_exists("user://patch.pck") and int(info.get("base", -1)) == base_build and int(info.get("build", 0)) > int(_read_build().get("build", 0)):
+	var v := Engine.get_version_info()
+	var eng := "e%d.%d-" % [int(v.major), int(v.minor)]
+	# (build 48) and only a pack made by this engine: one from another Godot is thrown away, never mounted
+	if FileAccess.file_exists("user://patch.pck") and int(info.get("base", -1)) == base_build and int(info.get("build", 0)) > int(_read_build().get("build", 0)) \
+			and String(info.get("engine", eng)) == eng:
 		patched = ProjectSettings.load_resource_pack("user://patch.pck", true)
 		if not patched:
 			# a broken download: throw it away so the next start is clean

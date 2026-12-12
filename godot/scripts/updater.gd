@@ -9,7 +9,7 @@ signal found(build: int, size_mb: float)
 signal progress(frac: float)
 signal finished(ok: bool, msg: String)
 
-var newest := {}          # {build, url, size}
+var newest := {}          # {build, url, size} (or, with "apk", a newer build that needs a fresh install)
 var full := {}            # the newest release's whole pack (base-N.pck), when no patch reaches that far
 var http: HTTPRequest
 var busy := false
@@ -35,7 +35,12 @@ func _listed(result: int, code: int, _h: PackedStringArray, body: PackedByteArra
 	if not (list is Array):
 		return
 	var P = get_node("/root/Patcher")
-	var want := "patch-b%d.pck" % int(P.base_build)
+	# (build 48: the game moved to a new Godot) a pack only mounts on the engine that made it, so every pack's name
+	# starts with that engine's version ("e4.8-"): this APK takes only its own engine's, and the APKs before build 48,
+	# which look for the bare names, never see one. A newer build on a newer engine is offered as an APK to install.
+	var eng := engine_tag()
+	var want := eng + "patch-b%d.pck" % int(P.base_build)
+	var apk := {}
 	for r in list:
 		var tag := String(r.get("tag_name", ""))
 		if not tag.begins_with("godot-"):
@@ -49,15 +54,30 @@ func _listed(result: int, code: int, _h: PackedStringArray, body: PackedByteArra
 				newest = {"build": b, "url": String(a.browser_download_url), "size": int(a.get("size", 0))}
 			# build 29: the release's whole pack, for an APK too old for it to carry a patch to: mounted over the APK's
 			# own files it is that build entire, so no installed APK is ever left with no way forward
-			elif an == "base-%d.pck" % b and b > int(full.get("build", 0)):
+			elif an == eng + "base-%d.pck" % b and b > int(full.get("build", 0)):
 				full = {"build": b, "url": String(a.browser_download_url), "size": int(a.get("size", 0))}
+			elif an.ends_with(".apk") and b > int(apk.get("build", 0)):
+				apk = {"build": b, "url": String(a.browser_download_url), "size": int(a.get("size", 0)), "apk": true}
 	if not full.is_empty() and int(full.build) > int(newest.get("build", 0)):
 		newest = full
+	# a build newer than any pack this engine can mount: it's on a newer engine, so it's the APK or nothing
+	if not apk.is_empty() and int(apk.build) > int(newest.get("build", 0)):
+		newest = apk
 	if not newest.is_empty():
 		found.emit(int(newest.build), float(newest.size) / 1048576.0)
 
+# this engine's version, the start of the name of every pack it can mount
+static func engine_tag() -> String:
+	var v := Engine.get_version_info()
+	return "e%d.%d-" % [int(v.major), int(v.minor)]
+
 func download() -> void:
 	if newest.is_empty() or busy:
+		return
+	if newest.get("apk", false):
+		# an APK can't be installed from inside the game: hand it to the phone's browser to download and install
+		OS.shell_open(String(newest.url))
+		finished.emit(false, "Build %d is a new install: your browser is downloading it. Open the download to install it over this one; your saves are kept." % int(newest.build))
 		return
 	busy = true
 	http = HTTPRequest.new()
@@ -92,6 +112,6 @@ func _downloaded(result: int, code: int, _h: PackedStringArray, _b: PackedByteAr
 	DirAccess.rename_absolute(path, ProjectSettings.globalize_path("user://patch.pck"))
 	var P = get_node("/root/Patcher")
 	var j := FileAccess.open("user://patch.json", FileAccess.WRITE)
-	j.store_string(JSON.stringify({"build": int(newest.build), "base": int(P.base_build)}))
+	j.store_string(JSON.stringify({"build": int(newest.build), "base": int(P.base_build), "engine": engine_tag()}))
 	j = null
 	finished.emit(true, "Build %d is ready. Close the game and open it again to play it." % int(newest.build))

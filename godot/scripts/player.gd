@@ -406,17 +406,14 @@ func jump() -> void:
 
 # what you're standing on, for the sound of your feet: the ground outdoors, otherwise a building's floor
 func feet_surface() -> String:
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.3, global_position + Vector3.DOWN * 0.6, 1)
-	q.exclude = [get_rid()]
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	if h.is_empty():
+	if not Game.ray_hit(get_world_3d().direct_space_state, global_position + Vector3.UP * 0.3, global_position + Vector3.DOWN * 0.6, 1, [get_rid()]):
 		return "dirt"
-	var c = h.get("collider")
+	var c = Game.ray_res.get_collider()
 	if c is Node:
 		for k in ["metal", "wood", "stone", "dirt"]:
 			if (c as Node).is_in_group("surf_" + k) or (c as Node).has_meta("surf_" + k):
 				return k
-	var p: Vector3 = h.position
+	var p: Vector3 = Game.ray_res.get_position()
 	if Game.area == "world":
 		if absf(p.y - Game.height(p.x, p.z)) < 0.3:
 			return "dirt"

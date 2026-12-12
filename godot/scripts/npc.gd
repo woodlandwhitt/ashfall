@@ -563,8 +563,7 @@ func _defend(d: float) -> bool:
 				var ln: String = lines[randi() % lines.size()]
 				Game.msg(display_name + ": \"" + ln + "\"")
 		if tgt and guard:
-			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.45, tgt.global_position + Vector3.UP * 1.0, 1)
-			los = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+			los = not Game.ray_hit(get_world_3d().direct_space_state, global_position + Vector3.UP * 1.45, tgt.global_position + Vector3.UP * 1.0)
 		var D: Array = Game.main.defenders
 		if tgt and guard:
 			if not D.has(self):
@@ -924,8 +923,7 @@ func _companion(d: float) -> void:
 				say("combat")
 			tgt = best
 		if tgt and comp.get("ranged", false):
-			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.45, tgt.global_position + Vector3.UP * 1.0, 1)
-			los = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+			los = not Game.ray_hit(get_world_3d().direct_space_state, global_position + Vector3.UP * 1.45, tgt.global_position + Vector3.UP * 1.0)
 	var mv := Vector3.ZERO
 	var spd := 0.0
 	var aiming := false

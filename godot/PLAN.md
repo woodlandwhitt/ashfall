@@ -816,6 +816,20 @@ Keep every existing quest and line, then deepen them:
    lines at the Glass camp and elsewhere, smoke flaps and paint on the Ashborn tipis. **What the Roots Keep:** a new
    quest in the Ashwood south-west of Greenreach: the Hollowmouth, a dead oak with a face, voiced slow and deep, in
    a clearing with its own murk; four stages and two endings.
-46. **godot-48:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+46. **godot-48:** *Status: shipped as a new APK (no in-game update reaches it from build 47 or before).* **Godot 4.8:**
+   the game moved from Godot 4.5.1 to 4.8 (the CI builds with 4.8-stable). Every scene, model and texture reimported;
+   one script fix for AnimationPlayer's animation names now being StringNames; all 42 test suites pass on 4.8.
+   **Updates across engines:** a pack only mounts on the engine that made it, so the update packs are now named
+   for their engine ("e4.8-base-N.pck", "e4.8-patch-bN.pck"); the APKs before 48 look only for the bare names and
+   never take one, and from now on a build on a newer engine is offered on the title screen as an APK to install.
+   **Using the new engine:** texture mip streaming on (distant textures keep only the detail they need, less video
+   memory on the phone); the hair textures keep their alpha-test coverage in their smaller mips (no thinning hair at
+   a distance); the line-of-sight and footstep rays enemies, guards, companions and the player cast many times a
+   second use 4.8's allocation-free ray query; Jolt physics as before, now 5.6. **Found on the way:** build 47's cut
+   of old-map clutter out of new buildings tested every triangle of a chunk against every building in the valley,
+   costing 50-80 ms whenever a chunk came in: each mesh is now tested only against the buildings it reaches (the
+   chunk build back to under 10 ms; on the test run the slowest frame 163 ms on 4.5 to 106 ms, 95th percentile
+   33 to 28 ms).
+47. **godot-49:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView
    build retired.

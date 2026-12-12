@@ -1393,6 +1393,8 @@ func _test_hooks() -> void:
 		await _b46_test()
 	if args.has("b47test"):
 		await _b47_test()
+	if args.has("b48test"):
+		await _b48_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -7254,10 +7256,14 @@ func _b29_test() -> void:
 	var mk := func(b: int, names: Array) -> Dictionary:
 		return {"tag_name": "godot-%d" % b, "assets": names.map(func(nm): return {"name": nm, "size": 100, "browser_download_url": "x/" + nm})}
 	var bb := int(P.base_build)
+	# (build 48) the packs carry their engine's version; a pack from another engine is never taken, and a newer build
+	# with none for this engine comes as its APK
+	var etag := Updater.engine_tag()
 	var cases := [
-		[[mk.call(90, ["base-90.pck", "patch-b%d.pck" % bb]), mk.call(89, ["base-89.pck"])], "x/patch-b%d.pck" % bb],
-		[[mk.call(91, ["base-91.pck", "patch-b89.pck"]), mk.call(90, ["base-90.pck", "patch-b%d.pck" % bb])], "x/base-91.pck"],
-		[[mk.call(90, ["patch-b9999.pck"])], ""]]
+		[[mk.call(90, [etag + "base-90.pck", etag + "patch-b%d.pck" % bb, "AshfallMeridian.apk"]), mk.call(89, [etag + "base-89.pck"])], "x/%spatch-b%d.pck" % [etag, bb]],
+		[[mk.call(91, [etag + "base-91.pck", etag + "patch-b89.pck"]), mk.call(90, [etag + "base-90.pck", etag + "patch-b%d.pck" % bb])], "x/%sbase-91.pck" % etag],
+		[[mk.call(90, [etag + "patch-b9999.pck"])], ""],
+		[[mk.call(92, ["e9.9-base-92.pck", "base-92.pck", "patch-b%d.pck" % bb, "AshfallMeridian.apk"]), mk.call(91, [etag + "base-91.pck"])], "x/AshfallMeridian.apk"]]
 	var got: Array = []
 	for cs in cases:
 		up.newest = {}
@@ -9246,6 +9252,38 @@ func _b46_test() -> void:
 		print("B46TEST ", l)
 	get_tree().quit()
 
+func _b48_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the engine, and the name its update packs go by
+	var v := Engine.get_version_info()
+	var e_ok: bool = int(v.major) == 4 and int(v.minor) >= 8 and Updater.engine_tag() == "e%d.%d-" % [int(v.major), int(v.minor)]
+	out.append("running on Godot %s, its packs named %s*%s" % [str(v.string), Updater.engine_tag(), "" if e_ok else " (fail)"])
+	# ---- the reused ray: a hit down onto the ground at Dustwell, a miss straight up into the sky
+	await _tp(-95.0, 95.0)
+	await _wait(10)
+	var sp: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var pp: Vector3 = player.global_position
+	var down := Game.ray_hit(sp, pp + Vector3.UP * 2.0, pp + Vector3.DOWN * 5.0, 1, [player.get_rid()])
+	var gy := Game.ray_res.get_position().y
+	var up := Game.ray_hit(sp, pp + Vector3.UP * 60.0, pp + Vector3.UP * 200.0, 1)
+	var r_ok: bool = down and not up and absf(gy - Game.height(pp.x, pp.z)) < 1.0 and player.feet_surface() != ""
+	out.append("the reused ray: down hits %s (at %.1f, ground %.1f), up into the sky hits %s; feet on %s%s" % [str(down), gy, Game.height(pp.x, pp.z), str(up), player.feet_surface(), "" if r_ok else " (fail)"])
+	# ---- 4.8's texture streaming is on
+	var ts: bool = ProjectSettings.get_setting("rendering/textures/streaming/enabled", false)
+	out.append("texture mip streaming on: %s%s" % [str(ts), "" if ts else " (fail)"])
+	for l in out:
+		print("B48TEST ", l)
+	get_tree().quit()
+
 func _b47_test() -> void:
 	var out: Array = []
 	Game.booted = true
@@ -9991,7 +10029,7 @@ func _b40_test() -> void:
 		var ap: AnimationPlayer = e.fap
 		e.velocity = Vector3(0, 0, 4.0)
 		Fauna.drive(ap, 4.5, 1.0)
-		var running := ap.current_animation if ap else ""
+		var running: String = String(ap.current_animation) if ap else ""
 		e.hit(9999.0, e.global_position + Vector3.UP, Vector3.FORWARD)
 		await _wait(4)
 		fa.append("%s %s/%s" % [k, running, ap.current_animation if ap else "-"])

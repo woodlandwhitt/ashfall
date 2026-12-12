@@ -525,10 +525,11 @@ func _update_row() -> void:
 		for c in update_box.get_children():
 			c.queue_free()
 		var st := _label(update_box, "", 15, DIM)
-		var btn := _item(update_box, "UPDATE TO BUILD %d  (%.0f MB)" % [b, mb], func(): pass, "", 20)
+		var is_apk: bool = updater.newest.get("apk", false)
+		var btn := _item(update_box, ("INSTALL BUILD %d  (%.0f MB, NEW APK)" if is_apk else "UPDATE TO BUILD %d  (%.0f MB)") % [b, mb], func(): pass, "", 20)
 		btn.pressed.connect(func():
 			btn.disabled = true
-			st.text = "Downloading..."
+			st.text = "Opening the download..." if is_apk else "Downloading..."
 			updater.download())
 		updater.progress.connect(func(f: float):
 			if is_instance_valid(st):
@@ -539,6 +540,10 @@ func _update_row() -> void:
 				st.add_theme_color_override("font_color", Color(0.6, 0.95, 0.6) if ok else Color(0.95, 0.55, 0.45))
 			if is_instance_valid(btn):
 				btn.disabled = ok
+			if is_apk:
+				if is_instance_valid(st):
+					st.add_theme_color_override("font_color", Color(0.9, 0.8, 0.55))
+				return
 			# (build 33) straight into the new build: the game restarts itself (Android brings it back up on its own)
 			if ok and is_instance_valid(update_box):
 				st.text = "Build %d is ready." % b

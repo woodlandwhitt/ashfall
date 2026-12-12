@@ -637,6 +637,18 @@ func msg(t: String) -> void:
 # a quest item") every quest item you're handed is written into the Pip-Boy's notes too, under Found: what it is, and
 # what you read or saw when you found it, so the clue's still there after the pop-up has gone
 var _note_pend := {}
+
+# (build 48: Godot 4.8's allocation-free ray queries) the line-of-sight checks every enemy and guard makes several
+# times a second used to build a query object and get back a fresh dictionary each time: now one query and one result
+# are reused, and the answer is a bool. ray_hit() keeps what it hit in ray_res for a caller that wants it.
+var _rq := PhysicsRayQueryParameters3D.new()
+var ray_res := PhysicsIntersectRayResult3D.new()
+func ray_hit(space: PhysicsDirectSpaceState3D, a: Vector3, b: Vector3, mask := 1, exclude: Array[RID] = []) -> bool:
+	_rq.from = a
+	_rq.to = b
+	_rq.collision_mask = mask
+	_rq.exclude = exclude
+	return space.intersect_ray_into(_rq, ray_res)
 func give(item: String, n: int = 1) -> void:
 	inv[item] = int(inv.get(item, 0)) + n
 	stats_changed.emit()

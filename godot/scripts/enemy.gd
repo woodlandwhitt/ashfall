@@ -551,9 +551,7 @@ func can_see(p: Vector3, from := Vector3.INF) -> bool:
 	var a := (global_position if from == Vector3.INF else from) + Vector3.UP * 1.2
 	if Nade.Cloud.blocks(a, p + Vector3.UP * 1.3):
 		return false
-	var q := PhysicsRayQueryParameters3D.create(a, p + Vector3.UP * 1.3, 1)
-	q.exclude = [get_rid(), Game.player.get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	return not Game.ray_hit(get_world_3d().direct_space_state, a, p + Vector3.UP * 1.3, 1, [get_rid(), Game.player.get_rid()])
 
 # a shout brings the rest of its group (or anything hostile close by) into the fight
 # the shout carries, but not everyone drops what they're doing at once: the nearest come first, the rest a beat
@@ -962,9 +960,7 @@ func _find_cover(pp: Vector3) -> Variant:
 		c.y = Game.height(c.x, c.z)
 		if c.distance_to(pp) < 6.0 or absf(c.y - global_position.y) > 2.0:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(pp + Vector3.UP * 1.5, c + Vector3.UP * 1.0, 1)
-		q.exclude = [get_rid(), Game.player.get_rid()]
-		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		if not Game.ray_hit(get_world_3d().direct_space_state, pp + Vector3.UP * 1.5, c + Vector3.UP * 1.0, 1, [get_rid(), Game.player.get_rid()]):
 			continue
 		var sc := c.distance_to(global_position) - c.distance_to(pp) * 0.3
 		if sc < bd:

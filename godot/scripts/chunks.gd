@@ -452,6 +452,7 @@ func _build(k: String, ps: PackedScene) -> void:
 	var j := int(ij[1])
 	var root := Node3D.new()
 	root.name = "C" + k
+	var bt0 := Time.get_ticks_usec()
 	if not Game.interior():
 		var g := MeshInstance3D.new()
 		g.name = "Ground"
@@ -464,12 +465,18 @@ func _build(k: String, ps: PackedScene) -> void:
 		var gr := _grass(i, j)
 		if gr:
 			root.add_child(gr)
+	Prof.add("cb_ground_grass", Time.get_ticks_usec() - bt0)
+	bt0 = Time.get_ticks_usec()
 	if ps:
 		root.add_child(ps.instantiate())
 		if on_built.is_valid():
 			on_built.call(root)
+	Prof.add("cb_inst", Time.get_ticks_usec() - bt0)
+	bt0 = Time.get_ticks_usec()
 	if Game.area == "world":
 		Flora.plant(root, i, j, SIZE, mask_img)
+	Prof.add("cb_flora", Time.get_ticks_usec() - bt0)
+	bt0 = Time.get_ticks_usec()
 	add_child(root)
 	if ps and Game.area == "world" and (Game.region.has("cut") or Game.region.has("cuts")):
 		_settle_cut(root)
@@ -489,6 +496,8 @@ func _build(k: String, ps: PackedScene) -> void:
 			on_vis.call_deferred(k)
 		if files.has(k):
 			vis_q.append([root, "", "block", k])
+	Prof.add("cb_settle_doors", Time.get_ticks_usec() - bt0)
+	bt0 = Time.get_ticks_usec()
 	if Game.area == "world":
 		Game._world_erase()
 	elif Game.area == "vault":
@@ -502,11 +511,20 @@ func _build(k: String, ps: PackedScene) -> void:
 			var m := mi as MeshInstance3D
 			# (build 47) the ground is never cut by a building's footprint, only by the old boxes
 			var boxes: Array = er if m.name == "Ground" else er + eb
-			if m.mesh is ArrayMesh and boxes.any(func(b): return (m.global_transform * m.get_aabb()).intersects(b)):
-				erased += Doors.cut_mesh(m, boxes, true)
+			# (build 48) only the boxes this mesh actually reaches go in: every triangle is tested against every box
+			# it's given, and the valley has a box for each of its houses now
+			if not (m.mesh is ArrayMesh):
+				continue
+			var mab: AABB = m.global_transform * m.get_aabb()
+			var near: Array = boxes.filter(func(b): return mab.intersects(b))
+			if not near.is_empty():
+				erased += Doors.cut_mesh(m, near, true)
+	Prof.add("cb_erase", Time.get_ticks_usec() - bt0)
+	bt0 = Time.get_ticks_usec()
 	_tune(root)
 	if on_enter.is_valid():
 		on_enter.call(k)
+	Prof.add("cb_tune_enter", Time.get_ticks_usec() - bt0)
 
 # build 15 cut a road through the old east wall: the rocks and scrub that stood on the ground taken away there come
 # down with it, and great slabs of the old cliff are hidden (region.cut: how far the ground dropped, 4 m grid, dm)
