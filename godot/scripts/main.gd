@@ -1389,6 +1389,8 @@ func _test_hooks() -> void:
 		await _b44_test()
 	if args.has("b45test"):
 		await _b45_test()
+	if args.has("b46test"):
+		await _b46_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -8980,6 +8982,115 @@ func _b39_test() -> void:
 
 # ---------------------------------------------------------------- build 40
 # build 41: Haven 12 and the photos: the difficulty, voices, bodies, the snake, the fungus, the panel, tin soldiers
+func _b46_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	for q in ["keys", "signal", "bad_water"]:
+		Game.complete(q)
+	Game.flags["met_sheriff"] = 1
+	# ---- the regulator road: the ambush, the Bloodhound (the door won't take it while he's on you), the door
+	if not Game.known("meridian"):
+		Game.start("meridian")
+	await _tp(15.0, -190.0)
+	await _wait(20)
+	Game.flags["doorOpen"] = true
+	Game.flags["coreChoice"] = "scram"
+	Game.give("regulator", 1)
+	for i in 4:
+		Game.check_quests()
+	var rk := Game.known("regroad")
+	var md := Game.is_done("meridian")
+	var r0 := Game.stage("regroad")
+	for i in 5:
+		Game.killed["ar%d" % i] = 1
+	for i in 3:
+		Game.check_quests()
+	var r1 := Game.stage("regroad")
+	await _tp(3.0, 226.0)
+	await _wait(30)
+	var door = _obj_point("haven")
+	if door:
+		objects.point_use(door)
+	var kept := Game.has("regulator") and not Game.flags.has("ending")
+	Game.killed["ar_bh"] = 1
+	for i in 3:
+		Game.check_quests()
+	var r2 := Game.stage("regroad")
+	Game.flags["track"] = "regroad"
+	var rt := Game.quest_targets().size()
+	if door:
+		objects.point_use(door)
+	for i in 3:
+		Game.check_quests()
+	if hud.screens.is_open():
+		hud.screens.close()
+	var rr_ok: bool = rk and md and r0 == 0 and r1 == 1 and kept and r2 == 2 and rt == 3 and String(Game.flags.get("ending", "")) == "sealed" and Game.is_done("regroad")
+	out.append("regulator road: started %s (core quest done %s); ambush %d -> %d; the door with the Bloodhound alive keeps it %s; then %d (markers %d); ending %s, done %s%s" % [
+		str(rk), str(md), r0, r1, str(kept), r2, rt, str(Game.flags.get("ending", "-")), str(Game.is_done("regroad")), "" if rr_ok else " (fail)"])
+	# ---- light the valley: the ambush, Voss, Wick, a coil (two ways), the substation, the switch
+	for f in ["ending", "coreChoice"]:
+		Game.flags.erase(f)
+	Game.quests.erase("regroad")
+	Game.quests.erase("grid")
+	await _tp(15.0, -190.0)
+	await _wait(20)
+	Game.flags["coreChoice"] = "repair"
+	for i in 4:
+		Game.check_quests()
+	var g0 := Game.stage("grid")
+	for i in 5:
+		Game.killed["ag%d" % i] = 1
+	for i in 3:
+		Game.check_quests()
+	var g1 := Game.stage("grid")
+	var t1 := _dlg("sheriff", ["I'll ask Wick"])
+	for i in 3:
+		Game.check_quests()
+	var g2 := Game.stage("grid")
+	var t2 := _dlg("wick", ["The core's running", "Substation 4"])
+	for i in 3:
+		Game.check_quests()
+	var g3 := Game.stage("grid")
+	Game.flags["track"] = "grid"
+	var gt := Game.quest_targets().size()
+	await _tp(130.0, -2.0)
+	await _wait(30)
+	var cp = _obj_point("gd_coil_gantry")
+	if cp:
+		objects.point_use(cp)
+	for i in 3:
+		Game.check_quests()
+	var g4 := Game.stage("grid")
+	await _tp(-58.0, -35.0)
+	await _wait(40)
+	var sp = _obj_point("gd_sub")
+	if sp:
+		objects.point_use(sp)
+	for i in 3:
+		Game.check_quests()
+	var g5 := Game.stage("grid")
+	var t5 := _dlg("sheriff", ["Neither did I"])
+	if hud.screens.is_open():
+		hud.screens.close()
+	var subs := 0
+	for d in Frontier.layout():
+		if String(d.k) == "substation" or (String(d.k) == "poleline" and absf(float(d.x) + 63.0) < 0.5):
+			subs += 1
+	var gr_ok: bool = g0 == 0 and g1 == 1 and g2 == 2 and g3 == 3 and gt == 2 and g4 == 4 and g5 == 5 and String(Game.flags.get("ending", "")) == "lamplight" and Game.is_done("grid") and subs == 2
+	out.append("light the valley: %d -> %d -> Voss %d -> Wick %d (coil markers %d) -> coil %d -> substation %d -> ending %s, done %s; substation and its line built %d of 2%s" % [
+		g0, g1, g2, g3, gt, g4, g5, str(Game.flags.get("ending", "-")), str(Game.is_done("grid")), subs, "" if gr_ok else " (fail) " + str([t1, t2, t5])])
+	for l in out:
+		print("B46TEST ", l)
+	get_tree().quit()
+
 func _b45_test() -> void:
 	var out: Array = []
 	Game.booted = true
@@ -9067,7 +9178,7 @@ func _b45_test() -> void:
 	for i in 3:
 		Game.check_quests()
 	var m6 := Game.stage("meridian")
-	var mc_ok: bool = Game.qdef("meridian").stages.size() == 7 and m3 == 3 and mk == 2 and mk1 == 1 and dry.contains("mc_dry") and m4 == 4 and m5 == 5 and m6 == 6 and String(Game.flags.get("coreChoice", "")) == "repair"
+	var mc_ok: bool = Game.qdef("meridian").stages.size() == 7 and m3 == 3 and mk == 2 and mk1 == 1 and dry.contains("mc_dry") and m4 == 4 and m5 == 5 and (m6 == 6 or Game.is_done("meridian")) and String(Game.flags.get("coreChoice", "")) == "repair"
 	out.append("meridian core: %d stages; with the regulator at %d (pump markers %d, then %d); the terminal on a dry loop: %s; pumps %d, log %d, chosen %d (%s)%s" % [
 		Game.qdef("meridian").stages.size(), m3, mk, mk1, dry.substr(0, 40), m4, m5, m6, str(Game.flags.get("coreChoice", "-")), "" if mc_ok else " (fail) " + ch])
 	for l in out:
@@ -9335,13 +9446,13 @@ func _b43_test() -> void:
 		Game.qdef("signal").stages.size(), st1, two, st2, st4, early.substr(0, 30), st6, st7, str(Game.is_done("signal")), str(Game.known("keys")), "" if sg_ok else " (fail) " + str(sg)])
 	var lh := 0
 	for d in Frontier.layout():
-		if String(d.k) == "poleline" or (String(d.k) == "shack" and absf(float(d.x) - 240.0) < 1.0):
+		if (String(d.k) == "poleline" and absf(float(d.x) - 200.5) < 0.5) or (String(d.k) == "shack" and absf(float(d.x) - 240.0) < 1.0):
 			lh += 1
 	out.append("the line to the lineman's hut: %d of 2 built%s" % [lh, "" if lh == 2 else " (fail)"])
 	# ---- the valley's built places stream in as you come near and go when you're far
 	var has_line := func() -> bool:
 		for c in frontier.get_children():
-			if String(c.get_meta("k", "")) == "poleline":
+			if String(c.get_meta("k", "")) == "poleline" and absf((c as Node3D).global_position.x - 200.5) < 1.0:
 				return true
 		return false
 	await _wait(30)

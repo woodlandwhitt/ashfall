@@ -326,7 +326,7 @@ export const DIALOGUE = {
         T('Let\'s build it.', 'build', {if: G => !!(G.flags.rig_in && G.flags.gaskets_in && G.flags.cast_in) && !G.questKnown('last_nine_days')}),
         T('It\'s running.', 'end', {if: G => G.questActive('last_nine_days') && !!G.flags.heard_haven_end}),
         T('Goodbye.')]},
-    out: {say: G => (G.flags.ending === 'home' ? 'You brought the regulator home. We fitted it the same night, and the housing split down the seam at the first pressure test. Two hundred years in a reactor and three days in your pack. ' : 'The Meridian regulator didn\'t come home, and I\'m not asking why. People had reasons. ')
+    out: {say: G => ((G.flags.ending === 'home' || G.flags.ending === 'sealed') ? 'You brought the regulator home. We fitted it the same night, and the housing split down the seam at the first pressure test. Two hundred years in a reactor and three days in your pack. ' : 'The Meridian regulator didn\'t come home, and I\'m not asking why. People had reasons. ')
         + 'The recycler\'s on its last filter. The Overseer moved everyone who could walk out here, where at least there\'s a sky to look at while we ration. I can build a regulator. I need parts and someone who can walk.',
       opts: [T('Show me.', 'show')]},
     show: {say: 'The service panel\'s by the door, there. Have a look for yourself: I want you to understand what you\'re carrying.',

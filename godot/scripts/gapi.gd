@@ -144,6 +144,11 @@ func pointAt(id = ""):
 		if String(p.get("id", "")) == s:
 			return {"x": float(p.x), "z": float(p.z)}
 	return null
+# (build 46) how far the player is from a spot (x, z), in metres
+func distTo(x = 0.0, z = 0.0) -> float:
+	if Game.player == null:
+		return 99999.0
+	return Vector2(Game.player.global_position.x - float(vm.num(x)), Game.player.global_position.z - float(vm.num(z))).length()
 func nearestPool():
 	return Game.main.nearest_pool() if Game.main else null
 func nearestFungus():

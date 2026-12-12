@@ -709,6 +709,10 @@ func point_use(o: Dictionary) -> void:
 			_board()
 			return
 		"haven":
+			# (build 46) not with Kess's Bloodhound still on your trail: you'd lead him to the door
+			if G.has("regulator") and Game.flags.get("coreChoice") == "scram" and Game.quests.has("regroad") and not Game.quests.regroad.done and Game.stage("regroad") < 2:
+				Game.msg("Not yet. Kess's people are on your trail, and you'd be leading them straight to four hundred people behind a door.")
+				return
 			if G.has("regulator") and Game.flags.get("coreChoice") == "scram":
 				Game.take("regulator", 1)
 				Sfx.play("o_bigdoor")

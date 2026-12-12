@@ -15,7 +15,7 @@ const SITES := {"stillwater": [-60.0, -748.0, 52.0], "old_meridian": [420.0, -76
 	"mercy_falls": [1120.0, 300.0, 64.0], "drivein": [690.0, 232.0, 38.0],
 	"scrapjaw": [710.0, -650.0, 46.0], "greenreach": [1240.0, -90.0, 44.0], "rust_choir": [735.0, -738.0, 16.0],
 	"lantern_row": [604.0, 120.0, 54.0], "starfall": [676.0, -418.0, 40.0], "havens_door": [0.0, 205.0, 18.0], "haven7": [-360.0, 405.0, 20.0],
-	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0]}
+	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0]}
 
 # build 17: ground levelled under a site before the terrain is built (x, z, inner radius flat, outer radius blended)
 const FLAT := [[684.0, -424.0, 17.0, 32.0], [652.0, -397.0, 6.0, 12.0], [604.0, 120.0, 30.0, 46.0],
@@ -70,7 +70,7 @@ static func indoors(x: float, z: float) -> bool:
 
 # (build 42: grass came up through floors: the glasshouses' concrete, homes' boards) any building with a floor of
 # its own, where no grass grows
-const FLOORED := ["shack", "hall", "cabin", "longhouse", "glasshouse", "garage", "blockhouse", "outhouse", "tipi", "silo", "reactor_hall", "stall", "pumphouse", "garden"]
+const FLOORED := ["shack", "hall", "cabin", "longhouse", "glasshouse", "garage", "blockhouse", "outhouse", "tipi", "silo", "reactor_hall", "stall", "pumphouse", "garden", "substation"]
 static var _floors := {}
 static var _floors_made := false
 static func floored(x: float, z: float) -> bool:
@@ -228,6 +228,7 @@ static func layout() -> Array:
 	_signal(L)
 	_keys(L)
 	_meridian_core(L)
+	_grid(L)
 	# ---------------------------------------------------------------- build 17
 	# Lantern Row: a trading street east of Saltreach on the Kettle road, lamps on every post. The Lantern is its bar;
 	# behind the bar, the back room nobody admits is there: the Quiet Hands, the valley's thieves' guild
@@ -1468,6 +1469,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"tripod": _tripod(kit, d)
 		"pump": _pump(kit, d)
 		"handpump": _handpump(kit, d)
+		"substation": _substation(kit, d)
 		"motorpump": _motorpump(kit, d)
 		"canopy": _canopy(kit, d)
 		"tarp": _tarp(kit, d)
@@ -2477,6 +2479,78 @@ static func _meridian_core(L: Array) -> void:
 	for e in [[-12.0, -244.6, "AUX PUMP A"], [44.0, -245.6, "AUX PUMP B"]]:
 		L.append(R("shack", e[0], e[1], 0, {"w": 4.6, "d": 3.8, "role": "workshop", "m": "tin", "roof": "tin", "sign": e[2], "sign_style": "painted", "wear": 0.9}))
 		L.append(R("motorpump", float(e[0]) + 0.6, float(e[1]) + 0.2, 0))
+
+# (build 46) after the core, the light has to get somewhere: Meridian Substation 4, between the reactor and Dustwell,
+# its transformers burnt out, and its line of poles on to the town
+static func _grid(L: Array) -> void:
+	L.append(R("substation", -60.0, -30.0, 0, {"w": 16.0, "d": 12.0}))
+	L.append(R("sign", -60.0, -37.6, 0, {"text": "MERIDIAN SUBSTATION 4\nDANGER · HIGH VOLTAGE"}))
+	L.append(R("poleline", -63.0, -24.0, 0, {"to": [-79.0, 53.0]}))
+
+# a fenced gravel yard: three transformers (the middle one burnt open, its coil gone), an H-frame gantry with its
+# insulator strings, a control hut, the fence with its gate on the north side
+static func _substation(kit: Kit, d: Dictionary) -> void:
+	var hw := 8.0
+	var hd := 6.0
+	kit.box("gravel", Vector3(0, 0.03, 0), Vector3(hw * 2.0, 0.06, hd * 2.0), 0)
+	# the fence: posts every 2 m, rails, the gate gap at the front (-z) middle
+	for side in [[Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd)], [Vector3(-hw, 0, hd), Vector3(hw, 0, hd)], [Vector3(-hw, 0, -hd), Vector3(-hw, 0, hd)], [Vector3(hw, 0, -hd), Vector3(hw, 0, hd)]]:
+		var a: Vector3 = side[0]
+		var b: Vector3 = side[1]
+		var n := int(a.distance_to(b) / 2.0)
+		for i in n + 1:
+			var p := a.lerp(b, float(i) / n)
+			if absf(p.x) < 1.6 and p.z < 0.0:
+				continue
+			kit.pole("metal_dk", p + Vector3(0, -0.2, 0), p + Vector3(0, 2.2, 0), 0.04)
+		for y in [0.3, 1.2, 2.1]:
+			if a.z == b.z and a.z < 0.0:
+				kit.pole("metal_dk", a + Vector3(0, y, 0), Vector3(-1.6, y, a.z), 0.02)
+				kit.pole("metal_dk", Vector3(1.6, y, a.z), b + Vector3(0, y, 0), 0.02)
+			else:
+				kit.pole("metal_dk", a + Vector3(0, y, 0), b + Vector3(0, y, 0), 0.02)
+		kit.shape((a + b) * 0.5 + Vector3(0, 1.1, 0), Vector3(maxf(0.1, absf(b.x - a.x)), 2.2, maxf(0.1, absf(b.z - a.z))) if not (a.z == b.z and a.z < 0.0) else Vector3(0.01, 0.01, 0.01))
+	for sx in [-1.0, 1.0]:
+		kit.shape(Vector3(sx * (hw + 1.6) * 0.5, 1.1, -hd), Vector3(hw - 1.6, 2.2, 0.1))
+	# the transformers
+	for i in 3:
+		var tx := -4.5 + i * 4.5
+		var burnt := i == 1
+		kit.box("concrete", Vector3(tx, 0.15, 1.0), Vector3(2.6, 0.3, 2.0), 1)
+		kit.box("burnt" if burnt else "steel_blue", Vector3(tx, 1.4, 1.0), Vector3(1.8, 2.2, 1.3), 2)
+		for f in 7:
+			kit.box("metal_dk" if burnt else "steel_blue", Vector3(tx - 0.9 + f * 0.3, 1.3, 1.72), Vector3(0.04, 1.8, 0.16), 0)
+		for b in 3:
+			var bx := tx - 0.55 + b * 0.55
+			for k in 4:
+				kit.cyl("plastic" if not burnt or b != 1 else "burnt", Vector3(bx, 2.5 + k * 0.16, 1.0), 0.12 - k * 0.01, 0.12 - k * 0.01, 0.12, 8, 0)
+			kit.pole("metal", Vector3(bx, 3.1, 1.0), Vector3(bx, 4.6, 3.2), 0.015)
+		if burnt:
+			# its side panel blown off and lying in the gravel, the soot up the case, the empty coil cradle inside
+			kit.box("burnt", Vector3(tx + 1.4, 0.12, -0.6), Vector3(1.3, 0.05, 1.9), 0, Basis(Vector3.UP, 0.4))
+			kit.box("dark", Vector3(tx, 1.4, 0.34), Vector3(1.4, 1.6, 0.02), 0)
+			kit.box("rust", Vector3(tx, 1.0, 0.33), Vector3(0.9, 0.12, 0.02), 0)
+	# the H-frame gantry the lines leave from
+	for sx in [-5.5, 5.5]:
+		kit.pole("metal_dk", Vector3(sx, 0, 3.2), Vector3(sx, 7.0, 3.2), 0.12)
+		for k in 6:
+			kit.pole("metal_dk", Vector3(sx - 0.0, k * 1.1, 3.2), Vector3(sx, k * 1.1 + 1.1, 3.2), 0.03)
+		kit.shape(Vector3(sx, 3.5, 3.2), Vector3(0.3, 7.0, 0.3))
+	kit.box("metal_dk", Vector3(0, 6.8, 3.2), Vector3(11.6, 0.3, 0.3), 0)
+	for k in 3:
+		var ix := -3.5 + k * 3.5
+		for s in 5:
+			kit.cyl("plastic", Vector3(ix, 6.5 - s * 0.14, 3.2), 0.1, 0.1, 0.1, 8, 0)
+	# the control hut in the back corner
+	kit.box("concrete", Vector3(-5.8, 1.3, -3.6), Vector3(3.0, 2.6, 2.4), 2)
+	kit.box("concrete_dk", Vector3(-5.8, 2.65, -3.6), Vector3(3.3, 0.12, 2.7), 0)
+	kit.box("metal_dk", Vector3(-4.28, 1.05, -3.6), Vector3(0.04, 2.0, 0.9), 0)
+	kit.box("ochre", Vector3(-4.26, 1.95, -3.6), Vector3(0.02, 0.3, 0.6), 0)
+	# the breaker cabinet the coil's fitted at, its handles, a lamp over it
+	kit.box("metal_dk", Vector3(2.0, 0.9, -3.4), Vector3(1.6, 1.8, 0.6), 2)
+	for k in 3:
+		kit.box("red" if k == 1 else "ochre", Vector3(1.5 + k * 0.5, 1.3, -3.72), Vector3(0.08, 0.4, 0.08), 0, Basis(Vector3.RIGHT, 0.5))
+	kit.lamps.append([Vector3(2.0, 2.6, -4.2), Color(1.0, 0.85, 0.6), 7.0])
 
 # (build 45) yards people keep: no tall dry grass between the beds and the doors (Greenreach's growers weed)
 const TIDY := [Rect2(1200.0, -112.0, 72.0, 48.0)]

@@ -790,6 +790,16 @@ Keep every existing quest and line, then deepen them:
    house with long tables, as Juniper says, not a bar), a west pump at the Pump House she sells, a weeded yard.
    **Meridian Core** seven stages: door, brute, regulator, then the dry coolant loop (two auxiliary pumps in sheds
    at the yard's corners, two markers) and Abbott's shift log before the choice.
-44. **godot-46:** carried over: the endings' paths (after the core) lengthened, real road meshes and terrain shape,
-   the old map's towns' props looked over, boars and scuttlers as animated models, a stutter profile on the phone
-   itself, the Spire's other floors, and the WebView build retired.
+44. **godot-46:** *Status: shipped as patches (to builds 45, 44 and 43).* **After the core:** the choice at the
+   terminal now starts the last stretch instead of ending the story in one conversation. Either way Kess's crew
+   ambushes the road south of Meridian. **Light the Valley** (repair, six stages): Voss says the lights haven't
+   come on; Wick says Meridian Substation 4's transformer burnt out; a coil from Kess's Gantry Yard stores or the
+   Kestrel Airfield spares (two markers); fit it and throw the breakers at the new substation (Kess's
+   wire-strippers there first; its pole line runs on to Dustwell); back to Voss for the lights. **The Regulator Road**
+   (scram, three stages): the ambush, Kess's tracker the Bloodhound and his dogs (Haven's door won't take the
+   regulator while he's on you), then the door, Voss or Kess (three markers). Fixed on the way: Voss's ending
+   conversations were keyed to Meridian Core's old last stage and could no longer be reached after build 45's
+   longer quest, and Ruth's line about the regulator coming home ignored the "sealed" ending.
+45. **godot-47:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+   scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView
+   build retired.

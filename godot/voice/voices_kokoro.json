@@ -1,51 +1,16 @@
 {
- "bw_rook": [
-  "am_fenrir",
-  "am_michael",
-  0.5800000000000001,
-  1.01,
+ "sheriff": [
+  "af_alloy",
+  "af_nicole",
+  0.79,
+  0.9500000000000001,
   "en-us"
  ],
- "core": [
-  "am_echo",
-  "am_onyx",
-  0.6,
-  0.95,
-  "en-us"
- ],
- "ezra": [
-  "am_echo",
-  "am_eric",
-  0.5800000000000001,
-  0.9600000000000001,
-  "en-us"
- ],
- "gr_mott": [
-  "am_onyx",
-  "am_adam",
-  0.6200000000000001,
-  1.01,
-  "en-us"
- ],
- "hob": [
-  "am_fenrir",
-  "am_michael",
-  0.81,
-  0.93,
-  "en-us"
- ],
- "radio": [
-  "am_onyx",
-  "am_eric",
-  0.7,
-  0.95,
-  "en-us"
- ],
- "sj_magda": [
-  "bf_lily",
-  "bf_isabella",
-  0.5800000000000001,
-  1.03,
+ "wick": [
+  "bm_lewis",
+  "bm_daniel",
+  0.55,
+  0.9800000000000001,
   "en-gb"
  ]
 }
