@@ -813,7 +813,10 @@ func load_area(a: String) -> void:
 			W["spawns"] = []
 		for sp in STORY.get("spawns", []):
 			var d: Dictionary = sp.duplicate()
-			d["y"] = maxf(height(float(d.x), float(d.z)), Frontier.floor_at(float(d.x), float(d.z)))
+			# (build 50) a story spawn may say how high it stands (up on a building's floor); the rest stand on the ground
+			d["y"] = maxf(maxf(height(float(d.x), float(d.z)), Frontier.floor_at(float(d.x), float(d.z))), float(sp.get("y", -INF)) if sp.get("y") != null else -INF)
+			if sp.get("y") != null:
+				d["raised"] = true
 			W.spawns.append(d)
 		# build 15: new people in new places
 		var have := {}
@@ -1413,7 +1416,7 @@ func _merge_spawns() -> void:
 				continue
 		region.enemies.append({"type": t, "x": sp.x, "z": sp.z, "y": sp.y, "hostile": not sp.get("neutral", false), "id": id,
 			"req": sp.get("req"), "onStart": sp.get("onStart"), "name": sp.get("name"), "group": sp.get("group", ""),
-			"flag": sp.get("flag"), "unless": sp.get("unless")})
+			"flag": sp.get("flag"), "unless": sp.get("unless"), "raised": sp.get("raised", false)})
 
 # a person or a creature that only shows up once something has happened (flag), or goes once it has (unless)
 func flag_allowed(d: Dictionary) -> bool:

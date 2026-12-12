@@ -552,6 +552,9 @@ func _defend(d: float) -> bool:
 			for e in Game.main.enemies:
 				if not is_instance_valid(e) or e.dead or not e.hostile or e.get("npc") != null or e.caged or e.fly:
 					continue
+				# (build 50) not something on another floor of the building (the Spire's seventh, under the tenth)
+				if absf(e.global_position.y - global_position.y) > 3.0:
+					continue
 				var ed: float = e.global_position.distance_to(global_position)
 				if ed < bd and (e.state == "chase" or ed < reach * 0.6):
 					bd = ed
@@ -913,7 +916,7 @@ func _companion(d: float) -> void:
 			var best = null
 			var bd := 32.0
 			for e in Game.main.enemies:
-				if e.dead or not e.hostile:
+				if e.dead or not e.hostile or absf(e.global_position.y - global_position.y) > 3.0:
 					continue
 				var ed: float = e.global_position.distance_to(global_position)
 				if (e.state == "chase" or e.global_position.distance_to(pp) < 22.0) and ed < bd:

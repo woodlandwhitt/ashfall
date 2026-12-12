@@ -622,7 +622,9 @@ static func _north(L: Array) -> void:
 			if rng.randf() < 0.6:
 				L.append(R("kit", cx + rng.randf_range(-20, 20), cz + 21.5 + rng.randf_range(-1, 1), 0, {"id": ["k:q_Vehicle_Sports", "k:q_Vehicle_Pickup", "k:q_Vehicle_Truck"][rng.randi() % 3], "len": 5.0, "yaw": PI * 0.5 + rng.randf_range(-0.4, 0.4), "burnt": true}))
 	L.append(R("highrise", 445, -792.5, 2, {"w": 24, "d": 20, "h": 44.2, "seed": 99, "broken": false, "lobby": true, "sign": "THE SPIRE",
-		"open": [SPIRE_HALL_Y0, SPIRE_HALL_Y1, SPIRE_HALL2_Y0, SPIRE_HALL2_Y1], "roof_garden": true, "lift": true}))
+		"open": [SPIRE_HALL_Y0, SPIRE_HALL_Y1, SPIRE_SEV_Y0, SPIRE_SEV_Y1, SPIRE_HALL2_Y0, SPIRE_HALL2_Y1], "dark": [SPIRE_SEV_Y0], "roof_garden": true, "lift": true}))
+	# (build 50: the Spire's other floors) the seventh: Meridian Atomics' valley office, sealed since before the Duchess
+	L.append(R("seventh", SPIRE_C.x, SPIRE_C.y, 2, {"y": spire_sev_y()}))
 	_spire_town(L)
 	_spire_hall(L)
 	L.append(R("campfire", 452.0, -790.0, 0, {"s": 0.7}))
@@ -718,9 +720,16 @@ static func prepare() -> void:
 						var at := spire_at(float(pt[1]), float(pt[2]))
 						Game.W.get_or_add("points", []).append({"id": pt[0], "x": at.x, "z": at.y, "y": float(pt[3]), "r": 2.2})
 					# (build 44) the elevator's doors, one a level: stand at one and call it
-					for pt in [["spire_lift_l", sg + 0.2], ["spire_lift_a", sg + SPIRE_HALL_Y0 + 0.2], ["spire_lift_b", sg + SPIRE_HALL2_Y0 + 0.2], ["spire_lift_r", sg + 44.2 + 0.3 + 0.2]]:
+					for pt in [["spire_lift_l", sg + 0.2], ["spire_lift_a", sg + SPIRE_HALL_Y0 + 0.2], ["spire_lift_b", sg + SPIRE_HALL2_Y0 + 0.2], ["spire_lift_r", sg + 44.2 + 0.3 + 0.2],
+							["spire_lift_s", sg + SPIRE_SEV_Y0 + 0.2]]:
 						var la := spire_at(LIFT_AT.x, LIFT_AT.y)
 						Game.W.get_or_add("points", []).append({"id": pt[0], "x": la.x, "z": la.y, "y": float(pt[1]), "r": 1.8})
+					# (build 50) the seventh's places, and Pell's key ring by the workshop on ten
+					for k in SEV_PTS:
+						var sa := spire_at(SEV_PTS[k].x, SEV_PTS[k].y)
+						Game.W.get_or_add("points", []).append({"id": k, "x": sa.x, "z": sa.y, "y": sg + SPIRE_SEV_Y0 + 0.26, "r": 1.6})
+					var ka := spire_at(-0.6, 4.0)
+					Game.W.get_or_add("points", []).append({"id": "sv_keyring", "x": ka.x, "z": ka.y, "y": sg + SPIRE_HALL2_Y0 + 0.26, "r": 1.6})
 
 func setup(m) -> void:
 	main = m
@@ -1126,6 +1135,10 @@ func _after(n: Node3D, d: Dictionary) -> void:
 	var k := String(d.k)
 	if k == "garden" or k == "glasshouse":
 		Gardens.attach(n, d)
+	if k == "seventh":
+		var sv := Seventh.new()
+		sv.name = "Seventh"
+		n.add_child(sv)
 	if k == "hollowmouth":
 		var hm := Hollowmouth.new()
 		hm.name = "Hollowmouth"
@@ -1470,6 +1483,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"tanker": _tanker(kit, d)
 		"hollowmouth": _hollowmouth(kit, d)
 		"assize": _assize(kit, d)
+		"seventh": _seventh(kit, d)
 		"pumphouse": _pumphouse(kit, d)
 		"poleline": _poleline(kit, d)
 		"silo": _silo(kit)
@@ -2336,16 +2350,21 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 		kit.box("concrete", Vector3(0, y0 + 0.08, 0), Vector3(w - 0.4, 0.16, dd - 0.4), 2)
 		kit.box("concrete_dk", Vector3(0, y1 - 0.1, 0), Vector3(w - 0.4, 0.2, dd - 0.4), 0)
 		# (one opening per column, both storeys' windows in it, and the band of wall between the storeys put back)
+		# (build 50) a run one storey tall has one row of windows, sill to lintel, and no band
+		var two := y1 - y0 > 5.0
+		var wh := 6.0 if two else 1.5
 		var wins := []
 		for i in int(w / 3.0):
-			wins.append([-hw + 1.6 + i * 3.0, 1.6, 1.0, 6.0])
-			for zs in [-1.0, 1.0]:
-				kit.box("facade", Vector3(-hw + 1.6 + i * 3.0, y0 + 3.5, zs * hd), Vector3(1.6, 1.8, 0.35), 0)
+			wins.append([-hw + 1.6 + i * 3.0, 1.6, 1.0, wh])
+			if two:
+				for zs in [-1.0, 1.0]:
+					kit.box("facade", Vector3(-hw + 1.6 + i * 3.0, y0 + 3.5, zs * hd), Vector3(1.6, 1.8, 0.35), 0)
 		var swins := []
 		for i in int(dd / 3.0):
-			swins.append([-hd + 1.6 + i * 3.0, 1.6, 1.0, 6.0])
-			for xs in [-1.0, 1.0]:
-				kit.box("facade", Vector3(xs * hw, y0 + 3.5, -hd + 1.6 + i * 3.0), Vector3(0.35, 1.8, 1.6), 0)
+			swins.append([-hd + 1.6 + i * 3.0, 1.6, 1.0, wh])
+			if two:
+				for xs in [-1.0, 1.0]:
+					kit.box("facade", Vector3(xs * hw, y0 + 3.5, -hd + 1.6 + i * 3.0), Vector3(0.35, 1.8, 1.6), 0)
 		_wall(kit, "facade", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), y1 - y0, wins, 0.35, y0)
 		_wall(kit, "facade", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), y1 - y0, wins, 0.35, y0)
 		_wall(kit, "facade", Vector3(-hw, 0, -hd + 0.17), Vector3(-hw, 0, hd - 0.17), y1 - y0, swins, 0.35, y0)
@@ -2356,8 +2375,9 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 			for wn in swins:
 				ewins.append([FIRE_DOOR_Z, 1.4, 0.0, 2.6] if absf(float(wn[0]) - FIRE_DOOR_Z) < 0.5 else wn)
 		_wall(kit, "facade", Vector3(hw, 0, -hd + 0.17), Vector3(hw, 0, hd - 0.17), y1 - y0, ewins, 0.35, y0)
-		# the hall lit: bare bulbs on cords from the ceiling, warm
-		for lx in [-hw * 0.5, hw * 0.5]:
+		# the hall lit: bare bulbs on cords from the ceiling, warm (a floor that's been shut up dark has no bulbs: its
+		# own lights are its own business)
+		for lx in ([] if y0 in (d.get("dark", []) as Array) else [-hw * 0.5, hw * 0.5]):
 			for lz in [-hd * 0.45, hd * 0.45]:
 				var lp := Vector3(lx, y1 - 1.4, lz)
 				kit.lamps.append([lp, Color(1.0, 0.78, 0.5), 9.0])
@@ -3204,6 +3224,147 @@ static func _assize(kit: Kit, d: Dictionary) -> void:
 		for t in 4:
 			kit.pole("burnt", P.call(bp), P.call(bp + Vector3(cos(k + t * 1.6) * 0.5, 0.4 + t * 0.1, sin(k + t * 1.6) * 0.5)), 0.02)
 
+# ---------------------------------------------------------------- build 50: the seventh floor
+# (the Spire's other floors) The lift has always skipped seven. Before the war it was Meridian Atomics' valley office:
+# the reception by the lift under the company's sign, a floor of cubicles, a glass-walled conference room, the
+# records vault, the breaker closet. The Duchess's people welded the stair doors and taped over the button after the
+# last two climbers went in and didn't come out: scuttlers nest in the conference room now, round something bigger.
+# In the tower's frame: the lift's doors at +x +z, the vault in the +x -z corner, the nest in the -x -z corner. The
+# lights, the signs, the screens and the nest's glow are Seventh's (scripts/seventh.gd), which turns them on with
+# the breaker.
+static func _seventh(kit: Kit, d: Dictionary) -> void:
+	var fl := 0.0
+	var H := 3.2
+	# carpet tiles, stained and lifting; the concrete bare where they've gone
+	for i in 7:
+		for j in 6:
+			var cx := -10.5 + i * 3.0
+			var cz := -8.4 + j * 3.0
+			if (i * 7 + j * 3) % 5 == 0:
+				continue
+			kit.box("army_dk" if (i + j) % 3 else "army", Vector3(cx, fl + 0.01, cz), Vector3(2.96, 0.02, 2.96), 0)
+	# the dropped ceiling's grid, half its tiles fallen
+	for i in 12:
+		kit.box("metal", Vector3(-11.0 + i * 2.0, H - 0.05, 0), Vector3(0.04, 0.04, 19.0), 0)
+	for i in 10:
+		kit.box("metal", Vector3(0, H - 0.05, -9.0 + i * 2.0), Vector3(23.0, 0.04, 0.04), 0)
+	for k in 18:
+		var tx := -10.0 + fmod(k * 4.7, 20.0)
+		var tz := -8.0 + fmod(k * 3.3, 16.0)
+		kit.box("paint_white", Vector3(tx, fl + 0.04 + (k % 3) * 0.03, tz), Vector3(1.0, 0.03, 1.0), 0, Basis(Vector3.UP, k * 0.7) * Basis(Vector3.RIGHT, 0.1 * (k % 4)))
+	# cables hanging down out of the ceiling
+	for k in 9:
+		var cp := Vector3(-9.0 + fmod(k * 5.3, 18.0), H - 0.1, -7.0 + fmod(k * 2.9, 14.0))
+		kit.pole("dark", cp, cp + Vector3(sin(k) * 0.3, -0.9 - fmod(k * 0.31, 0.9), cos(k) * 0.3), 0.015)
+	# ---- reception, by the lift: the desk, the company's sign on the wall behind it (its letters are Seventh's)
+	kit.box("plank_dk", Vector3(4.2, fl + 0.55, 2.6), Vector3(3.2, 1.1, 0.7), 1)
+	kit.box("plank", Vector3(4.2, fl + 1.12, 2.6), Vector3(3.4, 0.05, 0.9), 0)
+	kit.box("brass", Vector3(4.2, fl + 0.6, 2.95), Vector3(3.0, 0.1, 0.04), 0)
+	kit.box("dark", Vector3(3.4, fl + 1.35, 2.5), Vector3(0.4, 0.35, 0.4), 0)
+	kit.box("metal_dk", Vector3(1.0, fl + 1.9, 9.55), Vector3(5.2, 1.4, 0.08), 0)
+	for k in 3:
+		kit.cyl("brass", Vector3(-0.8, fl + 1.9, 9.5), 0.5 - k * 0.04, 0.5 - k * 0.04, 0.02, 20, 0, Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.FORWARD, k * PI / 3.0) * Basis(Vector3.RIGHT, 1.2))
+	kit.cyl("red", Vector3(-0.8, fl + 1.9, 9.48), 0.08, 0.08, 0.03, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	# a waiting bench, a dead pot plant, a magazine table
+	kit.box("cloth_red", Vector3(7.0, fl + 0.25, -1.6), Vector3(2.2, 0.5, 0.6), 1)
+	kit.box("cloth_red", Vector3(7.0, fl + 0.6, -1.85), Vector3(2.2, 0.6, 0.12), 0)
+	kit.cyl("concrete_dk", Vector3(8.6, fl, -1.4), 0.25, 0.2, 0.5, 10, 0)
+	for k in 4:
+		kit.pole("burnt", Vector3(8.6, fl + 0.5, -1.4), Vector3(8.6 + cos(k * 1.6) * 0.3, fl + 1.1, -1.4 + sin(k * 1.6) * 0.3), 0.012)
+	# ---- the cubicles: three rows of four, partitions at shoulder height, a desk and a terminal in each
+	for r in 2:
+		for c in 4:
+			var cx := -9.6 + c * 2.6
+			var cz := 1.6 + r * 3.4
+			var wreck := (r * 4 + c) % 5 == 3
+			kit.box("canvas", Vector3(cx, fl + 0.7, cz - 1.25), Vector3(2.5, 1.4, 0.06), 1)
+			if not wreck:
+				kit.box("canvas", Vector3(cx - 1.25, fl + 0.7, cz), Vector3(0.06, 1.4, 2.4), 1)
+			else:
+				kit.box("canvas", Vector3(cx - 1.1, fl + 0.2, cz + 0.3), Vector3(0.06, 1.4, 2.4), 0, Basis(Vector3.BACK, 1.3))
+			kit.box("metal", Vector3(cx, fl + 1.41, cz - 1.25), Vector3(2.5, 0.03, 0.08), 0)
+			kit.box("plank", Vector3(cx + 0.2, fl + 0.74, cz - 0.85), Vector3(1.8, 0.04, 0.7), 0)
+			kit.box("metal_dk", Vector3(cx + 0.9, fl + 0.37, cz - 0.85), Vector3(0.4, 0.7, 0.65), 0)
+			kit.box("paint_white", Vector3(cx + 0.1, fl + 0.96, cz - 0.95), Vector3(0.45, 0.4, 0.4), 0, Basis(Vector3.UP, 0.1 * c))
+			kit.box("dark", Vector3(cx + 0.1, fl + 0.98, cz - 0.74), Vector3(0.36, 0.28, 0.01), 0, Basis(Vector3.UP, 0.1 * c))
+			if (r + c) % 2 == 0:
+				kit.box("paint_white", Vector3(cx - 0.3, fl + 0.77, cz - 0.7), Vector3(0.22, 0.01, 0.3), 0, Basis(Vector3.UP, c))
+			# the chair, rolled away or on its side
+			var ch := Vector3(cx + 0.1 + sin(c * 2.0) * 0.4, fl, cz + 0.2 + cos(r * 3.0) * 0.3)
+			kit.cyl("metal_dk", ch, 0.25, 0.25, 0.04, 8, 0)
+			kit.pole("metal_dk", ch, ch + Vector3(0, 0.45, 0), 0.025)
+			kit.box("cloth_red", ch + Vector3(0, 0.48, 0), Vector3(0.45, 0.07, 0.45), 0)
+			kit.box("cloth_red", ch + Vector3(0, 0.8, 0.22), Vector3(0.45, 0.55, 0.06), 0)
+	# filing cabinets along the -x wall, two of them pulled over, drawers spilled
+	for k in 6:
+		var fz := -1.0 + k * 1.6
+		if k == 2 or k == 4:
+			kit.box("metal_dk", Vector3(-10.9, fl + 0.25, fz), Vector3(1.3, 0.5, 0.6), 1, Basis(Vector3.UP, 0.2))
+			for t in 3:
+				kit.box("paint_white", Vector3(-9.8 + t * 0.4, fl + 0.02, fz + sin(t) * 0.5), Vector3(0.3, 0.01, 0.4), 0, Basis(Vector3.UP, t * 1.3))
+		else:
+			kit.box("metal_dk", Vector3(-11.2, fl + 0.65, fz), Vector3(0.6, 1.3, 0.55), 1)
+			for t in 3:
+				kit.box("metal", Vector3(-10.89, fl + 0.3 + t * 0.4, fz), Vector3(0.02, 0.05, 0.2), 0)
+	# ---- the conference room (the nest): glass walls, most of them broken in, the long table, and what lives there now
+	for gx in [-8.5, -5.5]:
+		kit.box("glass", Vector3(gx, fl + 1.4, -2.6), Vector3(2.8, 2.6, 0.04), 0)
+	kit.box("metal", Vector3(-6.0, fl + 2.75, -2.6), Vector3(10.0, 0.06, 0.08), 0)
+	for k in 8:
+		kit.box("glass", Vector3(-4.5 + fmod(k * 1.7, 4.0), fl + 0.02, -1.8 - fmod(k * 0.9, 1.2)), Vector3(0.3, 0.01, 0.2), 0, Basis(Vector3.UP, k))
+	kit.box("glass", Vector3(-2.6, fl + 1.4, -5.8), Vector3(0.04, 2.6, 2.4), 0)
+	kit.box("plank_dk", Vector3(-7.0, fl + 0.75, -6.0), Vector3(4.6, 0.08, 1.6), 0, Basis(Vector3.UP, 0.08))
+	for sx in [-1.8, 1.8]:
+		kit.box("plank_dk", Vector3(-7.0 + sx, fl + 0.37, -6.0), Vector3(0.12, 0.74, 1.2), 0)
+	# the nest: walls of chewed paper and resin, the egg sacs, the bones of what it ate
+	for k in 7:
+		var a := k * 0.5
+		kit.box("ochre", Vector3(-11.3 + sin(a) * 0.2, fl + 1.2, -8.8 + k * 0.9), Vector3(0.3, 2.4 - fmod(k * 0.37, 0.8), 0.9), 0, Basis(Vector3.UP, a * 0.3))
+		kit.box("ochre", Vector3(-10.8 + k * 1.0, fl + 1.0, -9.3), Vector3(1.0, 2.0 - fmod(k * 0.41, 0.9), 0.3), 0, Basis(Vector3.BACK, sin(k) * 0.2))
+	for k in 6:
+		kit.pole("ochre", Vector3(-11.0 + k * 0.8, H - 0.1, -9.0), Vector3(-9.0 + k * 0.5, fl + 0.2, -5.5 - k * 0.3), 0.04)
+	for k in 14:
+		var ep := Vector3(-10.4 + fmod(k * 1.37, 3.4), fl, -8.6 + fmod(k * 0.83, 2.6))
+		kit.cyl("bone", ep, 0.18, 0.12, 0.45 + fmod(k * 0.13, 0.2), 9, 0)
+	for k in 6:
+		kit.pole("bone", Vector3(-8.5 + k * 0.3, fl + 0.03, -4.0), Vector3(-8.0 + k * 0.2, fl + 0.03, -4.6), 0.025)
+	kit.cyl("bone", Vector3(-7.4, fl + 0.08, -4.3), 0.1, 0.09, 0.16, 9, 0, Basis(Vector3.RIGHT, 1.3))
+	# ---- the climbers who came in last: a rope, a pack, a helmet, and them
+	kit.box("hide", Vector3(-1.8, fl + 0.15, -1.6), Vector3(0.45, 0.3, 0.35), 0, Basis(Vector3.UP, 0.6))
+	kit.cyl("red", Vector3(-1.2, fl, -1.0), 0.15, 0.17, 0.14, 10, 0, Basis(Vector3.FORWARD, 1.4))
+	for k in 6:
+		kit.cyl("ochre", Vector3(-2.6, fl + 0.02 + k * 0.03, -2.1), 0.28 - k * 0.01, 0.28 - k * 0.01, 0.03, 12, 0)
+	kit.box("army", Vector3(-2.2, fl + 0.05, -1.0), Vector3(0.5, 0.08, 1.4), 0, Basis(Vector3.UP, 0.4))
+	for k in 4:
+		kit.pole("bone", Vector3(-2.4, fl + 0.07, -0.7 + k * 0.1), Vector3(-2.0, fl + 0.07, -0.6 + k * 0.1), 0.02)
+	# ---- the breaker closet, in the middle of the back wall
+	kit.box("concrete", Vector3(-1.6, fl + H * 0.5, -8.0), Vector3(0.2, H, 3.0), 1)
+	kit.box("concrete", Vector3(1.6, fl + H * 0.5, -8.0), Vector3(0.2, H, 3.0), 1)
+	kit.box("metal_dk", Vector3(0.0, fl + 1.4, -9.45), Vector3(1.6, 1.8, 0.2), 0)
+	for k in 6:
+		kit.box("metal", Vector3(-0.6 + k * 0.24, fl + 1.5, -9.33), Vector3(0.08, 0.2, 0.06), 0)
+	kit.box("red", Vector3(0.7, fl + 1.1, -9.3), Vector3(0.12, 0.4, 0.1), 0)
+	# ---- the records vault: concrete walls, the steel door hanging open on its hinge, shelves of archive boxes
+	kit.box("concrete_dk", Vector3(3.0, fl + H * 0.5, -6.6), Vector3(0.3, H, 6.0), 1)
+	kit.box("concrete_dk", Vector3(8.75, fl + H * 0.5, -3.6), Vector3(5.7, H, 0.3), 1)
+	kit.box("concrete_dk", Vector3(3.9, fl + H * 0.5, -3.6), Vector3(1.6, H, 0.3), 1)
+	kit.cyl("metal_dk", Vector3(4.7, fl, -3.05), 0.06, 0.06, 2.2, 8, 0)
+	kit.box("metal_dk", Vector3(5.2, fl + 1.1, -2.35), Vector3(1.1, 2.2, 0.25), 1, Basis(Vector3.UP, -1.1))
+	kit.cyl("metal", Vector3(5.3, fl + 1.1, -2.1), 0.22, 0.22, 0.06, 12, 0, Basis(Vector3.UP, -1.1) * Basis(Vector3.RIGHT, PI * 0.5))
+	for sx in [5.0, 8.0]:
+		for k in 4:
+			kit.box("metal", Vector3(sx, fl + 0.25 + k * 0.55, -7.9), Vector3(2.4, 0.04, 0.6), 0)
+			for b in 4:
+				kit.box("paint_white" if (b + k) % 3 else "ochre", Vector3(sx - 0.9 + b * 0.6, fl + 0.43 + k * 0.55, -7.9), Vector3(0.45, 0.32, 0.45), 0)
+		for ux in [-1.15, 1.15]:
+			kit.box("metal_dk", Vector3(sx + ux, fl + 1.1, -7.9), Vector3(0.05, 2.2, 0.6), 0)
+		kit.solid_box(AABB(Vector3(sx - 1.2, 0, -8.25), Vector3(2.4, 2.2, 0.7)))
+	kit.box("metal_dk", Vector3(10.3, fl + 0.5, -8.6), Vector3(1.6, 1.0, 1.0), 1)
+	kit.box("dark", Vector3(10.3, fl + 1.02, -8.6), Vector3(1.4, 0.02, 0.8), 0)
+	# papers everywhere
+	for k in 30:
+		kit.box("paint_white", Vector3(-10.0 + fmod(k * 3.7, 20.0), fl + 0.025, -8.5 + fmod(k * 2.3, 17.0)), Vector3(0.22, 0.005, 0.3), 0, Basis(Vector3.UP, k * 0.9))
+
 # a cylinder from a to c (any direction), r0 at a, r1 at c
 static func _tube(kit: Kit, m: String, a: Vector3, c: Vector3, r0: float, r1: float, seg: int, col := 0) -> void:
 	var dir := c - a
@@ -3658,6 +3819,13 @@ const SPIRE_HALL_Y1 := 20.4
 # (build 39) and floors ten and eleven: the Duchess's own street, higher and better kept
 const SPIRE_HALL2_Y0 := 30.6
 const SPIRE_HALL2_Y1 := 37.4
+# (build 50) and the seventh floor, one storey, between them
+const SPIRE_SEV_Y0 := 23.8
+const SPIRE_SEV_Y1 := 27.2
+static func spire_sev_y() -> float:
+	return spire_ground() + SPIRE_SEV_Y0 + 0.16
+# the seventh's places in the tower's own frame: the lift's breaker room, the records vault, a terminal, the climbers
+const SEV_PTS := {"sv_breaker": Vector2(0.0, -7.6), "sv_survey": Vector2(9.6, -8.2), "sv_term": Vector2(-4.2, 3.4), "sv_climbers": Vector2(-1.8, -1.6)}
 const SPIRE_C := Vector2(445.0, -792.5)
 # the Spire's ground under its footprint (its floors are measured from it)
 static func spire_ground() -> float:

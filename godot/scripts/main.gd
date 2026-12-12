@@ -1397,6 +1397,8 @@ func _test_hooks() -> void:
 		await _b48_test()
 	if args.has("b49test"):
 		await _b49_test()
+	if args.has("b50test"):
+		await _b50_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -6047,6 +6049,9 @@ func _best_target() -> Dictionary:
 		if float(n.down) > 0.0 or n.hostile:
 			continue
 		var to: Vector3 = n.global_position - pp
+		# (build 50) not someone on the floor above or below you (the Spire's halls are stacked)
+		if absf(to.y) > 2.2:
+			continue
 		to.y = 0
 		var d := to.length()
 		if d < 3.2 and (d < 1.2 or fwd.dot(to / d) > 0.5) and d < bd:
@@ -9253,6 +9258,123 @@ func _b46_test() -> void:
 		g0, g1, g2, g3, gt, g4, g5, str(Game.flags.get("ending", "-")), str(Game.is_done("grid")), subs, "" if gr_ok else " (fail) " + str([t1, t2, t5])])
 	for l in out:
 		print("B46TEST ", l)
+	get_tree().quit()
+
+func _b50_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	for f in ["sv_in", "sv_power", "sv_done", "sv_tagsback"]:
+		Game.flags.erase(f)
+	# ---- the seventh: built, a lift stop, its points on the floor
+	var sv: Seventh = null
+	var pts := {}
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) in ["spire_lift_s", "sv_breaker", "sv_survey", "sv_term", "sv_climbers", "sv_keyring"]:
+			pts[String(p.id)] = p
+	out.append("the seventh's lift stop and places: %d of 6%s" % [pts.size(), "" if pts.size() == 6 else " (fail)"])
+	# ---- the quest: Wren, the key on ten, the lift, the dark, the breaker, the mother, the vault, the climbers, Wren
+	var c := Frontier.spire_at(0, 0)
+	await _tp(c.x, c.y + 14.0)
+	await _wait(20)
+	var t0 := _dlg("hr_wren", ["Any work for the Guild?"])
+	var st: Array = [Game.stage("seventh")]
+	lift_to("spire_lift_b", "Tenth floor")
+	await _wait(150)
+	var kp = _obj_point("sv_keyring")
+	if kp:
+		objects.point_use(kp)
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("seventh"))
+	# the button: taped over without the key, the seventh with it
+	Game.flags["lift_at"] = 2
+	start_dialog(null, "spire_lift")
+	var opts_k: Array = dialog_opts.map(func(o): return String(o.get("t", "")) if o is Dictionary else str(o))
+	end_dialog()
+	var t1 := _dlg("spire_lift", ["[Turn the service key]"])
+	await _wait(150)
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("seventh"))
+	var py: float = player.global_position.y
+	for n in get_tree().root.find_children("Seventh", "Node3D", true, false):
+		if n is Seventh:
+			sv = n
+	var on_floor: bool = absf(py - Frontier.spire_sev_y()) < 1.0
+	await _wait(30)
+	get_viewport().get_texture().get_image().save_png("/tmp/sv_dark.png")
+	# the scuttlers are about the floor, up here, not in the lobby
+	var upd := {}
+	for e in enemies:
+		if is_instance_valid(e) and String(e.eid).begins_with("sv_s") and absf((e as Node3D).global_position.y - Frontier.spire_sev_y()) < 2.5:
+			upd[String(e.eid)] = true
+	var up := upd.size()
+	var bp = _obj_point("sv_breaker")
+	if bp:
+		objects.point_use(bp)
+	await _wait(240)
+	var lit := 0
+	if sv:
+		for o in sv.tube_on:
+			lit += 1 if o > 0.5 else 0
+	get_viewport().get_texture().get_image().save_png("/tmp/sv_lit.png")
+	player.yaw += 1.2
+	await _wait(10)
+	get_viewport().get_texture().get_image().save_png("/tmp/sv_lit2.png")
+	player.yaw -= 1.2
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("seventh"))
+	var mother_up := false
+	for e in enemies:
+		if String(e.eid) if is_instance_valid(e) else "" == "sv_mother":
+			mother_up = true
+	# (the mother killed for the check)
+	Game.killed["sv_mother"] = true
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("seventh"))
+	var cp = _obj_point("sv_climbers")
+	if cp:
+		objects.point_use(cp)
+	var spp = _obj_point("sv_survey")
+	if spp:
+		objects.point_use(spp)
+	var tp = _obj_point("sv_term")
+	var term_ok := false
+	if tp:
+		objects.point_use(tp)
+		await _wait(5)
+		term_ok = in_dialog() and dialog_id == "sv_term"
+		end_dialog()
+	for i in 3:
+		Game.check_quests()
+	st.append(Game.stage("seventh"))
+	var t2 := _dlg("spire_lift", ["Fourth floor"])
+	await _wait(150)
+	var caps0 := Game.caps
+	var t3 := _dlg("hr_wren", ["Your survey.", "Tell them to boil"])
+	var t4 := _dlg("hr_wren", ["I found Tamsin"])
+	for i in 3:
+		Game.check_quests()
+	if hud.screens.is_open():
+		hud.screens.close()
+	var paid := Game.caps - caps0
+	var q_ok: bool = st == [0, 1, 2, 3, 4, 5] and Game.is_done("seventh") and paid == 400 and on_floor and term_ok
+	out.append("the seventh floor: stages %s, on the floor %s (y %.1f), the terminal %s, done %s, paid %d%s" % [str(st), str(on_floor), py, str(term_ok), str(Game.is_done("seventh")), paid, "" if q_ok else " (fail) " + str([t0, t1, t2, t3, t4])])
+	var k_ok: bool = opts_k.any(func(o): return String(o).begins_with("[Turn the service key]")) and not opts_k.any(func(o): return String(o).contains("taped over"))
+	out.append("the lift with the key: %s%s" % [str(opts_k), "" if k_ok else " (fail)"])
+	out.append("the dark and the lights: scuttlers up on the floor %d, tubes lit after the breaker %d of 12, the mother woke %s%s" % [up, lit, str(mother_up), "" if up >= 3 and lit >= 9 and mother_up else " (fail)"])
+	for l in out:
+		print("B50TEST ", l)
 	get_tree().quit()
 
 func _b49_test() -> void:

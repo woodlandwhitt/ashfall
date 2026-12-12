@@ -117,6 +117,9 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 	eid = String(d.get("id", "")) if d.get("id") != null else ""
 	group = String(d.get("group", "")) if d.get("group") != null else ""
 	position = Vector3(d.x, maxf(Game.height(d.x, d.z), Frontier.floor_at(d.x, d.z)), d.z)
+	# (build 50) a spawn placed up on a floor of a building (the Spire's seventh) stands there, not in the lobby
+	if d.get("raised", false) and d.get("y") != null and float(d.y) > position.y + 3.0:
+		position.y = float(d.y)
 	home = position
 	face_yaw = randf() * TAU
 	collision_layer = 2

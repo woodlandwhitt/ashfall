@@ -844,6 +844,18 @@ Keep every existing quest and line, then deepen them:
    west to Marsh Hollow's ruined assize hall and its Assize Book, which ends in three new names written in sap
    (Greenreach's children); Sister Juniper gives you her lamp oil; and a third ending, burning it (a black, smoking husk
    with its mouth open in the scream), beside naming and feeding it. Juniper pays you, or doesn't, by how it ended.
-48. **godot-50:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
-   scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView
-   build retired.
+48. **godot-50:** *Status: shipped as a patch (to builds 49 and 48).* **The Spire's seventh floor:** the lift has
+   always skipped it. Meridian Atomics' valley office, sealed since before the Duchess: reception under the company's
+   sign, a floor of cubicles with dead terminals, filing cabinets pulled over, the dropped ceiling half down, a
+   glass-walled conference room that scuttlers have made a nest of (resin walls, glowing egg sacs, bones), the records
+   vault with its door hanging open, the breaker closet. It's dark until you throw the breaker: a red emergency lamp
+   pulses over the lift; then the ceiling tubes stutter on one by one (two never settle), the screens wake, the hum
+   comes up (`seventh.gd`). **The Seventh Floor** (Wren Halloway, Climbers' Guild): Old Pell's service key from the
+   workshop on ten, the taped-over button, the dark, the breaker, the thing the scuttlers were feeding (it wakes with
+   the lights), Meridian's water survey (Drain B's plume reaching Greenreach's aquifer "approx. 90 yrs", which is
+   now), the two lost climbers' tags, a terminal of the company's last messages. **Fixes:** story spawns can stand up
+   on a building's floor; you're no longer offered a talk with someone on the floor above or below; townsfolk no
+   longer panic at something on another floor of their building.
+49. **godot-51:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+   scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors (two, three, eight,
+   nine, twelve), and the WebView build retired.
