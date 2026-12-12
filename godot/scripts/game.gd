@@ -626,10 +626,28 @@ func height(x: float, z: float) -> float:
 # ---------------------------------------------------------------- inventory, quests
 func msg(t: String) -> void:
 	message.emit(t)
+	# (build 47) the words that came with a quest item you just picked up go into your notes with it
+	if not _note_pend.is_empty() and int(_note_pend.f) == Engine.get_process_frames() and not t.begins_with("Added to your notes"):
+		var notes: Dictionary = flags.get("notes", {})
+		if notes.has(_note_pend.id):
+			notes[_note_pend.id]["t"] = t + "\n\n" + String(notes[_note_pend.id]["t"])
+		_note_pend = {}
 
+# (build 47: "for quest markers ... the safe, not just the marker, or whatever item is needed, and add it to notes or
+# a quest item") every quest item you're handed is written into the Pip-Boy's notes too, under Found: what it is, and
+# what you read or saw when you found it, so the clue's still there after the pop-up has gone
+var _note_pend := {}
 func give(item: String, n: int = 1) -> void:
 	inv[item] = int(inv.get(item, 0)) + n
 	stats_changed.emit()
+	var it: Dictionary = DB.get("items", {}).get(item, {})
+	if String(it.get("t", "")) == "quest" and String(it.get("desc", "")) != "":
+		var notes: Dictionary = flags.get("notes", {})
+		if not notes.has(item):
+			notes[item] = {"h": String(it.get("n", item)), "t": String(it.desc), "day": int(day), "n": notes.size()}
+			flags["notes"] = notes
+			_note_pend = {"id": item, "f": Engine.get_process_frames()}
+			(func(): message.emit("Added to your notes: " + String(it.get("n", item)))).call_deferred()
 
 func has(item: String, n: int = 1) -> bool:
 	return int(inv.get(item, 0)) >= n
@@ -692,17 +710,40 @@ func _vault_doorways() -> void:
 # drew each patch of glow fungus as a green glowing capsule of its own, which stayed when the fungus was picked; ours
 # is the fungus now, so the capsules go
 var _world_erased := false
+# (build 47) the building footprints: cut out of the old map's things, never out of the ground itself
+var ERASE_BLD: Array = []
+var _bld_erased := false
 func _world_erase() -> void:
+	if not ERASE.has("world"):
+		ERASE["world"] = []
+	# (build 47: "check trees in buildings so there is no clipping") whatever the old map left standing where a place
+	# has been built since (its dead trees, its rocks and posts) is cut out of the map inside the walls. (Once the
+	# ground's heights are in: the first chunks can come in before them.)
+	if not _bld_erased and not hm.is_empty():
+		_bld_erase()
 	if _world_erased:
 		return
 	_world_erased = true
-	if not ERASE.has("world"):
-		ERASE["world"] = []
 	ERASE["world"].append(HavenDoor.OLD_BOX)
 	var w0 = _json("res://data/world.json")
 	for p in (w0.get("pickups", []) if w0 is Dictionary else []):
 		if String(p.get("item", "")) == "glow_fungus" and p.has("y"):
 			ERASE["world"].append(AABB(Vector3(float(p.x) - 0.35, float(p.y) - 0.15, float(p.z) - 0.35), Vector3(0.7, 0.75, 0.7)))
+
+func _bld_erase() -> void:
+	_bld_erased = true
+	for d in Frontier.layout():
+		# (houses and halls with a floor of their own, not yards, gardens or the plant's old halls; and only above the
+		# floor, so the ground itself is never cut)
+		if String(d.k) in ["shack", "hall", "cabin", "longhouse", "garage", "blockhouse", "glasshouse", "outhouse", "pumphouse"] and d.has("w") and not d.has("y"):
+			var hw := float(d.w) * 0.5 - 0.15
+			var hd := float(d.get("d", 5.0)) * 0.5 - 0.15
+			if int(d.get("r", 0)) % 2 == 1:
+				var t := hw
+				hw = hd
+				hd = t
+			var gy := Frontier._ground(d) - 0.6
+			ERASE_BLD.append(AABB(Vector3(float(d.x) - hw, gy, float(d.z) - hd), Vector3(hw * 2.0, 14.0, hd * 2.0)))
 
 # (build 42: "make it appear like an actual hangar") Hangar 2 had a wall across its middle, with the plane through
 # it; the hangar is one hall now

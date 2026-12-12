@@ -424,9 +424,12 @@ func _show_msg(t: String) -> void:
 	msgs.add_child(l)
 	while msgs.get_child_count() > 3:
 		msgs.get_child(0).free()
+	# (build 47: "longer pop-up display in corner") a line stays as long as it takes to read: five seconds for a
+	# short one, up to twenty for a long passage
+	var words := t.split(" ", false).size()
 	var tw := l.create_tween()
-	tw.tween_interval(5.0)
-	tw.tween_property(l, "modulate:a", 0.0, 1.2)
+	tw.tween_interval(clampf(3.5 + words * 0.3, 5.0, 20.0))
+	tw.tween_property(l, "modulate:a", 0.0, 1.5)
 	tw.tween_callback(l.queue_free)
 
 # the radio's song title gets its own line under the compass, so it never mixes with quest news

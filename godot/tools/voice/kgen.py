@@ -40,6 +40,7 @@ SPECIAL = {
 	"pip": ["af_sky", "af_nova", 0.6, 1.05, "en-us"],
 	"overseer": ["af_kore", "bf_emma", 0.7, 0.96, "en-us"],
 	"duchess": ["bf_isabella", "bf_emma", 0.7, 0.93, "en-gb"],
+	"hollowmouth": ["am_onyx", "am_fenrir", 0.65, 0.72, "en-us"],
 }
 
 def profile(who):
@@ -77,7 +78,7 @@ def work(who, text):
 		from kokoro_onnx import Kokoro
 		kk = Kokoro(os.path.join(MDIR, "kokoro-v1.0.onnx"), os.path.join(MDIR, "voices-v1.0.bin"))
 	a, b, w, pace, lang = profile(who)
-	md_name = gen.mood(t) if who not in ("radio", "core", "committee", "ferryman", "narrator") else "calm"
+	md_name = gen.mood(t) if who not in ("radio", "core", "committee", "ferryman", "narrator", "hollowmouth") else "calm"
 	md = gen.MOODS[md_name]
 	speed = max(0.6, min(1.4, pace / md[0]))
 	audio, sr = kk.create(t, voice=style(a, b, w), speed=speed, lang=lang)

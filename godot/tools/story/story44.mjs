@@ -61,9 +61,9 @@ export const DIALOGUE = {
   spire_lift: {name: 'Elevator', entry: 'hub', nodes: {
     hub: {say: '*A freight car on cables, its cage door folded back, a brass panel of buttons the Climbers\' Guild keeps polished. A hand-lettered card: LOBBY · 4 · 10 · ROOF. PLEASE DON\'T JUMP.*',
       opts: [
-        {t: 'Lobby.', if: G => G.flags.lift_at !== 0, act: G => G.lift('spire_lift_0', 'Lobby')},
-        {t: 'Fourth floor: the hall.', if: G => G.flags.lift_at !== 1, act: G => G.lift('spire_lift_1', 'Fourth floor')},
-        {t: 'Tenth floor: the Duchess\'s street.', if: G => G.flags.lift_at !== 2, act: G => G.lift('spire_lift_2', 'Tenth floor')},
+        {t: 'Lobby.', if: G => G.flags.lift_at !== 0, act: G => G.lift('spire_lift_l', 'Lobby')},
+        {t: 'Fourth floor: the hall.', if: G => G.flags.lift_at !== 1, act: G => G.lift('spire_lift_a', 'Fourth floor')},
+        {t: 'Tenth floor: the Duchess\'s street.', if: G => G.flags.lift_at !== 2, act: G => G.lift('spire_lift_b', 'Tenth floor')},
         {t: 'The roof.', if: G => G.flags.lift_at !== 3, act: G => G.lift('spire_lift_r', 'Roof')},
         {t: 'Stay here.'}]},
   }},
@@ -88,9 +88,9 @@ export const INJECT = [
 
 export const POINTS = {
   // the elevator's doors, one a level
-  spire_lift_0: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 0); G.talk('spire_lift'); }},
-  spire_lift_1: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 1); G.talk('spire_lift'); }},
-  spire_lift_2: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 2); G.talk('spire_lift'); }},
+  spire_lift_l: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 0); G.talk('spire_lift'); }},
+  spire_lift_a: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 1); G.talk('spire_lift'); }},
+  spire_lift_b: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 2); G.talk('spire_lift'); }},
   spire_lift_r: {label: pt => 'Call the elevator', use: pt => { G.setFlag('lift_at', 3); G.talk('spire_lift'); }},
   // the old stairs' prompts are gone (the elevator does the climbing); their spots stay where they were
   spire_up: {label: pt => null, use: pt => {}},
@@ -107,6 +107,6 @@ export const POINTS = {
 };
 
 export const WORLD_POINTS = [
-  {id: 'km_gate_log', x: 75.0, z: -235.0, r: 1.8},
-  {id: 'km_hale_safe', x: 110.0, z: -288.5, r: 1.8},
+  {id: 'km_gate_log', x: 75.5, z: -235.0, r: 1.8},
+  {id: 'km_hale_safe', x: 110.0, z: -285.2, r: 1.8},
 ];

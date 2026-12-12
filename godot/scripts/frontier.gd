@@ -15,7 +15,7 @@ const SITES := {"stillwater": [-60.0, -748.0, 52.0], "old_meridian": [420.0, -76
 	"mercy_falls": [1120.0, 300.0, 64.0], "drivein": [690.0, 232.0, 38.0],
 	"scrapjaw": [710.0, -650.0, 46.0], "greenreach": [1240.0, -90.0, 44.0], "rust_choir": [735.0, -738.0, 16.0],
 	"lantern_row": [604.0, 120.0, 54.0], "starfall": [676.0, -418.0, 40.0], "havens_door": [0.0, 205.0, 18.0], "haven7": [-360.0, 405.0, 20.0],
-	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0]}
+	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0], "hollowmouth": [1150.0, 130.0, 13.0]}
 
 # build 17: ground levelled under a site before the terrain is built (x, z, inner radius flat, outer radius blended)
 const FLAT := [[684.0, -424.0, 17.0, 32.0], [652.0, -397.0, 6.0, 12.0], [604.0, 120.0, 30.0, 46.0],
@@ -77,6 +77,12 @@ static func floored(x: float, z: float) -> bool:
 	if not _floors_made:
 		_floors_made = true
 		for d in layout():
+			if (String(d.k) in BUILT or String(d.k) in FLOORED) and d.has("w") and not d.has("y"):
+				var eb := [float(d.x), float(d.z), int(d.get("r", 0)), float(d.get("w", 6)) * 0.5, float(d.get("d", 5)) * 0.5]
+				var rb := maxf(eb[3], eb[4]) + 2.0
+				for gx in range(floori((eb[0] - rb) / 16.0), floori((eb[0] + rb) / 16.0) + 1):
+					for gz in range(floori((eb[1] - rb) / 16.0), floori((eb[1] + rb) / 16.0) + 1):
+						_bld.get_or_add(Vector2i(gx, gz), []).append(eb)
 			if String(d.k) in FLOORED:
 				var e := [float(d.x), float(d.z), int(d.get("r", 0)), float(d.get("w", 6)) * 0.5 + 0.2, float(d.get("d", 5)) * 0.5 + 0.2]
 				var rr := maxf(e[3], e[4]) + 1.0
@@ -97,6 +103,22 @@ static func floored(x: float, z: float) -> bool:
 	return false
 
 # (build 39) the places built since the old map's own trees were planted, where its dead trees are left out
+# (build 47) inside the walls of a built place (any kind with a footprint), with a margin
+static func in_building(x: float, z: float, m := 0.5) -> bool:
+	if not _floors_made:
+		floored(x, z)
+	var cell = _bld.get(Vector2i(floori(x / 16.0), floori(z / 16.0)))
+	if cell == null:
+		return false
+	for r in cell:
+		var dx: float = x - float(r[0])
+		var dz: float = z - float(r[1])
+		var lp := Basis(Vector3.UP, int(r[2]) * PI * 0.5).inverse() * Vector3(dx, 0, dz)
+		if absf(lp.x) < float(r[3]) + m and absf(lp.z) < float(r[4]) + m:
+			return true
+	return false
+static var _bld := {}
+
 static func near_new(x: float, z: float) -> bool:
 	return Vector2(x - H7.x, z - H7.y).length() < 22.0
 
@@ -229,6 +251,7 @@ static func layout() -> Array:
 	_keys(L)
 	_meridian_core(L)
 	_grid(L)
+	_qprops(L)
 	# ---------------------------------------------------------------- build 17
 	# Lantern Row: a trading street east of Saltreach on the Kettle road, lamps on every post. The Lantern is its bar;
 	# behind the bar, the back room nobody admits is there: the Quiet Hands, the valley's thieves' guild
@@ -616,7 +639,7 @@ static func _north(L: Array) -> void:
 	# the Children of the Glass, camped on the Bowl's south rim
 	for i in 6:
 		var a := PI * 0.15 + i * PI * 0.14
-		L.append(R("tent", 1150 + cos(a + PI) * 15.0, -612 + sin(a) * 10.0 + 4.0, (i + 1) % 4))
+		L.append(R("tent", 1150 + cos(a + PI) * 15.0, -612 + sin(a) * 10.0 + 4.0, (i + 1) % 4, {"style": "glass"}))
 	L.append(R("shrine", 1150, -628, 0))
 	L.append(R("campfire", 1150.0, -612.0, 0, {"s": 1.0}))
 	for i in 4:
@@ -676,7 +699,7 @@ static func prepare() -> void:
 				var sy := float(d.y)
 				var cap := Game.height(float(d.x), float(d.z))
 				for pt in [["silo_down", float(d.x), float(d.z) - 5.8, cap + 1.1], ["silo_bottom", float(d.x) + 18.6, float(d.z), sy + 0.1],
-						["silo_term", float(d.x) + 13.0, float(d.z) - 2.9, sy + 0.1], ["silo_missile", float(d.x) + 3.3, float(d.z) + 0.6, sy + 0.1]]:
+						["silo_term", float(d.x) + 13.0, float(d.z) - 2.9, sy + 0.1], ["silo_missile", float(d.x) + 2.3, float(d.z) + 0.42, sy + 0.1]]:
 					Game.W.get_or_add("points", []).append({"id": pt[0], "x": pt[1], "z": pt[2], "y": pt[3], "r": 2.0})
 			"haven7_in":
 				var hy := float(d.y)
@@ -695,7 +718,7 @@ static func prepare() -> void:
 						var at := spire_at(float(pt[1]), float(pt[2]))
 						Game.W.get_or_add("points", []).append({"id": pt[0], "x": at.x, "z": at.y, "y": float(pt[3]), "r": 2.2})
 					# (build 44) the elevator's doors, one a level: stand at one and call it
-					for pt in [["spire_lift_0", sg + 0.2], ["spire_lift_1", sg + SPIRE_HALL_Y0 + 0.2], ["spire_lift_2", sg + SPIRE_HALL2_Y0 + 0.2], ["spire_lift_r", sg + 44.2 + 0.3 + 0.2]]:
+					for pt in [["spire_lift_l", sg + 0.2], ["spire_lift_a", sg + SPIRE_HALL_Y0 + 0.2], ["spire_lift_b", sg + SPIRE_HALL2_Y0 + 0.2], ["spire_lift_r", sg + 44.2 + 0.3 + 0.2]]:
 						var la := spire_at(LIFT_AT.x, LIFT_AT.y)
 						Game.W.get_or_add("points", []).append({"id": pt[0], "x": la.x, "z": la.y, "y": float(pt[1]), "r": 1.8})
 
@@ -924,6 +947,13 @@ static func _ground(d: Dictionary) -> float:
 	var g := -INF
 	for p in [Vector2(-w, -dd), Vector2(w, -dd), Vector2(-w, dd), Vector2(w, dd), Vector2.ZERO]:
 		g = maxf(g, Game.height(x + p.x, z + p.y))
+	# (build 47: "clipping of sand in green house") a hump of ground between the corners came up through the floor:
+	# the floor now clears the whole footprint, sampled every metre or so, not just its corners
+	var nx := maxi(2, int(ceilf(w * 2.0 / 1.2)))
+	var nz := maxi(2, int(ceilf(dd * 2.0 / 1.2)))
+	for i in nx + 1:
+		for j in nz + 1:
+			g = maxf(g, Game.height(x - w + w * 2.0 * i / nx, z - dd + dd * 2.0 * j / nz) - 0.1)
 	return g
 
 # how far the ground falls away under a building from the floor it stands on (its footing goes down that far)
@@ -963,6 +993,10 @@ static func _solids_of(d: Dictionary) -> Array:
 		var bot := -999.0
 		if d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) > 1.5:
 			bot = snappedf(g + lo.y - 0.05, 0.001)
+		# (build 47: "silo interior still has invisible barriers") what stands on the ground over something built
+		# underneath (the silo's cap over its shaft, Haven 7's door over its halls) stops at the ground
+		if String(d.k) in ["silo", "haven7"]:
+			bot = snappedf(g + lo.y - 1.5, 0.001)
 		out.append([snappedf(d.x + lo.x, 0.001), snappedf(d.x + hi.x, 0.001), snappedf(d.z + lo.z, 0.001), snappedf(d.z + hi.z, 0.001), bot, snappedf(g + hi.y, 0.001)])
 	return out
 
@@ -1424,11 +1458,12 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"shopfit": _shopfit(kit, d)
 		"cage": _cage(kit)
 		"garage": _garage(kit, d)
-		"tent": _tent(kit)
+		"tent": _tent(kit, d)
 		"shrine": _shrine(kit)
 		"banner": _banner(kit)
 		"blockhouse": _blockhouse(kit, d)
 		"tanker": _tanker(kit, d)
+		"hollowmouth": _hollowmouth(kit, d)
 		"pumphouse": _pumphouse(kit, d)
 		"poleline": _poleline(kit, d)
 		"silo": _silo(kit)
@@ -1470,6 +1505,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"pump": _pump(kit, d)
 		"handpump": _handpump(kit, d)
 		"substation": _substation(kit, d)
+		"qprop": _qprop(kit, d)
 		"motorpump": _motorpump(kit, d)
 		"canopy": _canopy(kit, d)
 		"tarp": _tarp(kit, d)
@@ -1606,8 +1642,16 @@ static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 	# the roof: one slope, high at the front, eaves overhanging; a fascia board under its front edge
 	var drop := 0.55
 	var ang := atan2(drop, dd + 0.6)
-	kit.box(roof, Vector3(0, h + 0.12 + drop * 0.5 - 0.1, 0), Vector3(w + 0.7, 0.08, sqrt(pow(dd + 0.9, 2) + drop * drop)), 0, Basis(Vector3.RIGHT, ang))
-	kit.box("plank_dk", Vector3(0, h + 0.05, 0), Vector3(w, 0.1, dd), 0)
+	if d.has("tree"):
+		# (build 47: "the roof accommodates for the tree") a dead tree come up through the floor of a house left to
+		# rot: the roof and the ceiling boards broken away round it, the trunk on up through the hole, its limbs above
+		var tp: Array = d.tree
+		_holed(kit, roof, Vector3(0, h + 0.12 + drop * 0.5 - 0.1, 0), w + 0.7, sqrt(pow(dd + 0.9, 2) + drop * drop), 0.08, Basis(Vector3.RIGHT, ang), float(tp[0]), float(tp[1]), 1.5)
+		_holed(kit, "plank_dk", Vector3(0, h + 0.05, 0), w, dd, 0.1, Basis(), float(tp[0]), float(tp[1]), 1.5)
+		_tree_through(kit, Vector3(float(tp[0]), 0.0, float(tp[1])), h + 4.5)
+	else:
+		kit.box(roof, Vector3(0, h + 0.12 + drop * 0.5 - 0.1, 0), Vector3(w + 0.7, 0.08, sqrt(pow(dd + 0.9, 2) + drop * drop)), 0, Basis(Vector3.RIGHT, ang))
+		kit.box("plank_dk", Vector3(0, h + 0.05, 0), Vector3(w, 0.1, dd), 0)
 	# the roof is higher at the back: close the gap over the back wall and the triangles over the sides
 	kit.box(m, Vector3(0, h + drop * 0.5 + 0.05, -hd), Vector3(w, drop + 0.1, 0.12), 0)
 	for sx in [-hw, hw]:
@@ -1916,6 +1960,29 @@ static func _tipi(kit: Kit, d: Dictionary) -> void:
 
 	# paint: a ring of ochre handprints
 	kit.cone("ochre", Vector3(0, h * 0.55, 0), r * 0.47, h * 0.06, 10, face, true)
+	# (build 47: "make tents better at ashborn camp") the smoke flaps propped open on their own poles either side of
+	# the top, soot blackening the hide round the smoke hole, the hem pegged down all round, a painted band of black
+	# ash above the ochre, a bone-and-feather charm at the door
+	var fd := Vector3(cos(face), 0, sin(face))
+	var side := Vector3(-fd.z, 0, fd.x)
+	for sd in [-1.0, 1.0]:
+		var f0 := top + side * float(sd) * 0.05 - Vector3(0, 0.05, 0)
+		var f1 := top.lerp(Vector3(fd.x * r, 0, fd.z * r) + side * float(sd) * r * 0.5, 0.3)
+		var f2 := f1 + side * float(sd) * 0.55 + Vector3(0, 0.5, 0)
+		kit.tri2("hide", f0, f1, f2)
+		kit.pole("log", f2, Vector3(fd.x * r * 1.4, 0, fd.z * r * 1.4) + side * float(sd) * r * 0.9, 0.03)
+	kit.cone("burnt", top - Vector3(0, h * 0.2, 0), r * 0.22, h * 0.2, 10, face, false)
+	kit.cone("dark", Vector3(0, h * 0.36, 0), r * 0.64, h * 0.04, 12, face, true)
+	for k in 12:
+		var a := face + (k + 0.5) * TAU / 12.0
+		if k == 0 or k == 11:
+			continue
+		kit.pole("log", Vector3(cos(a) * (r + 0.12), -0.05, sin(a) * (r + 0.12)), Vector3(cos(a) * (r + 0.05), 0.22, sin(a) * (r + 0.05)), 0.025)
+	var dp := Vector3(fd.x * r * 0.96, 0, fd.z * r * 0.96) + side * r * 0.32
+	kit.pole("straw", dp + Vector3(0, 1.7, 0), dp + Vector3(0, 1.2, 0), 0.006)
+	kit.cyl("bone", dp + Vector3(0, 1.08, 0), 0.05, 0.03, 0.12, 6, 0)
+	for k in 3:
+		kit.box("ochre" if k != 1 else "cloth_white", dp + Vector3(0.03 * k - 0.03, 0.95, 0), Vector3(0.03, 0.22, 0.01), 0, Basis(Vector3.UP, face) * Basis(Vector3.BACK, (k - 1) * 0.2))
 
 static func _longhouse(kit: Kit, d: Dictionary) -> void:
 	var w := float(d.get("w", 12))
@@ -2462,9 +2529,11 @@ static func _greenreach(L: Array) -> void:
 		L.append(R("garden", cx - 14.0 + i * 8.0, cz + 2.0, 0, {"w": 5.0, "d": 2.2}))
 	L.append(R("handpump", cx + 18.0, cz - 2.0, 0))
 	L.append(R("campfire", cx + 2.0, cz + 6.0, 0, {"s": 0.6}))
-	L.append(R("table", cx - 8.0, cz + 7.0, 0, {"yaw": 0.1}))
-	L.append(R("bench", cx - 8.0, cz + 8.6, 0, {"yaw": 0.1}))
-	L.append(R("lights", cx - 2.0, cz + 8.0, 0, {"len": 30.0}))
+	# (build 47: "check workbench clipping in greenreach") the table and its bench stood half on the Root Hall's porch:
+	# out in the yard now, clear of it, the bench on the yard side; the lights strung over them, not over the porch
+	L.append(R("table", cx - 10.0, cz + 5.4, 0, {"yaw": 0.1}))
+	L.append(R("bench", cx - 10.0, cz + 4.1, 0, {"yaw": 0.1 + PI}))
+	L.append(R("lights", cx - 2.0, cz + 5.6, 0, {"len": 30.0}))
 	L.append(R("washline", cx + 20.0, cz + 8.0, 1, {"len": 5.0}))
 	L.append(R("crates", cx + 15.0, cz + 6.0, 0))
 	L.append(R("tarp", cx + 15.0, cz + 6.0, 0))
@@ -2479,6 +2548,202 @@ static func _meridian_core(L: Array) -> void:
 	for e in [[-12.0, -244.6, "AUX PUMP A"], [44.0, -245.6, "AUX PUMP B"]]:
 		L.append(R("shack", e[0], e[1], 0, {"w": 4.6, "d": 3.8, "role": "workshop", "m": "tin", "roof": "tin", "sign": e[2], "sign_style": "painted", "wear": 0.9}))
 		L.append(R("motorpump", float(e[0]) + 0.6, float(e[1]) + 0.2, 0))
+
+# a slab (w along x, l along its own z, tilted by b) with a square hole of side s at (hx, hz) in the house's plan
+static func _holed(kit: Kit, mat: String, c: Vector3, w: float, l: float, t: float, b: Basis, hx: float, hz: float, s: float) -> void:
+	var u := b * Vector3(0, 0, 1)
+	var sz := hz / maxf(0.2, u.z)
+	var x0 := -w * 0.5
+	var x1 := w * 0.5
+	var ha := hx - s * 0.5
+	var hb := hx + s * 0.5
+	if ha > x0:
+		kit.box(mat, c + b * Vector3((x0 + ha) * 0.5, 0, 0), Vector3(ha - x0, t, l), 0, b)
+	if x1 > hb:
+		kit.box(mat, c + b * Vector3((hb + x1) * 0.5, 0, 0), Vector3(x1 - hb, t, l), 0, b)
+	var za := sz - s * 0.5
+	var zb := sz + s * 0.5
+	if za > -l * 0.5:
+		kit.box(mat, c + b * Vector3(hx, 0, (-l * 0.5 + za) * 0.5), Vector3(s, t, za + l * 0.5), 0, b)
+	if l * 0.5 > zb:
+		kit.box(mat, c + b * Vector3(hx, 0, (zb + l * 0.5) * 0.5), Vector3(s, t, l * 0.5 - zb), 0, b)
+	# the broken ends of boards hanging into the hole
+	for k in 3:
+		kit.box(mat, c + b * Vector3(ha + 0.1 + k * 0.5, -0.25, za + 0.1), Vector3(0.16, t, 0.6), 0, b * Basis(Vector3.RIGHT, 0.9 + k * 0.2))
+
+# a dead tree, its foot in the floor, its trunk up through a roof to height top, bare limbs forking above
+static func _tree_through(kit: Kit, at: Vector3, top: float) -> void:
+	var lean := Vector3(0.06, 1.0, 0.04).normalized()
+	kit.cyl("bark", at + Vector3(0, -0.3, 0), 0.32, 0.16, top + 0.3, 9, 2, Basis(Vector3.RIGHT, 0.04) * Basis(Vector3.BACK, -0.06))
+	# roots up through the boards
+	for k in 5:
+		var a := k * TAU / 5.0 + 0.3
+		kit.pole("bark", at + Vector3(cos(a) * 0.25, 0.35, sin(a) * 0.25), at + Vector3(cos(a) * 1.0, -0.1, sin(a) * 1.0), 0.09)
+		kit.box("plank_dk", at + Vector3(cos(a) * 0.8, 0.05, sin(a) * 0.8), Vector3(0.5, 0.05, 0.14), 0, Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, 0.25))
+	# limbs below the roof (a couple, cut back where people ducked under them) and the crown above it
+	for e in [[1.9, 0.4, 1.2], [2.3, 2.6, 1.0]]:
+		var base := at + lean * float(e[0])
+		var a := float(e[1])
+		kit.pole("bark", base, base + Vector3(cos(a), 0.6, sin(a)) * float(e[2]), 0.07)
+	for k in 7:
+		var y := top - 2.4 + k * 0.38
+		var a := k * 2.1
+		var base := at + lean * y
+		var l := 1.6 + fmod(k * 0.7, 1.2)
+		var e := base + Vector3(cos(a) * l, 0.9 + fmod(k * 0.3, 0.6), sin(a) * l)
+		kit.pole("bark", base, e, 0.08 - k * 0.006)
+		kit.pole("bark", e, e + Vector3(cos(a + 0.6) * 0.7, 0.7, sin(a + 0.6) * 0.7), 0.03)
+		kit.pole("bark", e, e + Vector3(cos(a - 0.7) * 0.6, 0.5, sin(a - 0.7) * 0.6), 0.025)
+
+# (build 47: "for quest markers like these, let's have the safe, not just the marker") the things the quests send you
+# to, there to be seen: Hale's wall safe behind his family photo, the gate's shift log on its clipboard, Abbott's
+# desk and log, the crates of grid spares, the field telephone on the lineman's line
+static func _qprops(L: Array) -> void:
+	L.append(R("qprop", 110.0, -284.35, 0, {"what": "wallsafe", "yaw": PI}))
+	L.append(R("qprop", 76.25, -235.0, 0, {"what": "clipboard", "yaw": -PI * 0.5}))
+	L.append(R("qprop", 19.6, -204.5, 0, {"what": "desk", "yaw": PI * 0.5}))
+	L.append(R("qprop", 130.7, -5.7, 0, {"what": "spares", "yaw": 0.3}))
+	L.append(R("qprop", 289.8, -319.8, 0, {"what": "spares", "yaw": -0.5}))
+	L.append(R("qprop", 238.2, -168.6, 0, {"what": "fieldphone", "yaw": 0.4}))
+	# and the older quests' spots that were only ever a glint on the ground
+	L.append(R("qprop", 1331.5, -335.5, 0, {"what": "dig", "yaw": 0.0}))
+	L.append(R("qprop", -215.0, -852.0, 0, {"what": "outfall", "yaw": 0.6}))
+	L.append(R("qprop", -10.5, 211.5, 0, {"what": "supplies", "yaw": 0.9}))
+	L.append(R("qprop", -209.0, -846.0, 0, {"what": "sluice", "yaw": 0.6}))
+	L.append(R("qprop", -93.0, -740.0, 0, {"what": "boards", "yaw": 1.1}))
+	L.append(R("qprop", 300.0, -880.0, 0, {"what": "sacks", "yaw": 0.5}))
+	L.append(R("qprop", 704.0, -440.0, 0, {"what": "tracks", "yaw": 0.8}))
+	L.append(R("qprop", 497.0, -709.0, 0, {"what": "climb", "yaw": -0.4}))
+
+static func _qprop(kit: Kit, d: Dictionary) -> void:
+	var b := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
+	var P := func(v: Vector3) -> Vector3: return b * v
+	match String(d.get("what", "")):
+		"wallsafe":
+			# on the wall (+z is out of it): the safe's steel door with its dial and handle, the family photo swung
+			# aside on its hinge, a nail and a shelf under it with a candle stub
+			kit.box("metal_dk", P.call(Vector3(0, 1.35, 0.06)), Vector3(0.55, 0.5, 0.14), 0, b)
+			kit.box("metal", P.call(Vector3(0, 1.35, 0.14)), Vector3(0.46, 0.41, 0.03), 0, b)
+			kit.cyl("dark", P.call(Vector3(-0.08, 1.37, 0.165)), 0.07, 0.07, 0.03, 12, 0, b * Basis(Vector3.RIGHT, PI * 0.5))
+			kit.box("metal_dk", P.call(Vector3(0.14, 1.32, 0.17)), Vector3(0.12, 0.03, 0.03), 0, b)
+			kit.box("plank_dk", P.call(Vector3(0.52, 1.36, 0.22)), Vector3(0.5, 0.42, 0.03), 0, b * Basis(Vector3.UP, -1.1))
+			kit.box("paint_white", P.call(Vector3(0.54, 1.36, 0.245)), Vector3(0.4, 0.32, 0.01), 0, b * Basis(Vector3.UP, -1.1))
+			kit.box("paint", P.call(Vector3(0.5, 1.31, 0.255)), Vector3(0.12, 0.18, 0.01), 0, b * Basis(Vector3.UP, -1.1))
+			kit.box("plank", P.call(Vector3(0, 0.95, 0.12)), Vector3(0.8, 0.04, 0.24), 0, b)
+			kit.cyl("paint_white", P.call(Vector3(-0.25, 0.97, 0.12)), 0.03, 0.03, 0.06, 8, 0)
+		"clipboard":
+			# on the desk top (y 0.78): the clipboard, its carbon sheets, a pen, a rusted mug
+			kit.box("plank", P.call(Vector3(0, 0.79, 0)), Vector3(0.24, 0.015, 0.33), 0, b * Basis(Vector3.UP, 0.2))
+			kit.box("paint_white", P.call(Vector3(0, 0.8, 0.01)), Vector3(0.21, 0.01, 0.28), 0, b * Basis(Vector3.UP, 0.2))
+			kit.box("metal", P.call(Vector3(-0.02, 0.81, -0.13)), Vector3(0.1, 0.02, 0.04), 0, b * Basis(Vector3.UP, 0.2))
+			kit.box("dark", P.call(Vector3(0.12, 0.8, 0.05)), Vector3(0.01, 0.01, 0.14), 0, b * Basis(Vector3.UP, 0.6))
+			kit.cyl("rust", P.call(Vector3(0.28, 0.78, -0.12)), 0.05, 0.045, 0.1, 10, 0)
+		"desk":
+			# Abbott's shift desk: a steel desk, the log open on it under a lamp, a chair pushed back, a mug
+			kit.box("metal_dk", P.call(Vector3(0, 0.74, 0)), Vector3(1.4, 0.05, 0.7), 0, b)
+			for sx in [-0.62, 0.62]:
+				kit.box("metal_dk", P.call(Vector3(sx, 0.37, 0)), Vector3(0.06, 0.74, 0.64), 1, b)
+			kit.box("metal_dk", P.call(Vector3(0.42, 0.45, 0)), Vector3(0.4, 0.5, 0.6), 0, b)
+			kit.box("dark", P.call(Vector3(-0.1, 0.78, 0.05)), Vector3(0.5, 0.03, 0.36), 0, b)
+			kit.box("paint_white", P.call(Vector3(-0.22, 0.795, 0.05)), Vector3(0.23, 0.01, 0.33), 0, b * Basis(Vector3.FORWARD, 0.05))
+			kit.box("paint_white", P.call(Vector3(0.02, 0.795, 0.05)), Vector3(0.23, 0.01, 0.33), 0, b * Basis(Vector3.FORWARD, -0.05))
+			kit.pole("metal_dk", P.call(Vector3(0.5, 0.77, -0.2)), P.call(Vector3(0.45, 1.15, -0.05)), 0.015)
+			kit.cyl("ochre", P.call(Vector3(0.4, 1.1, 0.0)), 0.12, 0.05, 0.14, 10, 0)
+			kit.lamps.append([P.call(Vector3(0.3, 1.0, 0.1)), Color(1.0, 0.85, 0.6), 3.0])
+			kit.cyl("paint_white", P.call(Vector3(-0.55, 0.77, -0.2)), 0.045, 0.045, 0.1, 10, 0)
+			kit.box("metal_dk", P.call(Vector3(0.1, 0.45, 0.85)), Vector3(0.45, 0.06, 0.45), 0, b * Basis(Vector3.UP, 0.5))
+			kit.box("metal_dk", P.call(Vector3(0.1, 0.75, 1.05)), Vector3(0.45, 0.5, 0.05), 0, b * Basis(Vector3.UP, 0.5))
+		"spares":
+			# a crate stencilled MERIDIAN GRID · SPARES half out from under a tarp, its lid off, the coil's drum in it
+			kit.box("plank_dk", P.call(Vector3(0, 0.45, 0)), Vector3(1.1, 0.9, 1.1), 1, b)
+			kit.box("ochre", P.call(Vector3(0, 0.6, 0.555)), Vector3(0.8, 0.14, 0.01), 0, b)
+			kit.box("dark", P.call(Vector3(0, 0.42, 0.555)), Vector3(0.6, 0.08, 0.01), 0, b)
+			kit.cyl("rust", P.call(Vector3(0, 0.62, 0)), 0.42, 0.42, 0.5, 16, 0)
+			kit.cyl("dark", P.call(Vector3(0, 0.9, 0)), 0.2, 0.2, 0.24, 12, 0)
+			kit.box("plank", P.call(Vector3(0.8, 0.06, 0.2)), Vector3(1.1, 0.05, 1.1), 0, b * Basis(Vector3.UP, 0.4))
+			kit.box("canvas_green", P.call(Vector3(-0.35, 0.95, -0.25)), Vector3(1.4, 0.04, 1.0), 0, b * Basis(Vector3.BACK, 0.35))
+		"dig":
+			# the burnt pine the hint names: its black stump, snapped at head height; fresh-turned earth at its roots
+			kit.cyl("burnt", P.call(Vector3(0, -0.2, 0)), 0.42, 0.3, 2.1, 9, 2)
+			kit.pole("burnt", P.call(Vector3(0, 1.8, 0)), P.call(Vector3(0.5, 2.2, 0.3)), 0.12)
+			for k in 4:
+				var a := k * 1.6 + 0.4
+				kit.pole("burnt", P.call(Vector3(cos(a) * 0.3, 0.2, sin(a) * 0.3)), P.call(Vector3(cos(a) * 1.0, -0.05, sin(a) * 1.0)), 0.1)
+			kit.box("soil", P.call(Vector3(0.9, 0.06, 0.4)), Vector3(0.9, 0.16, 0.7), 0, b * Basis(Vector3.UP, 0.4) * Basis(Vector3.FORWARD, 0.08))
+			kit.box("soil", P.call(Vector3(1.4, 0.1, 0.1)), Vector3(0.5, 0.2, 0.5), 0, b * Basis(Vector3.UP, 1.1))
+			kit.pole("plank_dk", P.call(Vector3(1.6, 0.0, 0.6)), P.call(Vector3(1.75, 1.0, 0.75)), 0.025)
+			kit.box("metal_dk", P.call(Vector3(1.58, 0.1, 0.58)), Vector3(0.2, 0.25, 0.03), 0, b * Basis(Vector3.UP, 0.6))
+		"outfall":
+			# a concrete drain mouth coming out of the bank, a rusted grille hanging off it, black sludge spread below
+			kit.cyl("concrete", P.call(Vector3(0, 0.45, -0.9)), 0.6, 0.6, 1.4, 14, 2, b * Basis(Vector3.RIGHT, PI * 0.5))
+			kit.cyl("dark", P.call(Vector3(0, 0.45, -0.18)), 0.48, 0.48, 0.03, 14, 0, b * Basis(Vector3.RIGHT, PI * 0.5))
+			for k in 5:
+				kit.pole("rust", P.call(Vector3(-0.4 + k * 0.2, 0.0, 0.05)), P.call(Vector3(-0.4 + k * 0.2, 0.85, -0.12)), 0.015)
+			kit.box("dark", P.call(Vector3(0, 0.02, 0.8)), Vector3(1.6, 0.03, 1.5), 0, b * Basis(Vector3.UP, 0.2))
+			kit.box("glass_green", P.call(Vector3(0.2, 0.035, 0.9)), Vector3(0.8, 0.01, 0.6), 0, b * Basis(Vector3.UP, 0.6))
+			kit.cyl("rust", P.call(Vector3(1.1, 0.0, 0.3)), 0.28, 0.28, 0.85, 12, 1)
+		"supplies":
+			# behind the supply tent: crates stacked, one prised open, a fold of tent canvas pegged over the back
+			kit.box("plank_dk", P.call(Vector3(0, 0.35, 0)), Vector3(0.7, 0.7, 0.7), 1, b)
+			kit.box("plank", P.call(Vector3(0.75, 0.3, 0.1)), Vector3(0.6, 0.6, 0.6), 1, b * Basis(Vector3.UP, 0.3))
+			kit.box("plank_dk", P.call(Vector3(0.05, 0.95, 0.05)), Vector3(0.55, 0.5, 0.55), 0, b * Basis(Vector3.UP, -0.2))
+			kit.box("plank", P.call(Vector3(-0.6, 0.05, 0.6)), Vector3(0.7, 0.04, 0.5), 0, b * Basis(Vector3.UP, 0.8))
+			kit.box("canvas", P.call(Vector3(0.3, 0.8, -0.65)), Vector3(2.2, 0.03, 1.2), 0, b * Basis(Vector3.RIGHT, 1.1))
+			kit.box("paint_white", P.call(Vector3(-0.5, 0.06, 0.4)), Vector3(0.18, 0.01, 0.24), 0, b * Basis(Vector3.UP, 0.4))
+		"sluice":
+			# the old sluice: a concrete frame across the channel, its steel gate, the winding wheel on top
+			for sx in [-1.1, 1.1]:
+				kit.box("concrete", P.call(Vector3(sx, 0.9, 0)), Vector3(0.4, 1.8, 0.6), 2, b)
+			kit.box("concrete", P.call(Vector3(0, 1.9, 0)), Vector3(2.6, 0.3, 0.6), 0, b)
+			kit.box("rust", P.call(Vector3(0, 0.75, 0)), Vector3(1.8, 1.2, 0.08), 0, b)
+			for k in 4:
+				kit.box("metal_dk", P.call(Vector3(0, 0.3 + k * 0.32, 0.05)), Vector3(1.8, 0.05, 0.03), 0, b)
+			kit.pole("metal", P.call(Vector3(0, 1.4, 0)), P.call(Vector3(0, 2.6, 0)), 0.04)
+			kit.cyl("red", P.call(Vector3(0, 2.55, 0)), 0.42, 0.42, 0.05, 16, 0)
+			kit.cyl("dark", P.call(Vector3(0, 2.555, 0)), 0.34, 0.34, 0.052, 16, 0)
+			for k in 4:
+				var a := k * PI * 0.25
+				kit.box("red", P.call(Vector3(0, 2.57, 0)), Vector3(0.8, 0.03, 0.04), 0, b * Basis(Vector3.UP, a))
+		"boards":
+			# floorboards prised up and laid aside, the dark gap under them, a tin box down in it
+			kit.box("dark", P.call(Vector3(0, 0.005, 0)), Vector3(0.9, 0.01, 0.55), 0, b)
+			for k in 3:
+				kit.box("plank_dk", P.call(Vector3(0.75 + k * 0.05, 0.03 + k * 0.03, -0.1 + k * 0.17)), Vector3(1.0, 0.03, 0.16), 0, b * Basis(Vector3.UP, 0.15 * k))
+			kit.box("metal_dk", P.call(Vector3(-0.1, 0.06, 0.02)), Vector3(0.32, 0.12, 0.22), 0, b)
+			kit.pole("rust", P.call(Vector3(-0.5, 0.02, 0.4)), P.call(Vector3(-0.1, 0.06, 0.6)), 0.02)
+		"sacks":
+			# the chapel's flour: sacks stacked on a pallet, one split and spilling white
+			kit.box("plank_dk", P.call(Vector3(0, 0.06, 0)), Vector3(1.2, 0.12, 1.0), 1, b)
+			for k in 5:
+				var sp := Vector3(-0.3 + (k % 2) * 0.6, 0.27 + (k / 2) * 0.28, -0.2 + (k % 3) * 0.12) if k < 4 else Vector3(0, 0.82, 0)
+				kit.box("cloth_white", P.call(sp), Vector3(0.55, 0.26, 0.8), 0, b * Basis(Vector3.UP, (k - 2) * 0.12))
+			kit.box("cloth_white", P.call(Vector3(0.8, 0.1, 0.4)), Vector3(0.5, 0.18, 0.7), 0, b * Basis(Vector3.UP, 0.9) * Basis(Vector3.FORWARD, 0.2))
+			kit.box("paint_white", P.call(Vector3(0.95, 0.01, 0.8)), Vector3(0.7, 0.02, 0.5), 0, b * Basis(Vector3.UP, 0.4))
+		"tracks":
+			# what came out of the pod and walked: a line of long three-toed prints burnt into the crust, the ground
+			# glassed green where it stood
+			for k in 8:
+				var fp := Vector3((k % 2) * 0.35 - 0.17, 0.012, -2.4 + k * 0.7)
+				kit.box("burnt", P.call(fp), Vector3(0.22, 0.01, 0.42), 0, b * Basis(Vector3.UP, 0.12 * ((k % 2) * 2 - 1)))
+				kit.box("glass_green", P.call(fp + Vector3(0, 0.004, 0.18)), Vector3(0.08, 0.01, 0.08), 0, b)
+			kit.box("glass_green", P.call(Vector3(0, 0.01, -3.2)), Vector3(0.9, 0.01, 0.7), 0, b * Basis(Vector3.UP, 0.5))
+		"climb":
+			# at the foot of the tower: a coil of rope come down with her, a dropped helmet, a piton bar and the scuffed
+			# ground where she dragged herself to the wall
+			for k in 6:
+				kit.cyl("ochre", P.call(Vector3(0, 0.02 + k * 0.035, 0)), 0.3 - k * 0.012, 0.3 - k * 0.012, 0.03, 14, 0)
+			kit.pole("ochre", P.call(Vector3(0.25, 0.1, 0)), P.call(Vector3(0.4, 6.0, -0.8)), 0.015)
+			kit.cyl("red", P.call(Vector3(0.7, 0.0, 0.4)), 0.13, 0.15, 0.14, 12, 0, b * Basis(Vector3.FORWARD, 1.3))
+			kit.pole("metal", P.call(Vector3(-0.6, 0.03, 0.3)), P.call(Vector3(-0.1, 0.03, 0.8)), 0.02)
+			kit.box("soil", P.call(Vector3(-0.2, 0.006, -0.8)), Vector3(0.5, 0.01, 1.6), 0, b * Basis(Vector3.UP, 0.3))
+		"fieldphone":
+			# an ammunition box for a table, the field telephone on it in its canvas case, its crank, the line clipped
+			# in and running off up the wall
+			kit.box("canvas_green", P.call(Vector3(0, 0.22, 0)), Vector3(0.6, 0.44, 0.35), 1, b)
+			kit.box("canvas_green", P.call(Vector3(0, 0.55, 0)), Vector3(0.3, 0.2, 0.22), 0, b)
+			kit.box("dark", P.call(Vector3(0, 0.66, 0)), Vector3(0.22, 0.04, 0.08), 0, b)
+			kit.pole("metal", P.call(Vector3(0.16, 0.55, 0)), P.call(Vector3(0.24, 0.52, 0.05)), 0.01)
+			kit.pole("dark", P.call(Vector3(-0.14, 0.5, 0)), P.call(Vector3(-0.4, 2.2, 0.5)), 0.008)
 
 # (build 46) after the core, the light has to get somewhere: Meridian Substation 4, between the reactor and Dustwell,
 # its transformers burnt out, and its line of poles on to the town
@@ -2566,6 +2831,7 @@ static func _bad_water(L: Array) -> void:
 	for i in 3:
 		L.append(R("remains", -166.5 + i * 2.2, 27.5 - i * 1.6, 0, {"seed": 70 + i}))
 	L.append(R("tanker", -138.0, -24.0, 0, {"yaw": 0.55}))
+	L.append(R("hollowmouth", 1150.0, 130.0, 0, {"yaw": 2.75}))
 	L.append(R("tent", -122.5, -41.0, 0, {"yaw": 2.6}))
 	L.append(R("campfire", -119.0, -40.5, 0, {"s": 0.6}))
 	L.append(R("log_seat", -117.4, -42.4, 0, {"yaw": 0.6}))
@@ -2601,7 +2867,7 @@ static func _keys(L: Array) -> void:
 	for i in rs.size():
 		var r: Array = rs[i]
 		L.append(R("ruin", r[0], r[1], r[2], {"w": r[3], "d": r[4], "seed": 300 + i}))
-	L.append(R("shack", 110.0, -287.0, 2, {"w": 8.0, "d": 6.0, "role": "home", "m": "plank", "roof": "tin_red", "wear": 0.95}))
+	L.append(R("shack", 110.0, -287.0, 2, {"w": 8.0, "d": 6.0, "role": "home", "m": "plank", "roof": "tin_red", "wear": 0.95, "tree": [-0.6, 0.4]}))
 	L.append(R("sign", 82.0, -300.0, 1, {"text": "MERIDIAN STAFF HOUSING\nEST. 2061\nDRIVE SLOW · CHILDREN"}))
 	L.append(R("remains", 112.0, -300.0, 0, {"seed": 94}))
 	L.append(R("crates", 104.0, -303.0, 0))
@@ -2659,32 +2925,318 @@ static func dir3(v: Vector2) -> Vector3:
 # a Meridian tank truck rolled onto its side: the tank (a long white cylinder, banded and rusted, a hatch burst),
 # its trailer frame and wheels in the air, the cab jackknifed and burnt out, drums spilled from the rack, and the
 # leak: a glowing green stain down the rocks
+# (build 47: "a quest and character that is a tree, the tree has a face ... make this quest eerie and scary as
+# possible") the Hollowmouth: a dead oak twice the girth of anything else in the Ashwood, alone in a clearing where
+# nothing grows. A face in the bark on the side toward Greenreach (+z): brows knotted down, two sockets with an ember
+# deep in each, a long split of a mouth with splinters for teeth, a dull red light down its throat. Its roots heave the
+# ground; its limbs reach out like arms. From the long one on its right (+x) a noose still hangs. Nails driven into it
+# all round, rags and charms on them; little stick-men bound with wire standing in a ring at the clearing's edge;
+# bones in the roots; the soft, sunk earth behind it where something was buried.
+static func _hollowmouth(kit: Kit, d: Dictionary) -> void:
+	var b := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
+	var P := func(v: Vector3) -> Vector3: return b * v
+	# the bare ground: dead soil, ash, a few black leaves
+	kit.cyl("soil", P.call(Vector3(0, -0.05, 0)), 11.0, 11.0, 0.07, 24, 0)
+	for k in 9:
+		var a := k * 0.7 + 0.3
+		var rr := 3.0 + fmod(k * 2.3, 6.5)
+		kit.box("burnt", P.call(Vector3(cos(a) * rr, 0.03, sin(a) * rr)), Vector3(1.4 + fmod(k * 0.7, 1.2), 0.02, 0.9), 0, b * Basis(Vector3.UP, a * 2.0))
+	# the trunk: three tapering drums, leaning, a little twisted; then the snapped crown
+	var lean := Basis(Vector3.BACK, -0.05) * Basis(Vector3.RIGHT, -0.04)
+	var segs := [[0.0, 2.1, 1.75, 1.6], [1.6, 1.6, 1.4, 2.6], [4.1, 1.4, 1.15, 2.4], [6.4, 1.15, 0.8, 1.6]]
+	for s in segs:
+		kit.cyl("bark", P.call(lean * Vector3(0, float(s[0]), 0)), float(s[1]), float(s[2]), float(s[3]), 11, 0, b * lean * Basis(Vector3.UP, float(s[0]) * 0.35))
+	kit.shape(P.call(Vector3(0, 4.0, 0)), Vector3(2.8, 8.0, 2.8), b)
+	for k in 6:
+		var a := k * 1.05 + 0.2
+		var top := lean * Vector3(0, 8.0, 0)
+		kit.pole("burnt", P.call(top + Vector3(cos(a) * 0.6, -0.3, sin(a) * 0.6)), P.call(top + Vector3(cos(a) * 0.8, 0.6 + fmod(k * 0.5, 1.1), sin(a) * 0.8)), 0.14 - k * 0.012)
+	# bark ridges running up it, so it isn't a smooth pipe
+	for k in 14:
+		var a := k * TAU / 14.0 + 0.1
+		var r0 := 1.72 if k % 2 == 0 else 1.62
+		kit.pole("bark", P.call(Vector3(cos(a) * r0, 0.2, sin(a) * r0)), P.call(lean * Vector3(cos(a + 0.5) * 1.05, 6.6 + fmod(k * 0.37, 0.8), sin(a + 0.5) * 1.05)), 0.1 + fmod(k * 0.031, 0.06))
+	for k in 5:
+		var a := k * 1.3 + 2.0
+		kit.box("moss", P.call(Vector3(cos(a) * 1.68, 0.8 + k * 0.5, sin(a) * 1.68)), Vector3(0.6, 0.9, 0.12), 0, b * Basis(Vector3.UP, -a + PI * 0.5))
+	# the roots, heaving up out of the ground and diving back in
+	for k in 9:
+		var a := k * TAU / 9.0 + 0.25
+		var r1 := 3.6 + fmod(k * 1.3, 1.6)
+		var mid := Vector3(cos(a) * (r1 * 0.55), 0.55 + fmod(k * 0.21, 0.3), sin(a) * (r1 * 0.55))
+		kit.pole("bark", P.call(Vector3(cos(a) * 1.3, 1.1, sin(a) * 1.3)), P.call(mid), 0.36)
+		kit.pole("bark", P.call(mid), P.call(Vector3(cos(a + 0.12) * r1, -0.3, sin(a + 0.12) * r1)), 0.26)
+		kit.pole("bark", P.call(mid * 1.15), P.call(Vector3(cos(a - 0.4) * r1 * 0.85, -0.2, sin(a - 0.4) * r1 * 0.85)), 0.12)
+	# the limbs, reaching: two up and back, one out over the clearing's far side, and the hanging limb (+x)
+	for e in [[Vector3(-0.8, 5.2, -0.5), Vector3(-3.2, 7.8, -1.8), Vector3(-4.4, 9.4, -1.2)], [Vector3(0.3, 6.0, -0.9), Vector3(1.2, 8.6, -3.0), Vector3(0.6, 10.2, -4.2)], [Vector3(-0.9, 4.4, 0.6), Vector3(-4.0, 5.6, 2.6), Vector3(-5.6, 5.0, 4.0)]]:
+		var p0: Vector3 = P.call(lean * e[0])
+		var p1: Vector3 = P.call(e[1])
+		var p2: Vector3 = P.call(e[2])
+		# crooked: a knee in each limb, broken stubs along it
+		var kn := (p0 + p1) * 0.5 + b * Vector3(0.0, -0.45, 0.3)
+		kit.pole("bark", p0, kn, 0.28)
+		kit.pole("bark", kn, p1, 0.21)
+		kit.pole("bark", p1, p2, 0.13)
+		kit.pole("bark", kn, kn + b * Vector3(0.3, 0.7, -0.2), 0.07)
+		kit.pole("bark", p1, p1 + b * Vector3(-0.4, -0.6, 0.3), 0.06)
+		# claws of twigs at the end
+		for t in 4:
+			var tw := Vector3(cos(t * 1.7) * 0.9, 0.5 + (t % 2) * 0.5, sin(t * 1.7) * 0.9)
+			kit.pole("bark", p2, p2 + b * tw, 0.05)
+			kit.pole("bark", p2 + b * tw, p2 + b * (tw * 1.5 + Vector3(0, 0.3, 0)), 0.025)
+	var h0: Vector3 = P.call(lean * Vector3(1.0, 4.7, 0.1))
+	var h1: Vector3 = P.call(Vector3(3.0, 5.3, 0.3))
+	var h2: Vector3 = P.call(Vector3(5.6, 5.0, 0.0))
+	kit.pole("bark", h0, h1, 0.3)
+	kit.pole("bark", h1, h2, 0.19)
+	kit.pole("bark", h1, h1 + b * Vector3(0.2, 0.9, -0.5), 0.07)
+	kit.pole("bark", h2, P.call(Vector3(6.6, 5.5, -0.4)), 0.08)
+	# the noose: a groove worn in the limb, the rope down, the loop
+	kit.cyl("dark", P.call(Vector3(4.6, 4.88, 0.1)), 0.22, 0.22, 0.12, 10, 0)
+	kit.pole("straw", P.call(Vector3(4.6, 5.05, 0.1)), P.call(Vector3(4.62, 2.5, 0.12)), 0.03)
+	kit.cyl("straw", P.call(Vector3(4.62, 2.38, 0.12)), 0.05, 0.05, 0.22, 8, 0)
+	for k in 10:
+		var a0 := k * TAU / 10.0
+		var a1 := (k + 1) * TAU / 10.0
+		kit.pole("straw", P.call(Vector3(4.62 + sin(a0) * 0.2, 2.15 - (1.0 - cos(a0)) * 0.23, 0.12)), P.call(Vector3(4.62 + sin(a1) * 0.2, 2.15 - (1.0 - cos(a1)) * 0.23, 0.12)), 0.028)
+	# ---- the face (on +z, the trunk's radius there about 1.5) ----
+	var fz := 1.52
+	# brows: two heavy knots angled down to the middle, a deep furrow between
+	for sx in [-1.0, 1.0]:
+		kit.box("bark", P.call(Vector3(sx * 0.48, 3.55, fz + 0.06)), Vector3(0.72, 0.22, 0.3), 0, b * Basis(Vector3.BACK, sx * 0.38) * Basis(Vector3.RIGHT, -0.3))
+		# the socket, and the ember far down in it
+		# a narrow, slanted socket under a heavy lid of bark (not a round cartoon eye), the ember far down in it
+		kit.box("dark", P.call(Vector3(sx * 0.45, 3.2, fz - 0.02)), Vector3(0.42, 0.2, 0.22), 0, b * Basis(Vector3.BACK, sx * 0.22))
+		kit.box("bark", P.call(Vector3(sx * 0.45, 3.32, fz + 0.06)), Vector3(0.5, 0.12, 0.2), 0, b * Basis(Vector3.BACK, sx * 0.3) * Basis(Vector3.RIGHT, -0.5))
+		kit.box("bark", P.call(Vector3(sx * 0.47, 3.08, fz + 0.05)), Vector3(0.46, 0.08, 0.16), 0, b * Basis(Vector3.BACK, sx * 0.12))
+		kit.cyl("eye", P.call(Vector3(sx * 0.42, 3.2, fz + 0.09)), 0.075, 0.05, 0.025, 10, 0, b * Basis(Vector3.RIGHT, PI * 0.5))
+		# the cheek, a swelling of burl under each eye
+		kit.box("bark", P.call(Vector3(sx * 0.6, 2.62, fz + 0.04)), Vector3(0.5, 0.4, 0.26), 0, b * Basis(Vector3.BACK, sx * -0.3))
+	kit.box("dark", P.call(Vector3(0, 3.62, fz + 0.1)), Vector3(0.06, 0.4, 0.1), 0, b)
+	# the nose: a long ridge of bark down from the brows
+	kit.box("bark", P.call(Vector3(0, 2.85, fz + 0.12)), Vector3(0.22, 0.75, 0.24), 0, b * Basis(Vector3.RIGHT, 0.18))
+	# the mouth: a tall split, wider at the bottom, gaping into the dark heart of the tree
+	kit.box("dark", P.call(Vector3(0, 1.75, fz - 0.05)), Vector3(0.75, 1.05, 0.3), 0, b)
+	kit.box("dark", P.call(Vector3(0, 1.4, fz - 0.06)), Vector3(0.95, 0.45, 0.3), 0, b)
+	# lips: thick rolls of bark round the split
+	for sx in [-1.0, 1.0]:
+		kit.pole("bark", P.call(Vector3(sx * 0.42, 2.3, fz + 0.08)), P.call(Vector3(sx * 0.55, 1.15, fz + 0.1)), 0.11)
+	kit.pole("bark", P.call(Vector3(-0.45, 2.32, fz + 0.1)), P.call(Vector3(0.45, 2.32, fz + 0.1)), 0.1)
+	kit.pole("bark", P.call(Vector3(-0.58, 1.12, fz + 0.12)), P.call(Vector3(0.58, 1.12, fz + 0.12)), 0.13)
+	# the teeth: splinters down from the top and up from the bottom, crooked
+	for k in 6:
+		var tx := -0.3 + k * 0.12
+		kit.pole("bone", P.call(Vector3(tx, 2.24, fz + 0.02)), P.call(Vector3(tx + sin(k * 2.1) * 0.04, 1.98 - fmod(k * 0.13, 0.14), fz + 0.05)), 0.028)
+		kit.pole("bone", P.call(Vector3(tx + 0.05, 1.2, fz + 0.02)), P.call(Vector3(tx + 0.05 + cos(k * 1.7) * 0.04, 1.42 + fmod(k * 0.11, 0.12), fz + 0.05)), 0.026)
+	# a red glow down its throat, and the eyes' own faint light on the brows
+	kit.lamps.append([P.call(Vector3(0, 1.7, fz - 0.6)), Color(1.0, 0.22, 0.08), 1.2])
+	# ---- what people did to it ----
+	# nails, rags and charms all round the trunk at hand height
+	for k in 16:
+		var a := k * TAU / 16.0 + 0.15
+		if absf(wrapf(a - PI * 0.5, -PI, PI)) < 0.55:
+			continue
+		var y := 1.3 + fmod(k * 0.53, 1.0)
+		var p0 := Vector3(cos(a) * 1.68, y, sin(a) * 1.68)
+		kit.pole("rust", P.call(p0), P.call(p0 * 1.1), 0.012)
+		kit.box("cloth_white" if k % 3 else "cloth_red", P.call(p0 * 1.1 + Vector3(0, -0.22, 0)), Vector3(0.07, 0.42 + fmod(k * 0.13, 0.25), 0.01), 0, b * Basis(Vector3.UP, -a + PI * 0.5) * Basis(Vector3.BACK, sin(k) * 0.15))
+	# the stick-men at the clearing's edge, wire-bound, facing in
+	for k in 7:
+		var a := k * TAU / 7.0 + 0.4
+		var sp := Vector3(cos(a) * 9.0, 0, sin(a) * 9.0)
+		var fb := b * Basis(Vector3.UP, -a - PI * 0.5)
+		kit.pole("plank_dk", P.call(sp + Vector3(0, -0.2, 0)), P.call(sp + Vector3(0, 1.5, 0)), 0.035)
+		kit.pole("plank_dk", P.call(sp) + fb * Vector3(-0.35, 1.2, 0), P.call(sp) + fb * Vector3(0.35, 1.15, 0), 0.025)
+		kit.cyl("bone" if k % 2 == 0 else "plank_dk", P.call(sp + Vector3(0, 1.5, 0)), 0.09, 0.07, 0.18, 8, 0)
+		kit.box("cloth_white", P.call(sp) + fb * Vector3(0.0, 1.0, 0.03), Vector3(0.18, 0.35, 0.01), 0, fb)
+	# bones among the roots: a skull grown round by a root, long bones, a jaw
+	kit.cyl("bone", P.call(Vector3(2.3, 0.0, 1.4)), 0.12, 0.1, 0.18, 10, 0, b * Basis(Vector3.RIGHT, 1.3))
+	kit.pole("bark", P.call(Vector3(2.0, 0.35, 1.2)), P.call(Vector3(2.5, -0.1, 1.6)), 0.06)
+	for k in 6:
+		var a := k * 1.1 + 0.6
+		var bp := Vector3(cos(a) * (2.4 + k * 0.3), 0.04, sin(a) * (2.4 + k * 0.3))
+		kit.pole("bone", P.call(bp), P.call(bp + Vector3(cos(a * 3.0) * 0.4, 0.0, sin(a * 3.0) * 0.4)), 0.025)
+	# the sunk, soft earth behind it, where it wants you to dig
+	kit.box("soil", P.call(Vector3(-3.3, 0.03, -1.2)), Vector3(1.6, 0.08, 1.0), 0, b * Basis(Vector3.UP, 0.3))
+	kit.box("dark", P.call(Vector3(-3.3, 0.05, -1.2)), Vector3(1.1, 0.04, 0.6), 0, b * Basis(Vector3.UP, 0.3))
+
+# a cylinder from a to c (any direction), r0 at a, r1 at c
+static func _tube(kit: Kit, m: String, a: Vector3, c: Vector3, r0: float, r1: float, seg: int, col := 0) -> void:
+	var dir := c - a
+	var l := dir.length()
+	var y := dir / l
+	var x := y.cross(Vector3.FORWARD if absf(y.y) > 0.9 else Vector3.UP).normalized()
+	var z := x.cross(y)
+	kit.cyl(m, a, r0, r1, l, seg, col, Basis(x, y, z))
+
+# (build 47: "Improve this tanker or whatever it is. And everything around it. Don't make it look half-assed.") The
+# Bad Water wreck: a Meridian Atomics tanker rig that jackknifed off the road one night and never got picked up. The
+# trailer still on its wheels but sunk on its near side, its tank torn open low down, a catwalk and ladder on top,
+# placards; the tractor slewed round at the hitch and nose-down in the ditch, burnt out, its door hanging open; skid
+# marks back to the road; a wheel come off; the drums it was carrying spilled down the slope; and the leak: an
+# uneven, glowing seep running downhill from the gash, the ground stained dark round it, nothing growing.
 static func _tanker(kit: Kit, d: Dictionary) -> void:
 	var b := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
-	var tb := b * Basis(Vector3.FORWARD, PI * 0.5)
-	kit.cyl("paint_white", b * Vector3(-4.6, 1.25, 0), 1.25, 1.25, 9.2, 18, 2, b * Basis(Vector3.BACK, PI * 0.5))
-	for x in [-3.8, -0.6, 2.6]:
-		kit.cyl("rust", b * Vector3(x, 1.25, 0), 1.29, 1.29, 0.25, 18, 0, b * Basis(Vector3.BACK, PI * 0.5))
-	kit.box("red", b * Vector3(-0.6, 1.25, -1.27), Vector3(3.4, 0.5, 0.03), 0, b)
-	kit.cyl("dark", b * Vector3(-2.4, 1.25, 1.2), 0.35, 0.35, 0.3, 10, 0, b * Basis(Vector3.RIGHT, PI * 0.5))
-	# the frame and the wheels, turned up
-	kit.box("metal_dk", b * Vector3(0, 1.25, 1.55), Vector3(9.0, 0.3, 0.25), 0, b)
-	for x in [-3.6, -2.4, 2.8]:
-		kit.cyl("dark", b * Vector3(x, 1.25, 1.65), 0.5, 0.5, 0.4, 14, 0, b)
-	# the cab, on its side too, burnt
-	kit.box("burnt", b * Vector3(5.6, 1.0, 0.3), Vector3(2.6, 2.0, 2.3), 2, b * Basis(Vector3.UP, 0.35))
-	kit.box("dark", b * Vector3(6.85, 1.2, 0.5), Vector3(0.05, 0.9, 1.6), 0, b * Basis(Vector3.UP, 0.35))
-	kit.cyl("dark", b * Vector3(5.2, 0.9, 1.5), 0.55, 0.55, 0.4, 14, 0, b)
-	# the drums
-	for i in 7:
-		var dp := b * Vector3(-3.0 + (i % 4) * 1.1 + sin(i * 2.3) * 0.3, 0, -2.4 - (i / 4) * 1.0)
-		if i % 3 == 0:
-			kit.cyl("rust", dp + Vector3(0, 0.3, 0), 0.3, 0.3, 0.9, 10, 0, Basis(Vector3.FORWARD, PI * 0.5) * Basis(Vector3.UP, i * 0.8))
+	# (the ground falls away from the site's middle: what lies flat on it follows it down)
+	var g0 := Game.height(float(d.x), float(d.z))
+	var gnd := func(v: Vector3) -> Vector3: return Vector3(v.x, v.y + Game.height(float(d.x) + v.x, float(d.z) + v.z) - g0, v.z)
+	# the trailer's frame: along local x, sunk 9 degrees onto its -z side
+	var T := b * Basis(Vector3.RIGHT, -0.16)
+	var Tp := func(v: Vector3) -> Vector3: return T * v
+	var tr := 1.2
+	var ty := 2.4
+	# the tank: a long drum with rounded ends, weathered white, rust bands, a red stripe, placards
+	_tube(kit, "paint_white", Tp.call(Vector3(-5.0, ty, 0)), Tp.call(Vector3(3.2, ty, 0)), tr, tr, 20)
+	_tube(kit, "paint_white", Tp.call(Vector3(3.2, ty, 0)), Tp.call(Vector3(3.6, ty, 0)), tr, tr * 0.72, 20)
+	_tube(kit, "paint_white", Tp.call(Vector3(-5.0, ty, 0)), Tp.call(Vector3(-5.4, ty, 0)), tr, tr * 0.72, 20)
+	kit.shape(Tp.call(Vector3(-0.9, ty, 0)), Vector3(9.0, 2.4, 2.4), T)
+	for x in [-4.2, -1.9, 0.6, 2.8]:
+		_tube(kit, "rust", Tp.call(Vector3(x - 0.07, ty, 0)), Tp.call(Vector3(x + 0.07, ty, 0)), tr + 0.03, tr + 0.03, 20)
+	for sz in [-1.0, 1.0]:
+		kit.box("red", Tp.call(Vector3(-0.9, ty - 0.15, sz * (tr - 0.04))), Vector3(8.0, 0.22, 0.12), 0, T)
+		# the diamond placard, and the stencil panel beside it
+		kit.box("ochre", Tp.call(Vector3(-3.2, ty + 0.35, sz * (tr - 0.02))), Vector3(0.62, 0.62, 0.1), 0, T * Basis(Vector3.BACK, PI * 0.25))
+		kit.box("dark", Tp.call(Vector3(-3.2, ty + 0.35, sz * (tr + 0.01))), Vector3(0.18, 0.18, 0.06), 0, T * Basis(Vector3.BACK, PI * 0.25))
+		kit.box("paint_white", Tp.call(Vector3(0.4, ty + 0.45, sz * (tr + 0.0))), Vector3(2.6, 0.5, 0.06), 0, T)
+		kit.box("dark", Tp.call(Vector3(0.4, ty + 0.45, sz * (tr + 0.02))), Vector3(2.3, 0.08, 0.04), 0, T)
+	# rust running down from the bands and the seams
+	for k in 9:
+		var rx := -4.6 + k * 0.95
+		var rz := 1.0 if k % 2 == 0 else -1.0
+		kit.box("rust", Tp.call(Vector3(rx, ty - 0.2, rz * (tr - 0.03))), Vector3(0.07, 0.9 + fmod(k * 0.37, 0.6), 0.06), 0, T * Basis(Vector3.BACK, 0.05 * rz))
+	# the catwalk on top, its rails, three hatches, the ladder down the back
+	kit.box("metal_dk", Tp.call(Vector3(-0.9, ty + tr + 0.04, 0)), Vector3(7.6, 0.05, 0.56), 0, T)
+	for sz in [-0.3, 0.3]:
+		for k in 9:
+			var px := -4.6 + k * 0.92
+			kit.pole("metal", Tp.call(Vector3(px, ty + tr + 0.05, sz)), Tp.call(Vector3(px, ty + tr + 0.85, sz)), 0.02)
+		kit.pole("metal", Tp.call(Vector3(-4.6, ty + tr + 0.85, sz)), Tp.call(Vector3(2.76, ty + tr + 0.85, sz)), 0.022)
+	for x in [-3.4, -0.9, 1.6]:
+		_tube(kit, "metal_dk", Tp.call(Vector3(x, ty + tr - 0.05, 0)), Tp.call(Vector3(x, ty + tr + 0.16, 0)), 0.34, 0.3, 14)
+	for sz in [-0.2, 0.2]:
+		kit.pole("metal", Tp.call(Vector3(-5.55, 0.5, sz)), Tp.call(Vector3(-5.55, ty + tr + 0.1, sz)), 0.025)
+	for k in 9:
+		kit.pole("metal", Tp.call(Vector3(-5.55, 0.7 + k * 0.32, -0.2)), Tp.call(Vector3(-5.55, 0.7 + k * 0.32, 0.2)), 0.015)
+	# the gash, low on the near (+z) side: a torn, dark mouth with petals of skin peeled out round it
+	kit.box("dark", Tp.call(Vector3(-1.2, ty - 0.55, tr - 0.12)), Vector3(1.1, 0.5, 0.3), 0, T * Basis(Vector3.BACK, 0.2))
+	for k in 6:
+		var a := k * TAU / 6.0
+		kit.box("paint_white", Tp.call(Vector3(-1.2 + cos(a) * 0.6, ty - 0.55 + sin(a) * 0.3, tr + 0.08)), Vector3(0.35, 0.18, 0.02), 0, T * Basis(Vector3.BACK, a) * Basis(Vector3.UP, 0.5 + fmod(k * 0.4, 0.5)))
+	# the chassis under it: two beams, the landing legs, the rear bogie (two axles of dual wheels), mudflaps
+	for sz in [-0.45, 0.45]:
+		kit.box("metal_dk", Tp.call(Vector3(-0.9, 1.02, sz)), Vector3(9.4, 0.3, 0.14), 0, T)
+	for sz in [-0.5, 0.5]:
+		kit.pole("metal_dk", Tp.call(Vector3(1.8, 1.0, sz)), Tp.call(Vector3(1.8, 0.1, sz)), 0.06)
+		kit.box("metal_dk", Tp.call(Vector3(1.8, 0.06, sz)), Vector3(0.35, 0.08, 0.3), 0, T)
+	for ax in [-4.4, -3.25]:
+		_tube(kit, "metal_dk", Tp.call(Vector3(ax, 0.52, -1.0)), Tp.call(Vector3(ax, 0.52, 1.0)), 0.07, 0.07, 8)
+		for sz in [-1.0, 1.0]:
+			# the far rear outer wheel has come off and rolled away
+			var gone: bool = ax == -4.4 and sz > 0.0
+			for w in ([0.95] if gone else [0.72, 1.02]):
+				var wz: float = sz * w
+				_tube(kit, "dark", Tp.call(Vector3(ax, 0.52, wz - 0.13)), Tp.call(Vector3(ax, 0.52, wz + 0.13)), 0.52, 0.52, 16)
+				_tube(kit, "metal", Tp.call(Vector3(ax, 0.52, wz + sz * 0.13)), Tp.call(Vector3(ax, 0.52, wz + sz * 0.15)), 0.26, 0.2, 12)
+	for sz in [-1.0, 1.0]:
+		kit.box("dark", Tp.call(Vector3(-5.0, 0.55, sz * 0.88)), Vector3(0.03, 0.6, 0.5), 0, T)
+	# the tractor: slewed round 43 degrees at the hitch, its nose down in the ditch, burnt out
+	var C := b * Basis(Vector3.UP, -0.75) * Basis(Vector3.BACK, -0.08) * Basis(Vector3.RIGHT, -0.06)
+	var hitch: Vector3 = Tp.call(Vector3(3.7, 0, 0))
+	var Cp := func(v: Vector3) -> Vector3: return hitch + C * v
+	for sz in [-0.45, 0.45]:
+		kit.box("metal_dk", Cp.call(Vector3(2.8, 0.95, sz)), Vector3(6.4, 0.28, 0.14), 0, C)
+	kit.cyl("metal_dk", Cp.call(Vector3(0.0, 1.05, 0)), 0.55, 0.55, 0.1, 14, 0, C)
+	for ax in [0.2, 1.5]:
+		for sz in [-1.0, 1.0]:
+			for w in [0.72, 1.02]:
+				var wz: float = sz * w
+				_tube(kit, "dark", Cp.call(Vector3(ax, 0.52, wz - 0.13)), Cp.call(Vector3(ax, 0.52, wz + 0.13)), 0.52, 0.52, 16)
+	# the fuel tanks, the exhaust stacks
+	for sz in [-1.0, 1.0]:
+		_tube(kit, "steel", Cp.call(Vector3(2.4, 0.85, sz * 1.05)), Cp.call(Vector3(3.5, 0.85, sz * 1.05)), 0.32, 0.32, 14)
+		kit.pole("metal", Cp.call(Vector3(3.7, 1.0, sz * 1.15)), Cp.call(Vector3(3.7, 4.0, sz * 1.15)), 0.08)
+		kit.box("burnt", Cp.call(Vector3(3.7, 3.95, sz * 1.15)), Vector3(0.14, 0.12, 0.14), 0, C)
+	# the cab and sleeper: once red, burnt down to bare metal at the back, soot over the rest
+	kit.box("burnt", Cp.call(Vector3(3.2, 2.35, 0)), Vector3(1.2, 2.5, 2.3), 2, C)
+	kit.box("red", Cp.call(Vector3(4.7, 2.3, 0)), Vector3(1.9, 2.4, 2.35), 2, C)
+	kit.box("burnt", Cp.call(Vector3(4.7, 3.53, 0)), Vector3(1.9, 0.08, 2.35), 0, C)
+	kit.box("burnt", Cp.call(Vector3(4.2, 2.6, 1.185)), Vector3(0.9, 1.6, 0.02), 0, C)
+	# the windscreen (smashed: half of it glass, half a dark hole), the side windows
+	kit.box("glass", Cp.call(Vector3(5.66, 2.85, -0.55)), Vector3(0.06, 0.9, 1.05), 0, C * Basis(Vector3.BACK, -0.12))
+	kit.box("dark", Cp.call(Vector3(5.66, 2.85, 0.55)), Vector3(0.06, 0.9, 1.05), 0, C * Basis(Vector3.BACK, -0.12))
+	kit.box("dark", Cp.call(Vector3(4.95, 2.85, -1.18)), Vector3(0.9, 0.7, 0.02), 0, C)
+	# the driver's door (+z), hanging open on one hinge
+	kit.box("red", Cp.call(Vector3(5.45, 2.0, 1.55)), Vector3(1.0, 1.8, 0.06), 0, C * Basis(Vector3.UP, -1.15) * Basis(Vector3.BACK, 0.12))
+	kit.box("dark", Cp.call(Vector3(4.95, 2.85, 1.19)), Vector3(0.9, 0.7, 0.02), 0, C)
+	for k in 2:
+		kit.box("metal_dk", Cp.call(Vector3(4.95, 0.7 + k * 0.4, 1.2)), Vector3(0.5, 0.05, 0.25), 0, C)
+	# the hood, grille, bumper, lamps, mirrors
+	kit.box("red", Cp.call(Vector3(6.6, 1.75, 0)), Vector3(1.9, 1.2, 2.0), 0, C * Basis(Vector3.BACK, -0.04))
+	kit.box("burnt", Cp.call(Vector3(6.4, 2.36, 0.2)), Vector3(1.2, 0.04, 1.2), 0, C)
+	kit.box("metal", Cp.call(Vector3(7.56, 1.7, 0)), Vector3(0.06, 1.0, 1.4), 0, C)
+	for k in 8:
+		kit.box("dark", Cp.call(Vector3(7.6, 1.3 + k * 0.11, 0)), Vector3(0.04, 0.04, 1.3), 0, C)
+	kit.box("metal", Cp.call(Vector3(7.7, 0.78, 0)), Vector3(0.22, 0.32, 2.5), 0, C * Basis(Vector3.RIGHT, 0.08))
+	for sz in [-0.8, 0.8]:
+		_tube(kit, "glass", Cp.call(Vector3(7.55, 1.4, sz)), Cp.call(Vector3(7.66, 1.4, sz)), 0.14, 0.13, 10)
+		kit.pole("metal_dk", Cp.call(Vector3(5.6, 3.0, sz * 1.5)), Cp.call(Vector3(5.6, 2.2, sz * 1.5)), 0.03)
+		kit.box("dark", Cp.call(Vector3(5.6, 2.6, sz * 1.52)), Vector3(0.06, 0.5, 0.25), 0, C)
+	for sz in [-1.0, 1.0]:
+		_tube(kit, "dark", Cp.call(Vector3(6.6, 0.5, sz * 0.95 - 0.15)), Cp.call(Vector3(6.6, 0.5, sz * 0.95 + 0.15)), 0.52, 0.52, 16)
+	# the ditch it went into, and soot on the ground round the cab
+	kit.box("soil", Cp.call(Vector3(7.2, 0.02, 0.0)), Vector3(3.2, 0.06, 4.0), 0, C)
+	for k in 5:
+		var a := k * 1.3
+		kit.cyl("burnt", Cp.call(Vector3(4.5 + cos(a) * 1.8, 0.0, sin(a) * 2.2)), 1.3 - k * 0.12, 1.3 - k * 0.12, 0.025, 12, 0)
+	# the skid marks back up to the road, and the wheel that came off, lying on its side
+	for sz in [-0.85, 0.85]:
+		for k in 7:
+			var x0 := -6.0 - k * 2.6
+			kit.box("dark", gnd.call(b * Vector3(x0, 0.015, sz + k * k * 0.035)), Vector3(2.7, 0.012, 0.34), 0, b * Basis(Vector3.UP, -0.03 - k * 0.012))
+	var wp: Vector3 = gnd.call(b * Vector3(-9.0, 0.0, 4.4))
+	_tube(kit, "dark", wp, wp + Vector3(0, 0.27, 0), 0.52, 0.52, 16)
+	kit.cyl("metal", wp + Vector3(0, 0.27, 0), 0.26, 0.2, 0.03, 12, 0)
+	# broken glass and bits of trim
+	for k in 10:
+		var gp := Vector3(6.0 + fmod(k * 1.7, 3.5), 0.02, 2.0 + fmod(k * 0.9, 2.5))
+		kit.box("glass" if k % 3 else "metal", b * gp, Vector3(0.12 + fmod(k * 0.05, 0.1), 0.01, 0.08), 0, b * Basis(Vector3.UP, k * 1.1))
+	# the drums it was hauling, spilled down the slope on the far side: some standing, most on their sides, one split
+	for i in 11:
+		var dp := b * Vector3(-3.4 + (i % 5) * 1.05 + sin(i * 2.3) * 0.35, 0, -3.0 - (i / 5) * 1.15 - cos(i * 1.7) * 0.3)
+		if i % 4 == 1:
+			kit.cyl("rust" if i % 2 else "ochre", dp, 0.3, 0.3, 0.88, 12, 1)
+			kit.cyl("metal_dk", dp + Vector3(0, 0.88, 0), 0.31, 0.31, 0.02, 12, 0)
 		else:
-			kit.cyl("rust" if i % 2 == 0 else "ochre", dp, 0.3, 0.3, 0.9, 10, 1)
-	# the leak, down the rocks
-	for i in 6:
-		kit.box("glow", b * Vector3(-2.4 - i * 1.3, 0.015, 1.4 + i * 0.9 + sin(i) * 0.4), Vector3(1.4 - i * 0.12, 0.02, 0.9), 0, b * Basis(Vector3.UP, i * 0.4))
+			var ry := i * 0.9
+			var da := dp + Vector3(cos(ry) * -0.44, 0.3, sin(ry) * 0.44)
+			var dc := dp + Vector3(cos(ry) * 0.44, 0.3, sin(ry) * -0.44)
+			_tube(kit, "rust" if i % 3 else "ochre", da, dc, 0.3, 0.3, 12)
+			kit.box("dark", (da + dc) * 0.5 + Vector3(0, 0.29, 0), Vector3(0.2, 0.02, 0.06), 0, Basis(Vector3.UP, ry))
+	# the seep: from the gash down the slope (+z), a chain of uneven pools that glow, the ground darkened and dead round
+	# them, flecks and droplets at the edges, the green light coming up off it
+	var gash: Vector3 = Tp.call(Vector3(-1.2, 0, tr + 0.2))
+	var path := [Vector3(0, 0, 0), Vector3(-0.6, 0, 1.5), Vector3(-1.5, 0, 3.0), Vector3(-1.8, 0, 4.8), Vector3(-2.8, 0, 6.2), Vector3(-3.4, 0, 7.6)]
+	for i in path.size():
+		var c: Vector3 = gash + b * (path[i] as Vector3)
+		c.y = 0.0
+		c = gnd.call(c)
+		var r := 1.25 - i * 0.12
+		kit.cyl("soil", c + Vector3(0, -0.01, 0), r * 1.7, r * 1.7, 0.02, 14, 0)
+		for k in 3:
+			var o := Vector3(cos(i * 2.1 + k * 2.0), 0, sin(i * 2.1 + k * 2.0)) * r * 0.45
+			kit.cyl("glow", c + o + Vector3(0, 0.005 + k * 0.003, 0), r * (0.75 - k * 0.15), r * (0.75 - k * 0.15), 0.012, 14, 0)
+		for k in 4:
+			var o2 := Vector3(cos(i * 1.3 + k * 1.6), 0, sin(i * 1.3 + k * 1.6)) * r * 1.25
+			kit.cyl("glow", c + o2 + Vector3(0, 0.006, 0), 0.08 + fmod(k * 0.07, 0.12), 0.08 + fmod(k * 0.07, 0.12), 0.01, 8, 0)
+	kit.lamps.append([gash + b * Vector3(-1.4, 0.7, 3.2), Color(0.5, 1.0, 0.35), 2.2])
+	# dead scrub round the spill
+	for k in 7:
+		var a := k * 0.9 + 0.3
+		var sp: Vector3 = gash + b * Vector3(-2.0 + cos(a) * 4.5, 0, 3.5 + sin(a) * 3.8)
+		sp.y = 0.0
+		sp = gnd.call(sp)
+		for t in 4:
+			kit.pole("burnt", sp, sp + Vector3(cos(a + t * 1.6) * 0.4, 0.5 + t * 0.12, sin(a + t * 1.6) * 0.4), 0.025)
 
 # Pump House Three: a concrete pump station, its roof gone at one end, the main coming up through the floor to the
 # pump and its red valve wheel, the recorder still punching cards on the wall, pipes out of the back into the ground
@@ -2738,6 +3290,12 @@ static func _glasshouse(kit: Kit, d: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(d.get("seed", 1))
 	kit.box("concrete", Vector3(0, 0.08, 0), Vector3(w + 0.3, 0.16, dd + 0.3), 1)
+	# (build 47) the floor now clears every hump of ground under it, so where the ground falls away at the door there's
+	# a step up to the sill: a slab block half way, from the dirt
+	var gd := Game.height(float(d.x), float(d.z) + hd + 0.5) - _ground(d) if d.has("x") else 0.0
+	if gd < -0.14:
+		var top := 0.16 + gd * 0.5
+		kit.box("concrete_dk", Vector3(0, (top + gd - 0.2) * 0.5, hd + 0.5), Vector3(1.8, top - gd + 0.2, 0.55), 1)
 	var nx := int(w / 1.5)
 	var nz := int(dd / 1.5)
 	# the walls: posts, a sill rail, a top rail, a pane between each pair (the door gap in the +z end)
@@ -3488,8 +4046,25 @@ static func _tarp(kit: Kit, d: Dictionary) -> void:
 		var g := _lifty(d, p)
 		var top := front if p.z > 0 else back
 		kit.cyl("log", b * Vector3(p.x, g - 0.2, p.z), 0.045, 0.04, top - g + 0.2, 5, 0)
+	# (build 47: the poles didn't meet the tarp: it sloped the wrong way, high at the back and low at the front) the
+	# sheet now runs down from the tall front poles to the short back ones, on a crossbar lashed across each pair, and
+	# sags a little between them
 	var ang := atan2(front - back, 2.4)
-	kit.box("canvas_green", b * Vector3(0, (front + back) * 0.5 + 0.02, 0), Vector3(3.3, 0.03, sqrt(2.4 * 2.4 + pow(front - back, 2)) + 0.3), 0, b * Basis(Vector3.RIGHT, ang))
+	for pz in [1.2, -1.2]:
+		var py := front if pz > 0.0 else back
+		kit.pole("log", b * Vector3(-1.65, py + 0.04, pz), b * Vector3(1.65, py + 0.04, pz), 0.04)
+		for sx in [-1.5, 1.5]:
+			kit.box("straw", b * Vector3(sx, py + 0.02, pz), Vector3(0.11, 0.1, 0.11), 0, b)
+	var sl := sqrt(2.4 * 2.4 + pow(front - back, 2))
+	for k in 3:
+		# three strips across: the middle one a hand lower, the sag
+		var t := (k - 1) / 3.0
+		var zc := t * 2.4
+		var yc := (front + back) * 0.5 + 0.1 + t * (front - back) - (0.06 if k == 1 else 0.0)
+		kit.box("canvas_green", b * Vector3(0, yc, zc), Vector3(3.5, 0.03, sl / 3.0 + 0.12), 0, b * Basis(Vector3.RIGHT, -ang))
+	# the front edge rolled, the back edge hanging down a little
+	kit.cyl("canvas_green", b * Vector3(-1.75, front + 0.12, 1.32), 0.06, 0.06, 3.5, 6, 0, b * Basis(Vector3.BACK, -PI * 0.5))
+	kit.box("canvas_green", b * Vector3(0, back - 0.12, -1.35), Vector3(3.5, 0.35, 0.03), 0, b * Basis(Vector3.RIGHT, 0.15))
 	for sx in [-1.5, 1.5]:
 		kit.pole("dark", b * Vector3(sx, front, 1.2), b * Vector3(sx * 1.25, _lifty(d, Vector3(sx * 1.25, 0, 2.4)), 2.4), 0.006)
 
@@ -4420,18 +4995,63 @@ static func _garage(kit: Kit, d: Dictionary) -> void:
 		var x := -hw + 1.5 + i * 2.2 if i < 3 else hw - 1.5 - (i - 3) * 2.2
 		kit.box("canvas", Vector3(x, 0.45, hd), Vector3(2.0, 0.9, 0.7), 1)
 
-static func _tent(kit: Kit) -> void:
-	# a canvas A-frame on a ridge pole, its back closed and its front flaps tied open
+# (build 47: "make tents better") a wall tent, not a paper fold: the canvas comes down off the ridge and breaks to
+# short, steeper walls, its eaves run past the poles, the A-poles cross above the ridge at each end, guy lines out to
+# stakes, patches sewn on, the front flaps pinned back on the sides, and a bedroll and a pack inside
+static func _tent(kit: Kit, d := {}) -> void:
 	var l := 3.6
-	var w := 2.6
-	var h := 2.1
-	var ang := atan2(h, w * 0.5)
-	var sl := sqrt(h * h + w * w * 0.25)
+	var w := 2.8
+	var h := 2.15
+	var hw := w * 0.5
+	var glass := String(d.get("style", "")) == "glass"
+	var cv := "canvas"
+	# the break between roof and wall
+	var bx := hw * 0.82
+	var by := 0.75
+	var pan := func(m: String, a: Vector2, c: Vector2, ll: float, zc := 0.0) -> void:
+		var dv := c - a
+		kit.box(m, Vector3((a.x + c.x) * 0.5, (a.y + c.y) * 0.5, zc), Vector3(dv.length(), 0.035, ll), 0, Basis(Vector3.BACK, atan2(dv.y, dv.x)))
 	for sd in [-1.0, 1.0]:
-		kit.box("canvas", Vector3(sd * w * 0.25, h * 0.5, 0), Vector3(sl, 0.04, l), 0, Basis(Vector3.BACK, -sd * ang))
-	kit.cyl("log", Vector3(0, h, -l * 0.5 - 0.2), 0.04, 0.04, l + 0.4, 5, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.tri2("canvas", Vector3(-w * 0.5, 0, -l * 0.5), Vector3(w * 0.5, 0, -l * 0.5), Vector3(0, h, -l * 0.5))
-	kit.solid_box(AABB(Vector3(-w * 0.45, 0, -l * 0.5), Vector3(w * 0.9, h * 0.8, l)))
+		pan.call(cv, Vector2(0, h), Vector2(sd * bx, by), l + 0.5)
+		pan.call(cv, Vector2(sd * bx, by), Vector2(sd * hw, 0.02), l)
+		# the hem pegged down along the bottom
+		kit.box("log", Vector3(sd * hw, 0.03, 0), Vector3(0.05, 0.05, l), 0)
+	# patches: a square of another cloth sewn on here and there
+	for k in 3:
+		var sd := -1.0 if k % 2 == 0 else 1.0
+		var t := 0.35 + k * 0.17
+		var pc := Vector2(0, h).lerp(Vector2(sd * bx, by), t)
+		var pm: String = "canvas_green" if glass else ["hide", "canvas_red", "cloth_white"][k]
+		kit.box(pm, Vector3(pc.x + sd * 0.02, pc.y + 0.02, -l * 0.3 + k * 0.6), Vector3(0.45, 0.04, 0.5 + k * 0.1), 0, Basis(Vector3.BACK, atan2(by - h, sd * bx)))
+	# the ridge pole, and the A-poles crossing over it at each end
+	kit.cyl("log", Vector3(0, h + 0.02, -l * 0.5 - 0.35), 0.045, 0.045, l + 0.7, 6, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	for ez in [-l * 0.5 - 0.15, l * 0.5 + 0.15]:
+		for sd in [-1.0, 1.0]:
+			kit.pole("log", Vector3(sd * hw * 0.92, -0.1, ez), Vector3(-sd * 0.22, h + 0.3, ez), 0.04)
+	# the back, closed; the front gable over the door, and its two flaps pinned back against the walls
+	kit.tri2(cv, Vector3(-hw, 0, -l * 0.5), Vector3(hw, 0, -l * 0.5), Vector3(0, h, -l * 0.5))
+	kit.tri2(cv, Vector3(-bx, by, -l * 0.5), Vector3(bx, by, -l * 0.5), Vector3(0, h, -l * 0.5))
+	kit.tri2(cv, Vector3(-hw * 0.45, h * 0.72, l * 0.5), Vector3(hw * 0.45, h * 0.72, l * 0.5), Vector3(0, h, l * 0.5))
+	for sd in [-1.0, 1.0]:
+		kit.tri2(cv, Vector3(sd * hw * 0.45, h * 0.72, l * 0.5), Vector3(sd * hw, 0.05, l * 0.5), Vector3(sd * (hw + 0.1), 0.15, l * 0.5 - 0.75))
+		kit.pole("log", Vector3(sd * (hw + 0.12), 0.9, l * 0.5 - 0.35), Vector3(sd * (hw + 0.15), 0.95, l * 0.5 - 0.3), 0.02)
+	# inside: a groundsheet, a bedroll, a pack against the back
+	kit.box("dark", Vector3(0, 0.015, 0), Vector3(w - 0.3, 0.02, l - 0.2), 0)
+	kit.cyl("hide" if not glass else "cloth_white", Vector3(-0.85, 0.18, -l * 0.5 + 0.4), 0.17, 0.17, 2.4, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.box("army", Vector3(0.7, 0.3, -l * 0.5 + 0.45), Vector3(0.45, 0.6, 0.3), 0)
+	kit.box("army_dk", Vector3(0.7, 0.62, -l * 0.5 + 0.45), Vector3(0.4, 0.08, 0.28), 0)
+	# guy lines out to stakes: off the ridge ends and off the eaves
+	for e in [[Vector3(0, h + 0.05, -l * 0.5 - 0.3), Vector3(0, 0, -l * 0.5 - 1.6)], [Vector3(0, h + 0.05, l * 0.5 + 0.3), Vector3(0, 0, l * 0.5 + 1.6)],
+			[Vector3(-bx, by, -l * 0.3), Vector3(-hw - 1.1, 0, -l * 0.3)], [Vector3(-bx, by, l * 0.3), Vector3(-hw - 1.1, 0, l * 0.3)],
+			[Vector3(bx, by, -l * 0.3), Vector3(hw + 1.1, 0, -l * 0.3)], [Vector3(bx, by, l * 0.3), Vector3(hw + 1.1, 0, l * 0.3)]]:
+		kit.pole("straw", e[0], e[1] + Vector3(0, 0.25, 0), 0.008)
+		kit.pole("log", (e[1] as Vector3) + Vector3(0, -0.1, 0), (e[1] as Vector3) + Vector3(0, 0.28, 0), 0.025)
+	if glass:
+		# the Children's: green glass hung at the door on wire, a sun daubed on the gable in glowing paint
+		for k in 5:
+			kit.box("glass_green", Vector3(-0.5 + k * 0.25, h * 0.62 - fmod(k * 0.13, 0.2), l * 0.5 + 0.05), Vector3(0.07, 0.14, 0.01), 0, Basis(Vector3.BACK, k * 0.5))
+		kit.cyl("glow", Vector3(0, h * 0.84, l * 0.5 + 0.02), 0.13, 0.13, 0.01, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.solid_box(AABB(Vector3(-hw * 0.9, 0, -l * 0.5), Vector3(w * 0.9, h * 0.8, l)))
 
 static func _shrine(kit: Kit) -> void:
 	# a cairn of fused green glass dragged up out of the Bowl, hung with dosimeters like prayer bells
@@ -4488,6 +5108,23 @@ static func _silo(kit: Kit) -> void:
 		kit.box("concrete_dk", Vector3(cos(a) * 7.6, 0.6, sin(a) * 7.6), Vector3(1.2, 1.2, 1.2), 1)
 		kit.box("metal", Vector3(cos(a) * 7.6, 1.25, sin(a) * 7.6), Vector3(1.0, 0.1, 1.0), 0)
 	kit.box("red", Vector3(0, 0.88, -5.2), Vector3(6.0, 0.02, 0.3), 0)
+	# (build 47: "make the hatch visible to go down") the crew's access hatch on the cap's rim: a striped coaming, its
+	# lid thrown back, the ladder's rails standing up out of the dark with a grab loop, a red lamp on a post
+	var hz := -5.8
+	for k in 8:
+		var a := k * TAU / 8.0
+		kit.box("ochre" if k % 2 == 0 else "dark", Vector3(cos(a) * 0.62, 1.0, hz + sin(a) * 0.62), Vector3(0.5, 0.36, 0.12), 0, Basis(Vector3.UP, -a + PI * 0.5))
+	kit.cyl("dark", Vector3(0, 0.82, hz), 0.56, 0.56, 0.36, 16, 0)
+	kit.cyl("metal", Vector3(0, 1.75, hz + 0.75), 0.6, 0.6, 0.08, 16, 0, Basis(Vector3.RIGHT, -1.35))
+	kit.box("metal_dk", Vector3(0, 1.2, hz + 0.66), Vector3(0.3, 0.1, 0.1), 0)
+	for sx in [-0.22, 0.22]:
+		kit.pole("metal", Vector3(sx, 0.4, hz), Vector3(sx, 2.0, hz), 0.025)
+	kit.pole("metal", Vector3(-0.22, 2.0, hz), Vector3(0.22, 2.0, hz), 0.025)
+	for k in 3:
+		kit.pole("metal", Vector3(-0.22, 1.3 + k * 0.25, hz), Vector3(0.22, 1.3 + k * 0.25, hz), 0.018)
+	kit.pole("metal_dk", Vector3(0.9, 0.85, hz - 0.3), Vector3(0.9, 2.3, hz - 0.3), 0.04)
+	kit.cyl("red", Vector3(0.9, 2.3, hz - 0.3), 0.09, 0.07, 0.16, 8, 0)
+	kit.lamps.append([Vector3(0.9, 2.2, hz - 0.6), Color(1.0, 0.25, 0.15), 5.0])
 
 # ---------------------------------------------------------------- build 39: under the ground
 # Interiors dug below a site (Silo 9's shaft, Haven 7's halls): a piece set deep under the place, reached from it by
@@ -4606,6 +5243,12 @@ static func _silo_shaft(kit: Kit) -> void:
 			kit.box("concrete", Vector3(cos(a) * (R + 0.3), 2.6 + (H - 2.6) * 0.5, sin(a) * (R + 0.3)), Vector3(0.6, H - 2.6, 2.2), 2, Basis(Vector3.UP, -a))
 			continue
 		kit.box("concrete", Vector3(cos(a) * (R + 0.3), H * 0.5, sin(a) * (R + 0.3)), Vector3(0.6, H, 2.2), 2, Basis(Vector3.UP, -a))
+	# (build 47) the stencil you're sent to read, on the bird's flank at eye height, facing the walk round it
+	var sa := atan2(0.42, 2.3)
+	var sb := Basis(Vector3.UP, PI * 0.5 - sa)
+	kit.box("red", Vector3(cos(sa) * 1.27, 2.1, sin(sa) * 1.27), Vector3(0.9, 0.5, 0.02), 0, sb)
+	for k in 3:
+		kit.box("dark", Vector3(cos(sa) * 1.285, 1.9 + k * 0.11 - 0.3, sin(sa) * 1.285), Vector3(0.7 - k * 0.15, 0.05, 0.01), 0, sb)
 	# the bird: white, banded, its fins on the stand, its nose up in the dark
 	kit.cyl("concrete_dk", Vector3(0, 0, 0), 2.4, 2.4, 0.8, 20, 2)
 	kit.cyl("paint_white", Vector3(0, 0.8, 0), 1.25, 1.25, 18.0, 20, 2)
@@ -4882,6 +5525,12 @@ static func _mat(k: String) -> Material:
 			st.metallic = 0.15
 			st.rim_enabled = true
 			st.rim = 0.4
+		if k == "eye":
+			# (build 47) the Hollowmouth's eyes: two embers deep in the bark
+			st.albedo_color = Color(0.6, 0.05, 0.02)
+			st.emission_enabled = true
+			st.emission = Color(1.0, 0.16, 0.04)
+			st.emission_energy_multiplier = 6.0
 		if k == "warm":
 			st.albedo_color = Color(1.0, 0.8, 0.5)
 			st.emission_enabled = true

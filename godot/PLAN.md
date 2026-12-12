@@ -800,6 +800,22 @@ Keep every existing quest and line, then deepen them:
    regulator while he's on you), then the door, Voss or Kess (three markers). Fixed on the way: Voss's ending
    conversations were keyed to Meridian Core's old last stage and could no longer be reached after build 45's
    longer quest, and Ruth's line about the regulator coming home ignored the "sealed" ending.
-45. **godot-47:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+45. **godot-47:** *Status: shipped as patches (to builds 46, 45 and 44).* **Fixes:** the Spire's elevator now offers
+   itself at every door (three of its four doors had ids ending in digits, which hid their prompt); the silo's
+   invisible barriers at the bottom of the shaft gone, the stencilled plate on the missile you're sent to find, the
+   crew hatch on the silo cap drawn; Hale's house roof opened round the tree that grows through it, and the old
+   map's leftovers (dead trees, posts) cut out of every new house and hall; the Greenreach glasshouses' floors clear
+   the sand (every building's floor now clears the ground under its whole footprint, with a step at the door), the
+   Root Hall's table and workbench moved off its porch, the tarp shelter's sheet sloping the right way onto its
+   poles. **Quest spots:** the safe, the clipboard, Abbott's desk, the spares crates and field phone, and eight older
+   quests' spots that were only a glint now have the thing itself there; every quest item you pick up (and the logs
+   you read) go into the Pip-Boy's notes under Found, with what you read when you found it; pop-ups stay up longer
+   the longer they are. **Look:** less flat light and haze, more colour and contrast, cooler shade under a warmer sun
+   and an outdoor grade; the forest's ripple gone (the bark and needle patterns were sliding over the swaying trees);
+   the Bad Water tanker rebuilt as a jackknifed rig with a seeping, glowing spill; wall tents with A-poles and guy
+   lines at the Glass camp and elsewhere, smoke flaps and paint on the Ashborn tipis. **What the Roots Keep:** a new
+   quest in the Ashwood south-west of Greenreach: the Hollowmouth, a dead oak with a face, voiced slow and deep, in
+   a clearing with its own murk; four stages and two endings.
+46. **godot-48:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors, and the WebView
    build retired.

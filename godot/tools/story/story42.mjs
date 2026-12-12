@@ -165,8 +165,8 @@ export const POINTS = {
 export const WORLD_POINTS = [
   {id: 'hc_firering', x: 1303.0, z: -84.0, r: 2.2},
   {id: 'bw_carcass', x: -165.5, z: 26.0, r: 2.0},
-  {id: 'bw_cab', x: -132.6, z: -19.4, r: 1.8},
-  {id: 'bw_drums', x: -141.0, z: -28.5, r: 1.8},
+  {id: 'bw_cab', x: -129.6, z: -22.8, r: 1.8},
+  {id: 'bw_drums', x: -141.3, z: -27.6, r: 1.8},
   {id: 'bw_log', x: -310.0, z: -142.6, r: 1.6},
   {id: 'bw_valve', x: -306.4, z: -139.0, r: 1.8},
 ];

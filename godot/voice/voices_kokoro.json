@@ -12,5 +12,19 @@
   0.55,
   0.9800000000000001,
   "en-gb"
+ ],
+ "gr_juniper": [
+  "af_nicole",
+  "af_jessica",
+  0.5700000000000001,
+  0.9700000000000001,
+  "en-us"
+ ],
+ "hollowmouth": [
+  "am_onyx",
+  "am_fenrir",
+  0.65,
+  0.72,
+  "en-us"
  ]
 }

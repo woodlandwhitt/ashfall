@@ -50,7 +50,10 @@ func _scatter(site: String, s: Array) -> Array:
 	var kinds := ["tyre", "tyre", "tyre", "cone", "cone", "cone", "bucket", "can", "can", "crate", "fuelcan", "tyre", "cone"]
 	# out in the wilds (a crash site, a tribe's camp, a lookout, a farm) there are no roadworks: no traffic cones,
 	# fewer tyres, and less of it all
-	var wild := site in ["starfall", "ashborn", "lookout", "holloway", "havens_door", "glass_camp"]
+	# (build 47) nothing at all in the Hollowmouth's clearing; and no roadworks at the tanker wreck or the pump house
+	if site in ["hollowmouth"]:
+		return out
+	var wild := site in ["starfall", "ashborn", "lookout", "holloway", "havens_door", "glass_camp", "bw_tanker", "bw_pump", "sg_hut", "greenreach"]
 	if wild:
 		kinds = ["can", "can", "bucket", "crate", "crate", "fuelcan", "tyre"]
 	var per := PER_SITE / 2 if wild else PER_SITE

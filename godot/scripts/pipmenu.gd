@@ -925,6 +925,20 @@ func _notes() -> void:
 	for k in Game.DB.lore:
 		if Game.flags.has("read_" + k):
 			read.append(k)
+	# (build 47) the papers, logs and letters you've picked up on the way, newest first
+	var found: Dictionary = Game.flags.get("notes", {})
+	var fk: Array = found.keys()
+	fk.sort_custom(func(a, b): return int(found[a].get("n", 0)) > int(found[b].get("n", 0)))
+	_title(L, "Found")
+	if fk.is_empty():
+		_label(L, "Logs, letters and papers you find are kept here.", 16, DIM)
+	if sel_note == "" and not fk.is_empty():
+		sel_note = "found:" + String(fk[0])
+	for k in fk:
+		var h := String(found[k].get("h", k))
+		_list_button(L, h.substr(0, 40), "found:" + String(k) == sel_note, func():
+			sel_note = "found:" + String(k)
+			show_tab("NOTES"))
 	_title(L, "Terminal entries")
 	if read.is_empty():
 		_label(L, "Read terminals to keep copies here.", 16, DIM)
@@ -935,7 +949,12 @@ func _notes() -> void:
 		_list_button(L, h.substr(0, 40), k == sel_note, func():
 			sel_note = k
 			show_tab("NOTES"))
-	if sel_note != "" and Game.DB.lore.has(sel_note):
+	if sel_note.begins_with("found:") and found.has(sel_note.substr(6)):
+		var f: Dictionary = found[sel_note.substr(6)]
+		_title(R, String(f.get("h", "")))
+		_label(R, "Found on day %d" % int(f.get("day", 1)), 14, DIM)
+		_label(R, String(f.get("t", "")), 16)
+	elif sel_note != "" and Game.DB.lore.has(sel_note):
 		var l: Dictionary = Game.DB.lore[sel_note]
 		_title(R, String(l.get("h", sel_note)))
 		_label(R, String(l.get("t", "")), 16)

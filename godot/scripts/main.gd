@@ -1391,6 +1391,8 @@ func _test_hooks() -> void:
 		await _b45_test()
 	if args.has("b46test"):
 		await _b46_test()
+	if args.has("b47test"):
+		await _b47_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2245,7 +2247,7 @@ func _test_hooks() -> void:
 					var sp := ""
 					if mo is ShaderMaterial and (mo as ShaderMaterial).shader:
 						sp = (mo as ShaderMaterial).shader.resource_path
-					print("NEAR ", g3.get_path(), " ", g3.get_class(), " ", g3.global_position.snappedf(0.01), " ", sp)
+					print("NEAR ", g3.get_path(), " ", g3.get_class(), " ", g3.global_position.snappedf(0.01), " ", sp, " aabb ", g3.get_aabb().size.snappedf(0.01), " ", (g3 as MeshInstance3D).mesh.resource_path if g3 is MeshInstance3D and (g3 as MeshInstance3D).mesh else "", " ", g3.get_parent().get_parent().name)
 		for ps in String(args.probe).split(";"):
 			var pv := ps.split(",")
 			var wp2 := Vector3(float(pv[0]), float(pv[1]), float(pv[2]))
@@ -2417,6 +2419,144 @@ func _test_hooks() -> void:
 			print("TOUR ", k)
 		get_tree().quit()
 		return
+	# (build 47) --ptprobe[=id,id]: every story point in the valley, and whether there's anything drawn standing at it (a
+	# safe, a desk, a crate) or just the glint on bare ground
+	if args.has("ptprobe"):
+		var only := String(args.ptprobe).split(",") if String(args.ptprobe) not in ["", "true"] else PackedStringArray()
+		for wp in Game.STORY.get("world_points", []):
+			if not only.is_empty() and String(wp.id) not in only:
+				continue
+			var x := float(wp.x)
+			var z := float(wp.z)
+			player.global_position = Vector3(x + 3.0, Game.height(x, z) + 0.5, z + 3.0)
+			chunks.load_now(player.global_position)
+			await _wait(90)
+			var gy := maxf(Game.height(x, z), Frontier.floor_at(x, z))
+			var box := AABB(Vector3(x - 0.9, gy + 0.08, z - 0.9), Vector3(1.8, 2.4, 1.8))
+			var hits := 0
+			var what := ""
+			for m3 in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+				var mi := m3 as MeshInstance3D
+				if mi.mesh == null or not mi.is_visible_in_tree() or mi.name == "Ground" or String(mi.get_path()).find("CharacterBody3D") >= 0:
+					continue
+				var ab: AABB = mi.global_transform * mi.get_aabb()
+				if not ab.intersects(box) or ab.size.x < 0.03 or ab.size.y < 0.03 or ab.size.z < 0.03:
+					continue
+				for s in mi.mesh.get_surface_count():
+					var sa: Array = mi.mesh.surface_get_arrays(s)
+					var vv: PackedVector3Array = sa[Mesh.ARRAY_VERTEX]
+					var ii: PackedInt32Array = sa[Mesh.ARRAY_INDEX] if sa[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vv.size()))
+					var c := 0
+					var xf := mi.global_transform
+					for t in ii.size() / 3:
+						var ta := AABB(xf * vv[ii[t * 3]], Vector3.ZERO)
+						ta = ta.expand(xf * vv[ii[t * 3 + 1]]).expand(xf * vv[ii[t * 3 + 2]])
+						if ta.intersects(box) and ta.size.y > 0.02:
+							c += 1
+					if c > 0:
+						hits += c
+						what = String(mi.name) if what == "" else what
+			print("PT %s %.1f,%.1f verts %d %s" % [wp.id, x, z, hits, what])
+		get_tree().quit()
+		return
+	# (build 47) --mmprobe=x,z,r: multimesh instances (trees, rocks, grass) standing within r of a spot
+	if args.has("mmprobe"):
+		var a := String(args.mmprobe).split(",")
+		var p := Vector2(float(a[0]), float(a[1]))
+		player.global_position = Vector3(p.x, Game.height(p.x, p.y) + 0.5, p.y)
+		chunks.load_now(player.global_position)
+		await _wait(60)
+		print("MM blocked ", Frontier.blocked(p.x, p.y))
+		for mi in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+			var mm := (mi as MultiMeshInstance3D).multimesh
+			if mm == null:
+				continue
+			for i in mm.instance_count:
+				var t: Transform3D = (mi as Node3D).global_transform * mm.get_instance_transform(i)
+				if Vector2(t.origin.x, t.origin.z).distance_to(p) < float(a[2]):
+					print("MM ", mi.get_path(), " #", i, " at ", t.origin.snappedf(0.1))
+		for m3 in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			var ab: AABB = (m3 as Node3D).global_transform * (m3 as MeshInstance3D).get_aabb()
+			if ab.has_point(Vector3(p.x, Game.height(p.x, p.y) + 3.0, p.y)) and String(m3.get_path()).find("Male_") < 0:
+				print("MIX ", m3.get_path(), " ", ab, " ", (m3 as MeshInstance3D).mesh.resource_path, " ", m3.get_parent().name, "/", m3.get_parent().get_parent().name)
+			if ab.size.length() < 60.0 and Vector2(ab.get_center().x, ab.get_center().z).distance_to(p) < float(a[2]):
+				print("MI ", m3.get_path(), " ", ab.get_center().snappedf(0.1), " ", ab.size.snappedf(0.1))
+		get_tree().quit()
+		return
+	# (build 47) --treeprobe: every old dead tree standing inside a built place's walls
+	if args.has("treeprobe"):
+		print("TREEIN start ", DeadTree.data().size())
+		for f in DeadTree.data():
+			for t in DeadTree.data()[f].get("trees", []):
+				if Frontier.floored(float(t[0]), float(t[2])) or Frontier.in_building(float(t[0]), float(t[2]), 0.6):
+					var near := ""
+					for d in Frontier.layout():
+						if Vector2(float(d.x) - float(t[0]), float(d.z) - float(t[2])).length() < 8.0 and String(d.k) in Frontier.BUILT + Frontier.FLOORED:
+							near += String(d.k) + "@" + str(d.x) + "," + str(d.z) + " "
+					print("TREEIN ", f, " ", snappedf(float(t[0]), 0.1), ",", snappedf(float(t[2]), 0.1), " ", near)
+		get_tree().quit()
+		return
+	# (build 47) --gridprobe=cx,y,cz,hx,hz: any floor mapped metre by metre: '.' a body fits, ' ' no floor, letters
+	# for what's in the way (listed after)
+	if args.has("gridprobe"):
+		var a := String(args.gridprobe).split(",")
+		var c := Vector3(float(a[0]), float(a[1]), float(a[2]))
+		var hx := int(a[3])
+		var hz := int(a[4])
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		player.global_position = c + Vector3(0, 0.5, 0)
+		chunks.load_now(player.global_position)
+		await _wait(60)
+		var ss := get_world_3d().direct_space_state
+		var who := {}
+		for dz in range(-hz, hz + 1):
+			var row := ""
+			for dx in range(-hx, hx + 1):
+				var w := c + Vector3(dx, 0, dz)
+				var q := _probe(w + Vector3(0, 0.1, 0))
+				q.exclude = [player.get_rid()]
+				var hit := ss.intersect_shape(q, 4)
+				var rq := PhysicsRayQueryParameters3D.create(w + Vector3(0, 0.6, 0), w - Vector3(0, 0.8, 0))
+				rq.exclude = [player.get_rid()]
+				var fl := ss.intersect_ray(rq)
+				if hit.is_empty():
+					row += "." if not fl.is_empty() else " "
+				else:
+					var nm := str(hit[0].collider.name) + "<" + str(hit[0].collider.get_parent().name if hit[0].collider.get_parent() else "")
+					if hit[0].collider is StaticBody3D and hit[0].shape >= 0:
+						var sh = (hit[0].collider as CollisionObject3D).shape_owner_get_owner((hit[0].collider as CollisionObject3D).shape_find_owner(hit[0].shape))
+						if sh is Node3D:
+							nm += " @" + str(snapped((sh as Node3D).global_position, Vector3(0.1, 0.1, 0.1)))
+					if not who.has(nm):
+						who[nm] = char(65 + who.size() % 26)
+					row += who[nm]
+			print("GP %4d %s" % [dz, row])
+		for k in who:
+			print("GPKEY ", who[k], " ", k)
+		get_tree().quit()
+		return
+	# (build 47) --liftprobe: stand at each lift door, read its prompt, open it, list the floors it offers
+	if args.has("liftprobe"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		for pid in ["spire_lift_l", "spire_lift_a", "spire_lift_b", "spire_lift_r"]:
+			var pt = null
+			for p in Game.W.points:
+				if String(p.id) == pid:
+					pt = p
+			player.global_position = Vector3(float(pt.x), float(pt.y) + 0.3, float(pt.z))
+			chunks.load_now(player.global_position)
+			await _wait(30)
+			var o = _obj_point(pid)
+			print("LIFT ", pid, " obj ", o != null, " label ", objects.point_label(o) if o else "-", " near ", objects.nearest(player.global_position) if objects.has_method("nearest") else "")
+			if o:
+				objects.point_use(o)
+				await _wait(3)
+				print("LIFT   flag ", Game.flags.get("lift_at"), " (", typeof(Game.flags.get("lift_at")), ") in dialog ", in_dialog(), " opts ", dialog_opts.map(func(x): return x.t))
+				end_dialog()
+		get_tree().quit()
+		return
 	# (build 44) --floorprobe: the Spire's floors mapped cell by cell (a body standing there fits, or what's in the way)
 	if args.has("floorprobe"):
 		Game.booted = true
@@ -2554,6 +2694,17 @@ func _perf_report() -> void:
 				shadowed += 1
 	print("PERF lights within 60 m ", lights, " casting shadows ", shadowed)
 	print("PERF chunks loaded ", chunks.count(), " characters ", npcs.size() + enemies.size(), " physics bodies active ", enemies.filter(func(e): return e.global_position.distance_to(player.global_position) < 90.0).size())
+
+# (build 47) the outdoor grade: a per-channel curve (each channel looked up in its own column of this ramp). A soft S
+# for contrast in the mids, the blacks a shade cool and the whites a shade warm.
+static func _grade() -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.18, 0.5, 0.8, 1.0])
+	g.colors = PackedColorArray([Color(0.0, 0.012, 0.03), Color(0.145, 0.168, 0.185), Color(0.51, 0.505, 0.49), Color(0.845, 0.83, 0.79), Color(1.0, 0.985, 0.95)])
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 256
+	return t
 
 func _wait(n: int) -> void:
 	for i in n:
@@ -5089,8 +5240,8 @@ func _environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.78, 0.68, 0.55)
 	env.fog_density = 0.0045
-	env.fog_aerial_perspective = 0.5
-	env.fog_sky_affect = 0.25
+	env.fog_aerial_perspective = 0.3
+	env.fog_sky_affect = 0.15
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
@@ -5103,6 +5254,10 @@ func _environment() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.9
 	env.adjustment_contrast = 1.05
+	# (build 47) a gentle grade over everything outdoors: the shadows lifted a hair toward teal, the highlights toward
+	# warm gold, the mids pushed apart; colour with some life in it instead of the flat beige wash
+	if Game.area == "world":
+		env.adjustment_color_correction = _grade()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
@@ -9091,6 +9246,93 @@ func _b46_test() -> void:
 		print("B46TEST ", l)
 	get_tree().quit()
 
+func _b47_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	# ---- the Spire's elevator: every door offers it (the ids used to end in digits, which hid them)
+	var lifts := 0
+	for id in ["spire_lift_l", "spire_lift_a", "spire_lift_b", "spire_lift_r"]:
+		# (a point's handler is found by its id with any trailing digits taken off)
+		var stripped: String = String(id).rstrip("0123456789")
+		if Game.STORY.get("points", {}).has(stripped) and stripped == id:
+			lifts += 1
+	out.append("spire elevator doors with a prompt: %d of 4%s" % [lifts, "" if lifts == 4 else " (fail)"])
+	# ---- the quest items go into the notes, with what you read when you found them
+	Game.flags.erase("notes")
+	Game.give("km_log", 1)
+	Game.msg("Under a drift of dead leaves, the shift log.")
+	await _wait(2)
+	var nt: Dictionary = Game.flags.get("notes", {})
+	var n_ok: bool = nt.has("km_log") and String(nt.km_log.t).begins_with("Under a drift") and String(nt.km_log.h) == "Gate 2 Shift Log"
+	Game.give("seeds", 1)
+	n_ok = n_ok and not Game.flags.get("notes", {}).has("seeds")
+	out.append("quest item into the notes: %s (heading %s), ordinary item kept out %s%s" % [str(nt.has("km_log")), str(nt.get("km_log", {}).get("h", "-")), str(not Game.flags.get("notes", {}).has("seeds")), "" if n_ok else " (fail)"])
+	# ---- the props that stand at the quest spots
+	var qp := 0
+	for d in Frontier.layout():
+		if String(d.k) == "qprop":
+			qp += 1
+	out.append("quest props placed: %d%s" % [qp, "" if qp >= 14 else " (fail)"])
+	# ---- nothing old stands inside a building: no old-map trees through the floors
+	await _tp(112.0, -290.0)
+	await _wait(20)
+	var er: Array = Game.ERASE_BLD
+	var hale := er.any(func(b): return (b as AABB).has_point(Vector3(109.4, Game.height(109.4, -286.6) + 2.0, -286.6)))
+	out.append("old-map clutter cut out inside Hale's house: %s%s" % [str(hale), "" if hale else " (fail)"])
+	# ---- the air: the Hollowmouth's clearing has its own murk, the open desert stays clear
+	var reg: Dictionary = atmos.region_at(Vector3(1150.0, 0.0, 130.0))
+	var reg2: Dictionary = atmos.region_at(Vector3(-200.0, 0.0, 60.0))
+	var a_ok: bool = String(reg.name) == "hollow" and float(reg.dens) > 2.0 and float(reg.sat) < 0.8 and float(reg2.dens) < 1.6
+	out.append("the clearing's air: %s (haze x%.1f, colour x%.2f); the desert's haze x%.1f%s" % [reg.name, reg.dens, reg.sat, reg2.dens, "" if a_ok else " (fail)"])
+	# ---- what the roots keep: Juniper's warning, the tree, the rope, the grave, the end
+	Game.flags["notes"] = {}
+	var t0 := _dlg("gr_juniper", ["Anything out of the ordinary"])
+	var qk := Game.known("hollowmouth")
+	await _tp(1152.0, 124.0)
+	await _wait(30)
+	var built := false
+	for n in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var ab: AABB = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
+		if String(n.name) == "M_eye" and ab.get_center().distance_to(Vector3(1150.0, ab.get_center().y, 130.0)) < 5.0:
+			built = true
+	var s0 := Game.stage("hollowmouth")
+	var t1 := _dlg("hollowmouth", ["Who said that?", "What are you?", "What do you want", "All right."])
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("hollowmouth")
+	var rp = _obj_point("hm_rope")
+	if rp:
+		objects.point_use(rp)
+	for i in 3:
+		Game.check_quests()
+	var s2 := Game.stage("hollowmouth")
+	var gp = _obj_point("hm_roots")
+	if gp:
+		objects.point_use(gp)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("hollowmouth")
+	var t2 := _dlg("hollowmouth", ["[Burn the rope"])
+	for i in 3:
+		Game.check_quests()
+	if hud.screens.is_open():
+		hud.screens.close()
+	var vo := ResourceLoader.exists(voice_path("...Cut the rope. ...The last one... still hangs from my arm. ...When the wind moves it... it cuts. ...And dig... where the earth is soft. ...They buried something... with the last one. ...Bring it... to me.", "hollowmouth"))
+	var hm_ok: bool = qk and built and s0 == 0 and s1 == 1 and s2 == 2 and s3 == 3 and Game.is_done("hollowmouth") and String(Game.flags.get("hm_end", "")) == "free" and not Game.has("hm_locket") and Game.flags.get("notes", {}).has("hm_free") and vo
+	out.append("what the roots keep: warned %s, the tree built %s; %d -> %d -> rope %d -> grave %d -> %s, done %s; noted %s; voiced %s%s" % [str(qk), str(built), s0, s1, s2, s3,
+		str(Game.flags.get("hm_end", "-")), str(Game.is_done("hollowmouth")), str(Game.flags.get("notes", {}).has("hm_free")), str(vo), "" if hm_ok else " (fail) " + str([t0, t1, t2])])
+	for l in out:
+		print("B47TEST ", l)
+	get_tree().quit()
+
 func _b45_test() -> void:
 	var out: Array = []
 	Game.booted = true
@@ -9209,7 +9451,7 @@ func _b44_test() -> void:
 	await _wait(60)
 	var ys: Array = []
 	var sg := Frontier.spire_ground()
-	for k in [["spire_lift_1", "Fourth floor"], ["spire_lift_2", "Tenth floor"], ["spire_lift_r", "Roof"], ["spire_lift_0", "Lobby"]]:
+	for k in [["spire_lift_a", "Fourth floor"], ["spire_lift_b", "Tenth floor"], ["spire_lift_r", "Roof"], ["spire_lift_l", "Lobby"]]:
 		await lift_to(k[0], k[1])
 		await _wait(20)
 		ys.append(snappedf(player.global_position.y - sg, 0.1))

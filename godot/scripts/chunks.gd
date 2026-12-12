@@ -322,6 +322,8 @@ func _block(root: Node3D, k: String) -> void:
 			if ab.size.length() < 12.0:
 				away.append(ab.grow(0.05))
 	away.append_array(Game.ERASE.get(Game.area, []))
+	if Game.area == "world":
+		away.append_array(Game.ERASE_BLD)
 	var cx := Vector3(Game.x0 + int(k.split("_")[0]) * SIZE + SIZE * 0.5, 0, Game.z0 + int(k.split("_")[1]) * SIZE + SIZE * 0.5)
 	var near: Array = []
 	for b in away:
@@ -494,11 +496,14 @@ func _build(k: String, ps: PackedScene) -> void:
 	elif Game.area == "cells":
 		Game._cells_erase()
 	var er: Array = Game.ERASE.get(Game.area, [])
-	if ps and not er.is_empty():
+	var eb: Array = Game.ERASE_BLD if Game.area == "world" else []
+	if ps and not (er.is_empty() and eb.is_empty()):
 		for mi in root.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
-			if m.mesh is ArrayMesh and er.any(func(b): return (m.global_transform * m.get_aabb()).intersects(b)):
-				erased += Doors.cut_mesh(m, er, true)
+			# (build 47) the ground is never cut by a building's footprint, only by the old boxes
+			var boxes: Array = er if m.name == "Ground" else er + eb
+			if m.mesh is ArrayMesh and boxes.any(func(b): return (m.global_transform * m.get_aabb()).intersects(b)):
+				erased += Doors.cut_mesh(m, boxes, true)
 	_tune(root)
 	if on_enter.is_valid():
 		on_enter.call(k)

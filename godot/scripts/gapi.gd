@@ -144,6 +144,15 @@ func pointAt(id = ""):
 		if String(p.get("id", "")) == s:
 			return {"x": float(p.x), "z": float(p.z)}
 	return null
+# (build 47) a document you found, kept in the Pip-Boy's NOTES (the heading, its text, the day you found it)
+func note(id = "", h = "", t = "") -> void:
+	var notes: Dictionary = Game.flags.get("notes", {})
+	if notes.has(_s(id)):
+		return
+	notes[_s(id)] = {"h": _s(h), "t": _s(t), "day": int(Game.day), "n": notes.size()}
+	Game.flags["notes"] = notes
+	Game.msg("Added to your notes: " + _s(h))
+
 # (build 46) how far the player is from a spot (x, z), in metres
 func distTo(x = 0.0, z = 0.0) -> float:
 	if Game.player == null:

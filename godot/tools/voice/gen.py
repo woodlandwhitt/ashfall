@@ -25,6 +25,8 @@ SPECIAL = {
 	"gnorl": ["m", 12, 0.95, "asetrate=22050*1.22,aresample=22050,atempo=0.82,vibrato=f=5:d=0.25"],
 	"pip": ["f", 0, 0.95, "asetrate=22050*1.2,aresample=22050,atempo=0.833"],
 	"overseer": ["f", 4, 1.05, ""],
+	# (build 47) the Hollowmouth: a deep, slow voice from inside a tree, dropped a fourth, slowed, a long hollow echo
+	"hollowmouth": ["m", 0, 1.0, "asetrate=22050*0.78,aresample=22050,atempo=0.9,bass=g=5,lowpass=f=3000,aecho=0.8:0.88:90|210|380:0.42|0.3|0.18"],
 }
 f0 = {int(k): v for k, v in json.load(open(F0)).items() if v > 0}
 male = sorted([s for s, v in f0.items() if v < 140], key=lambda s: f0[s])
