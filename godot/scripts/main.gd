@@ -1479,6 +1479,8 @@ func _test_hooks() -> void:
 		await _b52_test()
 	if args.has("b53test"):
 		await _b53_test()
+	if args.has("b54test"):
+		await _b54_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2328,6 +2330,12 @@ func _test_hooks() -> void:
 	# (build 40) --cam=x,y,z,tx,ty,tz --camout=PATH: a picture from anywhere, looking at anything (the HUD off)
 	# (build 53) --meshat=x,z,r: every drawn thing standing near (x, z): what it is, where, how big (for finding the
 	# odd piece in a photo)
+	# (build 52) --dream: start in Meridian, 1923 (for a look, and the tests); --dreamstuck with the clocks stopped
+	if args.has("dream") and Game.area != "dream":
+		if args.has("dreamstuck"):
+			Game.flags["dream_stuck"] = 1
+		Game.travel_area("dream", 4000.0, -168.0, PI)
+		return
 	if args.has("meshat"):
 		var mv := String(args.meshat).split(",")
 		var mp := Vector2(float(mv[0]), float(mv[1]))
@@ -2373,12 +2381,6 @@ func _test_hooks() -> void:
 		f.store_string(JSON.stringify(arr))
 		f.close()
 		get_tree().quit()
-		return
-	# (build 52) --dream: start in Meridian, 1923 (for a look, and the tests); --dreamstuck with the clocks stopped
-	if args.has("dream") and Game.area != "dream":
-		if args.has("dreamstuck"):
-			Game.flags["dream_stuck"] = 1
-		Game.travel_area("dream", 4000.0, -168.0, PI)
 		return
 	if args.has("cam"):
 		var cv := String(args.cam).split(",")
@@ -6995,9 +6997,16 @@ func passage_to(pid: String, head: String, label: String) -> void:
 	if pt == null:
 		return
 	lifting = true
-	Sfx.play("o_bigdoor", -6.0, 0.7)
+	# (build 54) through a door: it cracks open first, and the card comes down on it
+	var from_door := PassDoor.nearest(player.global_position)
+	if from_door:
+		await from_door.crack()
+	else:
+		Sfx.play("o_bigdoor", -6.0, 0.7)
 	Sfx.play("k_cloth1", -8.0)
 	await hud.lift_card(true, label, head)
+	if from_door and is_instance_valid(from_door):
+		from_door.shut(true)
 	player.global_position = Vector3(float(pt.x), float(pt.y) + 0.1, float(pt.z))
 	player.velocity = Vector3.ZERO
 	if pt.has("yaw"):
@@ -7006,7 +7015,11 @@ func passage_to(pid: String, head: String, label: String) -> void:
 	chunks.load_now(player.global_position)
 	for i in 20:
 		await get_tree().physics_frame
-	Sfx.play("k_metal_click", -4.0, 0.8)
+	var to_door := PassDoor.nearest(player.global_position)
+	if to_door:
+		to_door.swing_to()
+	else:
+		Sfx.play("k_metal_click", -4.0, 0.8)
 	await hud.lift_card(false, label, head)
 	lifting = false
 
@@ -11186,7 +11199,7 @@ func _b52_test() -> void:
 		out.append(await _talk("sal", ["[Sit in the second", "Thanks"]))
 		unpause.call()
 		await _wait(60)
-		out.append("heron open %s, door gone %s" % [str(Game.flags.get("heron_open")), str(Dream.inst.heron_door == null)])
+		out.append("heron open %s, its door %s" % [str(Game.flags.get("heron_open")), str(Dream.inst.heron_door != null)])
 		Game.give("lisbet_photo", 1)
 		Game.give("waltz_record", 1)
 		Game.flags["register_seen"] = 1
@@ -11402,4 +11415,83 @@ func _b53_test() -> void:
 	out.append("workbenches counted on the Spire's floors: %d%s" % [hi.size(), "" if hi.size() >= 2 else " (fail)"])
 	for l in out:
 		print("B53TEST ", l)
+	get_tree().quit()
+
+# ---------------------------------------------------------------- build 54's test: Halcyon's dev page, its doors, the brain
+func _b54_test() -> void:
+	var out: Array = Game.test_log
+	var dev = hud.get("dev")
+	if Game.area == "world" and not Game.flags.has("b54_in"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(10)
+		if dev:
+			dev.show_page("HALCYON")
+			await _wait(2)
+			out.append("dev HALCYON page: %d rows" % dev.body.get_child_count())
+		dev._hl_flags("found")
+		dev._to_point("hl_down")
+		await _wait(60)
+		var d0 := PassDoor.nearest(player.global_position)
+		out.append("at the stairhead: a door %s%s" % [str(d0 != null), "" if d0 else " (fail)"])
+		var turned := [0.0]
+		if d0:
+			var watch := func():
+				for i in 60:
+					await get_tree().process_frame
+					if is_instance_valid(d0):
+						turned[0] = maxf(turned[0], absf(d0.pivot.rotation.y))
+			watch.call()
+		passage_to("hl_in_at", "HALCYON INSTITUTE", "Down the stair")
+		await _wait(150)
+		out.append("down: the door cracked %.2f rad; now at y %.1f (lab floor %.1f)%s" % [turned[0], player.global_position.y, Frontier.HL_Y, "" if turned[0] > 0.3 and player.global_position.y < Frontier.HL_Y + 3.0 else " (fail)"])
+		var hl := get_tree().root.find_children("Halcyon", "", true, false)
+		if hl.size() > 0:
+			var bmesh := 0
+			var tris := 0
+			for mi in (hl[0] as Node).find_children("*", "MeshInstance3D", true, false):
+				if String(mi.get_parent().name) != "Halcyon" and (mi as MeshInstance3D).mesh:
+					bmesh += 1
+					tris += (mi as MeshInstance3D).mesh.get_faces().size() / 3
+			out.append("the brain: %d meshes, %d triangles%s" % [bmesh, tris, "" if tris > 10000 else " (fail)"])
+		var d1 := PassDoor.nearest(player.global_position)
+		out.append("arrived by the lobby stair door: %s" % str(d1 != null))
+		dev._to_point("hl_up")
+		await _wait(30)
+		passage_to("hl_out_at", "HALCYON INSTITUTE", "Up into the air")
+		await _wait(150)
+		out.append("up: at y %.1f (ground %.1f)%s" % [player.global_position.y, Game.height(player.global_position.x, player.global_position.z), "" if player.global_position.y > Frontier.HL_Y + 10.0 else " (fail)"])
+		var glints := 0
+		for o in Game.W.points:
+			if String(o.get("id", "")) in ["hl_down", "hl_up"]:
+				glints += 1
+		Game.flags["b54_in"] = 1
+		dev._hl_flags("ready")
+		enter_dream()
+		return
+	if Game.area == "dream":
+		await _wait(120)
+		dev._to_point("dr_tower")
+		await _wait(30)
+		Game.G.dreamStuck()
+		await _wait(10)
+		var td := PassDoor.nearest(player.global_position)
+		out.append("dream: the tower door %s" % str(td != null))
+		passage_to("dr_tower_top", "THE CLOCK TOWER", "Up")
+		await _wait(150)
+		out.append("dream: up the tower, y %.1f%s" % [player.global_position.y, "" if player.global_position.y > 25.0 else " (fail)"])
+		Game.flags["heron_open"] = 1
+		dev._to_point("dr_heron")
+		await _wait(30)
+		passage_to("dr_heron_in", "THE BLUE HERON", "Through")
+		await _wait(150)
+		out.append("dream: through Sal's back door to z %.1f%s" % [player.global_position.z, "" if player.global_position.z > 61.0 else " (fail)"])
+		wake_up("seam")
+		return
+	await _wait(60)
+	out.append("awake in the lab: y %.1f" % player.global_position.y)
+	for l in out:
+		print("B54TEST ", l)
 	get_tree().quit()

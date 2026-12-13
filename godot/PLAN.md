@@ -916,6 +916,16 @@ Keep every existing quest and line, then deepen them:
    feet go into the ground), and the dead tree's hole in the roof sawn square and framed with a tin skirt. **Spire
    ten:** the scrap heap is walked over, not a knee-high wall. **The Rolled Tanker's leak:** a dark, oily, wet
    liquid with a sick green in it and a ragged edge, soaked into darkened dirt, not lit green discs.
-52. **godot-54:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+52. **godot-54:** a short build. **Dev menu:** a HALCYON page — every step of The Long Night and The Man at the
+   Piano on a button (the Vox, the stairhead, the lobby, power on, the brain, Arden's pod, Pod 13, into the dream; the
+   station, the plaza, Sal's word, the Heron, Nick's three things, the train, stop the clocks, the music box, the
+   tower, the Exchange, both wakings; Arden awake, Adelaide's decision, reset). **The brain:** a real cortex surface
+   (rh.vtk from github.com/lorifranke/shader, MIT, Loraine Franke), decimated to 9k faces a side, the left hemisphere
+   its mirror, smooth normals, 1.7x in the tank; credited in CREDITS.md. **Doors, not markers:** PassDoor — a framed
+   door (steel, wood or green) that cracks open with a creak before the loading card and swings shut behind you on
+   the far side; the Halcyon kiosk, the lobby stair, the clock tower's foot and gallery, and Sal's back door to the
+   Heron (Sal's back shelves cut either side of it). No glint or ring in front of a door. b54test.
+53. **godot-55:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors (two, three, eight,
-   nine, twelve), and the WebView build retired; Halcyon and the dream city's interiors looked over on the phone.
+   nine, twelve), and the WebView build retired; Halcyon and the dream city's interiors looked over on the phone;
+   PassDoors for the rest of the game's entrances (Havens, the Silo, the Spire, the cellars).

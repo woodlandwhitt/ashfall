@@ -672,6 +672,7 @@ export const POINTS = {
   // ---------------------------------------------------------------- the dream
   dr_heron: {label: pt => G.flags.heron_open ? 'Go through to the Blue Heron' : 'A door at the back (bolted)',
     use: pt => { if (!G.flags.heron_open) { msg('Bolted from the other side. Through the keyhole: a piano, and somebody laughing.'); return; } G.passTo('dr_heron_in', 'THE BLUE HERON', 'Through the back'); }},
+  dr_heron_out: {label: pt => 'Back through to Sal\'s', use: pt => { G.passTo('dr_heron_back', 'SAL\'S', 'Back through'); }},
   dr_train: {label: pt => G.flags.dream_stuck ? 'The train (stopped)' : G.flags.nick_remembers ? 'Board the 11:52' : 'The train at platform one',
     use: pt => { if (G.flags.dream_escaped) { msg('The coaches are empty and the engine\'s cold. It was only ever a door.'); return; }
       if (G.flags.dream_stuck) { msg('The doors won\'t open. Inside, every seat is taken by someone you\'ve met in Meridian, sitting very straight, looking at you through the glass.'); return; }

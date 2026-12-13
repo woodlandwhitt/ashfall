@@ -23,7 +23,7 @@ var tram: Node3D
 var tram_t := 0.0
 var hands: Array = []             # clock hands [node, rate]
 var steam: CPUParticles3D
-var heron_door: StaticBody3D
+var heron_door: Node3D
 var stuck := false
 var wardens: Array = []
 var warden_t := 0.0
@@ -420,7 +420,7 @@ func _plaza() -> void:
 	k.box("stone", Vector3(4000 - 2.6, th * 0.5, b), Vector3(2.8, th, 0.6), 2)
 	k.box("stone", Vector3(4000 + 2.6, th * 0.5, b), Vector3(2.8, th, 0.6), 2)
 	k.box("stone", Vector3(4000, (th + 3.0) * 0.5, b), Vector3(2.4, th - 3.0, 0.6), 2)
-	k.box("plank_dk", Vector3(4000, 1.5, b - 0.2), Vector3(2.4, 3.0, 0.1), 0)
+	# (build 54) its door a real one (PassDoor, below): cracks open on the stair when the clocks have stopped
 	k.box("stone", Vector3(4000, TOWER_TOP - 0.3, 0), Vector3(12.0, 0.6, 12.0), 2)
 	for sx in [-1.0, 1.0]:
 		k.box("cream", Vector3(4000 + sx * 5.9, TOWER_TOP + 0.55, 0), Vector3(0.2, 1.1, 12.0), 2)
@@ -428,6 +428,12 @@ func _plaza() -> void:
 	k.box("stone", Vector3(4000, th + 0.4, 0), Vector3(9.0, 0.8, 9.0), 0)
 	k.cyl("green_paint", Vector3(4000, th + 0.8, 0), 4.6, 0.3, 6.0, 4, 0, Basis(Vector3.UP, PI * 0.25))
 	_commit(k, "Plaza")
+	var td := PassDoor.make(2.3, 2.9, "wood")
+	td.position = Vector3(4000, 0.2, b + 0.15)
+	add_child(td)
+	var tu := PassDoor.make(1.2, 2.1, "wood")
+	tu.position = Vector3(3998, TOWER_TOP, b + 0.32)
+	add_child(tu)
 	for i in 4:
 		var a := i * PI * 0.5
 		_clock(Vector3(4000 + sin(a) * (b + 0.35), 33.2, cos(a) * (b + 0.35)), 2.2, a)
@@ -533,24 +539,13 @@ func _market() -> void:
 		k.lamps.append([l, Color(1.0, 0.55, 0.35), 9.0])
 	_commit(k, "Market")
 	label(self, "THE BLUE HERON", Vector3(3978.0, 3.6, 73.7), 64, Color(0.4, 0.7, 1.0), PI)
-	# the door through from the barber's: shut until Sal hears the word
-	heron_door = StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(1.3, 2.4, 0.2)
-	cs.shape = bs
-	heron_door.add_child(cs)
-	var dmi := MeshInstance3D.new()
-	var db := BoxMesh.new()
-	db.size = bs.size
-	dmi.mesh = db
-	dmi.material_override = Frontier._mat("door_wood")
-	heron_door.add_child(dmi)
-	add_child(heron_door)
-	heron_door.position = Vector3(3972.0, 1.4, 60.0)
-	if Game.flags.get("heron_open", false):
-		heron_door.queue_free()
-		heron_door = null
+	# the door through from the barber's: bolted until Sal hears the word; then it cracks open into the Heron (a
+	# PassDoor, the same from either side)
+	var hdr := PassDoor.make(1.2, 2.5, "wood", false)
+	hdr.position = Vector3(3972.0, 0.25, 60.0)
+	hdr.rotation.y = PI
+	add_child(hdr)
+	heron_door = hdr
 
 func _shop(k: Frontier.Kit, sname: String, x0: float, x1: float, floors: int, mat: String, aw: String) -> void:
 	var zf := 46.0
@@ -599,7 +594,12 @@ func _shop(k: Frontier.Kit, sname: String, x0: float, x1: float, floors: int, ma
 	for sx in [x0 + 0.55, x1 - 0.55]:
 		for sy in [1.0, 1.7, 2.4]:
 			k.box("plank_dk", Vector3(sx, sy, zf + 7.0), Vector3(0.5, 0.05, 9.0), 0)
-	k.box("plank_dk", Vector3(cx, 1.6, zb - 0.45), Vector3(w - 1.0, 3.0, 0.5), 0)
+	if sname.begins_with("SAL"):
+		# (build 54) the back shelves stop either side of the door through to the Heron
+		k.box("plank_dk", Vector3((x0 + 0.5 + 3971.0) * 0.5, 1.6, zb - 0.45), Vector3(3971.0 - x0 - 0.5, 3.0, 0.5), 0)
+		k.box("plank_dk", Vector3((3973.0 + x1 - 0.5) * 0.5, 1.6, zb - 0.45), Vector3(x1 - 0.5 - 3973.0, 3.0, 0.5), 0)
+	else:
+		k.box("plank_dk", Vector3(cx, 1.6, zb - 0.45), Vector3(w - 1.0, 3.0, 0.5), 0)
 	k.lamps.append([Vector3(cx, 3.4, zf + 6.0), Color(1.0, 0.82, 0.55), 8.0])
 	# what each sells, on its shelves
 	var goods := {"PELL": ["paint_white", "red", "ochre", "blue"], "GOLD": ["brass", "glass", "steel"], "RHODES": ["black", "plank_dk", "brass"],
@@ -807,7 +807,8 @@ func _edge() -> void:
 # ---------------------------------------------------------------- the places the story needs
 const PTS := [["dr_train", 4006.0, -176.0, 0.1], ["dr_heron", 3972.0, 59.2, 0.2], ["dr_gin", 4040.0, 134.0, 0.25], ["dr_tower", 4000.0, 4.9, 0.2],
 	["dr_tower_foot", 4000.0, 6.4, 0.2], ["dr_tower_top", 4000.0, 5.2, TOWER_TOP], ["dr_tower_down", 3998.0, 5.1, TOWER_TOP], ["dr_addie", 4003.0, 5.0, TOWER_TOP],
-	["dr_seam", 4050.0, -71.0, EX_TOP + 0.65], ["dr_heron_in", 3972.0, 61.3, 0.2], ["dr_wake", 4000.0, -168.0, 0.1]]
+	["dr_seam", 4050.0, -71.0, EX_TOP + 0.65], ["dr_heron_in", 3972.0, 62.3, 0.2], ["dr_wake", 4000.0, -168.0, 0.1],
+	["dr_heron_out", 3972.0, 60.9, 0.2], ["dr_heron_back", 3972.0, 58.4, 0.2]]
 func _points() -> void:
 	var pts: Array = Game.W.get_or_add("points", [])
 	var have := {}
@@ -817,8 +818,8 @@ func _points() -> void:
 		if have.has(String(p2[0])):
 			continue
 		var pt := {"id": p2[0], "x": p2[1], "z": p2[2], "y": p2[3], "r": 1.8}
-		if String(p2[0]) in ["dr_tower_top", "dr_tower_foot", "dr_heron_in"]:
-			pt["yaw"] = PI if p2[0] != "dr_tower_top" else 0.0
+		if String(p2[0]) in ["dr_tower_top", "dr_tower_foot", "dr_heron_in", "dr_heron_back"]:
+			pt["yaw"] = 0.0 if p2[0] == "dr_heron_back" else PI
 			pt["r"] = 0.01
 		pts.append(pt)
 	# Addie, up on the gallery: the girl on the plaza is her too, but up here is where she waits for you at the end
@@ -883,9 +884,7 @@ func _process(d: float) -> void:
 		var r4 := get_node_or_null("Board/Row4") as Label3D
 		if r4:
 			r4.text = "11:52   NOWHERE              " + ("ON TIME" if Game.flags.get("nick_remembers", false) and not stuck else ("STOPPED" if stuck else "------"))
-	if heron_door and Game.flags.get("heron_open", false):
-		heron_door.queue_free()
-		heron_door = null
+
 	for f in frags:
 		(f as Node3D).rotation.y = tt * 0.004
 	if stuck:

@@ -9,7 +9,7 @@ const ROOMS := [Vector3(0, 3.4, 0), Vector3(-10, 3.4, 0), Vector3(19, 4.0, 0), V
 	Vector3(29, 3.4, -13), Vector3(47, 6.0, 0), Vector3(47, 3.4, 11.5)]
 var red: Array = []
 var white: Array = []
-var brain: MeshInstance3D
+var brain: Node3D
 var brain_m: StandardMaterial3D
 var tank_l: OmniLight3D
 var beat: MeshInstance3D
@@ -19,6 +19,10 @@ var tt := 0.0
 var powered := false
 
 func _ready() -> void:
+	# (build 54) the stair door up to the surface, at the top of the lobby stair: it cracks open when you go
+	var sd := PassDoor.make(1.5, 2.15, "green")
+	sd.position = Vector3(-3.6, 1.75, -4.78)
+	add_child(sd)
 	for r in ROOMS:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.12, 0.08)
@@ -51,35 +55,39 @@ func _ready() -> void:
 	tank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(tank)
 	tank.position = Vector3(47, 3.45, 0)
-	brain = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 0.8
-	sm.radial_segments = 24
-	sm.rings = 14
-	brain.mesh = sm
-	brain.scale = Vector3(1.0, 0.85, 1.25)
+	# (build 54) her brain: a real cortex surface (props/brain.glb, from github.com/lorifranke/shader, MIT; the right
+	# hemisphere scanned, the left its mirror), every fold of it, hung in the fluid by its stem and the wires
+	brain = Node3D.new()
+	var bscene := load("res://props/brain.glb") as PackedScene
+	var bm := bscene.instantiate() as Node3D
+	brain.add_child(bm)
+	bm.scale = Vector3.ONE * 1.7
+	bm.position = Vector3(0, -0.61, 0)
 	brain_m = StandardMaterial3D.new()
-	brain_m.albedo_color = Color(0.85, 0.62, 0.6)
-	brain_m.roughness = 0.55
+	brain_m.albedo_color = Color(0.8, 0.56, 0.54)
+	brain_m.roughness = 0.5
+	brain_m.rim_enabled = true
+	brain_m.rim = 0.25
+	brain_m.rim_tint = 0.6
 	brain_m.emission_enabled = true
 	brain_m.emission = Color(0.9, 0.5, 0.55)
 	brain_m.emission_energy_multiplier = 0.3
-	brain.material_override = brain_m
+	for g in bm.find_children("*", "MeshInstance3D", true, false):
+		(g as MeshInstance3D).material_override = brain_m
 	add_child(brain)
 	brain.position = Vector3(47, 3.4, 0)
-	# the fissure down the middle and a few folds, darker
-	for i in 7:
-		var f := MeshInstance3D.new()
-		var tb := TorusMesh.new()
-		tb.inner_radius = 0.36 - i * 0.02
-		tb.outer_radius = 0.4 - i * 0.02
-		f.mesh = tb
-		var fm := StandardMaterial3D.new()
-		fm.albedo_color = Color(0.55, 0.32, 0.32)
-		f.material_override = fm
-		f.rotation = Vector3(0.4 * i, 0.9 * i, 0.3 * i)
-		brain.add_child(f)
+	brain.rotation.y = 0.6
+	# the stem, and the bundle of cable it hangs from, down to the tank's floor
+	var stem := MeshInstance3D.new()
+	var scm := CylinderMesh.new()
+	scm.top_radius = 0.12
+	scm.bottom_radius = 0.08
+	scm.height = 0.7
+	stem.mesh = scm
+	stem.material_override = brain_m
+	brain.add_child(stem)
+	stem.position = Vector3(0, -0.72, 0.18)
+	stem.rotation.x = 0.35
 	for i in 6:
 		var wire := MeshInstance3D.new()
 		var wc := CylinderMesh.new()
@@ -92,7 +100,7 @@ func _ready() -> void:
 		wire.material_override = wm
 		add_child(wire)
 		var a := i * TAU / 6.0
-		wire.position = Vector3(47 + cos(a) * 0.12, 4.9 + 0.0, sin(a) * 0.12)
+		wire.position = Vector3(47 + cos(a) * 0.12, 5.25, sin(a) * 0.12)
 		wire.rotation = Vector3(cos(a) * 0.08, 0, sin(a) * 0.08)
 	tank_l = OmniLight3D.new()
 	tank_l.light_color = Color(0.4, 1.0, 0.75)
@@ -139,7 +147,7 @@ func _process(d: float) -> void:
 	# the brain: dreaming, unless she's been let go
 	var gone := String(Game.flags.get("hl_end", "")) == "rest"
 	var dreaming := 0.5 + 0.5 * sin(tt * (1.8 if Game.flags.get("dream_stuck", false) and not Game.flags.get("dream_escaped", false) else 0.7))
-	brain_m.emission_energy_multiplier = 0.0 if gone else 0.15 + dreaming * 0.9
+	brain_m.emission_energy_multiplier = 0.0 if gone else 0.06 + dreaming * 0.45
 	tank_l.light_energy = 0.25 if gone else 0.6 + dreaming * 1.2
 	brain.position.y = 3.4 + 0.04 * sin(tt * 0.5)
 	# a heartbeat, every one point one seconds, as long as Arden's still under

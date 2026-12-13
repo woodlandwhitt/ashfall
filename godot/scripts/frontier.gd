@@ -714,14 +714,14 @@ static func prepare() -> void:
 				Game.W.get_or_add("benches", []).append({"x": float(d.x), "z": float(d.z), "y": float(d.y) if d.has("y") else Game.height(d.x, d.z)})
 			"halcyon":
 				var hg := _ground(d)
-				for pt in [["hl_down", float(d.x) + 10.5, float(d.z) - 1.2, hg + 0.1, 1.6], ["hl_out_at", float(d.x) + 10.5, float(d.z) + 2.4, hg + 0.1, 0.01]]:
+				for pt in [["hl_down", float(d.x) + 10.5, float(d.z) + 0.3, hg + 0.1, 1.5], ["hl_out_at", float(d.x) + 10.5, float(d.z) + 1.9, hg + 0.1, 0.01]]:
 					Game.W.get_or_add("points", []).append({"id": pt[0], "x": pt[1], "z": pt[2], "y": pt[3], "r": pt[4], "yaw": PI})
 			"halcyon_in":
 				var hy2 := float(d.y)
-				for pt in [["hl_in_at", -2.0, -2.6, 0.0, PI], ["hl_up", -3.6, -3.4, 1.5, 0.0], ["hl_power", -8.6, 3.2, 1.5, 0.0], ["hl_brain", 44.6, 0.0, 2.0, 0.0],
+				for pt in [["hl_in_at", -3.6, -3.7, 0.0, PI, 1.5], ["hl_up", -3.6, -4.45, 1.3, 0.0, 1.75], ["hl_power", -8.6, 3.2, 1.5, 0.0], ["hl_brain", 44.6, 0.0, 2.0, 0.0],
 						["hl_arden", 18.5, 3.4, 1.4, 0.0], ["hl_pod13", 47.0, 10.4, 1.6, 0.0], ["hl_pod13_at", 47.0, 9.0, 0.01, 0.0], ["hl_board", 29.0, -16.8, 1.5, 0.0],
 						["hl_end", 47.0, 2.6, 1.6, 0.0]]:
-					Game.W.get_or_add("points", []).append({"id": pt[0], "x": float(d.x) + float(pt[1]), "z": float(d.z) + float(pt[2]), "y": hy2 + 0.1, "r": float(pt[3]) if float(pt[3]) > 0.0 else 0.01, "yaw": float(pt[4])})
+					Game.W.get_or_add("points", []).append({"id": pt[0], "x": float(d.x) + float(pt[1]), "z": float(d.z) + float(pt[2]), "y": hy2 + 0.1 + (float(pt[5]) if pt.size() > 5 else 0.0), "r": float(pt[3]) if float(pt[3]) > 0.0 else 0.01, "yaw": float(pt[4])})
 			"cotter":
 				var cb := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
 				for pt in [["hm_journal", COTTER_DESK + Vector3(0, 0, 0.5)], ["hm_cellar", COTTER_HATCH + Vector3(0, 0, -0.9)]]:
@@ -1183,6 +1183,11 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		var hl: Node3D = load("res://scripts/halcyon.gd").new()
 		hl.name = "Halcyon"
 		n.add_child(hl)
+	if k == "halcyon":
+		# the stairhead's door: shut, and cracks open when you go down
+		var hd := PassDoor.make(2.3, 2.4, "steel")
+		hd.position = Vector3(10.5, 0.02, -2.0 + 1.6)
+		n.add_child(hd)
 	if k == "seventh":
 		var sv := Seventh.new()
 		sv.name = "Seventh"
@@ -6206,9 +6211,10 @@ static func _halcyon(kit: Kit) -> void:
 	kit.box("dark", Vector3(kx, 0.03, kz - 0.3), Vector3(2.4, 0.02, 2.0), 0)
 	for i in 5:
 		kit.box("concrete_dk", Vector3(kx, -0.15 - i * 0.22, kz - 1.2 + i * 0.3), Vector3(2.4, 0.2, 0.3), 0)
-	for sx in [-1.0, 1.0]:
-		kit.box("door_steel", Vector3(kx + sx * 1.3, 1.2, kz + 1.85), Vector3(0.06, 2.3, 1.1), 0, Basis(Vector3.UP, sx * 0.9))
-	kit.box("metal_dk", Vector3(kx, 2.5, kz + 1.62), Vector3(2.6, 0.5, 0.06), 0)
+	# (build 54) its door shut now (a PassDoor, set in its front by the site: it cracks open when you go down)
+	kit.box("metal_dk", Vector3(kx - 1.33, 1.25, kz + 1.6), Vector3(0.36, 2.5, 0.2), 2)
+	kit.box("metal_dk", Vector3(kx + 1.33, 1.25, kz + 1.6), Vector3(0.36, 2.5, 0.2), 2)
+	kit.box("metal_dk", Vector3(kx, 2.6, kz + 1.6), Vector3(3.0, 0.4, 0.2), 2)
 	kit.lamps.append([Vector3(kx, 2.6, kz + 2.2), Color(0.6, 1.0, 0.85), 5.0])
 	# the fence round the grounds, down in places
 	for i in 18:
@@ -6226,9 +6232,13 @@ static func _halcyon_in(kit: Kit) -> void:
 	_room(kit, Vector3(0, 0, 0), 12.0, 10.0, 4.0, "lab_white", [["e", 0.0, 3.0], ["w", 0.0, 2.4]], "lab_tile")
 	_room(kit, Vector3(-10, 0, 0), 8.0, 8.0, 4.0, "concrete", [["e", 0.0, 2.4]])
 	# the stair down from the surface, ending in the lobby's north-west corner
-	for i in 9:
-		kit.box("concrete_dk", Vector3(-3.6, 0.1 + i * 0.3, -1.6 - i * 0.36), Vector3(2.0, 0.2 + i * 0.6, 0.36) - Vector3(0, i * 0.6, 0), 2)
-	kit.box("dark", Vector3(-3.6, 3.3, -4.83), Vector3(2.0, 1.4, 0.05), 0)
+	# (build 54) seven steps up to a landing and the stair door in the north wall (its PassDoor is Halcyon's)
+	for i in 7:
+		var top := 0.25 * (i + 1)
+		kit.box("concrete_dk", Vector3(-3.6, top * 0.5, -2.1 - i * 0.34), Vector3(2.0, top, 0.34), 2)
+		kit.box("ochre", Vector3(-3.6, top + 0.005, -1.95 - i * 0.34), Vector3(2.0, 0.01, 0.04), 0)
+	kit.box("concrete_dk", Vector3(-3.6, 0.875, -4.62), Vector3(2.0, 1.75, 0.76), 2)
+	kit.box("metal_dk", Vector3(-4.65, 1.75, -3.3), Vector3(0.05, 1.0, 3.2), 0, Basis(Vector3.RIGHT, -0.5))
 	# the reception: a curved desk, the Institute's mark on the wall behind, chairs, a dead plant
 	kit.box("lab_white", Vector3(2.5, 0.55, 2.2), Vector3(4.0, 1.1, 0.8), 2)
 	kit.box("navy", Vector3(2.5, 1.13, 2.2), Vector3(4.1, 0.06, 0.9), 0)

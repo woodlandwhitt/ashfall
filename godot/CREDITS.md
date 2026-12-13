@@ -17,6 +17,9 @@ All third-party assets are free and need no sign-up.
 - **Furniture and clutter (props/*.glb):** photoscanned models from Poly Haven (CC0), via
   github.com/RazorEdge-wyh/unity-nature-pbr-asset-library, converted and reduced for mobile. The wasteland kit
   (props/wasteland_kit.glb: barrels, crates, pallets, tyres, rubbish) is Quaternius and Kenney (CC0), via the WebView build.
+- **The brain in Halcyon's tank** (props/brain.glb): the right-hemisphere cortex surface from
+  github.com/lorifranke/shader (MIT licence, Loraine Franke 2022), mirrored for the left and reduced. See
+  props/brain_LICENSE.txt.
 - **The Silver Spur:** card, chip, dice and shuffle sounds (sfx/k_card*, k_chip*, k_dice, k_shuffle) are Kenney's
   Casino Audio (CC0); the lounge music (sfx/x_lounge*) is Kenney Music Loops (CC0); the room's murmur (sfx/o_crowd)
   is from the Oculus Audio Pack. All via the WebView build; see assets/CREDITS.txt.

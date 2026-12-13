@@ -86,6 +86,9 @@ func _process(d: float) -> void:
 						continue
 					var y: float = float(o.y) if o.has("y") else Game.height(float(o.x), float(o.z))
 					var at := Vector3(float(o.x), y, float(o.z))
+					# (build 54) a door is its own sign: no glint or ring in front of one
+					if PassDoor.nearest(at, 2.4) != null:
+						continue
 					var dist := at.distance_to(pp)
 					if dist < RANGE:
 						found.append([dist, o, at])

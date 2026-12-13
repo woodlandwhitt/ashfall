@@ -15,7 +15,7 @@ var con_in: LineEdit
 var hist: Array = []
 var perf_l: Label
 
-const PAGES := ["CHEATS", "PLAYER", "PEOPLE", "WORLD", "SPAWN", "QUESTS", "AREAS", "VOICES", "RENDER", "CONSOLE"]
+const PAGES := ["CHEATS", "PLAYER", "PEOPLE", "WORLD", "HALCYON", "SPAWN", "QUESTS", "AREAS", "VOICES", "RENDER", "CONSOLE"]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -95,6 +95,7 @@ func show_page(p: String) -> void:
 		"PLAYER": _player()
 		"PEOPLE": _people()
 		"WORLD": _world()
+		"HALCYON": _halcyon_rows()
 		"SPAWN": _spawn()
 		"QUESTS": _quests()
 		"AREAS": _areas()
@@ -1085,3 +1086,203 @@ func _tp(x: float, z: float) -> void:
 	Game.player.global_position = Vector3(x, maxf(Game.height(x, z), Frontier.floor_at(x, z)) + 0.5, z)
 	Game.player.velocity = Vector3.ZERO
 	Game.main.chunks.load_now(Game.player.global_position)
+
+# ---------------------------------------------------------------- build 54: Halcyon and Meridian, 1923
+# the place a point of the story stands (Halcyon's are under the hills, the dream's are in its own map)
+func _to_point(pid: String) -> bool:
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) == pid:
+			var y: float = float(p.y) if p.has("y") else Game.height(float(p.x), float(p.z))
+			Game.player.global_position = Vector3(float(p.x), y + 0.15, float(p.z))
+			Game.player.velocity = Vector3.ZERO
+			if p.has("yaw"):
+				Game.player.yaw = float(p.yaw)
+			Game.main.chunks.load_now(Game.player.global_position)
+			return true
+	Game.msg("No point " + pid + " here (are you in the right place? the dream's are only in the dream).")
+	return false
+
+# step by step: each sets what the story would have set by then (so the next step's dialogue and markers are right)
+const HL_STEPS := {
+	"found": ["hl_found"], "in": ["hl_found", "hl_in"], "power": ["hl_found", "hl_in", "hl_power"],
+	"met": ["hl_found", "hl_in", "hl_power", "hl_met"], "arden": ["hl_found", "hl_in", "hl_power", "hl_met", "hl_arden"],
+	"ready": ["hl_found", "hl_in", "hl_power", "hl_met", "hl_arden", "hl_ready"]}
+func _hl_flags(step: String) -> void:
+	if not Game.quests.has("long_night"):
+		Game.start("long_night")
+	for f in HL_STEPS[step]:
+		Game.flags[f] = 1
+	if step == "arden" or step == "ready":
+		if not Game.has("hl_keycard"):
+			Game.give("hl_keycard", 1)
+	Game.check_quests()
+
+func _halcyon_rows() -> void:
+	var where := "in the dream" if Game.area == "dream" else ("in the lab" if Game.player and Frontier.halcyon_inside(Game.player.global_position) else "elsewhere")
+	var g := _row("Halcyon: the lab", "You're %s. Long Night stage %d. Each button sets the story up to that point, then takes you there" % [where, Game.stage("long_night") if Game.quests.has("long_night") else -1])
+	var world_only := func() -> bool:
+		if Game.area != "world":
+			Game.msg("Wake up first (the dream has its own buttons).")
+			return false
+		return true
+	_btn(g, "THE COURIER'S VOX", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			run("tp -318 -724"))
+	_btn(g, "TO THE STAIRHEAD", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("found")
+			_to_point("hl_down"))
+	_btn(g, "INTO THE LOBBY", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("in")
+			_to_point("hl_in_at"))
+	_btn(g, "TO THE GENERATOR", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("in")
+			_to_point("hl_power"))
+	_btn(g, "POWER ON", func():
+		if world_only.call():
+			_hl_flags("power")
+			Game.msg("Halcyon: the generator's running."))
+	_btn(g, "TO THE BRAIN", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("power")
+			_to_point("hl_brain"))
+	_btn(g, "TO ARDEN'S POD", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("met")
+			_to_point("hl_arden"))
+	_btn(g, "TO THE LAB BENCHES", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("power")
+			_to_point("hl_board"))
+	_btn(g, "POD 13, READY", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("ready")
+			_to_point("hl_pod13"))
+	_btn(g, "INTO THE DREAM", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("ready")
+			Game.main.enter_dream())
+	_btn(g, "SPAWN THE SLEEPWALKERS", func():
+		if world_only.call():
+			_hl_flags("in")
+			Game.msg("The sleepwalkers walk once The Long Night has started: they're in the lab now."))
+	g = _row("Meridian, 1923", "Dream flags: Nick heard %s, Heron open %s, Nick remembers %s, clocks stopped %s, out %s" % [str(Game.flags.get("nick_heard", "-")), str(Game.flags.get("heron_open", "-")), str(Game.flags.get("nick_remembers", "-")), str(Game.flags.get("dream_stuck", "-")), str(Game.flags.get("dream_escaped", "-"))])
+	var dream_only := func() -> bool:
+		if Game.area != "dream":
+			Game.msg("Go into the dream first (INTO THE DREAM).")
+			return false
+		return true
+	_btn(g, "THE STATION", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			run("tp 4000 -164"))
+	_btn(g, "THE PLAZA", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			run("tp 3990 -20"))
+	_btn(g, "SAL'S (THE WORD)", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			Game.flags["nick_heard"] = 1
+			Game.flags["heron_word"] = 1
+			Game.check_quests()
+			run("tp 3972 50"))
+	_btn(g, "INTO THE HERON", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			Game.flags["nick_heard"] = 1
+			Game.flags["heron_open"] = 1
+			Game.check_quests()
+			_to_point("dr_heron_in"))
+	_btn(g, "NICK'S THREE THINGS", func():
+		if dream_only.call():
+			Game.flags["nick_heard"] = 1
+			Game.flags["heron_open"] = 1
+			Game.flags["nick_met"] = 1
+			Game.flags["register_seen"] = 1
+			for it in ["lisbet_photo", "waltz_record"]:
+				if not Game.has(it):
+					Game.give(it, 1)
+			Game.check_quests()
+			Game.msg("The photograph, the record, and the register: take them to Nick."))
+	_btn(g, "NICK REMEMBERS", func():
+		if dream_only.call():
+			for f in ["nick_heard", "heron_open", "nick_met", "register_seen", "nick_remembers"]:
+				Game.flags[f] = 1
+			Game.check_quests()
+			Game.msg("Nick remembers. The 11:52 is on time."))
+	_btn(g, "TO THE TRAIN", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			_to_point("dr_train"))
+	_btn(g, "STOP THE CLOCKS", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			for f in ["nick_heard", "heron_open", "nick_met", "register_seen", "nick_remembers"]:
+				Game.flags[f] = 1
+			Game.G.dreamStuck())
+	_btn(g, "THE MUSIC BOX", func():
+		if dream_only.call():
+			if not Game.has("music_box"):
+				Game.give("music_box", 1)
+			Game.msg("Otto's music box is in your pack."))
+	_btn(g, "UP THE TOWER", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			if not Game.flags.get("dream_stuck", false):
+				Game.G.dreamStuck()
+			_to_point("dr_tower_top"))
+	_btn(g, "UP THE EXCHANGE", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			_to_point("dr_seam"))
+	_btn(g, "WAKE (ADDIE)", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			Game.flags["addie_let_go"] = 1
+			Game.flags["addie_box"] = "top"
+			Game.main.wake_up("addie"))
+	_btn(g, "WAKE (THE SEAM)", func():
+		Game.main.hud.toggle_dev()
+		if dream_only.call():
+			Game.main.wake_up("seam"))
+	g = _row("Halcyon: after", "Adelaide: %s. Arden talked %s" % [str(Game.flags.get("hl_end", "undecided")), str(Game.flags.get("arden_talked", "-"))])
+	_btn(g, "TO ARDEN, AWAKE", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("ready")
+			Game.flags["dream_seen"] = 1
+			if not Game.flags.get("dream_escaped", false):
+				Game.flags["dream_escaped"] = "addie"
+			Game.flags["arden_awake"] = 1
+			Game.check_quests()
+			_to_point("hl_arden"))
+	_btn(g, "TO ADELAIDE'S DECISION", func():
+		Game.main.hud.toggle_dev()
+		if world_only.call():
+			_hl_flags("ready")
+			Game.flags["dream_seen"] = 1
+			if not Game.flags.get("dream_escaped", false):
+				Game.flags["dream_escaped"] = "addie"
+			Game.check_quests()
+			_to_point("hl_end"))
+	_btn(g, "RESET HALCYON", func():
+		for f in ["hl_found", "hl_in", "hl_power", "hl_met", "hl_arden", "hl_ready", "hl_end", "dream_seen", "dream_in", "dream_stuck",
+				"dream_escaped", "arden_awake", "arden_talked", "nick_heard", "heron_word", "heron_open", "nick_met", "nick_photo",
+				"register_seen", "nick_remembers", "addie_box", "addie_let_go", "seam_seen", "addie_name"]:
+			Game.flags.erase(f)
+		for q in ["long_night", "piano_man", "extra_extra", "heron_gin", "ironworker", "music_box_q"]:
+			Game.quests.erase(q)
+		Game.msg("Halcyon and the dream reset.")
+		_refresh())
