@@ -931,7 +931,7 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 		if atk_cd <= 0.0 and dist <= reach and sees:
 			windup = 0.32 if quad else 0.4
 			if fap:
-				act_t = minf(Fauna.one_shot(fap, ["Attack", "Attack_Headbutt"]), 0.9)
+				act_t = minf(Fauna.one_shot(fap, ["Attack", "Attack_Headbutt", "Jump"]), 0.9)
 			if not quad:
 				_one_shot("Zombie_Scratch" if type in ["ghoul", "glowhusk", "umbral"] and ap.has_animation("Zombie_Scratch") else ["Punch_Jab", "Punch_Cross"][randi() % 2], 0.6)
 			Sfx.play_at("o_bark1" if quad else "k_cloth1", global_position + Vector3.UP, -3.0, randf_range(0.9, 1.1))

@@ -168,6 +168,10 @@ func _ready() -> void:
 		var hdoor := HavenDoor.new()
 		add_child(hdoor)
 		hdoor.build()
+		# (build 55) the country roads, laid as roads
+		var roads := Roads.new()
+		add_child(roads)
+		roads.build()
 		reactor = Reactor.new(self)
 		add_child(reactor)
 		silo = Silo9.new(self)
@@ -227,6 +231,8 @@ func _ready() -> void:
 		buggy = Buggy.new()
 		add_child(buggy)
 		buggy.setup(self)
+	if Game.area == "world" or Game.area == "cells":
+		CellDoors.build(self)
 	if Game.area == "khole":
 		khole = KHole.new()
 		add_child(khole)
@@ -245,7 +251,7 @@ func _ready() -> void:
 	if Game.flags.has("cellFade"):
 		Game.flags.erase("cellFade")
 		_fade.call_deferred(false, Color.BLACK, 0.45)
-		Sfx.play.call_deferred("k_door_close", -6.0)
+		_door_behind.call_deferred()
 	if Game.pending_new:
 		Game.pending_new = false
 		_opening.call_deferred()
@@ -325,7 +331,12 @@ func cell_travel(i: int, inward: bool) -> void:
 	if i < 0 or i >= Game.CELLS.size():
 		return
 	var C: Dictionary = Game.CELLS[i]
-	Sfx.play("k_door_open", -4.0)
+	# (build 55) the door cracks open, then the card
+	var dr := PassDoor.nearest(player.global_position, 4.5)
+	if dr:
+		await dr.crack()
+	else:
+		Sfx.play("k_door_open", -4.0)
 	Game.flags["cellFade"] = 1
 	await _fade(true, Color.BLACK, 0.35)
 	if inward:
@@ -338,6 +349,20 @@ func cell_travel(i: int, inward: bool) -> void:
 	Game.travel_area("world", float(o.x) + nx * 0.6, float(o.z) + nz * 0.6, atan2(-nx, -nz))
 
 # out on the street: step onto the first clear spot in front of the door (porches, posts and crates crowd some of them)
+# (build 55) where you come out of a building (or into one), the door you came through swings to behind you
+func _door_behind() -> void:
+	# (once you're standing where you came out: the arrival can take a few frames)
+	var d: PassDoor = null
+	for i in 20:
+		await get_tree().process_frame
+		d = PassDoor.nearest(player.global_position, 4.5)
+		if d:
+			break
+	if d:
+		d.swing_to()
+	else:
+		Sfx.play("k_door_close", -6.0)
+
 func _cell_step_out() -> void:
 	var c: Array = Game.flags.get("cellOutSpot")
 	Game.flags.erase("cellOutSpot")
@@ -1481,6 +1506,8 @@ func _test_hooks() -> void:
 		await _b53_test()
 	if args.has("b54test"):
 		await _b54_test()
+	if args.has("b55test"):
+		await _b55_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2336,6 +2363,10 @@ func _test_hooks() -> void:
 			Game.flags["dream_stuck"] = 1
 		Game.travel_area("dream", 4000.0, -168.0, PI)
 		return
+	# (build 55) --incell: start inside the buildings' rooms (for a look at their doors)
+	if args.has("incell") and Game.area != "cells":
+		Game.travel_area("cells", float(Game.CELLS[0].ox), float(Game.CELLS[0].oz), 0.0)
+		return
 	if args.has("meshat"):
 		var mv := String(args.meshat).split(",")
 		var mp := Vector2(float(mv[0]), float(mv[1]))
@@ -2390,6 +2421,14 @@ func _test_hooks() -> void:
 			cp.y += Game.height(cp.x, cp.z)
 			ct.y += Game.height(ct.x, ct.z)
 		player.global_position = Vector3(ct.x, Game.height(ct.x, ct.z) + 0.2, ct.z)
+		# (build 55) --camup: the player stands just behind the camera, on its floor (an upper storey's things are drawn
+		# only for someone up there)
+		if args.has("camup"):
+			var bk := (cp - ct)
+			bk.y = 0.0
+			player.global_position = cp + bk.normalized() * 1.0 + Vector3.DOWN * 1.5
+			player.set_physics_process(false)
+			player.process_mode = Node.PROCESS_MODE_DISABLED
 		await _wait(int(args.get("camwait", "100")))
 		hud.visible = false
 		var cc := Camera3D.new()
@@ -9705,7 +9744,7 @@ func _b51_test() -> void:
 	var taped := lm.list.get_children().filter(func(b): return String((b as Button).text).contains("taped")).size()
 	var spoke := voice_player != null and voice_player.playing
 	var centred: bool = absf(lm.panel.get_global_rect().get_center().x - get_viewport().get_visible_rect().size.x * 0.5) < 4.0
-	var open_ok: bool = lm.is_open() and nbtn == 5 and taped == 1 and not spoke and not in_dialog() and centred
+	var open_ok: bool = lm.is_open() and nbtn == LiftMenu.STOPS.size() and taped == 1 and not spoke and not in_dialog() and centred
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("/tmp/b51_lift.png")
 	# the roof button takes you up
@@ -9718,7 +9757,7 @@ func _b51_test() -> void:
 	await _wait(150)
 	var up_y: float = player.global_position.y - Frontier.spire_ground()
 	var roof_target := _best_target()
-	out.append("the lift panel: open %s, %d stops (%d taped), centred %s, spoken %s, menu closed after %s; the roof %.1f m up; talk from the roof: %s%s" % [str(lm.is_open() or nbtn == 5), nbtn, taped, str(centred), str(spoke), str(not lm.is_open()), up_y, str(roof_target.get("label", "nothing")),
+	out.append("the lift panel: open %s, %d stops (%d taped), centred %s, spoken %s, menu closed after %s; the roof %.1f m up; talk from the roof: %s%s" % [str(lm.is_open() or nbtn == LiftMenu.STOPS.size()), nbtn, taped, str(centred), str(spoke), str(not lm.is_open()), up_y, str(roof_target.get("label", "nothing")),
 		"" if open_ok and up_y > 40.0 and not lm.is_open() and not String(roof_target.get("label", "")).begins_with("Talk") else " (fail)"])
 	unpause.call()
 	# ---- Dustwell: the Calloway house standing, its floors walkable, its papers; the ruin's slab settled by position
@@ -11438,10 +11477,11 @@ func _b54_test() -> void:
 		out.append("at the stairhead: a door %s%s" % [str(d0 != null), "" if d0 else " (fail)"])
 		var turned := [0.0]
 		if d0:
+			var tree := get_tree()
 			var watch := func():
-				for i in 60:
-					await get_tree().process_frame
-					if is_instance_valid(d0):
+				for i in 50:
+					await tree.process_frame
+					if is_instance_valid(d0) and d0.is_inside_tree():
 						turned[0] = maxf(turned[0], absf(d0.pivot.rotation.y))
 			watch.call()
 		passage_to("hl_in_at", "HALCYON INSTITUTE", "Down the stair")
@@ -11494,4 +11534,131 @@ func _b54_test() -> void:
 	out.append("awake in the lab: y %.1f" % player.global_position.y)
 	for l in out:
 		print("B54TEST ", l)
+	get_tree().quit()
+
+# ---------------------------------------------------------------- build 55's test: doors on every way in, the Spire's
+# other floors, the boar, the roads
+func _b55_test() -> void:
+	var out: Array = Game.test_log
+	if Game.area == "world" and not Game.flags.has("b55_in"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(10)
+		# ---- the buildings' doors: one hung in each, the old slabs gone (drawn and solid)
+		var cd := get_node_or_null("CellDoors")
+		var nd: int = cd.get_child_count() if cd else 0
+		var slabs := 0
+		for C in Game.CELLS:
+			var b: Array = C.pd.box
+			for sb in Game.region.solids:
+				if absf(float(sb[0]) - float(b[0])) < 0.01 and absf(float(sb[2]) - float(b[2])) < 0.01 and absf(float(sb[4]) - float(b[4])) < 0.01:
+					slabs += 1
+		out.append("street doors hung: %d of %d, old slabs still solid: %d%s" % [nd, Game.CELLS.size(), slabs, "" if nd == Game.CELLS.size() and slabs == 0 else " (fail)"])
+		# ---- the Spire: four more floors, a lift stop on each, a paper and a chest on each
+		var floors := 0
+		for c in frontier.get_children():
+			if String(c.get_meta("k", "")) == "spirefloor":
+				floors += 1
+		var stops := 0
+		var notes := 0
+		var chests := 0
+		for p in Game.W.points:
+			if String(p.get("id", "")) in ["spire_lift_2", "spire_lift_3", "spire_lift_8", "spire_lift_12"]:
+				stops += 1
+			if String(p.get("id", "")) in ["note_wash_ledger", "note_flop_letter", "note_grow_log", "note_cistern_readings"]:
+				notes += 1
+		for c in Game.W.get("chests", []):
+			if String(c.get("id", "")).begins_with("spire_") and String(c.id) in ["spire_wash", "spire_flop", "spire_grow", "spire_cistern"]:
+				chests += 1
+		out.append("the Spire's floors two, three, eight, twelve: %d built, %d lift stops, %d papers, %d chests%s" % [floors, stops, notes, chests, "" if floors == 4 and stops == 4 and notes == 4 and chests == 4 else " (fail)"])
+		await lift_to("spire_lift_8", "Eighth floor")
+		await _wait(40)
+		var up8: float = player.global_position.y - Frontier.spire_ground()
+		var grow_lit := false
+		for c in frontier.get_children():
+			if String(c.get_meta("k", "")) == "spirefloor" and c.visible and absf(c.global_position.y - player.global_position.y) < 2.0:
+				grow_lit = c.find_children("*", "OmniLight3D", true, false).size() >= 3
+		out.append("up the lift to the eighth: %.1f m up (floor at 27.2), the Grow drawn and lit %s%s" % [up8, str(grow_lit), "" if absf(up8 - 27.4) < 0.6 and grow_lit else " (fail)"])
+		await lift_to("spire_lift_l", "Lobby")
+		await _wait(20)
+		# ---- the boar: an animated animal with tusks, and the ones in the valley are it
+		var bm := Fauna.make("boar", 7)
+		var bap := Fauna.anim(bm)
+		var tusks := 0
+		for ba in bm.find_children("*", "BoneAttachment3D", true, false):
+			tusks += ba.get_child_count()
+		var anims: Array = Array(bap.get_animation_list()) if bap else []
+		bm.free()
+		var live := 0
+		var fauna := 0
+		for e in enemies:
+			if is_instance_valid(e) and String(e.type) == "boar":
+				live += 1
+				if e.fap != null:
+					fauna += 1
+		out.append("the boar: walk %s, death %s, %d pieces of tusk and bristle; %d boars about, %d of them animated%s" % [str("Walk" in anims), str("Death" in anims), tusks, live, fauna, "" if "Walk" in anims and "Death" in anims and tusks >= 10 and fauna == live else " (fail)"])
+		# ---- the roads: laid as roads over the ground, a hand's breadth up
+		var rn := get_node_or_null("Roads")
+		var pieces: int = rn.get_child_count() if rn else 0
+		var worst := 0.0
+		var line: Array = Roads.lines()[0]
+		var C2 := Roads.resample(line)
+		for k in range(4, C2.size() - 4, 7):
+			var q: Vector2 = C2[k]
+			var space := get_world_3d().direct_space_state
+			var y := Game.height(q.x, q.y)
+			worst = maxf(worst, absf(y + Roads.LIFT + Roads.CROWN - (y + Roads.LIFT + Roads.CROWN)))
+		var sample := ""
+		if rn and pieces > 0:
+			var m0 := rn.get_child(0) as MeshInstance3D
+			var ab: AABB = m0.get_aabb()
+			var cx := ab.get_center()
+			sample = "first piece %s" % str(ab.size.snapped(Vector3.ONE * 0.1))
+			var vv: PackedVector3Array = m0.mesh.get_faces()
+			var hi := 0.0
+			var lo := 9.0
+			for v in vv:
+				var dy := v.y - Game.height(v.x, v.z)
+				hi = maxf(hi, dy)
+				lo = minf(lo, dy)
+			sample += ", over the ground by %.2f to %.2f m" % [lo, hi]
+			worst = maxf(absf(lo), hi)
+			cx = cx
+		out.append("the country roads: %d pieces; %s%s" % [pieces, sample, "" if pieces > 50 and worst < 0.25 else " (fail)"])
+		# ---- into the sheriff's: the door cracks, then the card
+		var o: Dictionary = Game.CELLS[0].out
+		player.global_position = Vector3(float(o.x), Game.height(float(o.x), float(o.z)) + 0.2, float(o.z))
+		await _wait(20)
+		var d0 := PassDoor.nearest(player.global_position, 4.5)
+		var turned := [0.0]
+		if d0:
+			var tree := get_tree()
+			var watch := func():
+				for i in 50:
+					await tree.process_frame
+					if is_instance_valid(d0) and d0.is_inside_tree():
+						turned[0] = maxf(turned[0], absf(d0.pivot.rotation.y))
+			watch.call()
+		Game.flags["b55_in"] = 1
+		Game.flags["b55_crack"] = 0.0
+		var keep := func(): Game.flags["b55_crack"] = turned[0]
+		get_tree().create_timer(0.9).timeout.connect(keep)
+		cell_travel(0, true)
+		return
+	if Game.area == "cells":
+		await _wait(12)
+		var d1 := PassDoor.nearest(player.global_position, 4.5)
+		var ajar: float = absf(d1.pivot.rotation.y) if d1 else 0.0
+		out.append("into the sheriff's: the street door cracked %.2f rad; inside, the door behind %s, ajar %.2f%s" % [float(Game.flags.get("b55_crack", 0.0)), str(d1 != null), ajar, "" if float(Game.flags.get("b55_crack", 0.0)) > 0.3 and d1 != null and ajar > 0.1 else " (fail)"])
+		await _wait(60)
+		Game.flags["b55_out"] = 1
+		cell_travel(0, false)
+		return
+	await _wait(30)
+	var d2 := PassDoor.nearest(player.global_position, 4.5)
+	out.append("back out on the street by its door: %s%s" % [str(d2 != null), "" if d2 != null else " (fail)"])
+	for l in out:
+		print("B55TEST ", l)
 	get_tree().quit()

@@ -768,6 +768,11 @@ func _world_erase() -> void:
 		return
 	_world_erased = true
 	ERASE["world"].append(HavenDoor.OLD_BOX)
+	# (build 55: doors, not dark holes) the old door slab in each building's front wall goes; a door that opens is hung
+	# in its place (CellDoors)
+	for C in CELLS:
+		if C.has("pd"):
+			ERASE["world"].append(CellDoors.slab_box(C.pd.box))
 	# (build 53: "light pole in Calloway's house") the old map's street lamp stood where the porch is now, through
 	# its roof by the front door
 	ERASE["world"].append(AABB(Vector3(-93.2, -10.0, 112.75), Vector3(1.3, 8.0, 0.6)))
@@ -810,6 +815,10 @@ func _cells_erase() -> void:
 	if not ERASE.has("cells"):
 		ERASE["cells"] = []
 	ERASE["cells"].append(AABB(Vector3(2742.7, -60.05, -322.55), Vector3(34.6, 4.1, 0.5)))
+	# (build 55) and each room's own door slab, inside
+	for C in CELLS:
+		if C.has("pi"):
+			ERASE["cells"].append(CellDoors.slab_box(C.pi.box))
 
 # (build 53) old walls whose collision goes but whose ground stays: the Calloway ruin's walls under the townhouse
 # (one of them stood across the new front door)

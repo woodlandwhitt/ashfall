@@ -11,8 +11,10 @@ const BRASS_DK := Color(0.42, 0.3, 0.14)
 const PLATE := Color(0.11, 0.09, 0.07)
 const INK := Color(0.13, 0.09, 0.05)
 # the stops, top to bottom: point id, the button's number, its line, the lift_at flag for being there
-const STOPS := [["spire_lift_r", "R", "The roof", 3], ["spire_lift_b", "10", "The Duchess's street", 2],
-	["spire_lift_s", "7", "Service — Meridian Atomics", 4], ["spire_lift_a", "4", "The hall", 1], ["spire_lift_l", "L", "Lobby", 0]]
+# (build 55) and two, three, eight and twelve
+const STOPS := [["spire_lift_r", "R", "The roof", 3], ["spire_lift_12", "12", "The Cistern", 8], ["spire_lift_b", "10", "The Duchess's street", 2],
+	["spire_lift_8", "8", "The Grow", 7], ["spire_lift_s", "7", "Service — Meridian Atomics", 4], ["spire_lift_a", "4", "The hall", 1],
+	["spire_lift_3", "3", "The Flop", 6], ["spire_lift_2", "2", "The Wash", 5], ["spire_lift_l", "L", "Lobby", 0]]
 
 var panel: PanelContainer
 var list: VBoxContainer
@@ -67,7 +69,7 @@ func _ready() -> void:
 	v.add_child(card)
 	v.add_child(_rule())
 	list = VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
+	list.add_theme_constant_override("separation", 4)
 	v.add_child(list)
 	note = _label("", 15, Color(0.82, 0.74, 0.62))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -109,7 +111,7 @@ func _button(num: String, text: String, here: bool, f: Callable, taped := false)
 	var b := Button.new()
 	b.text = ("   " + num + "      " + text) if num != "STAY" else "STAY"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT if num != "STAY" else HORIZONTAL_ALIGNMENT_CENTER
-	b.custom_minimum_size = Vector2(0, 58)
+	b.custom_minimum_size = Vector2(0, 46)
 	b.add_theme_font_override("font", font)
 	b.add_theme_font_size_override("font_size", 22)
 	var face := Color(0.22, 0.17, 0.1)
@@ -159,7 +161,8 @@ func open(at: int) -> void:
 			continue
 		if pid == "spire_lift_s" and key:
 			line = "Service key — " + ("seven" if Game.flags.get("sv_in", false) else "turn it")
-		var label: String = {"spire_lift_r": "Roof", "spire_lift_b": "Tenth floor", "spire_lift_s": "Seventh floor", "spire_lift_a": "Fourth floor", "spire_lift_l": "Lobby"}[pid]
+		var label: String = {"spire_lift_r": "Roof", "spire_lift_12": "Twelfth floor", "spire_lift_b": "Tenth floor", "spire_lift_8": "Eighth floor",
+			"spire_lift_s": "Seventh floor", "spire_lift_a": "Fourth floor", "spire_lift_3": "Third floor", "spire_lift_2": "Second floor", "spire_lift_l": "Lobby"}[pid]
 		var b2 := _button(s[1], line + ("      · you are here" if here else ""), here, func():
 			if pid == "spire_lift_s":
 				Game.G.setFlag("sv_in", 1)

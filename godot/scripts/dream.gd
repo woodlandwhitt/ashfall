@@ -541,7 +541,7 @@ func _market() -> void:
 	label(self, "THE BLUE HERON", Vector3(3978.0, 3.6, 73.7), 64, Color(0.4, 0.7, 1.0), PI)
 	# the door through from the barber's: bolted until Sal hears the word; then it cracks open into the Heron (a
 	# PassDoor, the same from either side)
-	var hdr := PassDoor.make(1.2, 2.5, "wood", false)
+	var hdr := PassDoor.make(1.2, 2.5, "wood", false, false)
 	hdr.position = Vector3(3972.0, 0.25, 60.0)
 	hdr.rotation.y = PI
 	add_child(hdr)

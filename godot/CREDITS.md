@@ -49,3 +49,6 @@ All third-party assets are free and need no sign-up.
 - **Animals** (chars/fauna/: the hounds, dust stalkers and wild ox, build 40): Quaternius "Ultimate Animated Animals",
   CC0 1.0 (chars/fauna/LICENSE_Quaternius_Animals.txt), obtained via Dustyluc123/goblo on GitHub; reskinned in our
   own shader (scripts/fauna.gd).
+- **The boars** (chars/fauna/Pig.glb, build 55): the pig from Quaternius "LowPoly Animated Farm Animal Pack", CC0 1.0,
+  obtained via gfxfundamentals/threejsfundamentals on GitHub (threejs/resources/models/animals; packed from glTF to
+  GLB); recoloured in our shader, with tusks and a bristle crest added in code.

@@ -16,6 +16,9 @@ const KINDS := {
 	# (build 41: "make them animated as well as oxen") the tusker, the wild ox gone feral and mean: the same beast,
 	# leaner, redder, scarred and mangy, with a little of the glow in its sores
 	"tusker": ["Bull", 0.38, Color(0.2, 0.11, 0.07), Color(0.34, 0.2, 0.12), 0.75, 0.25],
+	# (build 55: "boars as animated models") the boar: Quaternius's farm pig (LowPoly Animated Farm Animals, CC0),
+	# gone wild: a coarse black-brown coat, a paler belly, mange, and tusks out of its jaw (see _tusks)
+	"boar": ["Pig", 0.15, Color(0.13, 0.1, 0.08), Color(0.3, 0.24, 0.19), 0.4, 0.0],
 }
 static var _scenes := {}
 static var _meshes := {}
@@ -116,7 +119,7 @@ static func _scene(file: String) -> PackedScene:
 		var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap:
 			for an in ap.get_animation_list():
-				if an.begins_with("Idle") and not an.contains("HitReact") or an in ["Walk", "Gallop", "Eating"]:
+				if an.begins_with("Idle") and not an.contains("HitReact") or an in ["Walk", "WalkSlow", "Gallop", "Eating"]:
 					ap.get_animation(an).loop_mode = Animation.LOOP_LINEAR
 		inst.free()
 	return _scenes[file]
@@ -214,12 +217,75 @@ static func make(kind: String, sd: int) -> Node3D:
 			pm.set_shader_parameter("seed", rng.randf() * 20.0)
 			pm.set_shader_parameter("bloody", 1.0 if kind != "ox" else 0.0)
 			m.set_surface_override_material(i, pm)
+	if kind == "boar":
+		_tusks(inst, rng)
 	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if ap:
 		root.set_meta("ap", ap)
 		ap.play("Idle")
 		ap.seek(rng.randf() * 2.0, true)
 	return root
+
+# (build 55) the boar's tusks and the bristles along its neck, on its head bone: two curved ivory hooks out of the
+# lower jaw either side of the snout, and a crest of dark bristle
+static func _tusks(inst: Node3D, rng: RandomNumberGenerator) -> void:
+	var sk := inst.find_children("*", "Skeleton3D", true, false)
+	if sk.is_empty():
+		return
+	var s := sk[0] as Skeleton3D
+	var hb := s.find_bone("Head")
+	var hp := s.find_bone("Hips")
+	if hb < 0 or hp < 0:
+		return
+	var head: Transform3D = s.get_bone_global_rest(hb)
+	var hips: Transform3D = s.get_bone_global_rest(hp)
+	var fwd := head.origin - hips.origin
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var side := fwd.cross(Vector3.UP).normalized()
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "Head"
+	s.add_child(ba)
+	var ivory := StandardMaterial3D.new()
+	ivory.albedo_color = Color(0.86, 0.8, 0.66)
+	ivory.roughness = 0.45
+	var bristle := StandardMaterial3D.new()
+	bristle.albedo_color = Color(0.06, 0.05, 0.04)
+	bristle.roughness = 0.95
+	# where, in the skeleton's frame (the model's own units: the pig is ten long and four and a half high before it's
+	# scaled down): the snout is ahead of the head bone and below it
+	var L := rng.randf_range(0.7, 0.95)
+	for sx: float in [-1.0, 1.0]:
+		var root: Vector3 = head.origin + fwd * 1.5 + Vector3.DOWN * 0.5 + side * sx * 0.45
+		for k in 4:
+			var f0 := float(k) / 4.0
+			var f1 := float(k + 1) / 4.0
+			var a: Vector3 = root + (fwd * 0.3 * f0 + Vector3.UP * 0.9 * f0 * f0 + side * sx * 0.15 * f0) * L
+			var b: Vector3 = root + (fwd * 0.3 * f1 + Vector3.UP * 0.9 * f1 * f1 + side * sx * 0.15 * f1) * L
+			var m := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.12 * (1.0 - f1 * 0.85)
+			cm.bottom_radius = 0.12 * (1.0 - f0 * 0.85)
+			cm.height = (b - a).length()
+			cm.radial_segments = 6
+			cm.rings = 1
+			m.mesh = cm
+			m.material_override = ivory
+			var dir := (b - a).normalized()
+			# a cylinder stands along +y: turn its y onto the tusk's line
+			var yb := Basis(Quaternion(Vector3.UP, dir))
+			m.transform = head.affine_inverse() * Transform3D(yb, (a + b) * 0.5)
+			ba.add_child(m)
+	# the crest: a ridge of bristle from the crown back along the neck
+	for k in 6:
+		var p: Vector3 = head.origin - fwd * (0.2 + k * 0.6) + Vector3.UP * (1.3 - k * 0.02)
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.14, 0.55 - k * 0.05, 0.7)
+		m.mesh = bm
+		m.material_override = bristle
+		m.transform = head.affine_inverse() * Transform3D(Basis.looking_at(fwd, Vector3.UP) * Basis(Vector3.RIGHT, 0.35), p)
+		ba.add_child(m)
 
 static func anim(model: Node3D) -> AnimationPlayer:
 	return model.get_meta("ap") as AnimationPlayer if model and model.has_meta("ap") else null
@@ -230,9 +296,13 @@ static func drive(ap: AnimationPlayer, spd: float, t: float) -> void:
 		return
 	var want := "Idle"
 	var ss := 1.0
-	if spd > 3.2:
+	if spd > 3.2 and ap.has_animation("Gallop"):
 		want = "Gallop"
 		ss = clampf(spd / 6.5, 0.7, 1.5)
+	elif spd > 3.2:
+		# (build 55) the boar has no gallop: its walk, quick
+		want = "Walk"
+		ss = clampf(spd / 2.2, 1.2, 2.6)
 	elif spd > 0.35:
 		want = "Walk"
 		ss = clampf(spd / 1.6, 0.6, 1.8)

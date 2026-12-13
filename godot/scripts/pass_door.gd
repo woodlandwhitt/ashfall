@@ -12,12 +12,14 @@ var side := 1.0
 var open_to := 0.62
 
 # w x h, its face toward +z (the side you stand on); style: steel, wood or green (a lab door, painted)
-static func make(w: float, h: float, style := "steel", hinge_left := true) -> PassDoor:
+# (build 55) dark: a short black recess behind it for the leaf to swing into (leave it off where the far side is a real
+# room you can see, like the Heron behind Sal's)
+static func make(w: float, h: float, style := "steel", hinge_left := true, dark := true) -> PassDoor:
 	var d := PassDoor.new()
-	d._build(w, h, style, hinge_left)
+	d._build(w, h, style, hinge_left, dark)
 	return d
 
-func _build(w: float, h: float, style: String, hinge_left: bool) -> void:
+func _build(w: float, h: float, style: String, hinge_left: bool, dark := true) -> void:
 	name = "PassDoor"
 	side = 1.0 if hinge_left else -1.0
 	var leaf_mat: String = {"steel": "door_steel", "wood": "door_wood", "green": "green_paint"}.get(style, "door_steel")
@@ -27,8 +29,13 @@ func _build(w: float, h: float, style: String, hinge_left: bool) -> void:
 	k.box(frame_mat, Vector3(w * 0.5 + 0.07, h * 0.5, 0), Vector3(0.14, h + 0.1, 0.24), 2)
 	k.box(frame_mat, Vector3(0, h + 0.07, 0), Vector3(w + 0.28, 0.14, 0.24), 2)
 	k.box(frame_mat, Vector3(0, 0.02, 0.06), Vector3(w + 0.1, 0.04, 0.3), 0)
-	# the dark beyond it, for when it opens
-	k.box("dark", Vector3(0, h * 0.5, -0.4), Vector3(w + 0.2, h + 0.1, 0.04), 0)
+	# the dark beyond it, for when it opens: (build 55) a recess deep enough for the leaf, which swings away from you
+	if dark:
+		var dp := w * sin(open_to) + 0.2
+		k.box("dark", Vector3(0, h * 0.5, -dp), Vector3(w + 0.2, h + 0.1, 0.04), 0)
+		k.box("dark", Vector3(-w * 0.5 - 0.03, h * 0.5, -dp * 0.5), Vector3(0.04, h + 0.1, dp), 0)
+		k.box("dark", Vector3(w * 0.5 + 0.03, h * 0.5, -dp * 0.5), Vector3(0.04, h + 0.1, dp), 0)
+		k.box("dark", Vector3(0, h + 0.03, -dp * 0.5), Vector3(w + 0.1, 0.04, dp), 0)
 	var fr := Node3D.new()
 	add_child(fr)
 	k.commit(fr)
@@ -83,8 +90,8 @@ func crack() -> void:
 	Sfx.play_at("k_metal_click", global_position + Vector3.UP, 0.0, 0.9)
 	Sfx.play_at("o_bigdoor", global_position + Vector3.UP, -6.0, 1.5)
 	var tw := create_tween()
-	tw.tween_property(pivot, "rotation:y", side * -0.08, 0.16)
-	tw.tween_property(pivot, "rotation:y", side * -open_to, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pivot, "rotation:y", side * 0.08, 0.16)
+	tw.tween_property(pivot, "rotation:y", side * open_to, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	await tw.finished
 
 func shut(instant := false) -> void:
@@ -97,6 +104,6 @@ func shut(instant := false) -> void:
 
 # where you come out: it's standing ajar as you step through, and swings to behind you
 func swing_to() -> void:
-	pivot.rotation.y = side * -open_to * 0.7
+	pivot.rotation.y = side * open_to * 0.7
 	await get_tree().create_timer(0.35).timeout
 	shut()

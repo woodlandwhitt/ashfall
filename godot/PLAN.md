@@ -925,7 +925,20 @@ Keep every existing quest and line, then deepen them:
    door (steel, wood or green) that cracks open with a creak before the loading card and swings shut behind you on
    the far side; the Halcyon kiosk, the lobby stair, the clock tower's foot and gallery, and Sal's back door to the
    Heron (Sal's back shelves cut either side of it). No glint or ring in front of a door. b54test.
-53. **godot-55:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
-   scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors (two, three, eight,
-   nine, twelve), and the WebView build retired; Halcyon and the dream city's interiors looked over on the phone;
-   PassDoors for the rest of the game's entrances (Havens, the Silo, the Spire, the cellars).
+53. **godot-55:** the carried-over list. **Doors on every way in:** the twenty-one buildings you can enter had a dark
+   hole in the front wall and a plank slab inside; each has a real door on both sides now (`cell_doors.gd`, places in
+   `data/cells.json`, the old slabs cut out drawn and solid) that cracks open before the card and swings to behind you;
+   every PassDoor now cracks away from you into a short dark recess (the Heron's has none: the room's real). **The
+   Spire's other floors** (`spire_floors.gd`): two, the Wash (the copper, six tubs, washing on lines, the mangle);
+   three, the Flop (bunks by the night, curtains, lockers, the night clerk's cage); eight, the Grow (racks of trays
+   under violet tubes, mushrooms in the dark, barrels); twelve, the Cistern (two great tanks, the pump, pipes overhead,
+   the pump-man's chalkboard): a lift stop, a paper and a chest on each, the lift's panel nine stops (no ninth: one
+   storey between seven and ten; no thirteenth). **Boars** are animated: Quaternius's farm pig (CC0) made wild, coat,
+   tusks and a bristle crest on its head bone, its walk quickened for a charge and its jump for a lunge (the scuttler
+   stays as it was: no openly licensed animated bug to be had). **The country roads** are roads (`roads.gd`,
+   `roads.gdshader`, `data/roads.json`): a crowned asphalt surface along each of the twelve, gravel shoulders with
+   ragged edges, a dashed yellow line, worn white edge lines, cracks, patches and potholes. **The WebView build
+   retired:** `app/` and its workflow gone, its last state tagged `webview-final`. `--incell`, `--camup`, `--b55test`.
+54. **godot-56:** carried over: terrain shape (washes, rock shelves, erosion), the old map's towns' props looked over,
+   the scuttler as an animated model if one turns up, a stutter profile on the phone itself, Halcyon, the dream city
+   and the new Spire floors looked over on the phone.

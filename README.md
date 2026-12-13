@@ -1,18 +1,18 @@
-# Ashfall: Meridian 3.0 — Android build
+# Ashfall: Meridian — Android
 
-## Build the APK on GitHub (no computer software needed)
-1. Upload everything in this folder to your GitHub repository, replacing the old files.
-   Keep the hidden `.github` folder: it holds the build recipe.
-2. Uploading starts the build automatically. Open the repo's **Actions** tab and wait for the green tick (about 2 minutes).
-3. Get the APK either way:
-   - **Releases** (easiest on a phone): open the repo's main page, tap **Releases** on the right
-     (or go to `/releases`), then tap **AshfallMeridian.apk**. It downloads as a plain APK.
-   - **Artifacts**: open the finished run, scroll to **Artifacts**, tap **AshfallMeridian-apk**.
-     This downloads as a zip; extract it to get `AshfallMeridian.apk`.
-4. Tap the APK to install. Allow "install unknown apps" for your browser or Files app if asked.
+The game is the Godot project in `godot/` (Godot 4.8, Mobile renderer, Android first). Its plan and the history of
+every build are in `godot/PLAN.md`; credits and licences in `godot/CREDITS.md`.
 
-Every build is signed with the same key (`app/debug.keystore`), so new versions install over old ones and keep your save.
-If you installed version 2.0 earlier, uninstall it once first: it was signed with a different key.
+## Getting the APK
+Every push to `main` that touches `godot/` builds it on GitHub (`.github/workflows/godot-apk.yml`) and publishes a
+release named `godot-N` with:
+- `AshfallMeridian.apk`, the full game, to install (allow "install unknown apps" for your browser or Files app);
+- `e4.8-base-N.pck` and `e4.8-patch-bN.pck`, update packs the installed game downloads for itself.
 
-## Build locally
-Open this folder in Android Studio and press Run, or run `gradle assembleDebug` (JDK 17, Gradle 8.9, Android SDK 34).
+Every build is signed with the same key (`godot/keys/debug.keystore`), so new versions install over old ones and keep
+your save.
+
+## The old WebView build
+The first Ashfall (builds 1–13: three.js in an Android WebView) lived in `app/` until build 55. The Godot game has
+everything it had and more, so it was retired: its last state is tagged **`webview-final`**
+(`git checkout webview-final` to see it, or browse that tag on GitHub).

@@ -628,9 +628,17 @@ static func _north(L: Array) -> void:
 			if rng.randf() < 0.6:
 				L.append(R("kit", cx + rng.randf_range(-20, 20), cz + 21.5 + rng.randf_range(-1, 1), 0, {"id": ["k:q_Vehicle_Sports", "k:q_Vehicle_Pickup", "k:q_Vehicle_Truck"][rng.randi() % 3], "len": 5.0, "yaw": PI * 0.5 + rng.randf_range(-0.4, 0.4), "burnt": true}))
 	L.append(R("highrise", 445, -792.5, 2, {"w": 24, "d": 20, "h": 44.2, "seed": 99, "broken": false, "lobby": true, "sign": "THE SPIRE",
-		"open": [SPIRE_HALL_Y0, SPIRE_HALL_Y1, SPIRE_SEV_Y0, SPIRE_SEV_Y1, SPIRE_HALL2_Y0, SPIRE_HALL2_Y1], "dark": [SPIRE_SEV_Y0], "roof_garden": true, "lift": true}))
+		"open": spire_open(), "dark": [SPIRE_SEV_Y0, 27.2], "roof_garden": true, "lift": true}))
 	# (build 50: the Spire's other floors) the seventh: Meridian Atomics' valley office, sealed since before the Duchess
 	L.append(R("seventh", SPIRE_C.x, SPIRE_C.y, 2, {"y": spire_sev_y()}))
+	# (build 55) and two, three, eight and twelve: the Wash, the Flop, the Grow, the Cistern (spire_floors.gd)
+	var sg0 := spire_ground()
+	for f in SpireFloors.FLOORS:
+		L.append(R("spirefloor", SPIRE_C.x, SPIRE_C.y, 2, {"y": sg0 + float(SpireFloors.FLOORS[f][0]) + 0.16, "f": f}))
+	for ch in [[2, -10.4, 6.4, "spire_wash", "common", "Lost Property"], [3, 0.6, 9.0, "spire_flop", "uncommon", "Footlocker"],
+			[8, 5.2, -6.4, "spire_grow", "uncommon", "Seed Crate"], [12, -7.6, 7.4, "spire_cistern", "rare", "Pump-Man's Locker"]]:
+		var ca := spire_at(ch[1], ch[2])
+		L.append(R("chest", ca.x, ca.y, 2, {"id": ch[3], "tier": ch[4], "y": sg0 + float(SpireFloors.FLOORS[ch[0]][0]) + 0.16, "name": ch[5]}))
 	_spire_town(L)
 	_spire_hall(L)
 	L.append(R("campfire", 452.0, -790.0, 0, {"s": 0.7}))
@@ -765,7 +773,7 @@ static func prepare() -> void:
 						Game.W.get_or_add("points", []).append({"id": pt[0], "x": at.x, "z": at.y, "y": float(pt[3]), "r": 2.2})
 					# (build 44) the elevator's doors, one a level: stand at one and call it
 					for pt in [["spire_lift_l", sg + 0.2], ["spire_lift_a", sg + SPIRE_HALL_Y0 + 0.2], ["spire_lift_b", sg + SPIRE_HALL2_Y0 + 0.2], ["spire_lift_r", sg + 44.2 + 0.3 + 0.2],
-							["spire_lift_s", sg + SPIRE_SEV_Y0 + 0.2]]:
+							["spire_lift_s", sg + SPIRE_SEV_Y0 + 0.2]] + SpireFloors.FLOORS.values().map(func(v): return [v[3], sg + float(v[0]) + 0.2]):
 						var la := spire_at(LIFT_AT.x, LIFT_AT.y)
 						Game.W.get_or_add("points", []).append({"id": pt[0], "x": la.x, "z": la.y, "y": float(pt[1]), "r": 1.8})
 					# (build 50) the seventh's places, and Pell's key ring by the workshop on ten
@@ -1188,6 +1196,11 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		var hd := PassDoor.make(2.3, 2.4, "steel")
 		hd.position = Vector3(10.5, 0.02, -2.0 + 1.6)
 		n.add_child(hd)
+	if k == "spirefloor":
+		var sfl := SpireFloors.new()
+		sfl.name = "SpireFloor"
+		sfl.f = int(d.get("f", 2))
+		n.add_child(sfl)
 	if k == "seventh":
 		var sv := Seventh.new()
 		sv.name = "Seventh"
@@ -1539,6 +1552,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"assize": _assize(kit, d)
 		"cotter": _cotter(kit, d)
 		"seventh": _seventh(kit, d)
+		"spirefloor": SpireFloors.shape(kit, d)
 		"pumphouse": _pumphouse(kit, d)
 		"poleline": _poleline(kit, d)
 		"silo": _silo(kit)
@@ -4179,6 +4193,19 @@ const SPIRE_HALL2_Y1 := 37.4
 # (build 50) and the seventh floor, one storey, between them
 const SPIRE_SEV_Y0 := 23.8
 const SPIRE_SEV_Y1 := 27.2
+# (build 55) every open run of storeys, bottom to top: two and three, the hall, the seventh, the eighth, ten and
+# eleven, twelve
+static func spire_open() -> Array:
+	var runs := [SPIRE_HALL_Y0, SPIRE_HALL_Y1, SPIRE_SEV_Y0, SPIRE_SEV_Y1, SPIRE_HALL2_Y0, SPIRE_HALL2_Y1]
+	runs.append_array(SpireFloors.open_runs())
+	var pairs := []
+	for i in range(0, runs.size(), 2):
+		pairs.append([float(runs[i]), float(runs[i + 1])])
+	pairs.sort_custom(func(a, b): return a[0] < b[0])
+	var out := []
+	for pr in pairs:
+		out.append_array(pr)
+	return out
 static func spire_sev_y() -> float:
 	return spire_ground() + SPIRE_SEV_Y0 + 0.16
 # the seventh's places in the tower's own frame: the lift's breaker room, the records vault, a terminal, the climbers
