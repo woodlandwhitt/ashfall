@@ -14,5 +14,5 @@ your save.
 
 ## The old WebView build
 The first Ashfall (builds 1–13: three.js in an Android WebView) lived in `app/` until build 55. The Godot game has
-everything it had and more, so it was retired: its last state is tagged **`webview-final`**
-(`git checkout webview-final` to see it, or browse that tag on GitHub).
+everything it had and more, so it was retired: its last state is kept on the branch **`webview-final`**
+(`git checkout webview-final` to see it, or pick that branch on GitHub).
