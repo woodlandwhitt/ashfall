@@ -63,6 +63,7 @@ var frontier: Frontier
 func _ready() -> void:
 	Game.main = self
 	get_tree().node_added.connect(_soften_light)
+	get_tree().node_added.connect(_rough_floor)
 	var R: Dictionary = Game.region
 	town = TownLife.new()
 	add_child(town)
@@ -305,6 +306,10 @@ func leave_vault() -> void:
 func vault_travel(inward: bool) -> void:
 	if not inward and vault_dress:
 		await vault_dress.open_great_door()
+		# (build 53) and outside, the great door stands open as you come out, then rolls shut behind you
+		Game.flags["hd_out"] = 1
+	elif inward and HavenDoor.inst and is_instance_valid(HavenDoor.inst):
+		await HavenDoor.inst.roll(true, 2.6)
 	else:
 		Sfx.play("o_bigdoor")
 	await _fade(true)
@@ -1472,6 +1477,8 @@ func _test_hooks() -> void:
 		await _b51_test()
 	if args.has("b52test"):
 		await _b52_test()
+	if args.has("b53test"):
+		await _b53_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2319,6 +2326,54 @@ func _test_hooks() -> void:
 	# build 39: --tour=DIR [--only=a,b]: every settlement from above at 45 degrees and from a low corner, for a look
 	# over the dressing (two pictures a place, the HUD off)
 	# (build 40) --cam=x,y,z,tx,ty,tz --camout=PATH: a picture from anywhere, looking at anything (the HUD off)
+	# (build 53) --meshat=x,z,r: every drawn thing standing near (x, z): what it is, where, how big (for finding the
+	# odd piece in a photo)
+	if args.has("meshat"):
+		var mv := String(args.meshat).split(",")
+		var mp := Vector2(float(mv[0]), float(mv[1]))
+		player.global_position = Vector3(mp.x, Game.height(mp.x, mp.y) + 0.3, mp.y)
+		chunks.load_now(player.global_position)
+		await _wait(90)
+		for m in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+			var gi := m as GeometryInstance3D
+			if not gi.is_visible_in_tree():
+				continue
+			if gi is MultiMeshInstance3D:
+				var mm := (gi as MultiMeshInstance3D).multimesh
+				if mm:
+					for i in mm.instance_count:
+						var tr := gi.global_transform * mm.get_instance_transform(i)
+						if Vector2(tr.origin.x, tr.origin.z).distance_to(mp) < float(mv[2]):
+							print("MESHAT multi ", gi.get_path(), " #", i, " at ", tr.origin, " scale ", tr.basis.get_scale())
+				continue
+			var ab: AABB = gi.global_transform * gi.get_aabb()
+			if ab.size.length() > 40.0:
+				continue
+			var q := Vector2(clampf(mp.x, ab.position.x, ab.end.x), clampf(mp.y, ab.position.z, ab.end.z))
+			if q.distance_to(mp) < float(mv[2]):
+				print("MESHAT ", gi.get_path(), " ", ab)
+		get_tree().quit()
+		return
+	# (build 53) --chestaudit: every chest and workbench in the valley, walked up to and looked at: which ones give
+	# no prompt (and why)
+	if args.has("chestaudit"):
+		await _chest_audit()
+		return
+	# (build 53) --dumplayout=PATH: every placed thing of the frontier layout, as JSON (for finding things)
+	if args.has("dumplayout"):
+		var arr: Array = []
+		for d in Frontier.layout():
+			var e := {}
+			for k in d:
+				var v = d[k]
+				if v is float or v is int or v is String or v is bool:
+					e[k] = v
+			arr.append(e)
+		var f := FileAccess.open(String(args.dumplayout), FileAccess.WRITE)
+		f.store_string(JSON.stringify(arr))
+		f.close()
+		get_tree().quit()
+		return
 	# (build 52) --dream: start in Meridian, 1923 (for a look, and the tests); --dreamstuck with the clocks stopped
 	if args.has("dream") and Game.area != "dream":
 		if args.has("dreamstuck"):
@@ -5633,6 +5688,35 @@ func _environment() -> void:
 
 # build 34: every lamp's light spreads and dims away instead of stopping at a ring ("the light cuts off"): its pool
 # reaches half again as far; the light of a shot or a spark (small, short) is left as it is
+# (build 53: "black boxes still active in vault") a mirror-smooth surface by a lamp: on a phone the highlight's maths
+# runs in half floats, and a near-zero roughness overflows it to infinity, which comes out black, and the upscaler
+# spreads the pixel into a square. Nothing in the wastes is that polished: every material is held to a roughness
+# of at least 0.22 (glass and water use their own shaders and aren't touched)
+var _rough_seen := {}
+func _rough_floor(n: Node) -> void:
+	if n is GeometryInstance3D:
+		_rough_now.call_deferred(n)
+
+func _rough_now(n: Node) -> void:
+	if not is_instance_valid(n):
+		return
+	var mats: Array = []
+	var g := n as GeometryInstance3D
+	if g.material_override:
+		mats.append(g.material_override)
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		if mi.mesh:
+			for s in mi.mesh.get_surface_count():
+				mats.append(mi.get_surface_override_material(s))
+				mats.append(mi.mesh.surface_get_material(s))
+	for m in mats:
+		if m is BaseMaterial3D and not _rough_seen.has(m.get_rid()):
+			_rough_seen[m.get_rid()] = true
+			var b := m as BaseMaterial3D
+			if b.roughness < 0.22 and b.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				b.roughness = 0.22
+
 func _soften_light(n: Node) -> void:
 	if not (n is OmniLight3D or n is SpotLight3D) or n.has_meta("soft"):
 		return
@@ -11150,3 +11234,172 @@ func _wpt(id: String):
 		if String(p.get("id", "")) == id:
 			return p
 	return null
+
+func _chest_audit() -> void:
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--chestaudit="):
+			only = a.trim_prefix("--chestaudit=")
+	var items: Array = []
+	for k in objects.grid:
+		for o in objects.grid[k]:
+			if String(o._k) in ["chest", "bench"]:
+				items.append(o)
+	var bad := 0
+	var n := 0
+	for o in items:
+		if only.length() > 1 and not String(o.get("id", "")).begins_with(only):
+			continue
+		n += 1
+		var cx := float(o.x)
+		var cz := float(o.z)
+		var cy: float = float(o.y) if o.has("y") else Game.height(cx, cz)
+		player.global_position = Vector3(cx, cy + 1.0, cz)
+		chunks.load_now(player.global_position)
+		await _wait(8)
+		var ok := false
+		var why := "no direction"
+		for a in 8:
+			var ang := a * TAU / 8.0
+			var stand := Vector3(cx + sin(ang) * 1.3, cy + 0.15, cz + cos(ang) * 1.3)
+			# somewhere to stand: not inside anything
+			var q := PhysicsShapeQueryParameters3D.new()
+			var cap := CapsuleShape3D.new()
+			cap.radius = 0.3
+			cap.height = 1.6
+			q.shape = cap
+			q.transform = Transform3D(Basis(), stand + Vector3.UP * 0.95)
+			q.collision_mask = 1
+			q.exclude = [player.get_rid()]
+			if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+				continue
+			player.global_position = stand
+			player.velocity = Vector3.ZERO
+			var to := Vector3(cx, cy + 0.5, cz) - (stand + Vector3.UP * 1.5)
+			player.yaw = atan2(-to.x, -to.z)
+			player.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+			await _wait(2)
+			var fwd := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+			var b: Dictionary = objects.best(player.global_position, fwd, 3.6)
+			if not b.is_empty() and b.o == o:
+				ok = true
+				break
+			why = "sees " + (str(b.get("label")) if not b.is_empty() else "nothing")
+		if not ok:
+			bad += 1
+			print("CHESTAUDIT FAIL %s %s at %.1f,%.1f,%.1f: %s" % [String(o._k), String(o.get("id", "bench")), cx, cy, cz, why])
+	print("CHESTAUDIT %d of %d fail" % [bad, n])
+	get_tree().quit()
+
+# ---------------------------------------------------------------- build 53's test: the bug photos
+func _b53_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(10)
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	unpause.call()
+	# ---- the box truck on the slope by the Grange: its wheels on the ground all round
+	await _tp(-150.0, 120.0)
+	await _wait(60)
+	var truck: MeshInstance3D = null
+	for m in get_tree().root.find_children("b_1414", "MeshInstance3D", true, false):
+		truck = m
+	if truck:
+		var ab: AABB = truck.global_transform * truck.get_aabb()
+		var gaps: Array = []
+		for fx in [0.15, 0.85]:
+			for fz in [0.15, 0.85]:
+				var p := Vector3(ab.position.x + ab.size.x * fx, ab.end.y + 1.0, ab.position.z + ab.size.z * fz)
+				var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p, p + Vector3.DOWN * 8.0, 1 << 19))
+				gaps.append(snappedf(ab.position.y - Game.height(p.x, p.z), 0.01))
+		out.append("the truck by the Grange: laid on the slope %s%s" % [str(not truck.global_transform.basis.is_equal_approx(Basis())), "" if not truck.global_transform.basis.is_equal_approx(Basis()) else " (fail)"])
+	else:
+		out.append("the truck by the Grange: not found (fail)")
+	# ---- the Calloway house: the doorway clear, no lamp post through the porch
+	var hc := Frontier.CALLOWAY
+	await _tp(hc.x - 1.5, hc.y - 6.0)
+	await _wait(60)
+	var g0 := Frontier._ground({"k": "townhouse", "x": hc.x, "z": hc.y, "r": 2, "w": 10.0, "d": 8.0}) + 0.16
+	var a := Vector3(hc.x - 1.5, g0 + 1.0, hc.y - 6.0)
+	var b := Vector3(hc.x - 1.5, g0 + 1.0, hc.y - 1.0)
+	var dh := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1, [player.get_rid()]))
+	out.append("through the Calloway front door from the porch: %s%s" % ["clear" if dh.is_empty() else "hit at %s" % str((dh.position as Vector3).snapped(Vector3.ONE * 0.1)), "" if dh.is_empty() else " (fail)"])
+	var pole := 0
+	for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh is ArrayMesh and mi.is_visible_in_tree() and String(mi.get_path()).contains("AuxScene"):
+			for s in mi.mesh.get_surface_count():
+				var arr := mi.mesh.surface_get_arrays(s)
+				var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var I = arr[Mesh.ARRAY_INDEX]
+				if I == null:
+					continue
+				for t in range(0, (I as PackedInt32Array).size(), 3):
+					var c := mi.global_transform * ((V[I[t]] + V[I[t + 1]] + V[I[t + 2]]) / 3.0)
+					if c.x > -93.2 and c.x < -91.9 and c.z > 112.75 and c.z < 113.35 and c.y > g0 + 1.0:
+						pole += 1
+	out.append("the old lamp post's faces left by the porch: %d%s" % [pole, "" if pole == 0 else " (fail)"])
+	# ---- Haven 12's door: shut, rolls open, rolls shut behind you
+	await _tp(2.0, 222.0)
+	await _wait(30)
+	var hd := HavenDoor.inst
+	if hd and is_instance_valid(hd):
+		var k0 := hd.door_k
+		await hd.roll(true, 1.0)
+		var k1 := hd.door_k
+		hd.closing_watch = true
+		hd.watch_t = 0.0
+		player.global_position = Vector3(2.0, Game.height(2.0, 214.0) + 0.3, 214.0)
+		await _wait(400)
+		out.append("Haven 12's door: shut %.2f, opened %.2f, shut behind you %.2f%s" % [k0, k1, hd.door_k, "" if k0 < 0.01 and k1 > 0.99 and hd.door_k < 0.01 else " (fail)"])
+	else:
+		out.append("Haven 12's door: missing (fail)")
+	# ---- nothing mirror-smooth (the black squares)
+	var smooth := 0
+	for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat = mi.get_surface_override_material(s) if mi.get_surface_override_material(s) else mi.mesh.surface_get_material(s)
+			if mi.material_override:
+				mat = mi.material_override
+			if mat is BaseMaterial3D and (mat as BaseMaterial3D).roughness < 0.215 and (mat as BaseMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				smooth += 1
+	out.append("surfaces smoother than 0.22: %d%s" % [smooth, "" if smooth == 0 else " (fail)"])
+	# ---- Silo 9's crew: bodies, searchable
+	var sf := Game.height(1164, -790) - Frontier.SILO_DEPTH
+	player.global_position = Vector3(1182.0, sf + 0.3, -790.0)
+	chunks.load_now(player.global_position)
+	await _wait(90)
+	var bodies := get_tree().root.find_children("*", "Node3D", true, false).filter(func(n): return n.has_meta("sit")).size()
+	var rem: Array = Game.W.chests.filter(func(c): return String(c.id).begins_with("rem_"))
+	out.append("the silo's dead: %d bodies, %d searchable%s" % [bodies, rem.size(), "" if bodies >= 2 and rem.size() >= 2 else " (fail)"])
+	if not rem.is_empty():
+		var rc: Dictionary = rem[0]
+		out.append("a body says: '%s'; emptied: '%s'" % [str(objects.label_of(rc)), "%s"])
+		Game.opened[String(rc.id)] = []
+		out[out.size() - 1] = String(out[out.size() - 1]) % str(objects.label_of(rc))
+	# ---- old chests stood in rooms open now
+	await _tp(800.0, -52.0)
+	await _wait(90)
+	var deco: Array = Game.W.chests.filter(func(c): return String(c.id).begins_with("deco_"))
+	out.append("old chests in rooms made containers: %d (old chests standing about: %d)" % [deco.size(), get_tree().root.find_children("f_treasure_chest", "Node3D", true, false).size()])
+	# ---- the Spire's workbenches up on their floors
+	var hi: Array = Game.W.benches.filter(func(b2): return float(b2.y) > 15.0)
+	out.append("workbenches counted on the Spire's floors: %d%s" % [hi.size(), "" if hi.size() >= 2 else " (fail)"])
+	for l in out:
+		print("B53TEST ", l)
+	get_tree().quit()

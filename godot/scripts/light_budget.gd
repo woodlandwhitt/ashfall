@@ -38,15 +38,46 @@ func _process(d: float) -> void:
 	_rank(cam.global_position)
 	for l in lights:
 		var vis: bool = on.has(l) or l.has_meta("keep")
-		if l.visible != vis:
+		var fading_out := l.has_meta("lb_fade")
+		if l.visible != vis or (vis and fading_out):
 			# one someone else switched off (a burnt-out candle) stays theirs to switch back on
-			if vis and not l.has_meta("lb_off"):
+			if vis and not l.has_meta("lb_off") and not fading_out:
 				continue
-			l.visible = vis
-			if vis:
-				l.remove_meta("lb_off")
-			else:
-				l.set_meta("lb_off", true)
+			_switch(l, vis)
+
+# (build 53: "lighting still flickering in vault") a light coming into the eight, or leaving it, eases in or out over
+# a breath instead of snapping, so the floor under you brightens and dims rather than flashing
+const FADE := 0.45
+func _switch(l: Light3D, on_now: bool) -> void:
+	if l.has_meta("lb_tw"):
+		var old = l.get_meta("lb_tw")
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+	var e: float = float(l.get_meta("lb_e")) if l.has_meta("lb_e") else l.light_energy
+	if on_now:
+		l.remove_meta("lb_fade")
+		l.remove_meta("lb_off")
+		if not l.visible:
+			l.light_energy = e * 0.02
+		l.visible = true
+		var tw := l.create_tween()
+		tw.tween_property(l, "light_energy", e, FADE)
+		tw.tween_callback(func(): l.remove_meta("lb_e"))
+		l.set_meta("lb_tw", tw)
+	else:
+		if not l.has_meta("lb_e"):
+			l.set_meta("lb_e", l.light_energy)
+		l.set_meta("lb_fade", true)
+		var tw2 := l.create_tween()
+		tw2.tween_property(l, "light_energy", 0.0, FADE)
+		tw2.tween_callback(func():
+			if l.has_meta("lb_fade"):
+				l.visible = false
+				l.light_energy = float(l.get_meta("lb_e", l.light_energy))
+				l.remove_meta("lb_e")
+				l.remove_meta("lb_fade")
+				l.set_meta("lb_off", true))
+		l.set_meta("lb_tw", tw2)
 
 func _rank(cp: Vector3) -> void:
 	var live: Array[Light3D] = []

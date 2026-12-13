@@ -709,7 +709,9 @@ static func prepare() -> void:
 					c["owned"] = true
 				Game.W.get_or_add("chests", []).append(c)
 			"bench":
-				Game.W.get_or_add("benches", []).append({"x": float(d.x), "z": float(d.z), "y": Game.height(d.x, d.z)})
+				# (build 53: "some work benches you can't use") one up on a building's floor (the Spire's) was counted at
+				# the ground's height, thirty metres under it, and never offered
+				Game.W.get_or_add("benches", []).append({"x": float(d.x), "z": float(d.z), "y": float(d.y) if d.has("y") else Game.height(d.x, d.z)})
 			"halcyon":
 				var hg := _ground(d)
 				for pt in [["hl_down", float(d.x) + 10.5, float(d.z) - 1.2, hg + 0.1, 1.6], ["hl_out_at", float(d.x) + 10.5, float(d.z) + 2.4, hg + 0.1, 0.01]]:
@@ -1716,9 +1718,11 @@ static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 		# (build 47: "the roof accommodates for the tree") a dead tree come up through the floor of a house left to
 		# rot: the roof and the ceiling boards broken away round it, the trunk on up through the hole, its limbs above
 		var tp: Array = d.tree
-		_holed(kit, roof, Vector3(0, h + 0.12 + drop * 0.5 - 0.1, 0), w + 0.7, sqrt(pow(dd + 0.9, 2) + drop * drop), 0.08, Basis(Vector3.RIGHT, ang), float(tp[0]), float(tp[1]), 1.5)
-		_holed(kit, "plank_dk", Vector3(0, h + 0.05, 0), w, dd, 0.1, Basis(), float(tp[0]), float(tp[1]), 1.5)
+		_holed(kit, roof, Vector3(0, h + 0.12 + drop * 0.5 - 0.1, 0), w + 0.7, sqrt(pow(dd + 0.9, 2) + drop * drop), 0.08, Basis(Vector3.RIGHT, ang), float(tp[0]), float(tp[1]), 0.95)
+		_holed(kit, "plank_dk", Vector3(0, h + 0.05, 0), w, dd, 0.1, Basis(), float(tp[0]), float(tp[1]), 0.95)
 		_tree_through(kit, Vector3(float(tp[0]), 0.0, float(tp[1])), h + 4.5)
+		# the tin skirt round the trunk at the roof, nailed, so the rain runs off it
+		kit.cyl("tin", Vector3(float(tp[0]) + 0.1, h + 0.2, float(tp[1])), 0.36, 0.24, 0.35, 10, 0)
 	else:
 		kit.box(roof, Vector3(0, h + 0.12 + drop * 0.5 - 0.1, 0), Vector3(w + 0.7, 0.08, sqrt(pow(dd + 0.9, 2) + drop * drop)), 0, Basis(Vector3.RIGHT, ang))
 		kit.box("plank_dk", Vector3(0, h + 0.05, 0), Vector3(w, 0.1, dd), 0)
@@ -1785,9 +1789,9 @@ static func _calloway(L: Array) -> void:
 			["kit", 3.4, 3.3, PI, "Shelf_01", f1, {"len": 1.2}],
 			["chest", 4.3, -2.3, 1, "dw_calloway_pantry", f1, {"tier": "common", "name": "Pantry Crate"}],
 			["chest", 3.9, 1.95, 3, "dw_calloway_locker", f2, {"tier": "uncommon", "name": "Footlocker"}],
-			["kit", -2.0, -3.4, 0.0, "modern_desk", f2, {"len": 1.3}], ["seat", -2.0, -2.7, 2, "SchoolChair_01", f2, {}],
+			["kit", -2.0, -3.4, 0.0, "modern_desk", f2, {"len": 1.3}], ["seat", -2.0, -2.7, 0, "SchoolChair_01", f2, {}],
 			["kit", 1.3, -3.45, 0.0, "modern_wardrobe", f2, {"len": 1.2}], ["kit", 2.6, -3.5, 0.0, "ClassicNightstand_01", f2, {"len": 0.5}],
-			["seat", -3.4, 5.3, 0, "Rockingchair_01", f1 + 0.03, {}], ["seat", -2.2, 5.3, 0, "SchoolChair_01", f1 + 0.03, {}]]:
+			["seat", -3.6, 5.4, 2, "Rockingchair_01", f1 + 0.03, {}], ["seat", -2.3, 5.5, 2, "SchoolChair_01", f1 + 0.03, {}]]:
 		var p: Vector2 = at.call(q[1], q[2])
 		var e := {"y": q[5]}
 		e.merge(q[6])
@@ -1906,9 +1910,9 @@ static func _townhouse(kit: Kit, d: Dictionary) -> void:
 	# a chimney up the east gable
 	kit.box("brick", Vector3(hw - 0.5, top + pitch * 0.5 + 0.6, -1.1), Vector3(0.7, pitch + 1.6, 0.7), 0)
 	kit.box("concrete", Vector3(hw - 0.5, top + pitch + 1.45, -1.1), Vector3(0.82, 0.1, 0.82), 0)
-	# the front door, standing open into the room
-	var dl := Basis(Vector3.UP, -1.75)
-	kit.box("door_wood", Vector3(door_x - 0.6, 0.16, hd - 0.1) + dl * Vector3(0.55, 1.05, 0.03), Vector3(1.1, 2.08, 0.05), 0, dl)
+	# the front door, standing open into the room (build 53: it used to swing out over the porch)
+	var dl := Basis(Vector3.UP, 1.75)
+	kit.box("door_wood", Vector3(door_x - 0.62, 0.16, hd - t * 0.5 - 0.04) + dl * Vector3(0.55, 1.05, 0.03), Vector3(1.1, 2.08, 0.05), 0, dl)
 	kit.box("plank_dk", Vector3(door_x, 2.3, hd), Vector3(1.4, 0.1, t + 0.06), 0)
 	# the porch: a deck across the front, posts, a rail all round but at the steps, and a tin roof on rafters
 	var pd := 2.6
@@ -1924,7 +1928,8 @@ static func _townhouse(kit: Kit, d: Dictionary) -> void:
 	kit.box("plank_dk", Vector3(0, ptop + 0.1, pz1 - 0.1), Vector3(w + 0.5, 0.18, 0.2), 0)
 	for i in 7:
 		var rx := -hw + i * w / 6.0
-		kit.box("plank_dk", Vector3(rx, ptop + 0.2 + 0.08, (pz0 + pz1) * 0.5), Vector3(0.08, 0.12, pd + 0.2), 0, Basis(Vector3.RIGHT, -0.06))
+		# (under the tin, at its slope: they used to poke up through it)
+		kit.box("plank_dk", Vector3(rx, ptop + 0.26, (pz0 + pz1) * 0.5 + 0.2), Vector3(0.08, 0.12, pd + 0.4), 0, Basis(Vector3.RIGHT, 0.1))
 	kit.box("tin", Vector3(0, ptop + 0.38, (pz0 + pz1) * 0.5 + 0.2), Vector3(w + 0.9, 0.05, pd + 0.6), 0, Basis(Vector3.RIGHT, 0.1))
 	_rail(kit, Vector3(-hw - 0.1, 0.18, pz1 - 0.1), Vector3(door_x - 0.85, 0.18, pz1 - 0.1), 1)
 	_rail(kit, Vector3(door_x + 0.85, 0.18, pz1 - 0.1), Vector3(hw + 0.1, 0.18, pz1 - 0.1), 1)
@@ -2866,9 +2871,15 @@ static func _holed(kit: Kit, mat: String, c: Vector3, w: float, l: float, t: flo
 		kit.box(mat, c + b * Vector3(hx, 0, (-l * 0.5 + za) * 0.5), Vector3(s, t, za + l * 0.5), 0, b)
 	if l * 0.5 > zb:
 		kit.box(mat, c + b * Vector3(hx, 0, (zb + l * 0.5) * 0.5), Vector3(s, t, l * 0.5 - zb), 0, b)
-	# the broken ends of boards hanging into the hole
-	for k in 3:
-		kit.box(mat, c + b * Vector3(ha + 0.1 + k * 0.5, -0.25, za + 0.1), Vector3(0.16, t, 0.6), 0, b * Basis(Vector3.RIGHT, 0.9 + k * 0.2))
+	# (build 53: "instead of it breaking through make it look cut out") a hole sawn square on purpose and framed: a
+	# trim board round all four sides of it, and a skirt of tin wrapped up the trunk where it meets the roof
+	var tr := "plank_dk"
+	kit.box(tr, c + b * Vector3(hx, t * 0.5 + 0.03, za - 0.04), Vector3(s + 0.16, 0.06, 0.08), 0, b)
+	kit.box(tr, c + b * Vector3(hx, t * 0.5 + 0.03, zb + 0.04), Vector3(s + 0.16, 0.06, 0.08), 0, b)
+	kit.box(tr, c + b * Vector3(ha - 0.04, t * 0.5 + 0.03, sz), Vector3(0.08, 0.06, s), 0, b)
+	kit.box(tr, c + b * Vector3(hb + 0.04, t * 0.5 + 0.03, sz), Vector3(0.08, 0.06, s), 0, b)
+	kit.box(tr, c + b * Vector3(hx, -t * 0.5 - 0.03, za - 0.04), Vector3(s + 0.16, 0.06, 0.08), 0, b)
+	kit.box(tr, c + b * Vector3(hx, -t * 0.5 - 0.03, zb + 0.04), Vector3(s + 0.16, 0.06, 0.08), 0, b)
 
 # a dead tree, its foot in the floor, its trunk up through a roof to height top, bare limbs forking above
 static func _tree_through(kit: Kit, at: Vector3, top: float) -> void:
@@ -3867,14 +3878,14 @@ static func _tanker(kit: Kit, d: Dictionary) -> void:
 		c.y = 0.0
 		c = gnd.call(c)
 		var r := 1.25 - i * 0.12
-		kit.cyl("soil", c + Vector3(0, -0.01, 0), r * 1.7, r * 1.7, 0.02, 14, 0)
+		kit.cyl("stain", c + Vector3(0, -0.01, 0), r * 1.9, r * 1.9, 0.02, 18, 0)
 		for k in 3:
 			var o := Vector3(cos(i * 2.1 + k * 2.0), 0, sin(i * 2.1 + k * 2.0)) * r * 0.45
-			kit.cyl("glow", c + o + Vector3(0, 0.005 + k * 0.003, 0), r * (0.75 - k * 0.15), r * (0.75 - k * 0.15), 0.012, 14, 0)
+			kit.cyl("ooze", c + o + Vector3(0, 0.005 + k * 0.003, 0), r * (0.95 - k * 0.15), r * (0.95 - k * 0.15), 0.012, 18, 0)
 		for k in 4:
 			var o2 := Vector3(cos(i * 1.3 + k * 1.6), 0, sin(i * 1.3 + k * 1.6)) * r * 1.25
-			kit.cyl("glow", c + o2 + Vector3(0, 0.006, 0), 0.08 + fmod(k * 0.07, 0.12), 0.08 + fmod(k * 0.07, 0.12), 0.01, 8, 0)
-	kit.lamps.append([gash + b * Vector3(-1.4, 0.7, 3.2), Color(0.5, 1.0, 0.35), 2.2])
+			kit.cyl("ooze", c + o2 + Vector3(0, 0.006, 0), 0.18 + fmod(k * 0.07, 0.12), 0.18 + fmod(k * 0.07, 0.12), 0.01, 10, 0)
+	kit.lamps.append([gash + b * Vector3(-1.4, 0.5, 3.2), Color(0.45, 0.9, 0.3), 1.4])
 	# dead scrub round the spill
 	for k in 7:
 		var a := k * 0.9 + 0.3
@@ -4404,7 +4415,6 @@ static func _dress(L: Array) -> void:
 	L.append(R("sandbags", -99.8, 73.2, 0, {"len": 4.0, "yaw": 0.38}))
 	L.append(R("lamp", -105.9, 75.6, 0))
 	L.append(R("sandbags", -81.2, 112.4, 0, {"len": 4.0, "yaw": 0.51}))
-	L.append(R("lamp", -86.8, 115.6, 0))
 	L.append(R("crates", -87.0, 101.0, 0, {"seed": 4}))
 	L.append(R("table", -103.5, 110.0, 0, {"yaw": 0.6}))
 	L.append(R("washline", -111.0, 89.0, 0, {"yaw": 0.2}))
@@ -4569,7 +4579,9 @@ static func _scrap(kit: Kit, d: Dictionary) -> void:
 	var tg := kit.rest_at(tp, Vector2(0.36, 0.36), 0.0, _lifty(d, Vector3(tp.x, 0, tp.y)))
 	kit.cyl("dark", Vector3(tp.x, tg, tp.y), 0.36, 0.36, 0.2, 14, 0)
 	kit.cyl("burnt", Vector3(tp.x, tg + 0.005, tp.y), 0.2, 0.2, 0.2, 10, 0)
-	kit.solid_box(AABB(Vector3(-1.3, 0, -1.3), Vector3(2.6, 0.6, 2.6)))
+	# (build 53: "Spire level 10 can't walk over scrap") a knee-high block round it stopped you dead; it's sheets and
+	# planks lying flat, so you walk over it: a low step of a collider under your feet, no wall
+	kit.shape(Vector3(0, 0.08, 0), Vector3(2.4, 0.16, 2.4))
 
 static func _lamp(kit: Kit, d: Dictionary) -> void:
 	kit.cyl("log", Vector3(0, -0.3, 0), 0.07, 0.06, 3.6, 6, 0)
@@ -5849,7 +5861,42 @@ static func _corridor(kit: Kit, a: float, b: float, z: float, w: float, h: float
 		kit.box("warm", Vector3(a + 2.0 + i * 4.0 * signf(b - a), h - 0.05, z), Vector3(0.5, 0.06, 0.18), 0)
 
 # a body long dead, slumped against a wall or lying where it fell
+# an old chest stood in a room as furnishing: a container too, unless it's the look of one already counted (a
+# placed chest, a home's own store)
+static func _deco_chest(n: Node3D) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree() or Game.main == null or Game.area != "world":
+		return
+	var p := n.global_position
+	for c in Game.W.get_or_add("chests", []):
+		if Vector2(float(c.x) - p.x, float(c.z) - p.z).length() < 1.2 and absf(float(c.get("y", p.y)) - p.y) < 1.6:
+			return
+	for q in Game.W.get("points", []):
+		if String(q.get("id", "")).begins_with("home:") and Vector2(float(q.x) - p.x, float(q.z) - p.z).length() < 1.5:
+			return
+	var id := "deco_%d_%d_%d" % [roundi(p.x * 2.0), roundi(p.y * 2.0), roundi(p.z * 2.0)]
+	var c := {"id": id, "tier": "common", "x": p.x, "z": p.z, "y": p.y + 0.2, "name": "Old Chest", "_k": "chest"}
+	Game.W.chests.append(c)
+	if Game.main.get("objects"):
+		Game.main.objects.add_dynamic(c)
+
+# a body's pockets: a container where it lies, named for what it is, its id from where it is (the same every load)
+static func _remains_chest(n: Node3D) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree() or Game.main == null:
+		return
+	var p := n.global_position
+	var id := "rem_%d_%d_%d" % [roundi(p.x * 2.0), roundi(p.y * 2.0), roundi(p.z * 2.0)]
+	for c in Game.W.get_or_add("chests", []):
+		if String(c.id) == id:
+			return
+	var c := {"id": id, "tier": "common", "x": p.x, "z": p.z, "y": p.y + 0.2, "name": "Remains", "_k": "chest"}
+	Game.W.chests.append(c)
+	if Game.main.get("objects"):
+		Game.main.objects.add_dynamic(c)
+
 static func _bones(kit: Kit, p: Vector3, yaw: float, sitting := true) -> void:
+	# (build 53) a body, not a pile of boxes: one of the long dead, built when the place is (Kit.corpses), and searchable
+	kit.corpses.append([p, yaw, sitting])
+	return
 	var b := Basis(Vector3.UP, yaw)
 	var f := b * Vector3(0, 0, 1)
 	var r := b * Vector3(1, 0, 0)
@@ -6026,7 +6073,7 @@ static func _haven7(kit: Kit) -> void:
 			kit.box("ochre" if i % 2 == 0 else "dark", Vector3(sx * (wall_w * 0.5 - 0.6), 0.4 + i * 0.3, 0.91), Vector3(1.22, 0.3, 0.02), 0)
 	# the round collar: an annulus of segments filling the hole's corners, a raised lip at the mouth, the hazard ring;
 	# and the tunnel lined behind it the same way, the floor left clear
-	var segs := 28
+	var segs := 44
 	for k in segs:
 		var a0 := k * TAU / segs
 		var am := a0 + TAU / segs * 0.5
@@ -6042,7 +6089,7 @@ static func _haven7(kit: Kit) -> void:
 		# the tunnel's lining, in two rings of panels with a rib between
 		var tc := Vector3(dir.x * (R + 0.1), cy + dir.y * (R + 0.1), -H7_TUN * 0.5 - 0.3)
 		if tc.y > 0.3:
-			kit.box("concrete_dk", tc, Vector3(TAU / segs * R + 0.05, 0.2, H7_TUN - 0.4), 2, b)
+			kit.box("concrete", tc, Vector3(TAU / segs * R + 0.08, 0.2, H7_TUN - 0.4), 2, b)
 	for rz in [-1.2, -2.4]:
 		for k in segs:
 			var am2 := (k + 0.5) * TAU / segs
@@ -6066,7 +6113,9 @@ static func _haven7(kit: Kit) -> void:
 		kit.box("metal_dk", Vector3(dx + cos(ca) * (R - 0.15), cy + sin(ca) * (R - 0.15), dz), Vector3(0.36, 0.34, 0.86), 0, Basis(Vector3.BACK, ca))
 	kit.box("ochre", Vector3(dx, cy + 0.65, dz + 0.45), Vector3(1.1, 0.22, 0.02), 0)
 	kit.box("ochre", Vector3(dx + 0.15, cy - 0.15, dz + 0.45), Vector3(0.22, 1.5, 0.02), 0, Basis(Vector3.BACK, -0.35))
-	kit.box("dark", Vector3(0, cy, dz - 0.6), Vector3(2.0 * R, 2.0 * R, 0.1), 2)
+	# the dark of the hall behind the crack, wide enough that no daylight shows round it
+	kit.box("dark", Vector3(0, cy, dz - 0.6), Vector3(2.0 * R + 1.6, 2.0 * R + 1.6, 0.1), 2)
+	kit.box("dark", Vector3(-R - 0.3, cy, dz - 0.2), Vector3(0.1, 2.0 * R + 1.0, 0.9), 0)
 	# the crack's edge: bent steel, a scrape down the frame where the door stuck
 	kit.box("rust", Vector3(dx - R + 0.1, cy, dz + 0.42), Vector3(0.06, 2.2, 0.02), 0)
 	# the hill banked round it and over it: rock, earth heaped on, the headwall's top half buried
@@ -6074,6 +6123,35 @@ static func _haven7(kit: Kit) -> void:
 		kit.pile("rock", Vector2(s3 * (wall_w * 0.5 + 1.0), -1.2), 0.0, Vector3(2.6, 2.4, 3.0), s3 * 0.4, 0.15, 2)
 		kit.pile("rock", Vector2(s3 * (wall_w * 0.5 + 0.4), 0.6), 0.0, Vector3(2.0, 1.6, 1.8), s3 * 1.1, 0.2, 2)
 	kit.box("soil", Vector3(0, wall_h + 0.7, -2.2), Vector3(wall_w + 4.0, 1.8, 5.0), 0, Basis(Vector3.RIGHT, 0.32))
+	# (build 53: "make Haven 7's entrance look like an entrance") set into the hill, not stood in front of it: the
+	# hill heaped over the headwall and down its sides, wing walls running back into the slope either side, an
+	# apron poured in front with its markings, floodlights on poles, and the Authority's number over the mouth
+	for s4 in [-1.0, 1.0]:
+		for i in 5:
+			var wx: float = s4 * (wall_w * 0.5 + 0.9 + i * 1.7)
+			var wz := 0.2 - i * 1.25
+			var wh := maxf(1.0, wall_h - 0.4 - i * 1.6)
+			kit.box("concrete", Vector3(wx, wh * 0.5 - 0.3, wz), Vector3(1.9, wh + 0.6, 0.55), 2, Basis(Vector3.UP, s4 * 0.62))
+			kit.box("concrete_dk", Vector3(wx, wh + 0.06, wz), Vector3(1.95, 0.14, 0.65), 0, Basis(Vector3.UP, s4 * 0.62))
+			kit.box("earth", Vector3(wx - s4 * 0.2, wh * 0.5, wz - 1.6), Vector3(2.6, wh + 0.4, 3.0), 0, Basis(Vector3.UP, s4 * 0.62) * Basis(Vector3.RIGHT, 0.5))
+	kit.box("earth", Vector3(0, wall_h + 1.6, -5.2), Vector3(wall_w + 8.0, 3.2, 6.0), 0, Basis(Vector3.RIGHT, 0.42))
+	kit.box("rock", Vector3(-6.5, wall_h + 0.9, -2.0), Vector3(3.0, 1.6, 2.2), 0, Basis(Vector3.UP, 0.9) * Basis(Vector3.BACK, 0.25))
+	kit.box("concrete", Vector3(0, 0.04, 3.6), Vector3(wall_w - 1.0, 0.12, 7.0), 0)
+	for i in 6:
+		kit.box("ochre", Vector3(-6.0 + i * 2.4, 0.105, 5.4), Vector3(0.12, 0.01, 3.0), 0)
+	kit.box("ochre", Vector3(0, 0.105, 1.2), Vector3(2.0 * R + 0.6, 0.01, 0.15), 0)
+	kit.box("dark", Vector3(0, 0.105, 6.9), Vector3(wall_w - 1.4, 0.01, 0.3), 0)
+	for s5 in [-1.0, 1.0]:
+		var fx: float = s5 * 6.8
+		kit.pole("metal_dk", Vector3(fx, 0.0, 5.8), Vector3(fx, 5.6, 5.8), 0.1)
+		kit.box("metal_dk", Vector3(fx - s5 * 0.3, 5.6, 5.6), Vector3(1.0, 0.3, 0.45), 0, Basis(Vector3.RIGHT, -0.5))
+		kit.box("warm", Vector3(fx - s5 * 0.3, 5.47, 5.45), Vector3(0.8, 0.04, 0.26), 0, Basis(Vector3.RIGHT, -0.5))
+		kit.lamps.append([Vector3(fx - s5 * 0.6, 5.0, 4.6), Color(1.0, 0.86, 0.66), 12.0])
+		kit.shape(Vector3(fx, 2.8, 5.8), Vector3(0.25, 5.6, 0.25))
+	# a block seven over the mouth, in the band, the way they painted all of them
+	kit.box("concrete_dk", Vector3(0, 2.0 * R + 1.75, 0.03), Vector3(3.4, 1.1, 0.06), 0)
+	kit.box("ochre", Vector3(0, 2.0 * R + 2.12, 0.07), Vector3(0.9, 0.2, 0.02), 0)
+	kit.box("ochre", Vector3(0.18, 2.0 * R + 1.66, 0.07), Vector3(0.2, 0.85, 0.02), 0, Basis(Vector3.BACK, -0.38))
 	kit.box("rock", Vector3(-4.0, wall_h + 0.5, -0.8), Vector3(2.4, 1.0, 1.6), 0, Basis(Vector3.UP, 0.4) * Basis(Vector3.BACK, 0.2))
 	kit.box("rock", Vector3(5.2, wall_h + 0.4, -1.1), Vector3(1.8, 0.8, 1.4), 0, Basis(Vector3.UP, -0.7))
 	# a lamp on a bracket over the mouth, an intercom with its dead red light, a stencilled plate
@@ -6349,6 +6427,51 @@ static func _mat_w(k: String, wear: float) -> Material:
 static func _mat(k: String) -> Material:
 	if _mats.has(k):
 		return _mats[k]
+	# (build 53: "the tanker spillage, make more realistic looking") what leaked: not a lit green disc but a thick
+	# dark liquid, oily and wet-shiny, a sick green deep in it, glowing faintly where it's pooled thickest, its edge
+	# ragged where it soaked into the dirt
+	if k == "stain":
+		# and the dirt it soaked into: darker, damp, its edge ragged
+		var stn := ShaderMaterial.new()
+		var ssh := Shader.new()
+		ssh.code = """shader_type spatial;
+varying vec3 wp;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment(){
+	float a = n(wp.xz * 0.9 + 4.0) * 0.55 + n(wp.xz * 3.3) * 0.3 + n(wp.xz * 9.0 + 1.7) * 0.15;
+	if (a < 0.3) { discard; }
+	ALBEDO = mix(vec3(0.3, 0.24, 0.16), vec3(0.13, 0.12, 0.08), smoothstep(0.3, 0.6, a));
+	ROUGHNESS = 0.85;
+}"""
+		stn.shader = ssh
+		_mats[k] = stn
+		return stn
+	if k == "ooze":
+		var oz := ShaderMaterial.new()
+		var osh := Shader.new()
+		osh.code = """shader_type spatial;
+render_mode cull_back;
+varying vec3 wp;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment(){
+	float a = n(wp.xz * 1.3) * 0.6 + n(wp.xz * 4.1 + 7.3) * 0.3 + n(wp.xz * 11.0 + 3.1) * 0.1;
+	if (a < 0.38) { discard; }
+	float deep = smoothstep(0.38, 0.75, a);
+	ALBEDO = mix(vec3(0.16, 0.2, 0.06), vec3(0.03, 0.07, 0.02), deep);
+	ROUGHNESS = mix(0.45, 0.28, deep);
+	SPECULAR = 0.6;
+	float pulse = 0.85 + 0.15 * sin(TIME * 0.7 + wp.x * 0.3);
+	EMISSION = vec3(0.12, 0.42, 0.06) * deep * deep * 0.55 * pulse;
+}"""
+		oz.shader = osh
+		_mats[k] = oz
+		return oz
 	var sh := preload("res://scripts/builds.gdshader")
 	var spec := {
 		"plank": [0, Color(0.5, 0.39, 0.27), Color(0.36, 0.27, 0.19)], "plank_v": [1, Color(0.47, 0.36, 0.25), Color(0.34, 0.25, 0.17)],
@@ -6391,7 +6514,7 @@ static func _mat(k: String) -> Material:
 			# build 25: a home's fittings
 			"army": Color(0.3, 0.33, 0.22), "army_dk": Color(0.19, 0.21, 0.14), "brass": Color(0.58, 0.46, 0.24), "steel_blue": Color(0.3, 0.36, 0.4),
 			"metal_dk": Color(0.15, 0.15, 0.16), "paint_white": Color(0.82, 0.81, 0.77), "cloth_red": Color(0.5, 0.12, 0.1), "cloth_white": Color(0.84, 0.82, 0.76),
-			"glass_green": Color(0.35, 0.6, 0.42), "soil": Color(0.18, 0.13, 0.08), "leaf": Color(0.26, 0.44, 0.2),
+			"glass_green": Color(0.35, 0.6, 0.42), "soil": Color(0.18, 0.13, 0.08), "earth": Color(0.6, 0.4, 0.22), "leaf": Color(0.26, 0.44, 0.2),
 			"rock": Color(0.4, 0.36, 0.31), "rust": Color(0.36, 0.19, 0.1),
 			# (build 42) Hollow Creek's woods
 			"bark": Color(0.25, 0.23, 0.21), "moss": Color(0.19, 0.27, 0.1), "berry": Color(0.62, 0.04, 0.05), "plastic": Color(0.9, 0.89, 0.86),
@@ -6473,6 +6596,7 @@ class Kit:
 	var wear := 0.8               # (build 35) how hard the place has been used (the shader's wear_k)
 	var lamps: Array = []         # (build 35) [local position, colour, range]: a light hung there
 	var subs: Array = []          # (build 44) [name, Kit]: parts that come and go on their own (a bed's crop)
+	var corpses: Array = []       # (build 53) [local position, yaw, sitting]: the long dead (Corpse), each one searchable
 	var heap: Array = []          # (build 35) the turned boxes of a pile laid so far: [centre, half size, yaw, bottom, top]
 
 	# a thing you'd find lying about, its model from ItemModels, standing at p (local), turned by yaw
@@ -6761,6 +6885,13 @@ class Kit:
 		Flora.tri(_s(m), [a, b, c], [n, n, n], [w, w, w])
 
 	func commit(root: Node3D) -> void:
+		for cp in corpses:
+			# (lying where they fell, all of them: a body sitting on a floor in a chair's pose put its feet through it)
+			var cn := Corpse.make(absi(hash(str(cp[0]) + str(cp[1]))), false)
+			cn.position = cp[0]
+			cn.rotation.y = float(cp[1])
+			root.add_child(cn)
+			Frontier._remains_chest.call_deferred(cn)
 		for sb in subs:
 			var c := Node3D.new()
 			c.name = String(sb[0])

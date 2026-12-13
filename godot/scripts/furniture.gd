@@ -166,6 +166,8 @@ static func make(id: String, lit := true, solid_override := -1) -> Node3D:
 	# build 25: the old chests were glossy gold-trimmed things; they've been through a war since
 	if id == "treasure_chest":
 		Scorch.apply(m, float(randi() % 4), true)
+		# (build 53: "some chests you can't open") an old chest set in a room as furnishing opens like any other
+		root.tree_entered.connect(func(): Frontier._deco_chest.call_deferred(root), CONNECT_ONE_SHOT)
 	# (build 36) books came without their textures (flat coloured blocks): cloth and leather covers in their own
 	# colours, gilt bands and a title block on the spine, the pages' edges ruled cream
 	if id.begins_with("book_"):

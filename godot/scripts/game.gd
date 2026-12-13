@@ -768,6 +768,11 @@ func _world_erase() -> void:
 		return
 	_world_erased = true
 	ERASE["world"].append(HavenDoor.OLD_BOX)
+	# (build 53: "light pole in Calloway's house") the old map's street lamp stood where the porch is now, through
+	# its roof by the front door
+	ERASE["world"].append(AABB(Vector3(-93.2, -10.0, 112.75), Vector3(1.3, 8.0, 0.6)))
+	# (build 53) and its twin, standing in the middle of Haven 12's apron
+	ERASE["world"].append(AABB(Vector3(-5.4, 1.75, 228.5), Vector3(1.6, 5.0, 1.0)))
 	var w0 = _json("res://data/world.json")
 	for p in (w0.get("pickups", []) if w0 is Dictionary else []):
 		if String(p.get("item", "")) == "glow_fungus" and p.has("y"):
@@ -781,12 +786,19 @@ func _bld_erase() -> void:
 		if String(d.k) in ["shack", "hall", "cabin", "longhouse", "garage", "blockhouse", "glasshouse", "outhouse", "pumphouse", "townhouse"] and d.has("w") and not d.has("y"):
 			var hw := float(d.w) * 0.5 - 0.15
 			var hd := float(d.get("d", 5.0)) * 0.5 - 0.15
+			# (build 53: the Calloway house's door was half blocked) the townhouse stands on the old brick ruin, whose
+			# walls ran a hand inside its own: their faces showed in the doorway. Cut them out to the outside face
+			if String(d.k) == "townhouse":
+				hw += 0.3
+				hd += 0.3
 			if int(d.get("r", 0)) % 2 == 1:
 				var t := hw
 				hw = hd
 				hd = t
-			var gy := Frontier._ground(d) - 0.6
-			ERASE_BLD.append(AABB(Vector3(float(d.x) - hw, gy, float(d.z) - hd), Vector3(hw * 2.0, 14.0, hd * 2.0)))
+			# (build 53: "tree in staff house still exists") a trunk is cut only whole, and the old trees' feet go down
+			# a metre or two into the ground: the box reaches down after them (the ground itself is never cut by these)
+			var gy := Frontier._ground(d) - 3.0
+			ERASE_BLD.append(AABB(Vector3(float(d.x) - hw, gy, float(d.z) - hd), Vector3(hw * 2.0, 16.4, hd * 2.0)))
 
 # (build 42: "make it appear like an actual hangar") Hangar 2 had a wall across its middle, with the plane through
 # it; the hangar is one hall now
@@ -799,6 +811,9 @@ func _cells_erase() -> void:
 		ERASE["cells"] = []
 	ERASE["cells"].append(AABB(Vector3(2742.7, -60.05, -322.55), Vector3(34.6, 4.1, 0.5)))
 
+# (build 53) old walls whose collision goes but whose ground stays: the Calloway ruin's walls under the townhouse
+# (one of them stood across the new front door)
+const SOLID_ERASE := {"world": [AABB(Vector3(-94.6, -7.9, 114.9), Vector3(9.2, 4.0, 8.2))]}
 var solids_orig := 0     # build 34: how many of region.solids came with the old map (the rest are added by the game)
 
 # the region, heightmap and world objects of an area (the valley or an interior); main rebuilds the scene after
@@ -820,6 +835,8 @@ func load_area(a: String) -> void:
 			continue
 		var sb := AABB(Vector3(float(s[0]), float(s[4]), float(s[2])), Vector3(float(s[1]) - float(s[0]), float(s[5]) - float(s[4]), float(s[3]) - float(s[2])))
 		if ERASE.get(a, []).any(func(e): return (e as AABB).grow(0.05).encloses(sb)):
+			continue
+		if SOLID_ERASE.get(a, []).any(func(e): return (e as AABB).grow(0.05).encloses(sb)):
 			continue
 		keep.append(s)
 	region["solids"] = keep

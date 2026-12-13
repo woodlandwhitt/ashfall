@@ -897,6 +897,25 @@ Keep every existing quest and line, then deepen them:
    for the Heron", "The Ironworker", "Twelve Minutes to Twelve". Then Adelaide's fate. **Guns:** the clip audit's
    refine pass merged where it helped: 27 guns with fewer finger contacts (the homestead 290 to 17, the lever rifle
    142 to 29, the service rifle 145 to 30, the scatter gun 58 to 2).
-51. **godot-53:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+51. **godot-53:** the bug photos. **Vehicles:** the box truck by the Grange (and six more cars and vans of the old
+   map) laid on the slope under them, tilted to it, not standing level with wheels in the air (`settle.json` "^"
+   entries, `Chunks._seat_on_ground`). **The Calloway house:** the old ruin's front wall, which ran a hand inside the
+   new one, stood half across the front door (its collision gone now, and its faces cut out to the outside wall); the
+   old map's street lamp through the porch roof gone; the door swings in, not out over the porch; the porch rafters
+   under the tin; the porch chairs face the street and the desk chair the desk. **Haven 12:** the cog door rolls:
+   open as you come out, shut behind you once you've walked clear (amber beacons turning while it moves), open again
+   when you go in; a drive housing, a sunk rail, chevrons; the old lamp post off the apron. **The vault's lights:**
+   a light coming into the eight or leaving it fades over half a second instead of snapping (the "flicker"), and no
+   material anywhere is smoother than roughness 0.22 (a phone's half-float highlight overflowed to the black squares).
+   **Chests and benches:** the Spire's workbenches up on their floors were counted at the ground's height and never
+   offered; old chests stood in rooms are containers; an emptied container says so ("Pantry Crate (empty)"). **The
+   long dead** are bodies now (`corpse.gd`), not boxes: dried, faded, lying where they fell, each one searchable
+   ("Remains"), in Silo 9, Haven 7 and Halcyon. **Haven 7's entrance** set into its hill: wing walls, the earth
+   heaped over, an apron with floodlights, the 7 over the mouth, a smoother tunnel, no daylight round the crack.
+   **The Meridian staff house:** the old map's tree inside it cut out (a building's footprint now cuts trunks whose
+   feet go into the ground), and the dead tree's hole in the roof sawn square and framed with a tin skirt. **Spire
+   ten:** the scrap heap is walked over, not a knee-high wall. **The Rolled Tanker's leak:** a dark, oily, wet
+   liquid with a sick green in it and a ragged edge, soaked into darkened dirt, not lit green discs.
+52. **godot-54:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors (two, three, eight,
    nine, twelve), and the WebView build retired; Halcyon and the dream city's interiors looked over on the phone.

@@ -272,8 +272,9 @@ func despawn_chunk(key: String) -> void:
 func label_of(o: Dictionary) -> Variant:
 	match String(o._k):
 		"chest":
+			# (build 53: "specify if a chest is empty") said so before you open it
 			if _chest_empty(o):
-				return ("Use " + String(o.name).to_lower()) if o.has("name") else "Use container"
+				return (String(o.name) if o.has("name") else "Container") + " (empty)"
 			if o.get("lock") != null and not Game.opened.has("u_" + String(o.id)):
 				return "Pick lock (" + LOCK_NAMES[clampi(int(o.lock), 0, 3)] + ")"
 			if o.get("owned", false) and not Game.opened.has(String(o.id)):

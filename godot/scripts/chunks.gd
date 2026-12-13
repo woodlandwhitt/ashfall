@@ -572,6 +572,17 @@ func _settle_slabs(root: Node3D, fname: String) -> void:
 	if not settle.has(fname):
 		return
 	for key in settle[fname]:
+		# (build 53) a vehicle standing across a slope with wheels in the air: laid on the ground under it, tilted to
+		# the slope along and across, its lowest wheels just pressed into the dirt
+		if String(key).begins_with("^"):
+			var vn: Node = null
+			for c in root.get_children():
+				vn = c.get_node_or_null(NodePath(String(key).substr(1)))
+				if vn:
+					break
+			if vn is MeshInstance3D:
+				_seat_on_ground(vn as MeshInstance3D, float(settle[fname][key]))
+			continue
 		# a whole prop that floats: lowered as one (build 24, --propscan)
 		if String(key).begins_with("@"):
 			for c in root.get_children():
@@ -811,3 +822,30 @@ func _exit_tree() -> void:
 	for k in pending.keys():
 		ResourceLoader.load_threaded_get(pending[k])
 	pending.clear()
+
+# (build 53: "floating truck") a vehicle sat on the slope: the ground under its four corners fixes a plane; it's turned
+# about the middle of its underside to lie in that plane, and let down until its lowest corner is sunk by `sink`
+func _seat_on_ground(mi: MeshInstance3D, sink: float) -> void:
+	var ab: AABB = mi.global_transform * mi.get_aabb()
+	var c := Vector3(ab.get_center().x, ab.position.y, ab.get_center().z)
+	var long_x := ab.size.x >= ab.size.z
+	var hl := (ab.size.x if long_x else ab.size.z) * 0.4
+	var hw := (ab.size.z if long_x else ab.size.x) * 0.4
+	var ax := Vector3(1, 0, 0) if long_x else Vector3(0, 0, 1)
+	var aw := Vector3(0, 0, 1) if long_x else Vector3(1, 0, 0)
+	var g := func(p: Vector3) -> float: return Game.height(p.x, p.z)
+	var f: float = g.call(c + ax * hl)
+	var b: float = g.call(c - ax * hl)
+	var l: float = g.call(c + aw * hw)
+	var r: float = g.call(c - aw * hw)
+	var pitch := atan2(f - b, 2.0 * hl)
+	var roll := atan2(l - r, 2.0 * hw)
+	# a little up along the long way and across: rotations about the axis across (pitch) and the long axis (roll)
+	var rot := Basis(aw, pitch if long_x else -pitch) * Basis(ax, -roll if long_x else roll)
+	var mid := (f + b + l + r) * 0.25
+	var t := mi.global_transform
+	var pivot := c
+	t.origin = pivot + rot * (t.origin - pivot)
+	t.basis = rot * t.basis
+	t.origin.y += mid - c.y - sink
+	mi.global_transform = t

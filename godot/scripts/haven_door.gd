@@ -64,8 +64,19 @@ static func clear_old(g) -> void:
 const OLD_BOX := AABB(Vector3(-17.6, -1.0, 231.0), Vector3(35.2, 17.0, 22.5))
 
 var kit
+static var inst: HavenDoor
+var cog: Node3D
+var cog_body: AnimatableBody3D
+var beacons: Array = []
+var beacon_t := -1.0
+var closing_watch := false
+var watch_t := 0.0
+const DOOR_Z := -1.1
+const OPEN_DX := -9.0       # how far it rolls aside (local x) to clear the opening
+const DOOR_R := OR + 0.35
 func build() -> void:
 	name = "HavenDoor"
+	inst = self
 	var y0 := Game.height(AT.x, AT.z - 2.0)
 	position = Vector3(AT.x, y0, AT.z)
 	kit = Frontier.Kit.new()
@@ -82,6 +93,126 @@ func build() -> void:
 	kit.commit(n)
 	# the name over the door, stencilled on the band the way the Authority lettered all of them
 	Signs.board(self, "HAVEN 12", Vector3(OPEN_X, 8.05, -0.2), 6.0, "painted", 12, PI)
+	# (build 53: "have the vault door close behind you") the door is its own piece now, and rolls: open while you come
+	# out, then shut behind you once you've walked clear; open again when you go back in
+	_build_cog()
+	_build_beacons()
+	var just_out: bool = Game.flags.has("hd_out")
+	Game.flags.erase("hd_out")
+	_set_door(1.0 if just_out else 0.0)
+	closing_watch = just_out
+
+# 0 shut across the opening, 1 rolled aside: the door turns as it goes, the way a wheel does on its rail
+var door_k := 0.0
+func _set_door(k: float) -> void:
+	door_k = k
+	var x := OPEN_X + OPEN_DX * k
+	cog.position = Vector3(x, OR + 0.1, DOOR_Z)
+	cog.rotation.z = (OPEN_DX * k) / DOOR_R
+
+func roll(open: bool, secs := 3.2) -> void:
+	var to := 1.0 if open else 0.0
+	if absf(door_k - to) < 0.01:
+		return
+	Sfx.play_at("o_bigdoor", global_position + Vector3(OPEN_X, 2.0, -2.0), 2.0, 0.8)
+	beacon_t = secs + 0.6
+	var tw := create_tween()
+	tw.tween_method(_set_door, door_k, to, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	Sfx.play_at("k_metal_click", global_position + Vector3(OPEN_X, 1.0, -2.0), 4.0, 0.5)
+
+func _process(d: float) -> void:
+	if beacon_t > 0.0:
+		beacon_t -= d
+		for b in beacons:
+			(b[0] as OmniLight3D).light_energy = 2.2 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012 + float(b[1])))
+			(b[2] as Node3D).rotation.y += d * 9.0
+		if beacon_t <= 0.0:
+			for b in beacons:
+				(b[0] as OmniLight3D).light_energy = 0.0
+	# shut behind you, once you're clear of it (or after a while, if you stand and watch)
+	if closing_watch and Game.player:
+		watch_t += d
+		var lp: Vector3 = to_local(Game.player.global_position)
+		if watch_t > 2.5 and (lp.z < -6.0 or Vector2(lp.x - OPEN_X, lp.z).length() > 7.0 or watch_t > 9.0):
+			closing_watch = false
+			roll(false)
+
+func _build_cog() -> void:
+	var save = kit
+	kit = Frontier.Kit.new()
+	var R := DOOR_R
+	kit.cyl("metal", Vector3(0, 0, 0), R, R, 1.2, 32, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("metal_dk", Vector3(0, 0, -0.62), R - 0.5, R - 0.5, 0.04, 32, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("metal", Vector3(0, 0, -0.66), 0.9, 0.9, 0.06, 20, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	# a ring of rivets, a weld seam, a rust bloom low down where the rain sits
+	for k in 16:
+		var a := k * TAU / 16.0
+		kit.box("metal_dk", Vector3(cos(a) * (R + 0.18), sin(a) * (R + 0.18), 0), Vector3(0.6, 0.5, 1.0), 0, Basis(Vector3.BACK, a))
+	for k in 24:
+		var a := k * TAU / 24.0
+		kit.box("dark", Vector3(cos(a) * (R - 0.25), sin(a) * (R - 0.25), -0.63), Vector3(0.12, 0.12, 0.04), 0)
+	for k in 5:
+		kit.box("rust", Vector3(-1.4 + k * 0.7, -R + 0.9 + fmod(k * 0.37, 0.4), -0.625), Vector3(0.5, 0.7 + fmod(k * 0.5, 0.6), 0.02), 0)
+	# 1 2, in ochre, the Authority's way (as read from the apron: the viewer's right is local -x)
+	var dz := -0.67
+	kit.box("ochre", Vector3(0.75, 0, dz), Vector3(0.28, 2.4, 0.02), 0)
+	kit.box("ochre", Vector3(0.95, 0.95, dz), Vector3(0.4, 0.24, 0.02), 0, Basis(Vector3.BACK, -0.6))
+	var x2 := -0.55
+	kit.box("ochre", Vector3(x2, 1.1, dz), Vector3(1.0, 0.26, 0.02), 0)
+	kit.box("ochre", Vector3(x2 - 0.5, 0.55, dz), Vector3(0.26, 1.1, 0.02), 0)
+	kit.box("ochre", Vector3(x2, 0, dz), Vector3(1.0, 0.26, 0.02), 0)
+	kit.box("ochre", Vector3(x2 + 0.5, -0.55, dz), Vector3(0.26, 1.1, 0.02), 0)
+	kit.box("ochre", Vector3(x2, -1.1, dz), Vector3(1.0, 0.26, 0.02), 0)
+	cog = Node3D.new()
+	cog.name = "CogDoor"
+	add_child(cog)
+	kit.commit(cog)
+	kit = save
+	cog_body = AnimatableBody3D.new()
+	var cs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = R
+	cyl.height = 1.2
+	cs.shape = cyl
+	cs.rotation.x = PI * 0.5
+	cog_body.add_child(cs)
+	cog.add_child(cog_body)
+
+# two caged amber beacons on the headwall either side of the ring: they turn while the door moves
+func _build_beacons() -> void:
+	for sx in [-1.0, 1.0]:
+		var at := Vector3(OPEN_X + sx * (OR + 2.0), OR + 2.6, -0.35)
+		var base := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.16
+		bm.bottom_radius = 0.2
+		bm.height = 0.12
+		base.mesh = bm
+		base.material_override = Frontier._mat("metal_dk")
+		add_child(base)
+		base.position = at
+		var dome := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.15
+		sm.height = 0.3
+		dome.mesh = sm
+		var dmm := StandardMaterial3D.new()
+		dmm.albedo_color = Color(1.0, 0.6, 0.1)
+		dmm.emission_enabled = true
+		dmm.emission = Color(1.0, 0.5, 0.05)
+		dmm.emission_energy_multiplier = 0.6
+		dome.material_override = dmm
+		add_child(dome)
+		dome.position = at + Vector3(0, 0.14, 0)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.6, 0.15)
+		l.light_energy = 0.0
+		l.omni_range = 7.0
+		l.set_meta("keep", true)
+		add_child(l)
+		l.position = at + Vector3(0, 0.1, -0.6)
+		beacons.append([l, sx * 1.7, dome])
 
 # local: x along the headwall, y up from the apron, z into the berm (the face at z 0, the camp out at -z)
 func _headwall() -> void:
@@ -159,36 +290,25 @@ func _tunnel() -> void:
 
 # the great door, rolled aside on its rail: steel, toothed, its number painted on it
 func _cog_door() -> void:
-	var cx := OPEN_X - 9.0     # rolled to the left as you face it (local -x is the viewer's right)
-	var cy := OR + 0.1
-	var R := OR + 0.35
-	var z := -1.1
-	kit.cyl("metal", Vector3(cx, cy, z), R, R, 1.2, 32, 2, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("metal_dk", Vector3(cx, cy, z - 0.62), R - 0.5, R - 0.5, 0.04, 32, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("metal", Vector3(cx, cy, z - 0.66), 0.9, 0.9, 0.06, 20, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	for k in 16:
-		var a := k * TAU / 16.0
-		kit.box("metal_dk", Vector3(cx + cos(a) * (R + 0.18), cy + sin(a) * (R + 0.18), z), Vector3(0.6, 0.5, 1.0), 0, Basis(Vector3.BACK, a))
-	# the bolts round its face
-	for k in 24:
-		var a := k * TAU / 24.0
-		kit.box("dark", Vector3(cx + cos(a) * (R - 0.25), cy + sin(a) * (R - 0.25), z - 0.63), Vector3(0.12, 0.12, 0.04), 0)
-	# 1 2, in ochre, the Authority's way: a block one, a seven-segment two (as read from the apron: the viewer's
-	# right is local -x)
-	var dz := z - 0.67
-	kit.box("ochre", Vector3(cx + 0.75, cy, dz), Vector3(0.28, 2.4, 0.02), 0)
-	kit.box("ochre", Vector3(cx + 0.95, cy + 0.95, dz), Vector3(0.4, 0.24, 0.02), 0, Basis(Vector3.BACK, -0.6))
-	var x2 := cx - 0.55
-	kit.box("ochre", Vector3(x2, cy + 1.1, dz), Vector3(1.0, 0.26, 0.02), 0)
-	kit.box("ochre", Vector3(x2 - 0.5, cy + 0.55, dz), Vector3(0.26, 1.1, 0.02), 0)
-	kit.box("ochre", Vector3(x2, cy, dz), Vector3(1.0, 0.26, 0.02), 0)
-	kit.box("ochre", Vector3(x2 + 0.5, cy - 0.55, dz), Vector3(0.26, 1.1, 0.02), 0)
-	kit.box("ochre", Vector3(x2, cy - 1.1, dz), Vector3(1.0, 0.26, 0.02), 0)
-	# the rail it rolls on, and the chocks
-	kit.box("metal_dk", Vector3(OPEN_X - 4.5, 0.14, z), Vector3(14.0, 0.28, 0.5), 0)
-	kit.box("metal", Vector3(OPEN_X - 4.5, 0.3, z), Vector3(14.0, 0.06, 0.18), 0)
-	for e in [OPEN_X + 2.6, OPEN_X - 11.4]:
-		kit.box("ochre", Vector3(e, 0.4, z), Vector3(0.4, 0.5, 0.7), 0)
+	# (the door itself is _build_cog's, a piece of its own that rolls)
+	var z := DOOR_Z
+	# the rail it rolls on, sunk in a channel in the apron, and the chocks at either end of its travel
+	kit.box("concrete_dk", Vector3(OPEN_X - 4.0, 0.02, z), Vector3(17.6, 0.06, 0.9), 0)
+	kit.box("metal_dk", Vector3(OPEN_X - 4.0, 0.1, z), Vector3(17.2, 0.16, 0.5), 0)
+	kit.box("metal", Vector3(OPEN_X - 4.0, 0.2, z), Vector3(17.2, 0.05, 0.18), 0)
+	for e in [OPEN_X + 4.4, OPEN_X - 12.6]:
+		kit.box("ochre", Vector3(e, 0.35, z), Vector3(0.4, 0.5, 0.8), 0)
+		kit.box("dark", Vector3(e, 0.35, z - 0.41), Vector3(0.42, 0.12, 0.02), 0)
+	# the drive housing on the wall beside the opening, its gear train behind a grille, and the hydraulic ram that
+	# shoves the door off its seat
+	var hx := OPEN_X + OR + 3.2
+	kit.box("metal_dk", Vector3(hx, 0.9, -0.55), Vector3(1.3, 1.8, 0.9), 2)
+	for k in 5:
+		kit.box("dark", Vector3(hx, 0.45 + k * 0.28, -1.01), Vector3(1.0, 0.06, 0.02), 0)
+	kit.box("ochre", Vector3(hx, 1.86, -0.55), Vector3(1.34, 0.08, 0.94), 0)
+	# hazard chevrons down the edges of the travel, on the apron
+	for k in 8:
+		kit.box("ochre" if k % 2 == 0 else "dark", Vector3(OPEN_X - 12.0 + k * 2.1, 0.125, z - 0.75), Vector3(1.0, 0.01, 0.25), 0, Basis(Vector3.UP, 0.6))
 
 # the retaining wings along the berm's receding front edge, each step as high as the earth behind it
 func _wings() -> void:
