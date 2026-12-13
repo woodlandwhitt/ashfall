@@ -142,6 +142,9 @@ func pointAt(id = ""):
 	var s := _s(id)
 	for p in Game.W.get("points", []):
 		if String(p.get("id", "")) == s:
+			# (build 52) one under the hills, or up a tower, keeps its height for the marker
+			if p.has("y") and absf(float(p.y) - Game.height(float(p.x), float(p.z))) > 2.5:
+				return {"x": float(p.x), "z": float(p.z), "y": float(p.y)}
 			return {"x": float(p.x), "z": float(p.z)}
 	return null
 # (build 47) a document you found, kept in the Pip-Boy's NOTES (the heading, its text, the day you found it)
@@ -351,6 +354,33 @@ func moveTo(id = "") -> void:
 			pl.velocity = Vector3.ZERO
 			Sfx.play("k_cloth1", -8.0)
 			return
+# (build 52) a Vox or a note handed over (a dying man's recorder, a letter given you): kept and played or read
+func voxGive(id = "") -> void:
+	if VoxLog.inst:
+		VoxLog.inst.give("vox", _s(id))
+func noteGive(id = "") -> void:
+	if VoxLog.inst:
+		VoxLog.inst.give("note", _s(id))
+func voxHeard(id = "") -> bool: return Game.flags.has("vox_" + _s(id))
+func noteRead(id = "") -> bool: return Game.flags.has("note_" + _s(id))
+# (build 52) the Visitor, beaten down and begging: let it be (it's a person again, where it knelt), or carry on
+func spareVisitor() -> void:
+	if Game.main == null:
+		return
+	for e in Game.main.enemies.duplicate():
+		if is_instance_valid(e) and e.get("npc") != null and is_instance_valid(e.npc) and String(e.npc.id) == "visitor" and not e.dead:
+			Game.main._calm(e)
+	Game.flags.erase("visitor_end")
+	Game.flags["visitor_spared"] = 1
+	Game.flags["met_visitor"] = 1
+	Game.check_quests()
+func fightOn(id = "") -> void:
+	if Game.main == null:
+		return
+	for e in Game.main.enemies:
+		if is_instance_valid(e) and e.get("npc") != null and is_instance_valid(e.npc) and String(e.npc.id) == _s(id) and not e.dead:
+			e.hostile = true
+			e.state = "chase"
 # (build 51) through a door into another place, the screen dark between (see Main.passage_to)
 func passTo(id = "", head = "", label = "") -> void:
 	if Game.main:
@@ -383,3 +413,19 @@ func playArcade(cost = 2) -> void:
 	Sfx.play("k_click", -6.0)
 	Game.stats_changed.emit()
 
+# (build 52) Halcyon: into the dream through pod thirteen, and out of it again
+func enterDream() -> void:
+	if Game.main:
+		Game.main.call_deferred("enter_dream")
+func wakeUp(how = "") -> void:
+	if Game.main:
+		Game.main.call_deferred("wake_up", _s(how))
+# (build 52) the dream's clocks stop and the city turns on you
+func dreamStuck() -> void:
+	Game.flags["dream_stuck"] = 1
+	if Dream.inst and is_instance_valid(Dream.inst):
+		Dream.inst.call_deferred("set_stuck")
+	Game.check_quests()
+# (build 52) after dark (the Seekers come at night)
+func isNight() -> bool:
+	return Game.time < 0.22 or Game.time > 0.8

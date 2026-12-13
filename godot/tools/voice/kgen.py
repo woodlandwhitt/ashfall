@@ -41,6 +41,9 @@ SPECIAL = {
 	"overseer": ["af_kore", "bf_emma", 0.7, 0.96, "en-us"],
 	"duchess": ["bf_isabella", "bf_emma", 0.7, 0.93, "en-gb"],
 	"hollowmouth": ["am_onyx", "am_fenrir", 0.65, 0.72, "en-us"],
+	"adelaide": ["bf_emma", "af_heart", 0.62, 0.88, "en-gb"],
+	"addie": ["af_sky", "af_nova", 0.55, 1.08, "en-us"],
+	"mm_announcer": ["am_adam", "am_michael", 0.6, 1.06, "en-us"],
 }
 
 def profile(who):

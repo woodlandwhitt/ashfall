@@ -57,6 +57,11 @@ if os.path.exists(SP):
     for c in S.get("chatter", []):
         for who, t in c.get("lines", []):
             add(who, t)
+    # build 52: the Vox recordings, in the voices of whoever spoke into them (narration in [brackets] isn't spoken)
+    for vid, v in S.get("vox", {}).items():
+        for who, t in v.get("lines", []):
+            if not t.startswith("["):
+                add(who, t)
 COMP = dict(L.get("companions", {}))
 if os.path.exists(SP):
     COMP.update(json.load(open(SP)).get("companions", {}))

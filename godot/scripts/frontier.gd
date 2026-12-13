@@ -15,7 +15,7 @@ const SITES := {"stillwater": [-60.0, -748.0, 52.0], "old_meridian": [420.0, -76
 	"mercy_falls": [1120.0, 300.0, 64.0], "drivein": [690.0, 232.0, 38.0],
 	"scrapjaw": [710.0, -650.0, 46.0], "greenreach": [1240.0, -90.0, 44.0], "rust_choir": [735.0, -738.0, 16.0],
 	"lantern_row": [604.0, 120.0, 54.0], "starfall": [676.0, -418.0, 40.0], "havens_door": [0.0, 205.0, 18.0], "haven7": [-360.0, 405.0, 20.0],
-	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0], "hollowmouth": [1150.0, 130.0, 13.0], "assize": [1108.0, 162.0, 8.5], "cotter": [1128.0, 190.0, 8.0]}
+	"wayside": [900.0, -600.0, 30.0], "holloway": [-300.0, -600.0, 32.0], "relay_k": [1000.0, 100.0, 26.0], "bw_tanker": [-138.0, -24.0, 12.0], "bw_pump": [-310.0, -140.0, 14.0], "sg_hut": [240.0, -170.0, 11.0], "km_gate": [75.0, -235.0, 9.0], "km_village": [110.0, -300.0, 28.0], "gd_sub": [-60.0, -30.0, 13.0], "hollowmouth": [1150.0, 130.0, 13.0], "assize": [1108.0, 162.0, 8.5], "cotter": [1128.0, 190.0, 8.0], "halcyon": [-330.0, -860.0, 22.0]}
 
 # build 17: ground levelled under a site before the terrain is built (x, z, inner radius flat, outer radius blended)
 const FLAT := [[684.0, -424.0, 17.0, 32.0], [652.0, -397.0, 6.0, 12.0], [604.0, 120.0, 30.0, 46.0],
@@ -663,6 +663,13 @@ static func _north(L: Array) -> void:
 	# its halls under the hill
 	L.append(R("haven7", H7.x, H7.y, 2, {"y": Game.height(H7.x, H7.y - 2.0), "w": 10.0, "d": 5.0}))
 	L.append(R("haven7_in", H7.x, H7.y, 0, {"y": Game.height(H7.x, H7.y - 2.0) - H7_DEPTH}))
+	# (build 52) the Halcyon Institute for Sleep Research, in the hills north of Holloway: what's left above ground,
+	# and the laboratory under it, thirty metres down
+	L.append(R("halcyon", HL.x, HL.y, 0, {"w": 16.0, "d": 12.0}))
+	L.append(R("halcyon_in", HL.x, HL.y, 0, {"y": HL_Y}))
+	L.append(R("chest", HL.x + 16.6, HL.y + 13.6, 0, {"id": "hl_office_safe", "tier": "rare", "y": HL_Y + 0.05, "name": "Dr. Arden's Safe"}))
+	L.append(R("chest", HL.x - 12.5, HL.y - 2.8, 0, {"id": "hl_stores", "tier": "uncommon", "y": HL_Y + 0.05, "name": "Generator Stores"}))
+	L.append(R("sign", HL.x - 6.0, HL.y + 13.0, 0, {"text": "HALCYON INSTITUTE\nFOR SLEEP RESEARCH\nA MERIDIAN ATOMICS COMPANY"}))
 	L.append(R("sign", H7.x + 7.0, H7.y - 9.0, 2, {"text": "HAVEN 7\nAUTHORITY PERSONNEL ONLY\nTHE KEEPERS KEEP"}))
 	L.append(R("sandbags", H7.x - 4.0, H7.y - 8.0, 0, {"len": 4.0, "yaw": 0.2}))
 	L.append(R("kit", H7.x + 3.5, H7.y - 7.0, 0, {"id": "k:q_Barrel", "len": 0.9}))
@@ -703,6 +710,16 @@ static func prepare() -> void:
 				Game.W.get_or_add("chests", []).append(c)
 			"bench":
 				Game.W.get_or_add("benches", []).append({"x": float(d.x), "z": float(d.z), "y": Game.height(d.x, d.z)})
+			"halcyon":
+				var hg := _ground(d)
+				for pt in [["hl_down", float(d.x) + 10.5, float(d.z) - 1.2, hg + 0.1, 1.6], ["hl_out_at", float(d.x) + 10.5, float(d.z) + 2.4, hg + 0.1, 0.01]]:
+					Game.W.get_or_add("points", []).append({"id": pt[0], "x": pt[1], "z": pt[2], "y": pt[3], "r": pt[4], "yaw": PI})
+			"halcyon_in":
+				var hy2 := float(d.y)
+				for pt in [["hl_in_at", -2.0, -2.6, 0.0, PI], ["hl_up", -3.6, -3.4, 1.5, 0.0], ["hl_power", -8.6, 3.2, 1.5, 0.0], ["hl_brain", 44.6, 0.0, 2.0, 0.0],
+						["hl_arden", 18.5, 3.4, 1.4, 0.0], ["hl_pod13", 47.0, 10.4, 1.6, 0.0], ["hl_pod13_at", 47.0, 9.0, 0.01, 0.0], ["hl_board", 29.0, -16.8, 1.5, 0.0],
+						["hl_end", 47.0, 2.6, 1.6, 0.0]]:
+					Game.W.get_or_add("points", []).append({"id": pt[0], "x": float(d.x) + float(pt[1]), "z": float(d.z) + float(pt[2]), "y": hy2 + 0.1, "r": float(pt[3]) if float(pt[3]) > 0.0 else 0.01, "yaw": float(pt[4])})
 			"cotter":
 				var cb := Basis(Vector3.UP, float(d.get("yaw", 0.0)))
 				for pt in [["hm_journal", COTTER_DESK + Vector3(0, 0, 0.5)], ["hm_cellar", COTTER_HATCH + Vector3(0, 0, -0.9)]]:
@@ -1160,6 +1177,10 @@ func _after(n: Node3D, d: Dictionary) -> void:
 	var k := String(d.k)
 	if k == "garden" or k == "glasshouse":
 		Gardens.attach(n, d)
+	if k == "halcyon_in":
+		var hl: Node3D = load("res://scripts/halcyon.gd").new()
+		hl.name = "Halcyon"
+		n.add_child(hl)
 	if k == "seventh":
 		var sv := Seventh.new()
 		sv.name = "Seventh"
@@ -1518,6 +1539,8 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"glasshouse": _glasshouse(kit, d)
 		"haven7": _haven7(kit)
 		"haven7_in": _haven7_in(kit)
+		"halcyon": _halcyon(kit)
+		"halcyon_in": _halcyon_in(kit)
 		"shards": _shards(kit, d)
 		"reactor_hall": _reactor_hall(kit)
 		"ufo": _ufo(kit, d)
@@ -5772,7 +5795,8 @@ static func under_floor(p: Vector3) -> float:
 	if _unders.is_empty():
 		var sf := Game.height(1164, -790) - SILO_DEPTH
 		var hf := Game.height(H7.x, H7.y - 2.0) - H7_DEPTH
-		_unders = [[1164.0 - 8.0, 1164.0 + 21.0, -790.0 - 8.0, -790.0 + 8.0, sf], [H7.x - 6.0, H7.x + 42.0, H7.y - 7.5, H7.y + 7.5, hf]]
+		_unders = [[1164.0 - 8.0, 1164.0 + 21.0, -790.0 - 8.0, -790.0 + 8.0, sf], [H7.x - 6.0, H7.x + 42.0, H7.y - 7.5, H7.y + 7.5, hf],
+			[HL.x - 16.0, HL.x + 56.0, HL.y - 20.0, HL.y + 18.0, HL_Y]]
 	for u in _unders:
 		if p.x > float(u[0]) and p.x < float(u[1]) and p.z > float(u[2]) and p.z < float(u[3]) and p.y > float(u[4]) - 3.0 and p.y < float(u[4]) + SILO_DEPTH:
 			return float(u[4])
@@ -6063,6 +6087,152 @@ static func _haven7(kit: Kit) -> void:
 	kit.box("red", Vector3(R + 1.6, 3.62, 0.04), Vector3(1.4, 0.12, 0.01), 0)
 
 # Haven 7 inside: the entrance hall, the atrium where the Keepers lived, and the control room that ran the Havens
+# ---------------------------------------------------------------- build 52: the Halcyon Institute
+# Above ground: the Institute's front building, a pre-war box of concrete and green glass gone to ruin, its roof down,
+# the stairhead kiosk standing on its own with its doors chained open and the stair going down into the dark. Below,
+# thirty metres down (scripts/halcyon.gd lights it and runs its machines): the lobby with the generator room off it,
+# the long ward of sleep pods, Arden's office, the laboratory, the chamber where the brain is kept, and the room with
+# the thirteenth pod, the one that goes somewhere. Local frame = world (r 0); x east, z south.
+const HL := Vector2(-330.0, -860.0)
+const HL_Y := -26.0
+static func halcyon_inside(p: Vector3) -> bool:
+	return absf(p.x - (HL.x + 22.0)) < 40.0 and absf(p.z - HL.y) < 26.0 and p.y < HL_Y + 8.0
+
+static func _halcyon(kit: Kit) -> void:
+	# the front building's walls, broken off at different heights, its slab roof fallen in across them
+	var walls := [[Vector3(-8, 0, -6), Vector3(16, 0, 0), 4.2], [Vector3(-8, 0, -6), Vector3(0, 0, 12), 3.0], [Vector3(8, 0, -6), Vector3(0, 0, 12), 2.2], [Vector3(-8, 0, 6), Vector3(16, 0, 0), 1.6]]
+	for wl in walls:
+		var a: Vector3 = wl[0]
+		var span: Vector3 = wl[1]
+		var hh: float = wl[2]
+		var n := int(span.length() / 1.2)
+		for i in n:
+			var t := (i + 0.5) / n
+			var hi := hh * (0.55 + 0.45 * absf(sin(i * 1.7 + hh)))
+			var c := a + span * t
+			kit.box("concrete", c + Vector3(0, hi * 0.5, 0), Vector3(absf(span.x) / n + 0.05 if span.x != 0.0 else 0.35, hi, absf(span.z) / n + 0.05 if span.z != 0.0 else 0.35), 2)
+			if hi > 1.6 and i % 2 == 0:
+				kit.box("glass_green", c + Vector3(0, 1.6, 0), Vector3(absf(span.x) / n * 0.8 if span.x != 0.0 else 0.04, 0.9, absf(span.z) / n * 0.8 if span.z != 0.0 else 0.04), 0)
+	kit.box("concrete_dk", Vector3(-1.0, 1.6, 0.5), Vector3(13.0, 0.35, 9.0), 2, Basis(Vector3.BACK, 0.22) * Basis(Vector3.RIGHT, -0.08))
+	kit.box("concrete_dk", Vector3(0, 0.05, 0), Vector3(16, 0.1, 12), 0)
+	# rubble
+	for i in 10:
+		kit.pile("concrete", Vector2(-6.0 + fmod(i * 3.7, 12.0), -4.0 + fmod(i * 2.3, 8.0)), 0.0, Vector3(0.8 + fmod(i * 0.37, 0.8), 0.5, 0.7), i * 0.7, 0.15, 2)
+	# the stairhead: a kiosk of concrete and steel, its doors chained back, the stair going down
+	var kx := 10.5
+	var kz := -2.0
+	kit.box("concrete", Vector3(kx, 1.4, kz - 1.6), Vector3(3.2, 2.8, 0.25), 2)
+	kit.box("concrete", Vector3(kx - 1.5, 1.4, kz), Vector3(0.25, 2.8, 3.2), 2)
+	kit.box("concrete", Vector3(kx + 1.5, 1.4, kz), Vector3(0.25, 2.8, 3.2), 2)
+	kit.box("concrete_dk", Vector3(kx, 2.95, kz), Vector3(3.6, 0.3, 3.6), 2)
+	kit.box("dark", Vector3(kx, 0.03, kz - 0.3), Vector3(2.4, 0.02, 2.0), 0)
+	for i in 5:
+		kit.box("concrete_dk", Vector3(kx, -0.15 - i * 0.22, kz - 1.2 + i * 0.3), Vector3(2.4, 0.2, 0.3), 0)
+	for sx in [-1.0, 1.0]:
+		kit.box("door_steel", Vector3(kx + sx * 1.3, 1.2, kz + 1.85), Vector3(0.06, 2.3, 1.1), 0, Basis(Vector3.UP, sx * 0.9))
+	kit.box("metal_dk", Vector3(kx, 2.5, kz + 1.62), Vector3(2.6, 0.5, 0.06), 0)
+	kit.lamps.append([Vector3(kx, 2.6, kz + 2.2), Color(0.6, 1.0, 0.85), 5.0])
+	# the fence round the grounds, down in places
+	for i in 18:
+		var a2 := i * TAU / 18.0
+		if i % 5 == 2:
+			continue
+		var p := Vector3(cos(a2) * 20.0, 0, sin(a2) * 16.0)
+		kit.box("metal_dk", p + Vector3(0, 1.0, 0), Vector3(0.1, 2.0, 0.1), 2)
+		var q := Vector3(cos(a2 + TAU / 18.0) * 20.0, 0, sin(a2 + TAU / 18.0) * 16.0)
+		kit.pole("metal_dk", p + Vector3(0, 1.8, 0), q + Vector3(0, 1.8, 0), 0.02)
+		kit.pole("metal_dk", p + Vector3(0, 0.9, 0), q + Vector3(0, 0.9, 0), 0.02)
+
+static func _halcyon_in(kit: Kit) -> void:
+	# the lobby, the generator room off it
+	_room(kit, Vector3(0, 0, 0), 12.0, 10.0, 4.0, "lab_white", [["e", 0.0, 3.0], ["w", 0.0, 2.4]], "lab_tile")
+	_room(kit, Vector3(-10, 0, 0), 8.0, 8.0, 4.0, "concrete", [["e", 0.0, 2.4]])
+	# the stair down from the surface, ending in the lobby's north-west corner
+	for i in 9:
+		kit.box("concrete_dk", Vector3(-3.6, 0.1 + i * 0.3, -1.6 - i * 0.36), Vector3(2.0, 0.2 + i * 0.6, 0.36) - Vector3(0, i * 0.6, 0), 2)
+	kit.box("dark", Vector3(-3.6, 3.3, -4.83), Vector3(2.0, 1.4, 0.05), 0)
+	# the reception: a curved desk, the Institute's mark on the wall behind, chairs, a dead plant
+	kit.box("lab_white", Vector3(2.5, 0.55, 2.2), Vector3(4.0, 1.1, 0.8), 2)
+	kit.box("navy", Vector3(2.5, 1.13, 2.2), Vector3(4.1, 0.06, 0.9), 0)
+	kit.box("navy", Vector3(0, 2.6, 4.82), Vector3(5.0, 1.2, 0.04), 0)
+	kit.cyl("brass", Vector3(-1.3, 2.6, 4.79), 0.45, 0.45, 0.04, 20, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	for i in 4:
+		kit.box("steel_blue", Vector3(-4.6, 0.45, -1.5 + i * 1.1), Vector3(0.6, 0.9, 0.6), 2)
+	kit.cyl("ochre", Vector3(4.8, 0, -4.0), 0.3, 0.25, 0.6, 10, 2)
+	kit.pole("bark", Vector3(4.8, 0.6, -4.0), Vector3(4.6, 1.5, -3.9), 0.02)
+	# the generator: a drum of a thing on its skid, its pipes up through the ceiling, the breaker on the wall
+	kit.cyl("army_dk", Vector3(-11.5, 0.3, 0), 1.0, 1.0, 2.6, 16, 2, Basis(Vector3.BACK, PI * 0.5))
+	kit.box("metal_dk", Vector3(-11.5, 0.15, 0), Vector3(3.2, 0.3, 2.2), 2)
+	kit.cyl("metal_dk", Vector3(-12.8, 1.2, 0.6), 0.15, 0.15, 3.0, 8, 0)
+	kit.box("metal_dk", Vector3(-8.3, 1.5, 3.82), Vector3(1.0, 1.4, 0.2), 0)
+	kit.box("red", Vector3(-8.3, 1.6, 3.7), Vector3(0.2, 0.5, 0.1), 0)
+	# the way through to the ward
+	kit.box("lab_tile", Vector3(9.0, -0.15, 0), Vector3(5.8, 0.3, 3.6), 2)
+	kit.box("concrete_dk", Vector3(9.0, 3.2, 0), Vector3(5.8, 0.4, 3.6), 2)
+	for s in [-1.0, 1.0]:
+		kit.box("lab_white", Vector3(9.0, 1.5, s * 1.65), Vector3(5.8, 3.0, 0.3), 2)
+	# the ward: twelve pods in two rows, the sleepers in them; the monitors over them, all flat lines but one
+	_room(kit, Vector3(26, 0, 0), 28.0, 16.0, 4.5, "lab_white", [["w", 0.0, 3.0], ["e", 0.0, 3.0], ["n", 3.0, 2.4], ["s", -10.0, 1.6]], "lab_tile")
+	for row in [-1.0, 1.0]:
+		for i in 6:
+			var px := 14.5 + i * 4.0
+			var pz := float(row) * 5.0
+			_pod(kit, Vector3(26 - 14 + (px - 12.0), 0, pz), float(row), i == 1 and row > 0, i % 3 != 2 or row < 0)
+	# Arden's office: a desk under a framed photograph, filing cabinets, a cot (he slept here, at the end)
+	_room(kit, Vector3(16, 0, 11.5), 8.0, 7.0, 3.6, "lab_white", [["n", 0.0, 1.6]], "plank_dk")
+	kit.box("plank_dk", Vector3(16.5, 0.75, 13.2), Vector3(2.4, 0.08, 1.0), 2)
+	for sx in [-1.1, 1.1]:
+		kit.box("plank_dk", Vector3(16.5 + sx, 0.37, 13.2), Vector3(0.08, 0.74, 0.9), 0)
+	kit.box("paint_white", Vector3(16.2, 0.81, 13.1), Vector3(0.4, 0.02, 0.3), 0, Basis(Vector3.UP, 0.3))
+	for i in 3:
+		kit.box("steel_blue", Vector3(12.6, 0.7, 9.0 + i * 0.7), Vector3(0.6, 1.4, 0.6), 2)
+	kit.box("army", Vector3(19.0, 0.35, 10.0), Vector3(0.9, 0.3, 2.0), 2)
+	kit.box("cloth_white", Vector3(19.0, 0.52, 9.3), Vector3(0.7, 0.1, 0.4), 0)
+	kit.box("brass", Vector3(16.5, 2.0, 14.83), Vector3(0.8, 0.6, 0.04), 0)
+	# the laboratory: benches of glassware, a fume cupboard, a blackboard covered in his hand
+	_room(kit, Vector3(29, 0, -13), 14.0, 10.0, 4.0, "lab_white", [["s", 0.0, 2.4]], "lab_tile")
+	for bz in [-15.5, -12.0]:
+		kit.box("lab_white", Vector3(29, 0.45, bz), Vector3(9.0, 0.9, 1.2), 2)
+		kit.box("black", Vector3(29, 0.93, bz), Vector3(9.1, 0.06, 1.3), 0)
+	kit.box("black", Vector3(29, 2.2, -17.82), Vector3(8.0, 2.0, 0.04), 0)
+	kit.box("cloth_white", Vector3(29, 2.2, -17.79), Vector3(7.4, 1.6, 0.01), 0)
+	kit.box("metal_dk", Vector3(35.0, 1.2, -16.6), Vector3(1.6, 2.4, 1.2), 2)
+	kit.box("glass", Vector3(35.0, 1.4, -16.0), Vector3(1.4, 1.0, 0.04), 0)
+	# the brain's chamber: tall and round-cornered, consoles all round, cables gathered to the ceiling over the tank
+	_room(kit, Vector3(47, 0, 0), 14.0, 14.0, 7.0, "lab_white", [["w", 0.0, 3.0], ["s", 0.0, 2.4]], "lab_tile")
+	_consoles(kit, Vector3(42.0, 0, -5.8), 6, Vector3(2.0, 0, 0), PI)
+	_consoles(kit, Vector3(41.2, 0, -3.5), 4, Vector3(0, 0, 2.4), PI * 0.5)
+	kit.cyl("metal_dk", Vector3(47, 0, 0), 1.9, 2.1, 0.7, 24, 2)
+	kit.cyl("metal_dk", Vector3(47, 6.2, 0), 2.1, 1.9, 0.8, 24, 0)
+	for i in 10:
+		var a := i * TAU / 10.0
+		kit.pole("rubber", Vector3(47 + cos(a) * 1.5, 6.4, sin(a) * 1.5), Vector3(47 + cos(a) * (3.5 + i % 3), 7.0, sin(a) * (3.5 + i % 3)), 0.05)
+	# and the room with the thirteenth pod
+	_room(kit, Vector3(47, 0, 11.5), 10.0, 8.0, 4.0, "lab_white", [["n", 0.0, 2.4]], "lab_tile")
+	kit.box("lab_white", Vector3(47, 0.35, 12.5), Vector3(1.3, 0.7, 2.6), 2)
+	kit.box("navy", Vector3(47, 0.75, 12.5), Vector3(1.1, 0.12, 2.4), 0, Basis(Vector3.RIGHT, -0.18))
+	kit.box("navy", Vector3(47, 1.15, 11.4), Vector3(1.1, 0.7, 0.12), 0, Basis(Vector3.RIGHT, 0.5))
+	kit.box("glass", Vector3(47, 1.5, 12.5), Vector3(1.3, 0.04, 2.6), 0, Basis(Vector3.BACK, 0.0))
+	kit.box("brass", Vector3(47, 2.4, 15.3), Vector3(2.0, 0.4, 0.04), 0)
+	# bodies where the staff gave up waiting: one at the reception, one by the lab door
+	_bones(kit, Vector3(3.4, 0, 3.2), PI, true)
+	_bones(kit, Vector3(27.5, 0, -7.0), 0.3, false)
+
+# one sleep pod: a padded bed in a white shell under a glass lid, its monitor on a stalk; a sleeper in it (a body
+# long gone, but for the one whose monitor still draws a line), or empty, its lid up
+static func _pod(kit: Kit, p: Vector3, row: float, arden: bool, occupied: bool) -> void:
+	kit.box("lab_white", p + Vector3(0, 0.4, 0), Vector3(1.3, 0.8, 2.6), 2)
+	kit.box("navy", p + Vector3(0, 0.82, 0), Vector3(1.1, 0.1, 2.4), 0)
+	if occupied and not arden:
+		kit.box("bone", p + Vector3(0, 0.95, -0.85), Vector3(0.24, 0.2, 0.26), 0)
+		kit.box("cloth_white", p + Vector3(0, 0.95, 0.15), Vector3(0.75, 0.16, 1.8), 0)
+	var lid_open := not occupied
+	kit.box("glass", p + Vector3(0, 1.25 + (0.4 if lid_open else 0.0), 0.0 if not lid_open else 0.9 * row), Vector3(1.2, 0.04 if not lid_open else 1.0, 2.5 if not lid_open else 0.04), 0)
+	kit.box("metal_dk", p + Vector3(0, 1.0, -row * 1.45), Vector3(0.1, 2.0, 0.1), 0)
+	kit.box("metal_dk", p + Vector3(0, 2.0, -row * 1.4), Vector3(0.7, 0.5, 0.12), 0)
+	kit.box("glow" if arden else "dark", p + Vector3(0, 2.0, -row * 1.33), Vector3(0.6, 0.4, 0.02), 0)
+	kit.pole("rubber", p + Vector3(0.4, 0.8, -row * 1.2), p + Vector3(0.6, 0.0, -row * 1.6), 0.03)
+
 static func _haven7_in(kit: Kit) -> void:
 	# entrance: the inner face of the cog door, lockers, a checkpoint desk, the guards at their post
 	_room(kit, Vector3(0, 0, 0), 10.0, 8.0, 4.0, "concrete", [["e", 0.0, 2.4]])
@@ -6193,6 +6363,10 @@ static func _mat(k: String) -> Material:
 		"log": [4, Color(0.42, 0.32, 0.23), Color(0.23, 0.17, 0.12)], "burnt": [4, Color(0.11, 0.1, 0.09), Color(0.05, 0.05, 0.05)],
 		# (build 51) brick, in courses, for the Calloway house
 		"brick": [8, Color(0.52, 0.26, 0.17), Color(0.62, 0.58, 0.52)],
+		# (build 52) Meridian, 1923: tan and dark brick, dressed stone, cream render, the asphalt and the cobbles
+		"brick_tan": [8, Color(0.62, 0.46, 0.33), Color(0.7, 0.66, 0.58)], "brick_dark": [8, Color(0.33, 0.19, 0.14), Color(0.55, 0.52, 0.47)],
+		"stone": [5, Color(0.74, 0.7, 0.62)], "cream": [5, Color(0.84, 0.8, 0.68)], "asphalt": [5, Color(0.17, 0.17, 0.18)],
+		"pavement": [5, Color(0.58, 0.56, 0.52)],
 		"facade": [6, Color(0.47, 0.45, 0.42)], "canvas_green": [3, Color(0.3, 0.42, 0.22), Color(0.2, 0.26, 0.15)],
 		"concrete": [5, Color(0.47, 0.45, 0.42)], "concrete_dk": [5, Color(0.33, 0.32, 0.3)], "paint": [5, Color(0.72, 0.7, 0.65)],
 		# (build 49) the Hollowmouth's bark
@@ -6221,7 +6395,10 @@ static func _mat(k: String) -> Material:
 			"rock": Color(0.4, 0.36, 0.31), "rust": Color(0.36, 0.19, 0.1),
 			# (build 42) Hollow Creek's woods
 			"bark": Color(0.25, 0.23, 0.21), "moss": Color(0.19, 0.27, 0.1), "berry": Color(0.62, 0.04, 0.05), "plastic": Color(0.9, 0.89, 0.86),
-			"steel": Color(0.5, 0.51, 0.53), "gravel": Color(0.56, 0.53, 0.48), "straw": Color(0.6, 0.5, 0.34)}
+			"steel": Color(0.5, 0.51, 0.53), "gravel": Color(0.56, 0.53, 0.48), "straw": Color(0.6, 0.5, 0.34),
+			# (build 52) the city's paints and the lab's
+			"green_paint": Color(0.18, 0.3, 0.22), "maroon": Color(0.4, 0.1, 0.1), "navy": Color(0.12, 0.15, 0.26), "black": Color(0.03, 0.03, 0.035),
+			"girder": Color(0.42, 0.2, 0.12), "lab_white": Color(0.85, 0.87, 0.86), "lab_tile": Color(0.66, 0.72, 0.7), "rubber": Color(0.08, 0.09, 0.09)}
 		st.albedo_color = cols.get(k, Color(0.5, 0.5, 0.5))
 		if k == "alien":
 			# build 26 ("the ufo still looks bad"): it was plain white plastic. Now: a skin of brushed, faintly

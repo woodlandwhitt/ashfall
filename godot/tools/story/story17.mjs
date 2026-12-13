@@ -47,7 +47,7 @@ export const NPCS = [
   N('silas', 'Silas Crow', 318.0, 296.0, 0.8, M('#2a2a2a', '#d8a884', 'wide', '#1a1a1a', 1.05), {unless: 'silas_gone', fight: {hp: 120, dmg: 12, ranged: true}}),
   // Starfall
   N('orrin', 'Orrin Pike', 654.0, -397.0, 2.4, M('#5a5a6a', '#c89a78', 'wide', '#4a4a5a', 0.95)),
-  N('visitor', 'The Visitor', 722.0, -458.0, 2.6, M('#8a9a9a', '#9aa6a8', null, null, 0.78), {flag: 'ufo_tracks', unless: 'visitor_gone', fight: {hp: 70, dmg: 9, ranged: true}}),
+  N('visitor', 'The Visitor', 722.0, -458.0, 2.6, M('#8a9a9a', '#9aa6a8', null, null, 0.78), {flag: 'ufo_tracks', unless: 'visitor_gone', fight: {hp: 380, dmg: 11, ranged: true}}),
   // Haven's Door
   N('ruth', 'Ruth Adebayo', 2.5, 207.5, 3.1416, F('#3a4a6a', '#6a4430', null, '#2a3a5a')),
   N('calder', 'Calder Voight', -7.0, 198.5, 0.6, M('#3a4a6a', '#e0ac88', null, '#2a3a5a', 1.1), {unless: 'calder_gone'}),

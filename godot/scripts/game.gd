@@ -280,6 +280,11 @@ func use_item(id: String) -> void:
 	var it := item(id)
 	if it.is_empty() or not has(id):
 		return
+	# (build 52) a paper you carry: read it again
+	if it.has("note"):
+		if VoxLog.inst:
+			VoxLog.inst.read(String(it.note))
+		return
 	match String(it.t):
 		"weapon", "armor":
 			equip(id)
@@ -550,11 +555,11 @@ func new_game(nm: String, st: Dictionary, pts: int) -> void:
 	main.restart_keep()
 
 # through Haven 12's great door, in either direction
-func travel_area(a: String, x: float, z: float, yaw: float) -> void:
+func travel_area(a: String, x: float, z: float, yaw: float, y = null) -> void:
 	save_game("auto")
-	LoadScreen.it().begin({"vault": "Into Haven 12", "world": "Out into the valley", "cells": "Going inside", "khole": "Down the Hole"}.get(a, "Loading"))
+	LoadScreen.it().begin({"vault": "Into Haven 12", "world": "Out into the valley", "cells": "Going inside", "khole": "Down the Hole", "dream": "Going under"}.get(a, "Loading"))
 	load_area(a)
-	pending_pos = [x, height(x, z), z, yaw]
+	pending_pos = [x, height(x, z), z, yaw] if y == null else [x, float(y), z, yaw, true]
 	main.restart_keep()
 
 func reset() -> void:
@@ -842,6 +847,9 @@ func load_area(a: String) -> void:
 			var d: Dictionary = sp.duplicate()
 			# (build 50) a story spawn may say how high it stands (up on a building's floor); the rest stand on the ground
 			d["y"] = maxf(maxf(height(float(d.x), float(d.z)), Frontier.floor_at(float(d.x), float(d.z))), float(sp.get("y", -INF)) if sp.get("y") != null else -INF)
+			# (build 52) or under it: Halcyon's laboratory, thirty metres down
+			if sp.get("under", false) and sp.get("y") != null:
+				d["y"] = float(sp.y)
 			if sp.get("y") != null:
 				d["raised"] = true
 			W.spawns.append(d)
@@ -1443,7 +1451,7 @@ func _merge_spawns() -> void:
 				continue
 		region.enemies.append({"type": t, "x": sp.x, "z": sp.z, "y": sp.y, "hostile": not sp.get("neutral", false), "id": id,
 			"req": sp.get("req"), "onStart": sp.get("onStart"), "name": sp.get("name"), "group": sp.get("group", ""),
-			"flag": sp.get("flag"), "unless": sp.get("unless"), "raised": sp.get("raised", false)})
+			"flag": sp.get("flag"), "unless": sp.get("unless"), "raised": sp.get("raised", false), "under": sp.get("under", false)})
 
 # a person or a creature that only shows up once something has happened (flag), or goes once it has (unless)
 func flag_allowed(d: Dictionary) -> bool:
@@ -1550,6 +1558,17 @@ func _merge_story() -> void:
 	for npc in STORY.get("entry", {}):
 		if L.dialogue.has(npc):
 			L.dialogue[npc]["entry"] = STORY.entry[npc]
+
+# (build 52) the few "when you get near" moments that ask to be looked at on a clock (tick: true), not only when
+# something else happens
+func story_tick() -> void:
+	if _trig or STORY.is_empty() or vm == null:
+		return
+	_trig = true
+	for t in STORY.get("triggers", []):
+		if t.get("tick", false) and vm.truthy(vm.call_value(t["if"], [G])):
+			vm.call_value(t["do"], [G])
+	_trig = false
 
 var _trig := false
 func _story_triggers() -> void:

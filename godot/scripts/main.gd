@@ -13,6 +13,8 @@ var sun: DirectionalLight3D
 var env: Environment
 var nav_region: NavigationRegion3D
 var dialog_npc = null
+var vox: VoxLog
+var dream: Dream
 var dialog_id := ""
 var dialog_node := ""
 var pending_trade := ""
@@ -84,6 +86,9 @@ func _ready() -> void:
 	if Game.pending_pos != null:
 		var pp: Array = Game.pending_pos
 		start_pos = Vector3(pp[0], Game.height(pp[0], pp[2]) + 0.2, pp[2])
+		# (build 52) a place off the ground (a lab under the hills): its own height
+		if pp.size() > 4 and pp[4]:
+			start_pos.y = float(pp[1]) + 0.2
 		start_yaw = float(pp[3])
 		Game.pending_pos = null
 	# companions who live in a house of yours are at home there (build 25)
@@ -200,6 +205,19 @@ func _ready() -> void:
 	carry = Carry.new()
 	add_child(carry)
 	carry.setup(self)
+	# (build 52) Vox recordings and notes lying about, and the player and reader for them
+	vox = VoxLog.new()
+	add_child(vox)
+	vox.setup(self)
+	# (build 52) the story's "when you get near" moments looked at every second and a half, not only when something
+	# else happens (walking up to Halcyon, waking in Pod 13, Starfall after dark)
+	var tt := Timer.new()
+	tt.wait_time = 1.5
+	tt.autostart = true
+	add_child(tt)
+	tt.timeout.connect(func():
+		if not in_dialog() and Game.booted:
+			Game.story_tick())
 	# build 32: the towns talking among themselves
 	chatter = Chatter.new()
 	add_child(chatter)
@@ -213,6 +231,12 @@ func _ready() -> void:
 		add_child(khole)
 		khole.setup(self)
 		_khole_arrive.call_deferred()
+	elif Game.area == "dream":
+		# (build 52) Meridian, 1923
+		dream = Dream.new()
+		add_child(dream)
+		dream.setup(self)
+		_dream_arrive.call_deferred()
 	elif Game.flags.has("khBack"):
 		_khole_back.call_deferred()
 	if Game.flags.has("cellOutSpot") and Game.area == "world":
@@ -560,6 +584,43 @@ func khole_end() -> void:
 	Game.flags["khBack"] = "away" if away else "back"
 	Game.travel_area("world", float(ret.x), float(ret.z), float(ret.get("yaw", 0.0)))
 
+# (build 52) Halcyon's thirteenth pod: lie down, the lid comes over, and the white comes up; then a station, and noise
+func enter_dream() -> void:
+	if dialog_npc != null or dialog_id != "":
+		end_dialog()
+	Sfx.play("o_glass", -4.0, 0.6)
+	await _fade(true, Color.WHITE, 2.6)
+	Game.flags["dream_in"] = int(Game.flags.get("dream_in", 0)) + 1
+	Game.travel_area("dream", 4000.0, -168.0, PI)
+
+func _dream_arrive() -> void:
+	_fade(false, Color.WHITE, 3.4)
+	var first: bool = int(Game.flags.get("dream_in", 0)) <= 1 and not Game.flags.get("dream_seen", false)
+	Game.flags["dream_seen"] = 1
+	if Game.flags.get("dream_stuck", false) and not Game.flags.get("dream_escaped", false):
+		Game.banner("MERIDIAN", "The clocks have stopped. Everyone is looking at you.")
+		return
+	if not Game.quests.has("piano_man") and not Game.flags.get("dream_escaped", false):
+		Game.start("piano_man")
+	Game.banner("MERIDIAN · JUNE 9, 1923", "A Saturday. Twelve minutes to twelve.")
+	Sfx.play("k_bell", -6.0, 0.8)
+	if first:
+		await get_tree().create_timer(3.8, false).timeout
+		Game.msg("Steam. A whistle. A porter shouting the Harbor Line. You can smell coal and bread and horses. You can smell.")
+		await get_tree().create_timer(5.0, false).timeout
+		Game.msg("Your Pip says 06.09.1923 and won't say anything else. Somewhere in this city is a man called Arden.")
+	Game.save_game("auto")
+
+# out of the dream: the white again, then the lid of pod thirteen going up over you, in the dark under the hills
+func wake_up(how: String) -> void:
+	if dialog_npc != null or dialog_id != "":
+		end_dialog()
+	Game.flags["dream_escaped"] = how
+	Game.flags.erase("dream_in")
+	await _fade(true, Color.WHITE, 3.0)
+	var at := Vector3(Frontier.HL.x + 47.0, Frontier.HL_Y + 0.1, Frontier.HL.y + 9.4)
+	Game.travel_area("world", at.x, at.z, PI, at.y)
+
 func _khole_back() -> void:
 	var away := String(Game.flags.get("khBack")) == "away"
 	Game.flags.erase("khBack")
@@ -844,7 +905,7 @@ func _restore_party() -> void:
 # can't be hurt. Attacking costs karma, murder more.
 const ESSENTIAL := ["overseer", "pell", "nan", "cass", "brannock", "wick", "halloran", "sheriff", "ines", "vex", "finch", "maren", "core"]
 const GUARDS := ["saltguard", "knuckles", "sheriff", "guard12", "renn2", "kess"]
-const CHILDREN := ["pip"]
+const CHILDREN := ["pip", "addie", "tommy"]
 
 func provoke(n, dmg: float, dir: Vector3, chain := false, story := false) -> void:
 	if n.hostile or n.follow or String(n.id) in CHILDREN or not n.visible:
@@ -1409,6 +1470,8 @@ func _test_hooks() -> void:
 		await _b50_test()
 	if args.has("b51test"):
 		await _b51_test()
+	if args.has("b52test"):
+		await _b52_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -2256,6 +2319,12 @@ func _test_hooks() -> void:
 	# build 39: --tour=DIR [--only=a,b]: every settlement from above at 45 degrees and from a low corner, for a look
 	# over the dressing (two pictures a place, the HUD off)
 	# (build 40) --cam=x,y,z,tx,ty,tz --camout=PATH: a picture from anywhere, looking at anything (the HUD off)
+	# (build 52) --dream: start in Meridian, 1923 (for a look, and the tests); --dreamstuck with the clocks stopped
+	if args.has("dream") and Game.area != "dream":
+		if args.has("dreamstuck"):
+			Game.flags["dream_stuck"] = 1
+		Game.travel_area("dream", 4000.0, -168.0, PI)
+		return
 	if args.has("cam"):
 		var cv := String(args.cam).split(",")
 		var cp := Vector3(float(cv[0]), float(cv[1]), float(cv[2]))
@@ -5499,6 +5568,8 @@ func _environment() -> void:
 	add_child(sun)
 	if Game.area == "khole":
 		KHole.environment(env, sun)
+	elif Game.area == "dream":
+		Dream.environment(env, sun)
 	elif Game.area == "cells":
 		# inside the town's buildings: lamplight and a little daylight from the windows
 		env.background_mode = Environment.BG_COLOR
@@ -6796,6 +6867,10 @@ func in_region(x: float, z: float) -> bool:
 # travel to a discovered place: the town fades out, the world around the destination is built, you arrive
 func fast_travel(k: String) -> void:
 	if in_dialog():
+		return
+	# (build 52) not out of a dream, and not from under the hills at Halcyon
+	if Game.area != "world" or Frontier.halcyon_inside(player.global_position):
+		Game.msg("There's no signal here. You'll have to walk out.")
 		return
 	for e in enemies:
 		if e.state == "chase" and not e.dead:
@@ -10873,3 +10948,205 @@ func _b40_test() -> void:
 	for l in out:
 		print("B40TEST ", l)
 	get_tree().quit()
+
+# ---------------------------------------------------------------- build 52's test: the Visitor kept alien and begging,
+# its drawing in your pack, a Vox playing, Halcyon under the hills, the dream (in, stuck, Wardens, out), the lab after
+func _pick_opts(picks: Array) -> String:
+	var said := [dialog_node]
+	for pk in picks:
+		var idx := -1
+		for i in dialog_opts.size():
+			if String(dialog_opts[i].t).begins_with(pk):
+				idx = i
+		if idx < 0:
+			var at := dialog_node
+			end_dialog()
+			return "no option '" + pk + "' at " + at
+		choose(idx)
+		said.append(dialog_node if in_dialog() else "end")
+	return " > ".join(said)
+
+func _b52_test() -> void:
+	var out: Array = Game.test_log
+	var unpause := func():
+		if hud.screens.is_open():
+			hud.screens.close()
+		if VoxLog.inst:
+			VoxLog.inst.close_reader()
+		get_tree().paused = false
+		Game.paused = false
+	if Game.area == "world" and not Game.flags.has("b52_in"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		Game.flags["ufo_tracks"] = 1
+		Game.flags["met_visitor"] = 1
+		Game.start("lights_over_ridge")
+		Game.complete("lights_over_ridge")
+		Game.start("not_alone")
+		await _wait(10)
+		unpause.call()
+		# ---- the Visitor: hit it and it stays alien, with its powers; beaten down, it begs; spared, it's itself again
+		await _tp(726.0, -455.0)
+		await _wait(60)
+		var vn = null
+		for n in npcs:
+			if is_instance_valid(n) and String(n.id) == "visitor":
+				vn = n
+		out.append("visitor npc %s" % str(vn != null))
+		if vn:
+			provoke(vn, 5.0, Vector3.FORWARD, false, true)
+			await _wait(10)
+			var ve = null
+			for e in enemies:
+				if is_instance_valid(e) and e.get("npc") == vn:
+					ve = e
+			var alien := false
+			if ve:
+				for mi in ve.model.find_children("*", "MeshInstance3D", true, false):
+					if String(mi.name).to_lower().contains("beard") or String(mi.name).to_lower().contains("hair"):
+						alien = false
+						break
+					alien = true
+			out.append("provoked: enemy %s, alien body %s, powers %s%s" % [str(ve != null), str(alien), str(ve != null and ve.get_node_or_null("Powers") != null), "" if ve != null and alien and ve.get_node_or_null("Powers") != null else " (fail)"])
+			if ve:
+				ve.hp = ve.hp_max * 0.3
+				ve.hit(20.0, ve.global_position + Vector3.UP, Vector3.FORWARD)
+				await _wait(20)
+				out.append("beaten down: dialog '%s' hostile %s%s" % [dialog_id, str(ve.hostile), "" if dialog_id == "visitor_plea" else " (fail)"])
+				out.append("plea: " + _pick_opts(["[Lower", "[Go to it]"]))
+				out.append("spared: visitor_spared %s, npc visible %s, options now %s" % [str(Game.flags.get("visitor_spared")), str(is_instance_valid(vn) and vn.visible), str(dialog_opts.map(func(o): return String(o.t).substr(0, 24)))])
+				Game.give("scrap_metal", 1)
+				Game.give("duct_tape", 1)
+				Game.give("stimpak", 1)
+				if not in_dialog():
+					start_dialog(null, "visitor")
+					await _wait(2)
+				out.append("splint: " + _pick_opts(["[Sit down", "[Wait", "Somebody", "[Splint it with scrap", "[Help it", "[Go and tell"]))
+				out.append("visitor_end %s, drawing in pack %s (note %s)%s" % [str(Game.flags.get("visitor_end")), str(Game.has("visitor_drawing")), str(Game.item("visitor_drawing").get("note")), "" if Game.flags.get("visitor_end") == "healed" and Game.has("visitor_drawing") else " (fail)"])
+		unpause.call()
+		# ---- the drawing reads from the pack; it's in NOTES
+		Game.use_item("visitor_drawing")
+		await _wait(2)
+		out.append("read from pack: reader open %s, in NOTES %s" % [str(VoxLog.inst.reading()), str((Game.flags.get("notes", {}) as Dictionary).has("paper_visitor_drawing"))])
+		unpause.call()
+		# ---- a Vox: picked up, playing, in the Pip
+		VoxLog.inst.give("vox", "orrin_sky")
+		await _wait(30)
+		var vpath := voice_path("Sky diary, Pike. Clear night, no wind, Jupiter very bright. Nothing to report. Nothing to report for, oh, sixty years now.", "orrin")
+		out.append("vox playing '%s', in order %s, voiced %s" % [VoxLog.inst.playing(), str(Game.flags.get("vox_order")), str(vpath != "" and ResourceLoader.exists(vpath))])
+		VoxLog.inst.stop()
+		hud.toggle_pip()
+		await _wait(3)
+		hud.pip.show_tab("VOX")
+		await _wait(3)
+		hud.pip.show_tab("NOTES")
+		await _wait(3)
+		hud.toggle_pip()
+		unpause.call()
+		var placed := 0
+		for p in Game.W.get("points", []):
+			if String(p.get("id", "")).begins_with("vox_") or String(p.get("id", "")).begins_with("note_"):
+				placed += 1
+		out.append("vox and notes lying about in the valley: %d" % placed)
+		# ---- Halcyon: the ruin, the stair, the lab under it, no fast travel down there
+		Game.start("long_night")
+		await _tp(-330.0, -856.0)
+		await _wait(200)
+		out.append("halcyon found %s, stair point %s" % [str(Game.flags.get("hl_found")), str(_wpt("hl_down") != null)])
+		var pin = _wpt("hl_in_at")
+		if pin:
+			player.global_position = Vector3(float(pin.x), float(pin.y) + 0.2, float(pin.z))
+			chunks.load_now(player.global_position)
+			await _wait(60)
+			var hl := get_tree().root.find_children("Halcyon", "", true, false)
+			out.append("in the lab: y %.1f on floor %s, Halcyon node %s%s" % [player.global_position.y, str(player.is_on_floor()), str(hl.size()), "" if player.global_position.y < -20.0 and player.is_on_floor() else " (fail)"])
+			var ft0: Vector3 = player.global_position
+			fast_travel("dustwell")
+			await _wait(10)
+			out.append("fast travel from the lab: moved %.1f m%s" % [ft0.distance_to(player.global_position), "" if ft0.distance_to(player.global_position) < 2.0 else " (fail)"])
+			var sw := enemies.filter(func(e): return is_instance_valid(e) and String(e.eid).begins_with("hl_sw"))
+			out.append("sleepwalkers %d, heights %s" % [sw.size(), str(sw.map(func(e): return snappedf(e.global_position.y, 0.1)))])
+			for e in sw:
+				e.die(Vector3.UP)
+			Game.flags["hl_power"] = 1
+			var bp = _wpt("hl_brain")
+			player.global_position = Vector3(float(bp.x) - 1.0, float(bp.y) + 0.2, float(bp.z))
+			await _wait(30)
+			start_dialog(null, "adelaide")
+			await _wait(2)
+			out.append("adelaide: " + _pick_opts(["You're... the brain", "Who are", "What happened", "How long", "I'll find"]))
+			Game.flags["hl_arden"] = 1
+			start_dialog(null, "adelaide")
+			await _wait(2)
+			out.append("adelaide again: " + _pick_opts(["I'll bring"]))
+			out.append("long_night stage %d" % Game.stage("long_night"))
+		Game.flags["b52_in"] = 1
+		enter_dream()
+		return
+	if Game.area == "dream":
+		await _wait(120)
+		unpause.call()
+		out.append("dream: npcs %d, Dream %s, piano_man %s, objective '%s'" % [npcs.size(), str(Dream.inst != null and is_instance_valid(Dream.inst)), str(Game.quests.has("piano_man")), String(Game.current_objective().get("text", "")).substr(0, 50)])
+		var t0 := Time.get_ticks_msec()
+		await _wait(60)
+		out.append("dream frame: %.1f ms" % ((Time.get_ticks_msec() - t0) / 60.0))
+		var ft1: Vector3 = player.global_position
+		fast_travel("dustwell")
+		await _wait(10)
+		out.append("fast travel in the dream: moved %.1f m" % ft1.distance_to(player.global_position))
+		out.append(await _talk("tommy", ["I'm looking for", "[Pay him", "Lullaby"]))
+		out.append("nick_heard %s heron_word %s" % [str(Game.flags.get("nick_heard")), str(Game.flags.get("heron_word"))])
+		await _tp(3972.0, 50.0)
+		await _wait(60)
+		out.append(await _talk("sal", ["[Sit in the second", "Thanks"]))
+		unpause.call()
+		await _wait(60)
+		out.append("heron open %s, door gone %s" % [str(Game.flags.get("heron_open")), str(Dream.inst.heron_door == null)])
+		Game.give("lisbet_photo", 1)
+		Game.give("waltz_record", 1)
+		Game.flags["register_seen"] = 1
+		Game.flags["nick_met"] = 1
+		await _tp(3981.0, 66.0)
+		await _wait(60)
+		out.append(await _talk("nick", ["I found some things", "[Put the record", "Two hundred", "How do we", "The platform"]))
+		out.append("nick remembers %s, stage %d" % [str(Game.flags.get("nick_remembers")), Game.stage("piano_man")])
+		Game.G.dreamStuck()
+		await _wait(30)
+		Dream.inst.warden_t = 0.0
+		await _wait(600)
+		out.append("stuck: %s, wardens %d, addie on the tower %s" % [str(Dream.inst.stuck), Dream.inst.wardens.size(), str(Dream.inst.addie_top.visible)])
+		for w in Dream.inst.wardens:
+			if is_instance_valid(w):
+				w.die(Vector3.UP)
+		Game.give("music_box", 1)
+		var tp = _wpt("dr_tower_top")
+		player.global_position = Vector3(float(tp.x), float(tp.y) + 0.2, float(tp.z))
+		await _wait(30)
+		out.append("on the gallery: y %.1f floor %s" % [player.global_position.y, str(player.is_on_floor())])
+		start_dialog(null, "addie_top")
+		await _wait(2)
+		out.append("addie: " + _pick_opts(["[Hold out", "[Listen]", "It was a lovely"]))
+		return
+	# back in the lab, in Pod 13
+	await _wait(120)
+	unpause.call()
+	out.append("woke: area %s at %s (y %.1f), escaped %s%s" % [Game.area, str(Vector2(player.global_position.x, player.global_position.z).snapped(Vector2.ONE)), player.global_position.y, str(Game.flags.get("dream_escaped")), "" if player.global_position.y < -20.0 else " (fail)"])
+	await _wait(200)
+	out.append("arden awake %s, long_night stage %d" % [str(Game.flags.get("arden_awake")), Game.stage("long_night")])
+	start_dialog(null, "arden")
+	await _wait(2)
+	out.append("arden: " + _pick_opts(["About two", "Adelaide", "What will", "Good luck"]))
+	start_dialog(null, "adelaide")
+	await _wait(2)
+	out.append("adelaide after: " + _pick_opts(["[Shut the tank", "[Close"]))
+	out.append("hl_end %s, long_night done %s" % [str(Game.flags.get("hl_end")), str(Game.is_done("long_night"))])
+	for l in out:
+		print("B52TEST ", l)
+	get_tree().quit()
+
+func _wpt(id: String):
+	for p in Game.W.get("points", []):
+		if String(p.get("id", "")) == id:
+			return p
+	return null

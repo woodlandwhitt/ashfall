@@ -619,6 +619,9 @@ func point_label(o: Dictionary) -> Variant:
 		return Doors.label(o)
 	if id.begins_with("bed:"):
 		return Gardens.label(o)
+	# (build 52) a Vox or a note lying about
+	if (id.begins_with("vox_") or id.begins_with("note_")) and VoxLog.inst:
+		return VoxLog.inst.label(id)
 	var G := Game.G
 	match id:
 		"vaultExit":
@@ -667,6 +670,9 @@ func point_use(o: Dictionary) -> void:
 		return
 	if id.begins_with("bed:"):
 		Gardens.use(o)
+		return
+	if (id.begins_with("vox_") or id.begins_with("note_")) and VoxLog.inst:
+		VoxLog.inst.take(id)
 		return
 	var G := Game.G
 	match id:

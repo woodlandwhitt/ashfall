@@ -40,5 +40,425 @@
   0.8500000000000001,
   1.0,
   "en-us"
+ ],
+ "abara": [
+  "af_river",
+  "af_alloy",
+  0.8200000000000001,
+  1.04,
+  "en-us"
+ ],
+ "ada_calloway": [
+  "af_nicole",
+  "af_sky",
+  0.7000000000000001,
+  0.9800000000000001,
+  "en-us"
+ ],
+ "addie": [
+  "af_sky",
+  "af_nova",
+  0.55,
+  1.08,
+  "en-us"
+ ],
+ "addie_top": [
+  "af_sky",
+  "af_nova",
+  0.55,
+  1.08,
+  "en-us"
+ ],
+ "adelaide": [
+  "bf_emma",
+  "af_heart",
+  0.62,
+  0.88,
+  "en-gb"
+ ],
+ "arden": [
+  "am_liam",
+  "am_onyx",
+  0.74,
+  0.9600000000000001,
+  "en-us"
+ ],
+ "bright": [
+  "am_eric",
+  "am_liam",
+  0.6900000000000001,
+  0.9500000000000001,
+  "en-us"
+ ],
+ "dr_conductor": [
+  "bm_fable",
+  "bm_george",
+  0.67,
+  1.03,
+  "en-gb"
+ ],
+ "dr_folk0": [
+  "am_onyx",
+  "am_echo",
+  0.8,
+  0.9500000000000001,
+  "en-us"
+ ],
+ "dr_folk1": [
+  "af_river",
+  "af_sky",
+  0.66,
+  1.04,
+  "en-us"
+ ],
+ "dr_folk10": [
+  "bm_fable",
+  "bm_george",
+  0.6100000000000001,
+  1.03,
+  "en-gb"
+ ],
+ "dr_folk11": [
+  "af_jessica",
+  "af_sky",
+  0.7200000000000001,
+  0.93,
+  "en-us"
+ ],
+ "dr_folk12": [
+  "bm_george",
+  "bm_daniel",
+  0.64,
+  1.03,
+  "en-gb"
+ ],
+ "dr_folk13": [
+  "am_echo",
+  "am_michael",
+  0.7100000000000001,
+  1.05,
+  "en-us"
+ ],
+ "dr_folk14": [
+  "am_puck",
+  "am_echo",
+  0.68,
+  1.0,
+  "en-us"
+ ],
+ "dr_folk15": [
+  "af_sarah",
+  "af_jessica",
+  0.6000000000000001,
+  1.01,
+  "en-us"
+ ],
+ "dr_folk16": [
+  "af_aoede",
+  "af_sarah",
+  0.79,
+  0.9700000000000001,
+  "en-us"
+ ],
+ "dr_folk17": [
+  "bm_fable",
+  "bm_george",
+  0.6100000000000001,
+  0.9800000000000001,
+  "en-gb"
+ ],
+ "dr_folk18": [
+  "af_aoede",
+  "af_nova",
+  0.6000000000000001,
+  0.9400000000000001,
+  "en-us"
+ ],
+ "dr_folk19": [
+  "am_echo",
+  "am_puck",
+  0.78,
+  0.9700000000000001,
+  "en-us"
+ ],
+ "dr_folk2": [
+  "am_onyx",
+  "am_echo",
+  0.7200000000000001,
+  1.01,
+  "en-us"
+ ],
+ "dr_folk20": [
+  "bf_alice",
+  "bf_emma",
+  0.81,
+  1.04,
+  "en-gb"
+ ],
+ "dr_folk21": [
+  "am_eric",
+  "am_echo",
+  0.77,
+  0.9800000000000001,
+  "en-us"
+ ],
+ "dr_folk22": [
+  "bm_fable",
+  "bm_daniel",
+  0.8400000000000001,
+  1.01,
+  "en-gb"
+ ],
+ "dr_folk23": [
+  "am_onyx",
+  "am_echo",
+  0.7100000000000001,
+  0.9800000000000001,
+  "en-us"
+ ],
+ "dr_folk24": [
+  "af_jessica",
+  "af_heart",
+  0.7200000000000001,
+  0.93,
+  "en-us"
+ ],
+ "dr_folk25": [
+  "am_puck",
+  "am_echo",
+  0.76,
+  1.04,
+  "en-us"
+ ],
+ "dr_folk26": [
+  "am_echo",
+  "am_michael",
+  0.8200000000000001,
+  1.0,
+  "en-us"
+ ],
+ "dr_folk27": [
+  "am_adam",
+  "am_puck",
+  0.63,
+  0.93,
+  "en-us"
+ ],
+ "dr_folk28": [
+  "af_kore",
+  "af_heart",
+  0.6900000000000001,
+  1.02,
+  "en-us"
+ ],
+ "dr_folk29": [
+  "am_eric",
+  "am_fenrir",
+  0.68,
+  1.0,
+  "en-us"
+ ],
+ "dr_folk3": [
+  "am_fenrir",
+  "am_puck",
+  0.63,
+  1.01,
+  "en-us"
+ ],
+ "dr_folk4": [
+  "am_michael",
+  "am_echo",
+  0.75,
+  1.03,
+  "en-us"
+ ],
+ "dr_folk5": [
+  "af_sky",
+  "af_sarah",
+  0.63,
+  1.03,
+  "en-us"
+ ],
+ "dr_folk6": [
+  "af_sky",
+  "af_sarah",
+  0.5700000000000001,
+  1.02,
+  "en-us"
+ ],
+ "dr_folk7": [
+  "am_michael",
+  "am_liam",
+  0.76,
+  0.9500000000000001,
+  "en-us"
+ ],
+ "dr_folk8": [
+  "af_nova",
+  "af_jessica",
+  0.7000000000000001,
+  0.9500000000000001,
+  "en-us"
+ ],
+ "dr_folk9": [
+  "af_sky",
+  "af_bella",
+  0.6000000000000001,
+  0.9700000000000001,
+  "en-us"
+ ],
+ "dutch": [
+  "bm_fable",
+  "bm_lewis",
+  0.5700000000000001,
+  1.04,
+  "en-gb"
+ ],
+ "h7_overseer": [
+  "af_bella",
+  "af_alloy",
+  0.56,
+  1.01,
+  "en-us"
+ ],
+ "hester_gold": [
+  "af_nova",
+  "af_sarah",
+  0.7200000000000001,
+  0.9600000000000001,
+  "en-us"
+ ],
+ "hollis": [
+  "am_eric",
+  "am_echo",
+  0.78,
+  1.02,
+  "en-us"
+ ],
+ "kelly": [
+  "am_michael",
+  "am_fenrir",
+  0.8,
+  0.9500000000000001,
+  "en-us"
+ ],
+ "lefty": [
+  "am_liam",
+  "am_eric",
+  0.65,
+  0.9800000000000001,
+  "en-us"
+ ],
+ "mm_announcer": [
+  "am_adam",
+  "am_michael",
+  0.6,
+  1.06,
+  "en-us"
+ ],
+ "nick": [
+  "am_liam",
+  "am_onyx",
+  0.74,
+  0.9600000000000001,
+  "en-us"
+ ],
+ "orrin": [
+  "am_fenrir",
+  "am_michael",
+  0.55,
+  1.03,
+  "en-us"
+ ],
+ "otto": [
+  "am_fenrir",
+  "am_michael",
+  0.8500000000000001,
+  0.99,
+  "en-us"
+ ],
+ "pruitt": [
+  "am_adam",
+  "am_onyx",
+  0.64,
+  1.02,
+  "en-us"
+ ],
+ "rhodes": [
+  "am_michael",
+  "am_echo",
+  0.6000000000000001,
+  0.9400000000000001,
+  "en-us"
+ ],
+ "rosa": [
+  "af_sky",
+  "af_nicole",
+  0.6100000000000001,
+  0.99,
+  "en-us"
+ ],
+ "ruth": [
+  "af_bella",
+  "af_aoede",
+  0.8200000000000001,
+  0.9600000000000001,
+  "en-us"
+ ],
+ "sal": [
+  "am_liam",
+  "am_onyx",
+  0.75,
+  0.9400000000000001,
+  "en-us"
+ ],
+ "sam": [
+  "am_eric",
+  "am_adam",
+  0.79,
+  1.05,
+  "en-us"
+ ],
+ "tamsin": [
+  "af_nicole",
+  "af_jessica",
+  0.55,
+  0.9600000000000001,
+  "en-us"
+ ],
+ "tolliver": [
+  "bm_george",
+  "bm_fable",
+  0.64,
+  0.9400000000000001,
+  "en-gb"
+ ],
+ "tommy": [
+  "am_eric",
+  "am_adam",
+  0.64,
+  0.9700000000000001,
+  "en-us"
+ ],
+ "visitor": [
+  "bm_george",
+  "bm_fable",
+  0.6200000000000001,
+  0.99,
+  "en-gb"
+ ],
+ "dr_board": [
+  "am_liam",
+  "am_onyx",
+  0.74,
+  0.9600000000000001,
+  "en-us"
+ ],
+ "hm_cellar": [
+  "am_liam",
+  "am_eric",
+  0.6200000000000001,
+  0.99,
+  "en-us"
  ]
 }

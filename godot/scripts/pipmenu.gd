@@ -15,7 +15,7 @@ const DIM := Color(0.35, 0.7, 0.42)
 const AMBERC := Color(1.0, 0.9, 0.55)
 const BAD := Color(1.0, 0.5, 0.4)
 const SECTIONS := {"STAT": ["STATUS", "S.P.E.C.I.A.L.", "PERKS", "GENERAL"], "INV": ["WEAPONS", "APPAREL", "AID", "AMMO", "MISC", "QUEST"],
-	"DATA": ["QUESTS", "MAP", "FACTIONS", "PARTY", "NOTES", "CRAFT", "GUNSMITH"], "RADIO": ["RADIO"], "SYS": ["SYSTEM"]}
+	"DATA": ["QUESTS", "MAP", "FACTIONS", "PARTY", "NOTES", "VOX", "CRAFT", "GUNSMITH"], "RADIO": ["RADIO"], "SYS": ["SYSTEM"]}
 const INV_CAT := {"WEAPONS": "weapon", "APPAREL": "armor", "AID": "aid", "AMMO": "ammo", "MISC": "junk", "QUEST": "quest"}
 # the old single-word page names still open the right place
 const ALIAS := {"STATS": "STATUS", "ITEMS": "WEAPONS", "SPECIAL": "S.P.E.C.I.A.L."}
@@ -200,6 +200,7 @@ func show_tab(t: String) -> void:
 		"QUESTS": _quests()
 		"MAP": _map()
 		"NOTES": _notes()
+		"VOX": _vox()
 		"FACTIONS": _factions()
 		"PARTY": _party()
 		"CRAFT": _craft()
@@ -232,6 +233,8 @@ func _where() -> String:
 		return "HAVEN 12"
 	if Game.area == "khole":
 		return "???"
+	if Game.area == "dream":
+		return "MERIDIAN, 1923"
 	if Game.area == "cells":
 		var i := Game.cell_at(Game.player.global_position.x, Game.player.global_position.z)
 		return Game.cell_name(i).to_upper() if i >= 0 else "INDOORS"
@@ -674,6 +677,9 @@ func _item_card(R: VBoxContainer, id: String) -> void:
 	row.add_theme_constant_override("separation", 8)
 	R.add_child(row)
 	var equipped: bool = id == Game.weapon or id == Game.armor
+	if it.has("note"):
+		_button(row, "READ", func():
+			Game.use_item(id), 120)
 	if t in ["weapon", "armor", "aid"] and not equipped:
 		var u := "EQUIP" if t != "aid" else (("READIED" if Game.nade == id else "READY") if it.get("throw", false) else "USE")
 		_button(row, u, func():
@@ -958,6 +964,49 @@ func _notes() -> void:
 		var l: Dictionary = Game.DB.lore[sel_note]
 		_title(R, String(l.get("h", sel_note)))
 		_label(R, String(l.get("t", "")), 16)
+
+# ---------------------------------------------------------------- VOX (build 52)
+# the recordings you've picked up, newest first: play one again (it plays on while you walk), its words beside it
+var sel_vox := ""
+func _vox() -> void:
+	var lr := _split(0.8)
+	var L: VBoxContainer = _scroll(lr[0])
+	var R: VBoxContainer = _scroll(lr[1])
+	var order: Array = (Game.flags.get("vox_order", []) as Array).duplicate()
+	order.reverse()
+	var V: Dictionary = VoxLog.vox()
+	_title(L, "Recordings")
+	if order.is_empty():
+		_label(L, "Vox recorders you pick up are kept here: brass and black bakelite, a green window over the wire.", 16, DIM)
+		return
+	if sel_vox == "" or not order.has(sel_vox):
+		sel_vox = String(order[0])
+	for id in order:
+		var e: Dictionary = V.get(id, {})
+		var on: bool = VoxLog.inst != null and VoxLog.inst.playing() == String(id)
+		_list_button(L, ("> " if on else "") + String(e.get("t", id)).substr(0, 38), String(id) == sel_vox, func():
+			sel_vox = String(id)
+			show_tab("VOX"))
+	var e2: Dictionary = V.get(sel_vox, {})
+	_title(R, String(e2.get("t", sel_vox)))
+	if e2.has("by"):
+		_label(R, String(e2.by), 15, DIM)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	R.add_child(row)
+	var on2: bool = VoxLog.inst != null and VoxLog.inst.playing() == sel_vox
+	_button(row, "STOP" if on2 else "PLAY", func():
+		if VoxLog.inst:
+			if VoxLog.inst.playing() == sel_vox:
+				VoxLog.inst.stop()
+			else:
+				VoxLog.inst.play(sel_vox)
+		show_tab("VOX"), 130)
+	var names: Dictionary = e2.get("names", {})
+	for ln in e2.get("lines", []):
+		var who := String(ln[0])
+		var tx := String(ln[1])
+		_label(R, tx if tx.begins_with("[") else String(names.get(who, who.capitalize())) + ": " + tx, 16, DIM if tx.begins_with("[") else GREEN)
 
 # ---------------------------------------------------------------- RADIO
 func _radio() -> void:
@@ -1280,6 +1329,13 @@ static func bake_map(step := 1) -> Image:
 	return img
 
 func _map() -> void:
+	if Game.area == "dream":
+		_label(body, "MERIDIAN — JUNE 1923", 22, Color(1.0, 0.9, 0.6))
+		_label(body, "The Pip shows the date and nothing else. There are no satellites in 1923. There's no way out of here on a map.", 19, DIM)
+		var o2 := Game.current_objective()
+		if not o2.is_empty():
+			_label(body, "\n" + String(o2.title).to_upper() + "\n" + String(o2.text), 19)
+		return
 	if Game.interior():
 		_label(body, "HAVEN 12 — LEVEL ONE", 22, Color(1.0, 0.9, 0.6))
 		_label(body, "No signal underground. The map and fast travel work once you're on the surface.", 19, DIM)

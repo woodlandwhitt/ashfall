@@ -876,6 +876,27 @@ Keep every existing quest and line, then deepen them:
    the cellar of jars, a forty-second jar with your name on it, and the hanged walking home, and the tree tells you
    whose voice is under the others. **Guns:** carried back to the chest when you're up against a wall. **Performance:**
    the light budget, people past 20 m animated a third as often.
-50. **godot-52:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
+50. **godot-52:** **The Visitor:** hit it and it stays itself (it used to turn into a bearded townsman: the provoked
+   enemy now builds the alien body for it), and it fights like what it is: it folds through the air round you, shoves
+   you from inside your head, splits into echoes at two thirds and a third, and calls the sky down when it's losing
+   (`visitor_powers.gd`); beaten to its knees, it begs, and you can still lower the gun. More ways to save it (scrap
+   and tape and a stim, a Fungal Stim, Orrin's field kit, water, or just sitting with it), and a drawing it gives
+   you, carried in your pack and read from there. Killed, its Thought-Stone calls its family: "The Ones Who Come
+   Looking", four Seekers at Starfall after dark, the eldest with its child's powers, and a suit left for you.
+   **Vox and notes** (`vox.gd`): voiced recordings and papers lying about the valley, picked up into the Pip's new
+   VOX page and its NOTES, some starting quests (the Halcyon courier, Lefty's Stash), from the dead and the living:
+   Ruth, Orrin, Ada Calloway, Captain Abara, Tamsin Rook, Haven 7's overseer, Arden and the Authority. **The Halcyon
+   Institute** (north of Holloway): a ruin above, a laboratory thirty metres below (`halcyon.gd`): a generator to
+   start, a ward of twelve sleep pods, a lab of glassware, a brain in a tank who talks, and Pod 13. **Meridian, 1923**
+   (`dream.gd`, `data/dream`, a map of its own, no fast travel): Adelaide Voss's oldest memory, a June Saturday at
+   twelve minutes to twelve: Union Station and its train, the clock tower, the Exchange in steel, Market Street's
+   shops, the Blue Heron behind the barber's, the wharf and the Constance, trams and motorcars and forty-four people.
+   "The Man at the Piano" (find Nils Arden, give him back his daughter, his song and his name), the 11:52 home, and
+   then the clocks stop, the city turns to look at you, and the faceless Wardens come; out by the girl at the top of
+   the tower with her music box, or through the seam in the sky over the steel. Side stories: "Extra! Extra!", "Gin
+   for the Heron", "The Ironworker", "Twelve Minutes to Twelve". Then Adelaide's fate. **Guns:** the clip audit's
+   refine pass merged where it helped: 27 guns with fewer finger contacts (the homestead 290 to 17, the lever rifle
+   142 to 29, the service rifle 145 to 30, the scatter gun 58 to 2).
+51. **godot-53:** carried over: real road meshes and terrain shape, the old map's towns' props looked over, boars and
    scuttlers as animated models, a stutter profile on the phone itself, the Spire's other floors (two, three, eight,
-   nine, twelve), and the WebView build retired.
+   nine, twelve), and the WebView build retired; Halcyon and the dream city's interiors looked over on the phone.

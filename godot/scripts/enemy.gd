@@ -120,6 +120,9 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 	# (build 50) a spawn placed up on a floor of a building (the Spire's seventh) stands there, not in the lobby
 	if d.get("raised", false) and d.get("y") != null and float(d.y) > position.y + 3.0:
 		position.y = float(d.y)
+	# (build 52) or down under it (Halcyon's laboratory)
+	if d.get("under", false) and d.get("y") != null:
+		position.y = float(d.y)
 	home = position
 	face_yaw = randf() * TAU
 	collision_layer = 2
@@ -137,22 +140,32 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 		cs.shape = cap
 		cs.position.y = 0.88
 	add_child(cs)
-	if d.has("look"):
+	if d.has("look") or d.get("alien", false):
 		# a townsperson who turned on you keeps their own face and clothes
-		model = Humanoid.person(d.look, hash(String(d.get("npc", ""))), "guard" if type == "townguard" else "")
+		# (build 51: "the visitor becomes a normal npc after hitting it") and the Visitor stays what it is, as do its
+		# echoes and the ones who come looking for it
+		if String(d.get("npc", "")) == "visitor" or d.get("alien", false):
+			model = Humanoid.alien(hash(String(d.get("id", "visitor"))), bool(d.get("armoured", false)))
+		else:
+			model = Humanoid.person(d.look, hash(String(d.get("npc", ""))), "guard" if type == "townguard" else "")
 		add_child(model)
 		ap = model.get_node("AnimationPlayer")
 		_twist_setup()
-		if ranged:
+		if ranged and not (String(d.get("npc", "")) == "visitor" or d.get("alien", false)):
 			ap.play("Pistol_Aim_Neutral")
 			ap.seek(0.0, true)
 			_arm(d)
 		ap.play("Idle")
+		if String(d.get("npc", "")) == "visitor":
+			var vp := VisitorPowers.new()
+			vp.name = "Powers"
+			add_child(vp)
 	elif PEOPLE.has(type) and not quad:
 		# every raider his own: cut, dye, skin, hair, beard, headgear (Humanoid.enemy_person)
 		# the wreck's sentinel is the saucer's last crewman, in his pressure suit (build 24)
-		if String(d.get("id", "")) == "sentinel":
-			model = Humanoid.alien(hash("sentinel"), true)
+		if String(d.get("id", "")) == "sentinel" or String(d.get("id", "")).begins_with("seeker"):
+			# (build 52) and the ones who come looking for the Visitor, in the same suits
+			model = Humanoid.alien(hash(String(d.get("id", ""))), true)
 		elif type == "umbral":
 			model = Humanoid.umbral(hash(String(d.get("id", ""))))
 		else:
@@ -163,9 +176,15 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 		if ranged:
 			ap.play("Pistol_Aim_Neutral")
 			ap.seek(0.0, true)
-			_arm(d)
+			if not String(d.get("id", "")).begins_with("seeker"):
+				_arm(d)
 		ap.play("Idle")
 		ap.seek(randf() * 2.0, true)
+		# the eldest of them folds and pushes and calls the sky down, the way the child did, but it means it
+		if String(d.get("id", "")) == "seeker_3":
+			var sp := VisitorPowers.new()
+			sp.name = "Powers"
+			add_child(sp)
 	else:
 		if fly:
 			model = Vulture.model()
@@ -433,6 +452,15 @@ func hit(amount: float, at: Vector3, dir: Vector3) -> void:
 			Game.main.npc_yield(self)
 		hp = 1.0
 		return
+	# (build 52) the Visitor, beaten down, asks you to stop: once
+	if npc != null and String(npc.id) == "visitor" and hp < hp_max * 0.25 and not Game.flags.has("visitor_plea") and hp > -amount * 0.5 and Game.main:
+		Game.flags["visitor_plea"] = 1
+		hp = maxf(hp, 1.0)
+		hostile = false
+		state = "idle"
+		velocity = Vector3.ZERO
+		Game.main.call_deferred("start_dialog", null, "visitor_plea")
+		return
 	if hp <= 0.0:
 		die(dir)
 	else:
@@ -479,6 +507,13 @@ func _morale_hit(at: Vector3) -> void:
 
 func die(dir: Vector3) -> void:
 	dead = true
+	# (build 52) the Visitor's echoes don't leave bodies: they go out like a breath on glass
+	if eid.begins_with("visitor_echo"):
+		collision_layer = 0
+		Game.main._puff(global_position + Vector3.UP, Vector3.UP, Color(0.7, 1.0, 0.95, 0.9), 12, 2.0)
+		Game.main.enemies.erase(self)
+		queue_free()
+		return
 	if Game.main:
 		for e in Game.main.enemies:
 			if e != self and is_instance_valid(e):
@@ -1073,9 +1108,14 @@ func _move_to(p: Vector3, spd: float, d: float) -> float:
 		face_yaw = lerp_angle(face_yaw, atan2(v.x, v.z), 1.0 - exp(-8.0 * d))
 	return Vector2(velocity.x, velocity.z).length()
 
+# (build 52) what fights with its mind, not a gun: the Visitor, its echoes, the ones who come for it
+func _psi() -> bool:
+	return (npc != null and String(npc.id) == "visitor") or bool(def.get("psi", false)) or eid.begins_with("seeker") or eid.begins_with("visitor_echo")
+
 func _attack(dist: float, moving := 0.0) -> void:
 	_one_shot("Pistol_Shoot", 0.3)
-	Sfx.play_at("pistol_far" if dist > 14.0 else "pistol", global_position + Vector3.UP * 1.4, -2.0, randf_range(0.9, 1.05))
+	if not _psi():
+		Sfx.play_at("pistol_far" if dist > 14.0 else "pistol", global_position + Vector3.UP * 1.4, -2.0, randf_range(0.9, 1.05))
 	var tp: Vector3 = (foe.global_position if foe else Game.player.global_position) + Vector3.UP * 1.3
 	var miss := 1.5
 	# harder to hit you when you're moving fast, and it shoots worse on the move
@@ -1085,9 +1125,16 @@ func _attack(dist: float, moving := 0.0) -> void:
 	var hit_it := randf() < chance
 	var from := global_position + Vector3.UP * 1.4 + Vector3(sin(face_yaw), 0, cos(face_yaw)) * 0.5
 	var to := tp + (Vector3.ZERO if hit_it else Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * miss * 2.0)
-	Game.main.tracer(from, to)
+	var psi: bool = _psi()
+	if psi:
+		# (build 52) not a gun: a thin line of pale light from its eyes, and a sound like a wet finger on glass
+		Game.main.tracer(from + Vector3.UP * 0.25, to, Color(0.55, 1.0, 0.85))
+		Sfx.play_at("o_glass", from, -6.0, randf_range(1.6, 1.9))
+	else:
+		Game.main.tracer(from, to)
 	# build 23: its muzzle flashes and smokes, and a miss kicks up whatever it lands in behind you
-	GunFX.muzzle_at(Game.main, from, to - from, 1.0)
+	if not psi:
+		GunFX.muzzle_at(Game.main, from, to - from, 1.0)
 	if not hit_it:
 		var mh: Dictionary = Game.main.shot_ray(from, from + (to - from).normalized() * 60.0, 1, [get_rid(), Game.player.get_rid()])
 		if mh:

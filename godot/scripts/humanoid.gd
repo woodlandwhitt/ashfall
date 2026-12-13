@@ -685,6 +685,57 @@ static func add_hat(root: Node3D, kind: String, col: Color) -> void:
 				bm.position = Vector3(0, 0.17, 0.01)
 				bm.scale = Vector3(1, 1, 1.15)
 				hat.add_child(bm)
+		# (build 52) Meridian, 1923: a fedora with its pinched crown and band, a bowler, a flat cap, a cloche
+		"fedora", "bowler":
+			var brim2 := CylinderMesh.new()
+			brim2.top_radius = 0.16 if kind == "fedora" else 0.14
+			brim2.bottom_radius = brim2.top_radius
+			brim2.height = 0.01
+			add.call(brim2, Vector3(0, 0.152, 0.012), Vector3(0.06 if kind == "fedora" else 0.0, 0, 0), Vector3(1, 1, 1.12))
+			if kind == "fedora":
+				var cr := CylinderMesh.new()
+				cr.top_radius = 0.075
+				cr.bottom_radius = 0.098
+				cr.height = 0.12
+				add.call(cr, Vector3(0, 0.21, 0.01), Vector3.ZERO, Vector3(1, 1, 1.18))
+			else:
+				var bd := SphereMesh.new()
+				bd.radius = 0.1
+				bd.height = 0.14
+				bd.is_hemisphere = true
+				add.call(bd, Vector3(0, 0.155, 0.01), Vector3.ZERO, Vector3(1, 1.05, 1.12))
+			var band2 := CylinderMesh.new()
+			band2.top_radius = 0.1
+			band2.bottom_radius = 0.1
+			band2.height = 0.022
+			var bmi := MeshInstance3D.new()
+			bmi.mesh = band2
+			var bmat2 := StandardMaterial3D.new()
+			bmat2.albedo_color = Color(0.08, 0.07, 0.06)
+			bmi.material_override = bmat2
+			bmi.position = Vector3(0, 0.168, 0.01)
+			bmi.scale = Vector3(1, 1, 1.13)
+			hat.add_child(bmi)
+		"flatcap":
+			var top := CylinderMesh.new()
+			top.top_radius = 0.11
+			top.bottom_radius = 0.115
+			top.height = 0.04
+			add.call(top, Vector3(0, 0.165, 0.025), Vector3(-0.12, 0, 0), Vector3(1, 1, 1.25))
+			var pk := BoxMesh.new()
+			pk.size = Vector3(0.15, 0.012, 0.06)
+			add.call(pk, Vector3(0, 0.15, 0.14), Vector3(-0.3, 0, 0))
+		"cloche":
+			var cl := SphereMesh.new()
+			cl.radius = 0.112
+			cl.height = 0.14
+			cl.is_hemisphere = true
+			add.call(cl, Vector3(0, 0.12, 0.0), Vector3.ZERO, Vector3(1.04, 1.1, 1.12))
+			var lip := CylinderMesh.new()
+			lip.top_radius = 0.125
+			lip.bottom_radius = 0.13
+			lip.height = 0.02
+			add.call(lip, Vector3(0, 0.12, 0.015), Vector3(0.12, 0, 0), Vector3(1, 1, 1.1))
 		"cap":
 			var dome := SphereMesh.new()
 			dome.radius = 0.105
