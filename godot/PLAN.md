@@ -939,6 +939,11 @@ Keep every existing quest and line, then deepen them:
    `roads.gdshader`, `data/roads.json`): a crowned asphalt surface along each of the twelve, gravel shoulders with
    ragged edges, a dashed yellow line, worn white edge lines, cracks, patches and potholes. **The WebView build
    retired:** `app/` and its workflow gone, its last state tagged `webview-final`. `--incell`, `--camup`, `--b55test`.
-54. **godot-56:** carried over: terrain shape (washes, rock shelves, erosion), the old map's towns' props looked over,
+54. **godot-56:** **The ground's own shape** (`tools/terrain/shape.py`, from `--placedump`): ninety-nine dry washes
+   (10.5 km) cut down the slopes where the rain would run, a flat sandy bed between soft banks, deeper and wider
+   downstream and fanning out at the foot; the steep ground (the region walls, the passes, the hills) laid in tilted
+   beds of rock, a tread and a riser, so the walls stand in ledges; rills down the steepest faces. Nothing within
+   20 to 30 m of anything built or placed changes, the roads and the lake included, and the original square only
+   on its steep walls. The Pip map rebaked. Carried over: the old map's towns' props looked over,
    the scuttler as an animated model if one turns up, a stutter profile on the phone itself, Halcyon, the dream city
    and the new Spire floors looked over on the phone.

@@ -2593,6 +2593,42 @@ func _test_hooks() -> void:
 				print("BIGPROP %s at %s size %s" % [str(n.get_meta("k", "?")), str(n.global_position.snappedf(0.1)), str(bb.size.snappedf(0.1))])
 		get_tree().quit()
 		return
+	# build 56: --placedump=PATH writes where everything built on the ground stands (the settlements' pieces, the
+	# places, people, spawns, story points, pools, the lake and the carved spots), for tools/terrain/shape.py to keep
+	# its washes and rock shelves clear of
+	if args.has("placedump"):
+		var out := {"items": [], "rects": [], "lake": Game.region.get("lake", {})}
+		for d in Frontier.layout():
+			var e: float = maxf(float(d.get("w", 2.0)), float(d.get("d", 2.0))) * 0.5 + float(d.get("len", 0.0)) * 0.5
+			out.items.append([float(d.x), float(d.z), maxf(e, 1.5), "frontier:" + String(d.k)])
+		for k in Frontier.SITES:
+			var s: Array = Frontier.SITES[k]
+			out.items.append([s[0], s[1], s[2], "site:" + k])
+		for f in Frontier.FLAT:
+			out.items.append([f[0], f[1], f[3], "flat"])
+		for src in [Game.region.get("locs", {}), Game.STORY.get("locs", {})]:
+			for k in src:
+				out.items.append([float(src[k].x), float(src[k].z), float(src[k].get("r", 30)), "loc:" + k])
+		for lst in ["npcs", "enemies", "points", "pools", "lamps"]:
+			for n in Game.region.get(lst, []):
+				out.items.append([float(n.x), float(n.z), float(n.get("r", 1.0)), lst])
+		for lst in ["npcs", "spawns", "world_points", "props"]:
+			for n in Game.STORY.get(lst, []):
+				if n is Dictionary and n.has("x") and n.has("z"):
+					out.items.append([float(n.x), float(n.z), float(n.get("r", 1.0)), "story_" + lst])
+		for lst in ["points", "spawns"]:
+			for n in Game.W.get(lst, []):
+				if n is Dictionary and n.has("x") and n.has("z"):
+					out.items.append([float(n.x), float(n.z), float(n.get("r", 1.0)), "w_" + lst])
+		out.rects.append([Woods.AREA.position.x, Woods.AREA.position.y, Woods.AREA.end.x, Woods.AREA.end.y, "woods"])
+		out.items.append([HavenDoor.AT.x, HavenDoor.AT.z, 40.0, "haven_door"])
+		out.items.append([Frontier.H7.x, Frontier.H7.y, 30.0, "haven7"])
+		var f := FileAccess.open(String(args.placedump), FileAccess.WRITE)
+		f.store_string(JSON.stringify(out))
+		f.close()
+		print("PLACEDUMP %d items" % out.items.size())
+		get_tree().quit()
+		return
 	if args.has("roadaudit"):
 		for k in Game.region.get("locs", {}):
 			var L: Dictionary = Game.region.locs[k]
