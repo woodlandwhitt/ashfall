@@ -623,6 +623,9 @@ func point_label(o: Dictionary) -> Variant:
 	# (build 52) a Vox or a note lying about
 	if (id.begins_with("vox_") or id.begins_with("note_")) and VoxLog.inst:
 		return VoxLog.inst.label(id)
+	# (build 57) 1923's shopkeepers and street sellers
+	if id.begins_with("dshop:") or id.begins_with("dcart:"):
+		return DreamLife.inst.label(id) if DreamLife.live() else null
 	var G := Game.G
 	match id:
 		"vaultExit":
@@ -674,6 +677,10 @@ func point_use(o: Dictionary) -> void:
 		return
 	if (id.begins_with("vox_") or id.begins_with("note_")) and VoxLog.inst:
 		VoxLog.inst.take(id)
+		return
+	if id.begins_with("dshop:") or id.begins_with("dcart:"):
+		if DreamLife.live():
+			DreamLife.inst.use(id)
 		return
 	var G := Game.G
 	match id:

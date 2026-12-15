@@ -244,7 +244,7 @@ static func build(id: String) -> Node3D:
 			else:
 				_mesh(root, _cyl(0.004, 0.25, 0.0005), Vector3(0, 0.005, 0), _m("quill", {"base": Color(0.25, 0.22, 0.2), "rough": 0.7, "rust": 0.0}), Vector3(0, 0.5, PI * 0.5))
 		_:
-			if not _more(root, id, t, it, rng):
+			if not (id.begins_with("d23_") and _d23(root, id, rng)) and not _more(root, id, t, it, rng):
 				_generic(root, id, t, it, rng)
 	# (build 26: nothing see-through but glass itself, and that only a little; every piece casts its shadow)
 	return root
@@ -617,3 +617,140 @@ static func plain(id: String) -> bool:
 		ok = true
 	root.free()
 	return not ok
+
+
+# (build 57) Meridian, 1923: what's in its shops, tills and pockets
+static func _d23(root: Node3D, id: String, rng: RandomNumberGenerator) -> bool:
+	var gold := _mm("d23_gold", Color(0.85, 0.66, 0.28), 0.35, 0.8, 0.05)
+	var silver := _mm("d23_silver", Color(0.78, 0.78, 0.8), 0.3, 0.85, 0.05)
+	var cream := _mm("d23_cream", Color(0.9, 0.86, 0.74), 0.9, 0.0, 0.05)
+	var black := _mm("d23_black", Color(0.05, 0.05, 0.06), 0.5, 0.0, 0.05)
+	match id:
+		"d23_silver_dollar", "d23_pennies":
+			var cm := silver if id == "d23_silver_dollar" else _mm("d23_copper", Color(0.7, 0.4, 0.22), 0.4, 0.8, 0.2)
+			for i in (1 if id == "d23_silver_dollar" else 5):
+				_mesh(root, _cyl(0.019 if id == "d23_silver_dollar" else 0.0095, 0.003), Vector3(rng.randf_range(-0.02, 0.02) * mini(i, 1), 0.0015 + i * 0.003, rng.randf_range(-0.02, 0.02) * mini(i, 1)), cm)
+		"d23_banknote":
+			_mesh(root, _box(Vector3(0.156, 0.002, 0.066)), Vector3(0, 0.001, 0), _mm("d23_note", Color(0.55, 0.65, 0.48), 0.9, 0.0, 0.1))
+		"d23_pocket_watch":
+			_mesh(root, _cyl(0.026, 0.012), Vector3(0, 0.006, 0), gold)
+			_mesh(root, _cyl(0.022, 0.002), Vector3(0, 0.0125, 0), cream)
+			_mesh(root, _cyl(0.004, 0.01), Vector3(0, 0.006, 0.03), gold, Vector3(PI * 0.5, 0, 0))
+			_mesh(root, _torus_mesh(0.004, 0.008), Vector3(0, 0.006, 0.04), gold, Vector3(PI * 0.5, 0, 0))
+		"d23_wristwatch":
+			_mesh(root, _cyl(0.017, 0.01), Vector3(0, 0.008, 0), silver)
+			_mesh(root, _cyl(0.014, 0.002), Vector3(0, 0.014, 0), cream)
+			_mesh(root, _box(Vector3(0.016, 0.004, 0.12)), Vector3(0, 0.002, 0), _mm("d23_strap", Color(0.3, 0.2, 0.12), 0.8))
+		"d23_alarm_clock":
+			_mesh(root, _cyl(0.06, 0.035), Vector3(0, 0.075, 0), _mm("d23_nickel", Color(0.75, 0.74, 0.7), 0.3, 0.8, 0.1), Vector3(PI * 0.5, 0, 0))
+			_mesh(root, _cyl(0.052, 0.002), Vector3(0, 0.075, 0.018), cream, Vector3(PI * 0.5, 0, 0))
+			for sx in [-0.035, 0.035]:
+				_mesh(root, _sph(0.022), Vector3(sx, 0.14, 0), _mm("d23_nickel", Color(0.75, 0.74, 0.7), 0.3, 0.8, 0.1))
+				_stick(root, Vector3(sx * 1.2, 0.0, 0), Vector3(sx * 0.9, 0.04, 0), 0.004, black)
+		"d23_fountain_pen":
+			_mesh(root, _cyl(0.006, 0.13), Vector3(0, 0.006, 0), black, Vector3(0, 0, PI * 0.5))
+			_mesh(root, _cyl(0.0062, 0.012), Vector3(0.03, 0.006, 0), gold, Vector3(0, 0, PI * 0.5))
+		"d23_ink":
+			_mesh(root, _box(Vector3(0.05, 0.05, 0.05)), Vector3(0, 0.025, 0), _m("glass" + Color(0.3, 0.32, 0.4).to_html(), {"base": Color(0.12, 0.14, 0.3), "rough": 0.1, "metal": 0.1, "rust": 0.0, "alpha": 0.85}))
+			_mesh(root, _cyl(0.012, 0.012), Vector3(0, 0.056, 0), black)
+		"d23_postcard", "d23_photograph":
+			_mesh(root, _box(Vector3(0.14, 0.002, 0.09)), Vector3(0, 0.001, 0), _mm("d23_card", Color(0.78, 0.7, 0.52) if id == "d23_photograph" else Color(0.6, 0.7, 0.75), 0.9, 0.0, 0.2))
+		"d23_cigar_box":
+			_mesh(root, _box(Vector3(0.22, 0.05, 0.14)), Vector3(0, 0.025, 0), _mm("d23_cedar", Color(0.55, 0.3, 0.16), 0.7, 0.0, 0.1))
+			_mesh(root, _box(Vector3(0.12, 0.002, 0.08)), Vector3(0, 0.051, 0), _mm("d23_label", Color(0.85, 0.7, 0.3), 0.8, 0.0, 0.1))
+		"d23_cigarettes":
+			_mesh(root, _box(Vector3(0.055, 0.085, 0.022)), Vector3(0, 0.0425, 0), _mm("d23_pack", Color(0.82, 0.72, 0.45), 0.85, 0.0, 0.1))
+		"d23_cigarette_case":
+			_mesh(root, _box(Vector3(0.09, 0.012, 0.075)), Vector3(0, 0.006, 0), silver)
+		"d23_matches":
+			_mesh(root, _box(Vector3(0.045, 0.006, 0.035)), Vector3(0, 0.003, 0), _mm("d23_matchbook", Color(0.15, 0.3, 0.5), 0.8))
+		"d23_newspaper", "d23_map", "d23_sheet_music":
+			_mesh(root, _box(Vector3(0.3, 0.012, 0.21)), Vector3(0, 0.006, 0), cream)
+			_mesh(root, _box(Vector3(0.24, 0.0015, 0.05)), Vector3(0, 0.013, -0.06), _mm("d23_headline", Color(0.15, 0.14, 0.13), 0.9))
+		"d23_dime_novel":
+			_book(root, Color(0.75, 0.3, 0.15), 0.17, 0.25, 0.012)
+		"d23_record":
+			_mesh(root, _box(Vector3(0.26, 0.006, 0.26)), Vector3(0, 0.003, 0), _mm("d23_sleeve", Color(0.62, 0.48, 0.3), 0.9))
+			_mesh(root, _cyl(0.125, 0.002), Vector3(0.02, 0.007, 0), black)
+		"d23_camera":
+			_mesh(root, _box(Vector3(0.16, 0.1, 0.05)), Vector3(0, 0.05, 0), black)
+			_mesh(root, _box(Vector3(0.08, 0.08, 0.07)), Vector3(0, 0.05, 0.055), _mm("d23_bellows", Color(0.12, 0.1, 0.1), 0.9))
+			_mesh(root, _cyl(0.022, 0.02), Vector3(0, 0.05, 0.1), silver, Vector3(PI * 0.5, 0, 0))
+		"d23_tin_soldier":
+			_mesh(root, _cyl(0.012, 0.004), Vector3(0, 0.002, 0), _mm("d23_tin_green", Color(0.3, 0.36, 0.2), 0.5, 0.5))
+			_mesh(root, _cyl(0.008, 0.045), Vector3(0, 0.026, 0), _mm("d23_tin_green", Color(0.3, 0.36, 0.2), 0.5, 0.5))
+			_mesh(root, _sph(0.008), Vector3(0, 0.055, 0), _mm("d23_tin_face", Color(0.85, 0.65, 0.5), 0.6))
+		"d23_spinning_top":
+			_mesh(root, _cyl(0.035, 0.04, 0.004), Vector3(0, 0.03, 0), _mm("d23_top", Color(0.75, 0.15, 0.12), 0.5), Vector3(PI, 0, 0))
+			_mesh(root, _cyl(0.006, 0.02), Vector3(0, 0.06, 0), _mm("d23_top2", Color(0.9, 0.8, 0.3), 0.5))
+		"d23_pearls":
+			for i in 14:
+				var a := i * TAU / 14.0
+				_mesh(root, _sph(0.007), Vector3(cos(a) * 0.04, 0.007, sin(a) * 0.05), _mm("d23_pearl", Color(0.92, 0.9, 0.86), 0.2, 0.1, 0.0))
+		"d23_carnation", "d23_bouquet":
+			var n := 1 if id == "d23_carnation" else 5
+			for i in n:
+				var o := Vector3(rng.randf_range(-0.03, 0.03), 0.0, rng.randf_range(-0.03, 0.03)) * mini(i, 1)
+				_stick(root, o + Vector3(0, 0.005, -0.12), o + Vector3(0, 0.01, 0.06), 0.003, _mm("d23_stem", Color(0.2, 0.4, 0.15), 0.8))
+				_mesh(root, _sph(0.02), o + Vector3(0, 0.02, 0.07), _mm("d23_bloom" + str(i % 3), [Color(0.75, 0.08, 0.1), Color(0.92, 0.85, 0.8), Color(0.9, 0.5, 0.6)][i % 3], 0.8))
+			if id == "d23_bouquet":
+				_mesh(root, _cyl(0.04, 0.14, 0.015), Vector3(0, 0.03, -0.04), cream, Vector3(-PI * 0.5, 0, 0))
+		"d23_hair_tonic", "d23_tonic", "d23_gin", "d23_sarsaparilla", "d23_root_beer", "d23_milk":
+			var c: Array = {"d23_hair_tonic": [Color(0.5, 0.75, 0.6), Color(0.6, 0.85, 0.5), Color(0.9, 0.85, 0.7)], "d23_tonic": [Color(0.45, 0.3, 0.2), Color(0.5, 0.2, 0.1), Color(0.85, 0.8, 0.65)],
+				"d23_gin": [Color(0.8, 0.85, 0.85), Color(0.85, 0.88, 0.88), Color(0.9, 0.9, 0.85)], "d23_sarsaparilla": [Color(0.35, 0.25, 0.15), Color(0.3, 0.15, 0.08), Color(0.85, 0.2, 0.15)],
+				"d23_root_beer": [Color(0.35, 0.25, 0.15), Color(0.25, 0.12, 0.06), Color(0.9, 0.85, 0.7)], "d23_milk": [Color(0.9, 0.9, 0.9), Color(0.95, 0.95, 0.92), Color(0.95, 0.95, 0.95)]}[id]
+			_bottle(root, c[0], c[1], c[2], 0.22 if id != "d23_milk" else 0.2)
+		"d23_coffee":
+			_mesh(root, _cyl(0.04, 0.07, 0.045), Vector3(0, 0.035, 0), _mm("d23_china", Color(0.92, 0.91, 0.88), 0.3))
+			_mesh(root, _cyl(0.038, 0.002), Vector3(0, 0.068, 0), _mm("d23_coffee_top", Color(0.2, 0.12, 0.06), 0.2))
+			_mesh(root, _cyl(0.075, 0.008), Vector3(0, 0.002, 0), _mm("d23_china", Color(0.92, 0.91, 0.88), 0.3))
+		"d23_bread", "d23_pie", "d23_sandwich", "d23_hot_dog", "d23_doughnut", "d23_cheese", "d23_sausages":
+			var crust := _mm("d23_crust", Color(0.72, 0.48, 0.24), 0.85, 0.0, 0.05)
+			match id:
+				"d23_bread":
+					var loaf := _mesh(root, _sph(0.08, 0.1), Vector3(0, 0.05, 0), crust)
+					loaf.scale = Vector3(1.6, 1.0, 1.0)
+				"d23_pie":
+					_mesh(root, _cyl(0.11, 0.035, 0.12), Vector3(0, 0.018, 0), _mm("d23_tin", Color(0.6, 0.6, 0.6), 0.4, 0.7))
+					_mesh(root, _cyl(0.105, 0.02), Vector3(0, 0.04, 0), crust)
+				"d23_sandwich", "d23_hot_dog":
+					_mesh(root, _box(Vector3(0.14, 0.045, 0.1) if id == "d23_sandwich" else Vector3(0.16, 0.04, 0.05)), Vector3(0, 0.022, 0), _mm("d23_waxpaper", Color(0.88, 0.86, 0.78), 0.6))
+				"d23_doughnut": _mesh(root, _torus_mesh(0.02, 0.05), Vector3(0, 0.02, 0), crust)
+				"d23_cheese": _mesh(root, _cyl(0.07, 0.06, 0.07, 3), Vector3(0, 0.03, 0), _mm("d23_cheese", Color(0.9, 0.72, 0.3), 0.7))
+				"d23_sausages":
+					for i in 4:
+						_mesh(root, _cyl(0.018, 0.1), Vector3(-0.06 + i * 0.04, 0.018, 0), _mm("d23_sausage", Color(0.55, 0.22, 0.15), 0.5), Vector3(PI * 0.5, 0, 0))
+		"d23_apple", "d23_orange":
+			_mesh(root, _sph(0.04), Vector3(0, 0.04, 0), _mm(id, Color(0.75, 0.1, 0.08) if id == "d23_apple" else Color(0.95, 0.55, 0.1), 0.4))
+		"d23_peanuts":
+			_mesh(root, _cyl(0.045, 0.14, 0.005), Vector3(0, 0.07, 0), cream, Vector3(PI, 0, 0))
+		"d23_candy":
+			_mesh(root, _box(Vector3(0.12, 0.015, 0.035)), Vector3(0, 0.008, 0), _mm("d23_wrapper", Color(0.85, 0.8, 0.75), 0.6))
+			_mesh(root, _box(Vector3(0.05, 0.016, 0.036)), Vector3(0, 0.008, 0), _mm("d23_wrapper2", Color(0.15, 0.25, 0.6), 0.6))
+		"d23_peaches":
+			_can(root, Color(0.9, 0.55, 0.2))
+		"d23_aspirin", "d23_shoe_polish":
+			_mesh(root, _cyl(0.035, 0.018), Vector3(0, 0.009, 0), _mm(id + "_tin", Color(0.8, 0.15, 0.1) if id == "d23_aspirin" else Color(0.1, 0.1, 0.1), 0.4, 0.6))
+		"d23_bandage":
+			_mesh(root, _box(Vector3(0.06, 0.06, 0.06)), Vector3(0, 0.03, 0), _mm("d23_jj", Color(0.2, 0.35, 0.65), 0.8))
+		"d23_shave_kit":
+			_mesh(root, _box(Vector3(0.16, 0.05, 0.08)), Vector3(0, 0.025, 0), _mm("d23_tin", Color(0.6, 0.6, 0.6), 0.4, 0.7))
+		"d23_cloche", "d23_fedora":
+			var hm := _mm(id, Color(0.55, 0.2, 0.25) if id == "d23_cloche" else Color(0.32, 0.32, 0.3), 0.9)
+			_mesh(root, _cyl(0.17 if id == "d23_fedora" else 0.13, 0.01), Vector3(0, 0.005, 0), hm)
+			_mesh(root, _cyl(0.1, 0.12, 0.085), Vector3(0, 0.07, 0), hm)
+			_mesh(root, _cyl(0.102, 0.025), Vector3(0, 0.025, 0), black)
+		"d23_necktie":
+			_mesh(root, _box(Vector3(0.06, 0.006, 0.4)), Vector3(0, 0.003, 0), _mm("d23_silk", Color(0.45, 0.1, 0.15), 0.4))
+		"d23_suit":
+			_mesh(root, _box(Vector3(0.4, 0.06, 0.5)), Vector3(0, 0.03, 0), _mm("d23_worsted", Color(0.14, 0.16, 0.26), 0.9))
+			_mesh(root, _box(Vector3(0.08, 0.062, 0.2)), Vector3(0, 0.032, -0.12), _mm("d23_shirt", Color(0.92, 0.92, 0.9), 0.8))
+		"d23_cane":
+			_stick(root, Vector3(-0.45, 0.012, 0), Vector3(0.45, 0.012, 0), 0.011, _mm("d23_malacca", Color(0.45, 0.28, 0.14), 0.4))
+			_mesh(root, _sph(0.02), Vector3(0.46, 0.015, 0), silver)
+		"d23_razor":
+			_mesh(root, _box(Vector3(0.13, 0.008, 0.018)), Vector3(0, 0.004, 0), _mm("d23_ivory", Color(0.9, 0.87, 0.78), 0.4))
+			_mesh(root, _box(Vector3(0.09, 0.003, 0.016)), Vector3(0.08, 0.004, 0.005), silver)
+		_:
+			return false
+	return true

@@ -947,3 +947,24 @@ Keep every existing quest and line, then deepen them:
    on its steep walls. The Pip map rebaked. Carried over: the old map's towns' props looked over,
    the scuttler as an animated model if one turns up, a stutter profile on the phone itself, Halcyon, the dream city
    and the new Spire floors looked over on the phone.
+55. **godot-57 (branch `meridian-1923`, for review):** **Meridian, 1923, lived in** (`dream_life.gd`). Real trees:
+   Quaternius's park trees (CC0), made over into vertex-coloured meshes the Ashwood's sway shader moves, four to a
+   lawn in the plaza with hedges, flower beds and benches, and down the avenues in iron grates, 126 in all, trunks
+   solid. **A keeper at the door of every shop** near you (pooled, moved out of sight), their wares out under the
+   window or a sandwich board on the pavement, who trades (twenty shops' stock, `story57.mjs`) and calls out when you
+   pass; Market Street's own keepers trade too. **Carts and newsies:** peanuts, flowers, hot dogs, fruit on the
+   wharf, a shoeshine in the station hall, a newsie at every newsstand shouting the Herald. **The crowds:** people
+   walking round every block, the plaza's paths, the station hall, the platform and the wharf, some arm in arm,
+   pooled so the streets round you are always busy; people waiting at the tram stops and on the platform with their
+   luggage, talking in the plaza, sitting on the benches; a hubbub that grows with them. **Traffic:** motorcars round
+   the middle blocks and horse-drawn wagons (Quaternius's farm horse, CC0) round the outer ones, waiting for you and
+   for the trams; hooves, horns, the tram bell. **The Harbor Line:** an American 4-4-0, its cowcatcher, diamond stack
+   and headlamp at the east end facing the way it goes, tender and four coaches behind; its air pump, cylinder steam
+   and whistle. Two trams, one each side of the plaza (not through it). **1923's things:** about fifty-five new items
+   with their own models (silver dollars, pocket watches, the Herald, sarsaparilla, a suit and a cane...), and their
+   own loot: 29 containers (wharf crates, sea chests, steamer trunks, the ticket drawer, the lost property cupboard,
+   the Market's tills and Gold's safe, the Heron's liquor cabinet, newsies' cash tins, litter bins) and ten things
+   lying about. **WMRD:** the Pip-Boy finds a 1923 station in the dream (and only that), "The Entertainer" and the
+   waltzes with an announcer. Fixes: lamps out of the crossings, the newsstands back from the walkers' path (Tommy's
+   papers with them), parked cars out of the traffic. `--b57test`. When the clocks stop, everything stops and looks
+   at you.

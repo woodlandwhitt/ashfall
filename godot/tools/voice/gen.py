@@ -23,6 +23,8 @@ SPECIAL = {
 	"committee": ["m", 8, 1.0, "chorus=0.6:0.9:45|60|75:0.45|0.38|0.3:0.25|0.4|0.3:2|2.3|1.7,aecho=0.8:0.7:60:0.2"],
 	"mother_hum": ["f", 2, 1.3, "asetrate=22050*0.92,aresample=22050,atempo=1.087,aecho=0.8:0.85:120|260:0.35|0.22"],
 	"gnorl": ["m", 12, 0.95, "asetrate=22050*1.22,aresample=22050,atempo=0.82,vibrato=f=5:d=0.25"],
+	# (build 57) WMRD's announcer, 1923: bright and quick, through a carbon microphone and an AM set
+	"wmrd": ["m", 9, 0.92, "highpass=f=380,lowpass=f=2900,acrusher=bits=11:mix=0.2,aecho=0.8:0.5:18:0.15,volume=1.5"],
 	"pip": ["f", 0, 0.95, "asetrate=22050*1.2,aresample=22050,atempo=0.833"],
 	"overseer": ["f", 4, 1.05, ""],
 	# (build 47) the Hollowmouth: a deep, slow voice from inside a tree, dropped a fourth, slowed, a long hollow echo

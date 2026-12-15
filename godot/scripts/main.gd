@@ -1508,6 +1508,8 @@ func _test_hooks() -> void:
 		await _b54_test()
 	if args.has("b55test"):
 		await _b55_test()
+	if args.has("b57test"):
+		await _b57_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -6788,7 +6790,24 @@ const STATIONS := [
 	{"id": "kdst", "n": "KDST Classics", "dj": "lark", "req": "dead_air", "tracks": [["devonshire_waltz", "Devonshire Waltz Allegretto", "Kevin MacLeod"],
 		["grand_dark_waltz", "Grand Dark Waltz Allegro", "Kevin MacLeod"], ["adeste_fideles_waltz", "Adeste Fideles Waltz", "Kevin MacLeod"],
 		["waltz_primordial", "Waltz Primordial", "Kevin MacLeod, Alexander Nakarada"], ["suonatore_di_liuto", "Suonatore di Liuto", "Kevin MacLeod"]]},
+	# (build 57) in the dream the Pip picks up Meridian's own station, 1923: ragtime and waltzes off a gramophone, and
+	# an announcer with a voice like a starched collar. The valley's stations don't reach there, and it doesn't reach out
+	{"id": "wmrd", "n": "WMRD Meridian · 1923", "dj": "wmrd", "area": "dream", "tracks": [["the_entertainer_1923", "The Entertainer (Joplin)", "Kevin MacLeod"],
+		["devonshire_waltz", "Devonshire Waltz Allegretto", "Kevin MacLeod"], ["adeste_fideles_waltz", "Adeste Fideles Waltz", "Kevin MacLeod"],
+		["grand_dark_waltz", "Grand Dark Waltz Allegro", "Kevin MacLeod"], ["the_entertainer_1923", "The Entertainer (Joplin)", "Kevin MacLeod"]]},
 ]
+const WMRD := ["Good afternoon, Meridian! This is WMRD, the Voice of the Harbor, broadcasting from atop the Hotel Royale.",
+	"WMRD brings you the latest in syncopated music. Roll back the rugs, ladies and gentlemen.",
+	"The Harbor Line reminds patrons that the twelve-ten departs from Union Station, platform one. All aboard, as they say.",
+	"Weather for Meridian: fair and mild, with not a cloud in the sky. As yesterday. As tomorrow.",
+	"This hour of music comes to you by courtesy of Pell and Daughter, Market Street, toys and fine clockwork since eighteen ninety.",
+	"A reminder from the Department of Streets: pedestrians will kindly cross at the corners, and motorists will kindly let them.",
+	"Tonight at the Orpheum, Mister Charles Chaplin in The Pilgrim. Matinee at two, if you can't wait.",
+	"Sal Marconi wishes it known that the best shave on Market Street is still thirty-five cents, and the conversation is free.",
+	"News of the city: the new Exchange building rises another floor. Our engineers tell us it will be the tallest in the state.",
+	"Is anyone listening? This is WMRD. The clocks on the plaza say a quarter to twelve. They have said so for some time.",
+	"And now, a waltz, for all the sweethearts in Meridian, and for anyone who has lost theirs.",
+	"WMRD signs off at midnight. We have never yet reached midnight. Here is another tune."]
 var station := 0
 var radio_music: AudioStreamPlayer
 var radio_voice: AudioStreamPlayer
@@ -6798,7 +6817,19 @@ var now_playing := ""
 
 func station_open(i: int) -> bool:
 	var st: Dictionary = STATIONS[i]
+	# (build 57) the dream's station only in the dream, and nothing else there
+	if st.has("area") or Game.area == "dream":
+		return String(st.get("area", "")) == Game.area
 	return not st.has("req") or Game.is_done(String(st.req)) or Game.dev.get("god", false)
+
+# the first station that can be heard here, or -1
+func open_station() -> int:
+	if station_open(station):
+		return station
+	for i in STATIONS.size():
+		if station_open(i):
+			return i
+	return -1
 
 func _radio_bus() -> String:
 	if AudioServer.get_bus_index("Radio") < 0:
@@ -6834,6 +6865,7 @@ func set_radio(on: bool) -> void:
 			add_child(radio_voice)
 		if radio_loop == null:
 			radio_loop = Sfx.loop("static", -34.0)
+		station = maxi(0, open_station())
 		radio_order = []
 		_radio_next(true)
 	else:
@@ -6867,7 +6899,7 @@ func _radio_next(talk: bool) -> void:
 	radio_music.stop()
 	radio_voice.stop()
 	if talk:
-		var lines: Array = (DJ + DJ2) if st.id == "mfr" else KDST.duplicate()
+		var lines: Array = (DJ + DJ2) if st.id == "mfr" else (WMRD.duplicate() if st.id == "wmrd" else KDST.duplicate())
 		if st.id == "mfr":
 			for k in Game.flags.get("heard", []):
 				var r: Dictionary = Game.L.radio.get(k, {})
@@ -6889,7 +6921,7 @@ func _radio_next(talk: bool) -> void:
 			radio_voice.play()
 		else:
 			speak(line, String(st.dj))
-		Game.msg(("LARK: " if st.id == "kdst" else "RADIO: ") + line)
+		Game.msg({"kdst": "LARK: ", "wmrd": "WMRD: "}.get(st.id, "RADIO: ") + line)
 		return
 	if radio_order.is_empty():
 		radio_order = range(st.tracks.size())
@@ -6918,6 +6950,15 @@ func radio_tick(dt: float) -> void:
 		broadcast(k)
 	if not radio_on or radio_music == null:
 		return
+	# (build 57) gone under, or come back up, with the radio on: it finds what can be heard here
+	if not station_open(station):
+		var o := open_station()
+		if o < 0:
+			set_radio(false)
+			return
+		station = o
+		radio_order = []
+		_radio_next(true)
 	# quieter under conversations and other voices
 	var want := -18.0 if in_dialog() or (voice_player and voice_player.playing) else -6.0
 	radio_music.volume_db = lerpf(radio_music.volume_db, want, minf(1.0, dt * 3.0))
@@ -11698,3 +11739,117 @@ func _b55_test() -> void:
 	for l in out:
 		print("B55TEST ", l)
 	get_tree().quit()
+
+# (build 57) Meridian, 1923, lived in: the trees, the shopkeepers and street sellers (and what they sell), the
+# crowds, the traffic, the Harbor Line's engine, the drawers and trunks, WMRD on the Pip-Boy
+func _b57_test() -> void:
+	var out: Array = Game.test_log
+	if Game.area != "dream":
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		Game.travel_area("dream", 4000.0, -168.0, PI)
+		return
+	await _wait(120)
+	var L: DreamLife = DreamLife.inst
+	out.append("DreamLife %s" % str(DreamLife.live()))
+	if L == null:
+		for l in out:
+			print("B57TEST ", l)
+		get_tree().quit()
+		return
+	# the trees: real ones, in the plaza and down the avenues, and trunks you can't walk through
+	var trees := 0
+	for mm in L.find_children("*", "MultiMeshInstance3D", true, false):
+		trees += (mm as MultiMeshInstance3D).multimesh.instance_count
+	var trunks := 0
+	for b in L.find_children("*Trunks", "StaticBody3D", true, false):
+		trunks += b.get_child_count()
+	out.append("trees %d, trunks solid %d%s" % [trees, trunks, "" if trees >= 100 and trunks == trees else " (fail)"])
+	# the people
+	var placed := 0
+	for k in L.keepers:
+		if int(k.sf) >= 0:
+			placed += 1
+	out.append("shopfronts %d, keepers out %d of %d, walkers %d, sellers %d, standing about %d%s" % [Dream.inst.shopfronts.size(), placed, L.keepers.size(), L.walkers.size(), L.sellers.size(), L.standers.size(),
+		"" if placed == L.keepers.size() and L.walkers.size() >= 30 and L.sellers.size() == DreamLife.CARTS.size() else " (fail)"])
+	# every sign's shop sells: a stocked vendor for every kind, and every 1923 thing they sell is a known item with a model
+	var bad: Array = []
+	var goods := {}
+	for kind in DreamLife.KINDS:
+		var v := Game.vendor(String(DreamLife.KINDS[kind][0]))
+		if v.is_empty() or (v.get("stock", []) as Array).is_empty():
+			bad.append(kind)
+		for st in v.get("stock", []):
+			goods[String(st[0])] = true
+	for c in DreamLife.CARTS:
+		if Game.vendor(String(c[0])).is_empty():
+			bad.append(c[0])
+	var nomodel: Array = []
+	for id in Game.DB.items:
+		if String(id).begins_with("d23_"):
+			var m := ItemModels.build(String(id))
+			if m.find_children("*", "MeshInstance3D", true, false).size() < 1:
+				nomodel.append(id)
+			m.free()
+	for g in goods:
+		if not Game.DB.items.has(g):
+			bad.append(g)
+	out.append("shops stocked (%d kinds, %d goods), bad %s, 1923 things without a model %s%s" % [DreamLife.KINDS.size(), goods.size(), str(bad), str(nomodel), "" if bad.is_empty() and nomodel.is_empty() else " (fail)"])
+	# walk up to a keeper and trade
+	var ki := -1
+	for k in L.keepers:
+		if int(k.sf) >= 0:
+			ki = int(k.sf)
+			break
+	if ki >= 0:
+		var sf: Dictionary = Dream.inst.shopfronts[ki]
+		var lab = L.label("dshop:%d" % ki)
+		out.append("at the %s: prompt '%s'%s" % [String(sf.n), str(lab), "" if lab != null and String(lab).begins_with("Trade") else " (fail)"])
+		L.use("dshop:%d" % ki)
+		await _wait(5)
+		var shop_open: bool = hud.screens.is_open() and String(hud.screens.shop_id).begins_with("d23_")
+		out.append("trade open with %s %s%s" % [String(hud.screens.shop_id), str(shop_open), "" if shop_open else " (fail)"])
+		if hud.screens.is_open():
+			hud.screens.close()
+		get_tree().paused = false
+		Game.paused = false
+	# the loot: 1923's own containers and things lying about
+	var chests := 0
+	var picks := 0
+	for key in objects.grid:
+		for o in objects.grid[key]:
+			if String(o.get("id", "")).begins_with("d23c_"):
+				chests += 1
+				if not Game.DB.loot.has(String(o.tier)):
+					out.append("no loot table %s (fail)" % o.tier)
+			if String(o.get("id", "")).begins_with("d23p_"):
+				picks += 1
+	out.append("1923 containers %d, things lying about %d%s" % [chests, picks, "" if chests >= 25 and picks >= 8 else " (fail)"])
+	# the train: the engine at the head, facing east the way it goes; the trams not through the plaza
+	var eng: Node3D = L.engine
+	out.append("engine %s at x %.0f, coaches behind it (west) %s, trams at z %.0f and %.0f%s" % [str(eng != null), eng.global_position.x if eng else 0.0,
+		str(eng != null and eng.get_node("Coaches").get_child_count() > 0), Dream.inst.tram.position.z, Dream.inst.tram2.position.z,
+		"" if eng and absf(Dream.inst.tram.position.z) > 40.0 and absf(Dream.inst.tram2.position.z) > 40.0 else " (fail)"])
+	# the radio: in 1923 the Pip-Boy finds WMRD, and only WMRD
+	set_radio(true)
+	await _wait(5)
+	var sid := String(STATIONS[station].id)
+	out.append("radio in the dream: '%s'%s" % [sid, "" if sid == "wmrd" else " (fail)"])
+	set_radio(false)
+	# a walk through the streets: nobody walks through you, traffic stops for you
+	await _tp(3962.0, -36.0)
+	await _wait(60)
+	var t0 := Time.get_ticks_msec()
+	await _wait(60)
+	out.append("dream frame with the crowds: %.1f ms" % ((Time.get_ticks_msec() - t0) / 60.0))
+	# when the clocks stop, everyone stops and looks at you
+	Dream.inst.set_stuck()
+	await _wait(30)
+	var trade_stuck = L.label("dshop:%d" % maxi(0, ki))
+	out.append("clocks stopped: trade offered %s%s" % [str(trade_stuck), "" if trade_stuck == null else " (fail)"])
+	for l in out:
+		print("B57TEST ", l)
+	get_tree().quit()
+

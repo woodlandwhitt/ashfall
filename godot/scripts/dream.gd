@@ -20,7 +20,9 @@ var main
 var tt := 0.0
 var cars: Array = []              # [node, t, speed, path]
 var tram: Node3D
+var tram2: Node3D                 # (build 57) two trams: one each side of the plaza, so neither runs through it
 var tram_t := 0.0
+var shopfronts: Array = []        # (build 57) every signed shop: {n, x, w, zf, out}, for the keepers at their doors
 var hands: Array = []             # clock hands [node, rate]
 var steam: CPUParticles3D
 var heron_door: Node3D
@@ -97,6 +99,10 @@ func setup(m) -> void:
 	_edge()
 	_points()
 	_grain()
+	# (build 57) the people, the trees, the traffic, the train, what's in the drawers
+	var life := DreamLife.new()
+	add_child(life)
+	life.setup(self)
 	if Game.flags.get("dream_stuck", false) and not Game.flags.get("dream_escaped", false):
 		set_stuck.call_deferred()
 
@@ -136,9 +142,10 @@ func _ground() -> void:
 	for bx: Vector2 in _block_cols():
 		for bz: Vector2 in _block_rows():
 			k.box("pavement", Vector3((bx.x + bx.y) * 0.5, 0.07, (bz.x + bz.y) * 0.5), Vector3(bx.y - bx.x + 4.0, 0.15, bz.y - bz.x + 4.0), 0)
-	# tram rails down Founders Avenue, and the lane lines
+	# tram rails down Founders Avenue, and the lane lines (build 57: a line each side of the plaza, not through it)
 	for sx in [-0.72, 0.72]:
-		k.box("steel", Vector3(4000 + sx, 0.02, 0), Vector3(0.08, 0.04, 240), 0)
+		for zc in [-83.0, 83.0]:
+			k.box("steel", Vector3(4000 + sx, 0.02, zc), Vector3(0.08, 0.04, 78), 0)
 	for z in range(-116, 120, 6):
 		for x in AVES:
 			k.box("cream", Vector3(x, 0.012, z), Vector3(0.12, 0.01, 2.4), 0)
@@ -232,6 +239,7 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 		var sname: String = SHOPS[rng.randi() % SHOPS.size()]
 		var sg := label(self, sname, Vector3(cx, 3.75, zf + out * 0.12), 72, Color(0.95, 0.85, 0.55), 0.0 if out > 0.0 else PI)
 		sg.pixel_size = 0.006
+		shopfronts.append({"n": sname, "x": cx, "w": w, "zf": zf, "out": out})
 
 # ---------------------------------------------------------------- Union Station and the train
 func _station() -> void:
@@ -307,23 +315,8 @@ func _station() -> void:
 	p.box("navy", Vector3(4000, 5.1, -169.0), Vector3(120, 0.2, 12.0), 0)
 	for sx in [-0.72, 0.72]:
 		p.box("steel", Vector3(4000, 0.03, -180.0 + sx), Vector3(130, 0.06, 0.1), 0)
-	# the locomotive: a black boiler, a cab, a funnel, red wheels; and the coaches behind, maroon with gold lines
-	var lx2 := 4048.0
-	p.cyl("black", Vector3(lx2, 2.2, -180.0), 1.15, 1.15, 9.0, 16, 2, Basis(Vector3.BACK, PI * 0.5))
-	p.box("black", Vector3(lx2 - 5.8, 2.6, -180.0), Vector3(3.0, 3.6, 2.8), 2)
-	p.cyl("black", Vector3(lx2 + 3.5, 3.3, -180.0), 0.35, 0.45, 1.6, 10, 0)
-	p.box("red", Vector3(lx2 + 4.7, 0.8, -180.0), Vector3(0.6, 1.0, 2.9), 0)
-	for i in 4:
-		for sz in [-1.25, 1.25]:
-			p.cyl("red", Vector3(lx2 - 3.5 + i * 2.3, 0.75, -180.0 + sz), 0.7, 0.7, 0.18, 14, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	for c in 4:
-		var cx3 := lx2 - 18.0 - c * 15.0
-		p.box("maroon", Vector3(cx3, 2.3, -180.0), Vector3(14.0, 2.8, 2.9), 2)
-		p.box("black", Vector3(cx3, 3.9, -180.0), Vector3(14.2, 0.4, 3.0), 0)
-		p.box("brass", Vector3(cx3, 1.4, -178.53), Vector3(13.8, 0.06, 0.04), 0)
-		for wi in 6:
-			p.box("glass", Vector3(cx3 - 5.5 + wi * 2.2, 2.7, -178.52), Vector3(1.4, 0.9, 0.04), 0)
-		p.box("plank_dk", Vector3(cx3 + 6.3, 2.0, -178.5), Vector3(0.9, 2.0, 0.06), 0)
+	# (build 57) the engine and its coaches are DreamLife's now (a proper 4-4-0 facing the way it goes)
+	var lx2 := 4050.0
 	_commit(p, "Platform")
 	steam = CPUParticles3D.new()
 	steam.amount = 40
@@ -345,7 +338,7 @@ func _station() -> void:
 	sm.material = smm
 	steam.mesh = sm
 	add_child(steam)
-	steam.position = Vector3(lx2 + 3.5, 4.4, -180.0)
+	steam.position = Vector3(lx2 + 4.0, 5.7, -180.0)
 
 # a clock face with its two hands, facing +z rotated by yaw
 func _clock(at: Vector3, r: float, yaw: float) -> void:
@@ -402,13 +395,7 @@ func _plaza() -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			k.box("leaf", Vector3(4000 + sx * 20.0, 0.22, sz * 20.0), Vector3(22, 0.06, 22), 0)
-			for t in 3:
-				var tp := Vector3(4000 + sx * (14.0 + t * 6.0), 0.2, sz * (26.0 - t * 5.0))
-				k.cyl("log", tp, 0.22, 0.28, 3.4, 8, 2)
-				# a round crown: three bands, narrow, wide, narrow
-				k.cyl("leaf", tp + Vector3(0, 2.6, 0), 0.9, 2.0, 1.1, 10, 0)
-				k.cyl("leaf", tp + Vector3(0, 3.7, 0), 2.0, 1.7, 1.3, 10, 0)
-				k.cyl("leaf", tp + Vector3(0, 5.0, 0), 1.7, 0.4, 1.3, 10, 0)
+			# (build 57) the trees are DreamLife's: real ones, not three cones on a stick
 	# the clock tower: dressed stone up to the clock room, a gallery round it, a copper cap
 	var th := 36.0
 	var b := 4.0
@@ -671,6 +658,9 @@ func _street_things() -> void:
 				var p := Vector3(x + sx * (HALF - 0.6), 0.15, float(z))
 				if absf(p.x - 4000.0) < 36.0 and absf(p.z) < 36.0:
 					continue
+				# (build 57) not in the middle of a crossing
+				if STREETS.any(func(sz2): return absf(float(z) - float(sz2)) < HALF - 0.5):
+					continue
 				k.cyl("black", p, 0.07, 0.1, 3.6, 8, 2)
 				k.box("black", p + Vector3(0, 3.65, 0), Vector3(0.36, 0.06, 0.36), 0)
 				k.box("warm", p + Vector3(0, 3.9, 0), Vector3(0.28, 0.45, 0.28), 0)
@@ -689,8 +679,9 @@ func _street_things() -> void:
 			var hp := Vector3(x, 0.15, z - HALF + 0.6)
 			k.cyl("red", hp, 0.16, 0.18, 0.7, 10, 2)
 			k.cyl("red", hp + Vector3(0, 0.7, 0), 0.18, 0.05, 0.16, 10, 0)
-	# newsstands, where Tommy's papers turn up
-	for p2 in [Vector3(3962.5, 0.15, -37.0), Vector3(4037.5, 0.15, 43.0), Vector3(3998.0, 0.25, 118.0), Vector3(4008.0, 0.15, -114.5)]:
+	# newsstands, where Tommy's papers turn up (build 57: on the pavements at the plaza's corners and on the wharf,
+	# not out in the crossings and the road)
+	for p2 in [Vector3(3965.6, 0.15, -34.6), Vector3(4034.4, 0.15, 34.6), Vector3(4008.0, 0.25, 131.5), Vector3(4008.0, 0.15, -114.5)]:
 		k.box("green_paint", p2 + Vector3(0, 0.6, 0), Vector3(1.6, 1.2, 0.9), 2)
 		k.box("green_paint", p2 + Vector3(0, 2.0, 0), Vector3(1.8, 0.12, 1.1), 0)
 		k.box("paint_white", p2 + Vector3(0, 1.25, 0.46), Vector3(1.4, 0.06, 0.02), 0)
@@ -720,7 +711,7 @@ func _street_things() -> void:
 func _vehicles() -> void:
 	var cols := [Color(0.05, 0.05, 0.05), Color(0.12, 0.14, 0.22), Color(0.25, 0.08, 0.08), Color(0.05, 0.05, 0.05), Color(0.16, 0.2, 0.14)]
 	# parked along the kerbs
-	var spots := [Vector3(3962.8, 0, -60), Vector3(4037.2, 0, -96), Vector3(3922.8, 0, 60), Vector3(4042.8, 0, 98), Vector3(3997.2, 0, 100), Vector3(4082.8, 0, -20)]
+	var spots := [Vector3(3962.8, 0, -60), Vector3(4037.2, 0, -96), Vector3(3957.2, 0, 60), Vector3(4042.8, 0, 98), Vector3(3997.2, 0, 100), Vector3(4042.8, 0, -20)]
 	for i in spots.size():
 		var c := _car(cols[i % cols.size()])
 		c.position = spots[i]
@@ -729,8 +720,10 @@ func _vehicles() -> void:
 	for i in 3:
 		var c2 := _car(cols[(i + 2) % cols.size()])
 		cars.append([c2, i / 3.0, 0.012 + i * 0.002])
-	tram = _tram()
-	tram.position = Vector3(4000, 0, -100)
+	tram = _tram("FOUNDERS AVE · STATION")
+	tram.position = Vector3(4000, 0, -82)
+	tram2 = _tram("FOUNDERS AVE · HARBOR")
+	tram2.position = Vector3(4000, 0, 83)
 
 func _car(col: Color) -> Node3D:
 	var n := Node3D.new()
@@ -754,7 +747,7 @@ func _car(col: Color) -> Node3D:
 			(mi as MeshInstance3D).material_override = m
 	return n
 
-func _tram() -> Node3D:
+func _tram(dest: String) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	var k := kit()
@@ -767,7 +760,8 @@ func _tram() -> Node3D:
 	k.box("black", Vector3(0, 0.3, 0), Vector3(2.0, 0.4, 9.0), 0)
 	k.pole("black", Vector3(0, 3.5, -2.0), Vector3(0, 6.0, 1.0), 0.03)
 	k.commit(n)
-	label(n, "FOUNDERS AVE · HARBOR", Vector3(0, 2.75, 5.56), 40, Color(0.95, 0.9, 0.7), 0.0)
+	label(n, dest, Vector3(0, 2.75, 5.56), 40, Color(0.95, 0.9, 0.7), 0.0)
+	label(n, dest, Vector3(0, 2.75, -5.56), 40, Color(0.95, 0.9, 0.7), PI)
 	# you can't walk through it
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
@@ -871,11 +865,19 @@ func _process(d: float) -> void:
 				continue
 			(c[0] as Node3D).position = p
 			(c[0] as Node3D).rotation.y = atan2(q.x - p.x, q.z - p.z)
+		# (build 57) two trams, each on its own line between a crossing by the plaza and the far end, ringing the bell
+		# at each end; never through the plaza, or the clock tower
 		tram_t += d
-		var tz := -100.0 + (1.0 - cos(tram_t * 0.05)) * 105.0
-		var near_you: bool = Game.player != null and absf(Game.player.global_position.x - 4000.0) < 2.6 and absf(Game.player.global_position.z - tz) < 9.0
-		if not near_you:
-			tram.position.z = tz
+		for tr in [[tram, -82.0, 0.0], [tram2, 83.0, 2.2]]:
+			var tz: float = float(tr[1]) - 30.0 * cos(tram_t * 0.07 + float(tr[2]))
+			var tn: Node3D = tr[0]
+			var near_you: bool = Game.player != null and absf(Game.player.global_position.x - 4000.0) < 2.6 and absf(Game.player.global_position.z - tz) < 9.0
+			if not near_you:
+				tn.position.z = tz
+			# at the ends of the line, the bell
+			var sp := sin(tram_t * 0.07 + float(tr[2]))
+			if signf(sp) != signf(sin((tram_t - d) * 0.07 + float(tr[2]))) and Game.player and Game.player.global_position.distance_to(tn.position) < 60.0:
+				Sfx.play_at("d_tram_bell", tn.position + Vector3.UP * 3.0, -6.0)
 	if seam:
 		seam.scale.x = 1.0 + 0.15 * sin(tt * 2.3)
 		(seam.material_override as StandardMaterial3D).emission_energy_multiplier = (2.5 if not stuck else 5.0) + 0.8 * sin(tt * 5.0)

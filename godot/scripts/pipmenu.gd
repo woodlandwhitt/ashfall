@@ -1017,6 +1017,9 @@ func _radio() -> void:
 	for i in Game.main.STATIONS.size():
 		var st: Dictionary = Game.main.STATIONS[i]
 		var open: bool = Game.main.station_open(i)
+		# (build 57) the dream's own station isn't listed outside it
+		if st.has("area") and not open:
+			continue
 		var on: bool = Game.main.radio_on and Game.main.station == i
 		var idx: int = i
 		var b := _list_button(L, String(st.n) + ("   ON AIR" if on else ("" if open else "   (no signal)")), on, func():
@@ -1035,7 +1038,7 @@ func _radio() -> void:
 			show_tab("RADIO"), 110)
 	if Game.main.radio_on and Game.main.now_playing != "":
 		_label(L, "Now playing: " + Game.main.now_playing, 17, AMBERC)
-	if not Game.main.station_open(1):
+	if not Game.main.station_open(1) and Game.area != "dream":
 		_label(L, "Somewhere north a transmitter is waiting for someone to fix it.", 15, DIM)
 	_title(R, "Broadcasts received")
 	var heard: Array = Game.flags.get("heard", [])

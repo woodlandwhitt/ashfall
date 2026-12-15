@@ -78,6 +78,18 @@ func _place() -> void:
 				var p := {"id": pid, "x": pos.x, "z": pos.z, "y": pos.y, "r": 1.6}
 				pts.append(p)
 				have[pid] = p
+			elif e.has("at"):
+				# (build 57) a note moved since this save put its point down: the point goes with it
+				var hp: Dictionary = have[pid]
+				if absf(float(hp.get("x", 0.0)) - pos.x) + absf(float(hp.get("z", 0.0)) - pos.z) > 0.05:
+					var objs = main.objects if main else null
+					if objs and hp.has("_k"):
+						objs.remove_dynamic(hp)
+					hp["x"] = pos.x
+					hp["z"] = pos.z
+					hp["y"] = pos.y
+					if objs and hp.has("_k"):
+						objs.add_dynamic(hp)
 			if not taken(kind, id):
 				_prop(pid, kind, pos, float(e.get("yaw", hash(id) % 628 / 100.0)))
 

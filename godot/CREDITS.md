@@ -40,6 +40,8 @@ All third-party assets are free and need no sign-up.
 - **Alarm klaxon** (sfx/alarm.wav) and the boot splash: made for this game (tools inline in the build 17 notes).
 - **Player sounds** (sfx/p_hit*, sfx/p_thud*): Kenney's Impact Sounds (CC0), via series-ai/jam-ready-assets on
   GitHub. The grunts (sfx/p_hurt*, p_jump*, p_land1) are voiced with Piper like the characters (see Voices).
+- **WMRD radio announcer** (voice/wmrd/, build 57): voiced with Piper like the characters (see Voices), then
+  filtered with ffmpeg to sound like a 1920s broadcast (tools/voice/gen.py).
 - **Sign lettering** (fonts/, build 32), via the Fontsource packages on npm: Permanent Marker by Font Diner and Rock
   Salt by Font Diner (Apache License 2.0), Special Elite by Astigmatic (Apache License 2.0), Stardos Stencil by Vernon
   Adams (SIL Open Font License 1.1).
@@ -52,3 +54,11 @@ All third-party assets are free and need no sign-up.
 - **The boars** (chars/fauna/Pig.glb, build 55): the pig from Quaternius "LowPoly Animated Farm Animal Pack", CC0 1.0,
   obtained via gfxfundamentals/threejsfundamentals on GitHub (threejs/resources/models/animals; packed from glTF to
   GLB); recoloured in our shader, with tusks and a bristle crest added in code.
+- **Meridian's trees** (props/trees/CommonTree_1..5.glb, build 57): Quaternius "Ultimate Nature Pack", CC0 1.0, obtained
+  via Rumpunzel/Strongerholder on GitHub; made over into vertex-coloured meshes in code (scripts/dream_life.gd).
+- **The wagon horse** (chars/fauna/Horse.glb, build 57): the horse from Quaternius "LowPoly Animated Farm Animal Pack",
+  CC0 1.0, obtained via gfxfundamentals/threejsfundamentals on GitHub (packed from glTF to GLB).
+- **WMRD's music** (music/the_entertainer_1923.ogg, build 57): "The Entertainer" (Scott Joplin, public domain)
+  performed by Kevin MacLeod (incompetech.com), CC BY 4.0, given a gramophone's sound for this game.
+- **The city's sounds** (sfx/d_whistle, d_tram_bell, d_horn, d_clop, d_chuff, build 57): made for this game
+  (tools/sfx/dreamgen.py).
