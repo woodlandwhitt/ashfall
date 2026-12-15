@@ -25,6 +25,7 @@ var tram_t := 0.0
 var shopfronts: Array = []        # (build 57) every signed shop: {n, x, w, zf, out}, for the keepers at their doors
 var hands: Array = []             # clock hands [node, rate]
 var steam: CPUParticles3D
+const DOOR_H := 3.4               # (build 57) how high the station's platform doorways are
 var heron_door: Node3D
 var stuck := false
 var wardens: Array = []
@@ -55,7 +56,7 @@ static func environment(env: Environment, sun: DirectionalLight3D) -> void:
 	env.tonemap_exposure = 0.88
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.93, 0.9, 0.84)
-	env.fog_density = 0.0055
+	env.fog_density = 0.0042           # (build 57: was 0.0055, which washed the far end of the avenues out)
 	env.fog_sky_affect = 0.3
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.72
@@ -266,8 +267,11 @@ func _station() -> void:
 	xs.append(x1)
 	for i in range(0, xs.size(), 2):
 		k.box("stone", Vector3((xs[i] + xs[i + 1]) * 0.5, h * 0.5, zn), Vector3(xs[i + 1] - xs[i], h, 1.0), 2)
+	# (build 57) the lintel over each doorway starts at 3.4 m: it used to start at 1.5 m, which shut you in on the
+	# platform when you woke up there (Ian: "it's the height of the door")
 	for g in back_gaps:
-		k.box("stone", Vector3(g, 6.5, zn), Vector3(3.2, h - 4.0, 1.0), 2)
+		k.box("stone", Vector3(g, (DOOR_H + h) * 0.5, zn), Vector3(3.2, h - DOOR_H, 1.0), 2)
+		k.box("cream", Vector3(g, DOOR_H + 0.12, zn - 0.55), Vector3(3.8, 0.24, 0.12), 0)
 	for sx in [x0, x1]:
 		k.box("stone", Vector3(sx, h * 0.5, (zs + zn) * 0.5), Vector3(1.2, h, absf(zn - zs)), 2)
 	# the roof, the cornice, and over the doorway the clock and the name
@@ -312,7 +316,9 @@ func _station() -> void:
 		var cx2 := 3946.0 + i * 18.0
 		p.box("steel", Vector3(cx2, 2.5, -164.0), Vector3(0.25, 5.0, 0.25), 2)
 		p.box("steel", Vector3(cx2, 2.5, -174.0), Vector3(0.25, 5.0, 0.25), 2)
-	p.box("navy", Vector3(4000, 5.1, -169.0), Vector3(120, 0.2, 12.0), 0)
+	# (build 57) the canopy runs right up to the station wall, so its shadow meets the wall at the join (no saw-toothed
+	# shadow line across the wall above the doorways)
+	p.box("navy", Vector3(4000, 5.1, -167.6), Vector3(120, 0.2, 15.0), 0)
 	for sx in [-0.72, 0.72]:
 		p.box("steel", Vector3(4000, 0.03, -180.0 + sx), Vector3(130, 0.06, 0.1), 0)
 	# (build 57) the engine and its coaches are DreamLife's now (a proper 4-4-0 facing the way it goes)
@@ -684,28 +690,44 @@ func _street_things() -> void:
 	for p2 in [Vector3(3965.6, 0.15, -34.6), Vector3(4034.4, 0.15, 34.6), Vector3(4008.0, 0.25, 131.5), Vector3(4008.0, 0.15, -114.5)]:
 		k.box("green_paint", p2 + Vector3(0, 0.6, 0), Vector3(1.6, 1.2, 0.9), 2)
 		k.box("green_paint", p2 + Vector3(0, 2.0, 0), Vector3(1.8, 0.12, 1.1), 0)
+		# (build 57) the roof stands on a back board and two posts, instead of floating over the counter
+		k.box("green_paint", p2 + Vector3(0, 1.6, -0.42), Vector3(1.6, 0.8, 0.06), 0)
+		for sx2: float in [-0.76, 0.76]:
+			k.box("green_paint", p2 + Vector3(sx2, 1.6, 0.4), Vector3(0.07, 0.8, 0.07), 0)
 		k.box("paint_white", p2 + Vector3(0, 1.25, 0.46), Vector3(1.4, 0.06, 0.02), 0)
 		for i in 3:
 			k.box("cream", p2 + Vector3(-0.5 + i * 0.5, 1.22, 0.1), Vector3(0.4, 0.04, 0.5), 0, Basis(Vector3.RIGHT, -0.3))
 	_commit(k, "StreetThings")
-	# bill posters on the plaza's corners
+	# bill posters (build 57): pasted on two advertising pillars at the plaza's corners, each poster sized to fit its
+	# words; they used to be bare boards standing out on the plaza's walk with the words running off their edges
 	var posters := ["CHAPLIN in\nTHE PILGRIM\nat the ORPHEUM", "MERIDIAN ATOMICS?\nNEVER HEARD OF IT", "DANCE TONIGHT\nTHE BLUE HERON\n(ask Sal)",
-		"VOTE KELLERMAN\nFOR MAYOR", "SEE THE SEA\nAboard the S.S. CONSTANCE", "LOST: A GIRL'S MUSIC BOX\nREWARD\nPell & Daughter"]
-	for i in posters.size():
-		var a := i * TAU / posters.size()
-		var at := Vector3(4000.0 + cos(a) * 31.0, 2.0, sin(a) * 31.0)
-		var l2 := label(self, posters[i], at, 40, Color(0.2, 0.14, 0.1), atan2(at.x - 4000.0, at.z) + PI)
-		l2.modulate = Color(0.25, 0.18, 0.12)
-		var bk := MeshInstance3D.new()
-		var bb := BoxMesh.new()
-		bb.size = Vector3(1.6, 1.6, 0.04)
-		bk.mesh = bb
-		var bm := StandardMaterial3D.new()
-		bm.albedo_color = Color(0.9, 0.84, 0.66)
-		bk.material_override = bm
-		add_child(bk)
-		bk.position = at - Vector3(sin(l2.rotation.y), 0, cos(l2.rotation.y)) * 0.03
-		bk.rotation.y = l2.rotation.y
+		"VOTE KELLERMAN\nFOR MAYOR", "SEE THE SEA\nAboard the\nS.S. CONSTANCE", "LOST: A GIRL'S\nMUSIC BOX\nREWARD\nPell & Daughter"]
+	var pk := kit()
+	var faces := [Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)]
+	var font: Font = ThemeDB.fallback_font
+	for ci in 2:
+		var c := Vector3(4033.8, 0.2, -33.8) if ci == 0 else Vector3(3966.2, 0.2, 33.8)
+		pk.box("green_paint", c + Vector3(0, 1.7, 0), Vector3(1.6, 3.4, 1.6), 2)
+		pk.box("green_paint", c + Vector3(0, 0.12, 0), Vector3(1.8, 0.24, 1.8), 0)
+		pk.box("green_paint", c + Vector3(0, 3.48, 0), Vector3(1.85, 0.16, 1.85), 0)
+		pk.cyl("green_paint", c + Vector3(0, 3.56, 0), 0.85, 0.1, 0.6, 8, 0)
+		for fi in 3:
+			var text: String = posters[ci * 3 + fi]
+			var fn: Vector3 = faces[(fi + (1 if ci == 0 else 3)) % 4]
+			var yaw := atan2(fn.x, fn.z)
+			pk.box("paint_white", c + Vector3(0, 1.95, 0) + fn * 0.805, Vector3(1.45 if fn.z != 0.0 else 0.02, 1.75, 0.02 if fn.z != 0.0 else 1.45), 0)
+			# the biggest size that fits 1.3 m wide and 1.55 tall, with a little to spare (drawn at half the pixel size and twice the font size: crisper)
+			var fs := 48
+			while fs > 12:
+				var sz := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs) * 0.0065
+				if sz.x <= 1.3 and sz.y <= 1.55:
+					break
+				fs -= 2
+			var l2 := label(self, text, c + Vector3(0, 1.95, 0) + fn * 0.83, fs * 2, Color(0.25, 0.18, 0.12), yaw)
+			l2.pixel_size = 0.003
+			l2.outline_size = 0
+			l2.visibility_range_end = 40.0
+	_commit(pk, "PosterPillars")
 
 # ---------------------------------------------------------------- motorcars round the plaza, the tram up and down
 func _vehicles() -> void:

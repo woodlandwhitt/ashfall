@@ -11754,6 +11754,16 @@ func _b57_test() -> void:
 	await _wait(120)
 	var L: DreamLife = DreamLife.inst
 	out.append("DreamLife %s" % str(DreamLife.live()))
+	# (build 57) you wake on the platform: walk out of Union Station standing up, through each of the three doorways
+	# from the platform (round the canopy's post in front of the middle one), round the benches and out of the front arch onto Station Road; with the player's own capsule
+	for gx: float in [3985.0, 4000.0, 4015.0]:
+		var ok := await _walk([Vector2(4000, -168), Vector2(gx - 1.0, -165.5), Vector2(gx, -161), Vector2(gx, -156), Vector2(4004.5, -150), Vector2(4004.5, -139),
+			Vector2(4000, -131), Vector2(4000, -122), Vector2(4000, -112)])
+		out.append("out of the station through the doorway at x %.0f: %s" % [gx, ok])
+	# and back in from the street to the platform
+	var back := await _walk([Vector2(4000, -112), Vector2(4000, -131), Vector2(4004.5, -139), Vector2(4004.5, -150), Vector2(4000, -156), Vector2(3998.8, -162), Vector2(3998.8, -166)])
+	out.append("back in to the platform: %s" % back)
+	player.set_physics_process(true)
 	if L == null:
 		for l in out:
 			print("B57TEST ", l)
@@ -11844,6 +11854,24 @@ func _b57_test() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _wait(60)
 	out.append("dream frame with the crowds: %.1f ms" % ((Time.get_ticks_msec() - t0) / 60.0))
+	# the Pip's map page in 1923: a street plan, and the lines one under another, not on top of each other
+	hud.toggle_pip()
+	hud.pip.show_tab("MAP")
+	await _wait(10)
+	var plans: int = hud.pip.body.find_children("*", "TextureRect", true, false).size()
+	var lbls: Array = hud.pip.body.find_children("*", "Label", true, false)
+	var overlap := false
+	for i in lbls.size():
+		for j in range(i + 1, lbls.size()):
+			var ra: Rect2 = (lbls[i] as Label).get_global_rect()
+			var rb: Rect2 = (lbls[j] as Label).get_global_rect()
+			if ra.size.y > 0.0 and rb.size.y > 0.0 and ra.grow(-1.0).intersects(rb.grow(-1.0)):
+				overlap = true
+	out.append("pip map in 1923: street plan %d, %d lines, overlapping %s%s" % [plans, lbls.size(), overlap, "" if plans == 1 and not overlap else " (fail)"])
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--b57shot="):
+			get_viewport().get_texture().get_image().save_png(a.trim_prefix("--b57shot="))
+	hud.toggle_pip()
 	# when the clocks stop, everyone stops and looks at you
 	Dream.inst.set_stuck()
 	await _wait(30)
@@ -11852,4 +11880,32 @@ func _b57_test() -> void:
 	for l in out:
 		print("B57TEST ", l)
 	get_tree().quit()
+
+# (build 57) walk the player along a path of points on the ground with their own capsule, the way the stick would:
+# "ok" if they get to the end, otherwise where they got stuck. Leaves the player's own physics off.
+func _walk(path: Array) -> String:
+	player.set_physics_process(false)
+	var a: Vector2 = path[0]
+	player.global_position = Vector3(a.x, Game.height(a.x, a.y) + 0.3, a.y)
+	player.velocity = Vector3.ZERO
+	for i in range(1, path.size()):
+		var t: Vector2 = path[i]
+		var frames := 0
+		var stuck := 0
+		var last: Vector3 = player.global_position
+		while true:
+			await get_tree().physics_frame
+			var p: Vector3 = player.global_position
+			var to := Vector2(t.x - p.x, t.y - p.z)
+			if to.length() < 0.5:
+				break
+			var dir := to.normalized() * 4.0
+			player.velocity = Vector3(dir.x, player.velocity.y - 9.8 / 60.0, dir.y)
+			player.move_and_slide()
+			frames += 1
+			stuck = stuck + 1 if player.global_position.distance_to(last) < 0.01 else 0
+			last = player.global_position
+			if stuck > 30 or frames > 1200:
+				return "stuck at (%.1f, %.1f, %.1f) on the way to (%.0f, %.0f) (fail)" % [p.x, p.y, p.z, t.x, t.y]
+	return "ok"
 

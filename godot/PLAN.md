@@ -968,3 +968,13 @@ Keep every existing quest and line, then deepen them:
    waltzes with an announcer. Fixes: lamps out of the crossings, the newsstands back from the walkers' path (Tommy's
    papers with them), parked cars out of the traffic. `--b57test`. When the clocks stop, everything stops and looks
    at you.
+    **Ian's bugs, fixed on the same branch:** the platform's three doorways into Union Station had lintels starting at
+    1.5 m, so waking on the platform shut you in (now 3.4 m; `--b57test` walks the player's own capsule out through
+    each doorway and back in). The platform canopy now meets the station wall, so its shadow no longer draws a
+    saw-toothed line across the wall. The bill posters (Vote Kellerman and the rest) were bare boards standing on the
+    plaza's walk with their words running off the edges: now pasted on two green advertising pillars at the plaza's
+    corners, each sized to fit. The newsstands' roofs stand on posts instead of floating. The Pip's MAP page in 1923
+    drew its lines on top of each other (and so did Haven 12's): now one under another, with a newsstand street plan of
+    the city and a dot for you. Fog a little thinner (0.0042). The crowd trimmed for phones: nobody drawn past 62 m,
+    the standing-still people looked after every other frame. Carry weight doesn't slow you, and the 1923 goods weigh
+    ounces; a big pack weight comes from what you carry in.

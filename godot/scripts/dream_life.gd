@@ -111,7 +111,9 @@ func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
 # near: played every frame; further: by hand every fourth frame, no shadow; far: not drawn at all
 func _lod(p: Dictionary, dist: float, d: float) -> bool:
 	var m: Node3D = p.m
-	var st := 0 if dist < 24.0 else (1 if dist < 75.0 else 2)
+	# (build 57, trimmed for the phone: near ones are animated every frame, mid ones by hand every fourth; past 62 m,
+	# in the haze, nobody is drawn)
+	var st := 0 if dist < 22.0 else (1 if dist < 62.0 else 2)
 	var ap: AnimationPlayer = p.ap
 	if st != int(p.get("st", -1)):
 		var was := int(p.get("st", -1))
@@ -1227,6 +1229,8 @@ func _pickups() -> void:
 # ---------------------------------------------------------------- every frame
 var last_pp := Vector3.INF
 var force := 2.0                 # for a moment after you arrive (or jump across the city), everyone is put out at once
+var pf := 0                       # which half of the standing-still people gets looked after this frame
+var pd := 0.0                     # the frame before's time
 func _process(d: float) -> void:
 	tt += d
 	if Game.player == null:
@@ -1239,9 +1243,14 @@ func _process(d: float) -> void:
 	last_pp = pp
 	force -= d
 	_walkers_tick(d, pp)
-	_keepers_tick(d, pp)
-	_sellers_tick(d, pp)
-	_standers_tick(d, pp)
+	# (build 57) the ones who mostly stand still are looked after every other frame, half each time
+	pf = (pf + 1) % 2
+	if pf == 0:
+		_keepers_tick(pd + d, pp)
+		_sellers_tick(pd + d, pp)
+	else:
+		_standers_tick(pd + d, pp)
+	pd = d
 	_vehicles_tick(d, pp)
 	_train_tick(d, pp)
 

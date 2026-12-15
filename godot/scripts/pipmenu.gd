@@ -1333,18 +1333,40 @@ static func bake_map(step := 1) -> Image:
 
 func _map() -> void:
 	if Game.area == "dream":
-		_label(body, "MERIDIAN — JUNE 1923", 22, Color(1.0, 0.9, 0.6))
-		_label(body, "The Pip shows the date and nothing else. There are no satellites in 1923. There's no way out of here on a map.", 19, DIM)
+		# (build 57) the lines one under another (they were all drawn on top of each other), and a street plan off a
+		# newsstand, with you on it: the Pip has no satellites to draw a map from in 1923
+		var dh := HBoxContainer.new()
+		dh.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		dh.add_theme_constant_override("separation", 18)
+		body.add_child(dh)
+		var plan := TextureRect.new()
+		plan.texture = ImageTexture.create_from_image(_plan_1923())
+		plan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		plan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		plan.custom_minimum_size = Vector2(300, 300)
+		plan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		plan.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		dh.add_child(plan)
+		var dv := VBoxContainer.new()
+		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dh.add_child(dv)
+		_label(dv, "MERIDIAN — JUNE 1923", 22, Color(1.0, 0.9, 0.6))
+		_label(dv, "The Pip shows the date and nothing else. There are no satellites in 1923. The plan is off a newsstand; the red dot is you. There's no way out of here on a map.", 17, DIM)
+		_label(dv, "North: Union Station and the platform. Founders Avenue runs down the middle past the plaza and its clock tower to the wharf. Market Street's shops face the plaza's south side; the Exchange is going up east of the avenue.", 16, DIM)
 		var o2 := Game.current_objective()
 		if not o2.is_empty():
-			_label(body, "\n" + String(o2.title).to_upper() + "\n" + String(o2.text), 19)
+			_label(dv, String(o2.title).to_upper(), 19, BRIGHT)
+			_label(dv, String(o2.text), 17)
 		return
 	if Game.interior():
-		_label(body, "HAVEN 12 — LEVEL ONE", 22, Color(1.0, 0.9, 0.6))
-		_label(body, "No signal underground. The map and fast travel work once you're on the surface.", 19, DIM)
+		var iv := VBoxContainer.new()
+		body.add_child(iv)
+		_label(iv, "HAVEN 12 — LEVEL ONE", 22, Color(1.0, 0.9, 0.6))
+		_label(iv, "No signal underground. The map and fast travel work once you're on the surface.", 19, DIM)
 		var o := Game.current_objective()
 		if not o.is_empty():
-			_label(body, "\n" + String(o.title).to_upper() + "\n" + String(o.text), 19)
+			_label(iv, String(o.title).to_upper(), 19, BRIGHT)
+			_label(iv, String(o.text), 19)
 		return
 	var h := HBoxContainer.new()
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1631,3 +1653,45 @@ func _system() -> void:
 		show_tab("SYSTEM"))
 	v.add_child(g)
 	_label(v, "Ashfall: Meridian, Godot build. Autosaves every three minutes.", 16, DIM)
+
+# (build 57) a newsstand street plan of 1923 Meridian: the blocks, the plaza, the station, the Exchange, the wharf,
+# north at the top, and a red dot where you stand. One pixel to the metre.
+func _plan_1923() -> Image:
+	var x0 := 3866.0
+	var z0 := -190.0
+	var W := 268
+	var H := 350
+	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.06, 0.14, 0.08))
+	var road := Color(0.1, 0.24, 0.13)
+	var blk := Color(0.45, 0.75, 0.48)
+	var pl := func(r: Rect2, c: Color) -> void:
+		img.fill_rect(Rect2i(int(r.position.x - x0), int(r.position.y - z0), int(r.size.x), int(r.size.y)), c)
+	pl.call(Rect2(3874, -124, 252, 252), road)
+	for bx: Vector2 in Dream._block_cols():
+		for bz: Vector2 in Dream._block_rows():
+			pl.call(Rect2(bx.x, bz.x, bx.y - bx.x, bz.y - bz.x), blk)
+	# the plaza: lawns and paths round the clock tower
+	pl.call(Rect2(3964, -36, 72, 72), Color(0.2, 0.45, 0.24))
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			pl.call(Rect2(4000.0 + (9.0 if sx > 0.0 else -31.0), 9.0 if sz > 0.0 else -31.0, 22, 22), Color(0.3, 0.62, 0.34))
+	pl.call(Rect2(3997, -3, 6, 6), Color(0.85, 1.0, 0.85))
+	# the station and its platform, the Exchange's lot, the wharf
+	pl.call(Rect2(3955, -160, 90, 32), Color(0.85, 1.0, 0.85))
+	pl.call(Rect2(3940, -178, 120, 18), Color(0.3, 0.55, 0.34))
+	pl.call(Rect2(3870, -181, 260, 2), Color(0.55, 0.8, 0.55))
+	pl.call(Rect2(Dream.EX.position.x, Dream.EX.position.y, Dream.EX.size.x, Dream.EX.size.y), Color(0.75, 0.85, 0.5))
+	pl.call(Rect2(3900, 130, 200, 20), Color(0.4, 0.62, 0.38))
+	pl.call(Rect2(3866, 150, 268, 10), Color(0.05, 0.1, 0.16))
+	# you
+	if Game.player:
+		var p: Vector3 = Game.player.global_position
+		var px := int(p.x - x0)
+		var pz := int(p.z - z0)
+		for dz in range(-4, 5):
+			for dx in range(-4, 5):
+				if dx * dx + dz * dz <= 16 and px + dx >= 0 and px + dx < W and pz + dz >= 0 and pz + dz < H:
+					img.set_pixel(px + dx, pz + dz, Color(1.0, 0.25, 0.15) if dx * dx + dz * dz <= 9 else Color(1, 1, 1))
+	return img
+
