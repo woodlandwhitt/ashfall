@@ -80,7 +80,10 @@ jobs:
           ls -la godot/build
           cp godot/build/AshfallMeridian.apk AshfallMeridian.apk
       # the in-game updater's download: a base build keeps its whole pack; later builds ship only what changed since
+      # (build 57: a test build run by hand on another branch makes only the APK to download from the run's page; only
+      # main publishes a release and its update packs)
       - name: Export the update packs
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -104,6 +107,7 @@ jobs:
           name: AshfallMeridian-apk
           path: AshfallMeridian.apk
       - name: Publish to Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -78,5 +78,10 @@
   272,
   1.06,
   ""
+ ],
+ "wmrd": [
+  288,
+  0.92,
+  "highpass=f=380,lowpass=f=2900,acrusher=bits=11:mix=0.2,aecho=0.8:0.5:18:0.15,volume=1.5"
  ]
 }

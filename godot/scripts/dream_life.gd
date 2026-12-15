@@ -1,0 +1,1279 @@
+# (build 57) Meridian, 1923, lived in. The city scripts/dream.gd builds was a set with thirty people wandering it. This
+# fills it: real trees in the plaza and down the avenues (Quaternius' CC0 park trees, made over into the vertex-
+# coloured meshes the Ashwood's shader sways); a shopkeeper at the door of every shop you're near, who'll trade
+# (their shelves are tools/story/story57.mjs), with their wares out under the window; people walking the pavements
+# round every block, the plaza's paths, the station hall, the platform and the wharf, some in pairs, and people
+# standing about at the tram stops and on the platform and sitting on the benches; carts selling peanuts and flowers
+# and hot dogs and fruit, and the newsies at the newsstands; motorcars and horse-drawn wagons going round the
+# blocks, waiting for you to cross, and a hubbub that grows with the crowd; the Harbor Line's engine, a proper
+# American 4-4-0 facing the way it goes, breathing steam and whistling; and the things 1923 keeps in its drawers,
+# tills, trunks and crates.
+#
+# The people are pooled: a few dozen, moved (out of sight) to wherever you are, so the streets round you are always
+# busy without the whole city being drawn. When the clocks stop it all stops, and every face turns to you.
+class_name DreamLife
+extends Node3D
+
+static var inst: DreamLife
+var dream: Dream
+var main
+var tt := 0.0
+var rng := RandomNumberGenerator.new()
+
+const BODIES := ["#3a3a44", "#4a4038", "#2a2e44", "#5a4a3a", "#6a5a40", "#3a2a2a", "#2a2a30", "#4a5a6a", "#3a4a3a", "#5a3a2a", "#444444", "#2e3a4a"]
+const BODIES_F := ["#6a1a2a", "#2a4a5a", "#5a4a6a", "#7a5a3a", "#3a5a4a", "#8a6a5a", "#4a2a3a", "#6a6a7a"]
+
+# ---------------------------------------------------------------- the shops: what each sign sells, who keeps it,
+# what's out under its window, and what they call out to you
+const KINDS := {"BAKERY": ["d23_bakery", "baker", "bread"], "DRY GOODS": ["d23_dry_goods", "shopkeeper", "crates"], "TAILOR": ["d23_tailor", "tailor", "sign"],
+	"HARDWARE": ["d23_hardware", "ironmonger", "barrels"], "DRUGS & SODA": ["d23_drugs", "druggist", "bottles"], "CIGARS": ["d23_cigars", "tobacconist", "sign"],
+	"MILLINERY": ["d23_millinery", "milliner", "sign"], "SHOES REPAIRED": ["d23_shoes", "cobbler", "sign"], "GROCER": ["d23_grocer", "grocer", "fruit"],
+	"LUNCH ROOM": ["d23_lunch", "counterman", "sign"], "INSURANCE": ["d23_insurance", "clerk", "none"], "TELEGRAPH": ["d23_telegraph", "telegraph clerk", "none"],
+	"BOOKS": ["d23_books", "bookseller", "books"], "HABERDASHER": ["d23_haberdasher", "haberdasher", "sign"], "PHOTOGRAPHS": ["d23_photographs", "photographer", "sign"],
+	"FLORIST": ["d23_florist", "florist", "flowers"], "BANK": ["d23_bank", "teller", "none"], "BUTCHER": ["d23_butcher", "butcher", "sign"],
+	"STATIONER": ["d23_stationer", "stationer", "books"], "WATCHES & CLOCKS": ["d23_watches", "watchmaker", "sign"]}
+const BARK := {"BAKERY": "Fresh bread, still warm!", "GROCER": "Apples, two cents! Oranges from California!", "FLORIST": "A flower for your sweetheart?",
+	"CIGARS": "Cigars, cigarettes, the evening paper!", "LUNCH ROOM": "Hot coffee and a ham sandwich, fifteen cents!", "BUTCHER": "Sausages, fresh this morning!",
+	"WATCHES & CLOCKS": "Lost track of the time? We've plenty of it.", "BANK": "Three percent on savings. Safe as houses.", "DRUGS & SODA": "Ice cream sodas! Coldest in the city!",
+	"SHOES REPAIRED": "Heels while you wait!", "HABERDASHER": "Hats, ties, collars, the latest from New York!", "MILLINERY": "The new cloches are in, madam!",
+	"BOOKS": "Everything worth reading, and some that isn't!", "TELEGRAPH": "Wire home, it's only a dime a word."}
+const BARKS := ["Good afternoon!", "Come in, come in, we're open.", "Best prices on the street, friend.", "Fine day for it, isn't it?", "Mind the step.",
+	"Afternoon. Lovely weather we're having. We're always having it."]
+
+# carts and the newsies: [vendor, who, cart at, yaw (the way the seller faces), kind]
+const CARTS := [["d23_cart_peanuts", "peanut man", Vector3(3994.0, 0.2, -35.0), 0.0, "peanuts"], ["d23_cart_flowers", "flower seller", Vector3(4006.0, 0.2, 35.0), PI, "flowers"],
+	["d23_cart_hot_dogs", "hot dog man", Vector3(4035.2, 0.2, -6.0), -PI * 0.5, "hot_dogs"], ["d23_cart_fruit", "fruit seller", Vector3(3985.0, 0.25, 136.0), 0.0, "fruit"],
+	["d23_cart_shine", "shoeshine boy", Vector3(4032.0, 0.1, -129.8), 0.0, "shine"],
+	["d23_cart_news", "newsie", Vector3(3967.4, 0.2, -34.9), 0.0, "news"], ["d23_cart_news", "newsie", Vector3(4032.6, 0.2, 34.3), 0.0, "news"],
+	["d23_cart_news", "newsie", Vector3(4009.7, 0.25, 131.0), PI, "news"], ["d23_cart_news", "newsie", Vector3(4009.7, 0.15, -115.0), PI, "news"]]
+const NEWSIES := ["Extra! Extra! Read all about it!", "Herald, two cents! Herald!", "Mayor opens the Harbor Line! Read all about it!", "Get your paper here, mister!"]
+
+func setup(d: Dream) -> void:
+	dream = d
+	main = d.main
+	inst = self
+	rng.seed = 1923
+	_loot_tables()
+	_trees()
+	_plaza_things()
+	_train()
+	_shops()
+	_carts()
+	_routes()
+	_walkers()
+	_standers()
+	_vehicles()
+	_containers()
+	_pickups()
+	crowd = Sfx.loop("o_crowd", -60.0)
+
+func _exit_tree() -> void:
+	if crowd and is_instance_valid(crowd):
+		crowd.queue_free()
+	if inst == self:
+		inst = null
+
+static func _play(ap: AnimationPlayer, anim: String, speed := 1.0) -> void:
+	if ap and ap.has_animation(anim):
+		Humanoid.play(ap, anim, speed)
+
+static func live() -> bool:
+	return inst != null and is_instance_valid(inst) and inst.is_inside_tree()
+
+func _pp() -> Vector3:
+	return Game.player.global_position if Game.player else Vector3(4000, 0, -168)
+
+# ---------------------------------------------------------------- people
+func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var f: bool = r.randf() < 0.42 if fem < 0 else fem == 1
+	var look := {"fem": f, "body": (BODIES_F if f else BODIES)[r.randi() % (BODIES_F if f else BODIES).size()]}
+	# everyone in a hat, as everyone was (and no wasteland hoods or packs: they're dressed for town)
+	var h = hat
+	if h == null or (typeof(h) == TYPE_STRING and h == "?"):
+		h = "cloche" if f else ["fedora", "fedora", "bowler", "flatcap", "fedora", "cap"][r.randi() % 6]
+	look["hat"] = h
+	var m := Humanoid.person(look, seed, "citizen")
+	add_child(m)
+	var ap := m.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	for g in m.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		var small: bool = gi.get_aabb().size.length() < 0.45
+		gi.visibility_range_end = 22.0 if small else 78.0
+		if small:
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if ap:
+		ap.play("Idle")
+		ap.seek(r.randf() * 2.0, true)
+	return {"m": m, "ap": ap, "mid": false, "acc": 0.0, "n": 0, "shadow": true}
+
+# near: played every frame; further: by hand every fourth frame, no shadow; far: not drawn at all
+func _lod(p: Dictionary, dist: float, d: float) -> bool:
+	var m: Node3D = p.m
+	# (build 57, trimmed for the phone: near ones are animated every frame, mid ones by hand every fourth; past 62 m,
+	# in the haze, nobody is drawn)
+	var st := 0 if dist < 22.0 else (1 if dist < 62.0 else 2)
+	var ap: AnimationPlayer = p.ap
+	if st != int(p.get("st", -1)):
+		var was := int(p.get("st", -1))
+		p["st"] = st
+		m.visible = st < 2
+		if ap:
+			# near: played every frame; further: by hand every fourth frame; out of range: not played at all
+			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if st == 0 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		p.acc = 0.0
+		p.n = 0
+		if (st == 0) != (was == 0):
+			for g in m.find_children("*", "GeometryInstance3D", true, false):
+				var gi := g as GeometryInstance3D
+				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if st == 0 and gi.get_aabb().size.length() >= 0.45 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if st == 2:
+		return false
+	if st == 1 and ap:
+		p.acc = float(p.acc) + d
+		p.n = int(p.n) + 1
+		if int(p.n) >= 4:
+			ap.advance(float(p.acc))
+			p.acc = 0.0
+			p.n = 0
+	return true
+
+func _face_you(p: Dictionary, d: float) -> void:
+	var m: Node3D = p.m
+	var to := _pp() - m.global_position
+	m.rotation.y = lerp_angle(m.rotation.y, atan2(to.x, to.z), 1.0 - exp(-5.0 * d))
+
+# ---------------------------------------------------------------- trees
+static var _tmesh := {}
+static var _tmat: ShaderMaterial
+static func tree_mesh(i: int) -> ArrayMesh:
+	if _tmesh.has(i):
+		return _tmesh[i]
+	var sc: Node = (load("res://props/trees/CommonTree_%d.glb" % i) as PackedScene).instantiate()
+	var mi: MeshInstance3D = sc as MeshInstance3D if sc is MeshInstance3D else sc.find_children("*", "MeshInstance3D", true, false)[0]
+	var xf := Transform3D.IDENTITY
+	var n: Node = mi
+	while n != null and n is Node3D:
+		xf = (n as Node3D).transform * xf
+		if n == sc:
+			break
+		n = n.get_parent()
+	var mesh: Mesh = mi.mesh
+	var V := PackedVector3Array()
+	var N := PackedVector3Array()
+	var C := PackedColorArray()
+	var I := PackedInt32Array()
+	var wood := Color(0.36, 0.27, 0.2)
+	var miny := INF
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		var mat := mesh.surface_get_material(s)
+		var nm := (mat.resource_name if mat else "").to_lower()
+		var col := wood if "wood" in nm else (Color(0.2, 0.34, 0.15) if "dark" in nm else Color(0.3, 0.47, 0.21))
+		var base := V.size()
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		for j in vs.size():
+			var p: Vector3 = xf * vs[j]
+			V.append(p)
+			N.append((xf.basis * ns[j]).normalized())
+			C.append(col)
+			miny = minf(miny, p.y)
+		var ix = a[Mesh.ARRAY_INDEX]
+		if ix == null:
+			for j in vs.size():
+				I.append(base + j)
+		else:
+			for j in (ix as PackedInt32Array):
+				I.append(base + j)
+	# stood on the middle of its trunk, at its foot
+	var tc := Vector2.ZERO
+	var tn := 0
+	for j in V.size():
+		if C[j] == wood and V[j].y < miny + 1.0:
+			tc += Vector2(V[j].x, V[j].z)
+			tn += 1
+	if tn > 0:
+		tc /= tn
+	for j in V.size():
+		V[j] -= Vector3(tc.x, miny, tc.y)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_NORMAL] = N
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_INDEX] = I
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	sc.free()
+	_tmesh[i] = am
+	return am
+
+# trees: [type, position, scale, yaw, tint], drawn as one batch per type, in groups so a group out of sight costs nothing
+func _plant(trees: Array, nm: String, far: float) -> void:
+	if _tmat == null:
+		_tmat = ShaderMaterial.new()
+		_tmat.shader = preload("res://scripts/tree.gdshader")
+		_tmat.set_shader_parameter("sway_k", 0.4)
+	var by := {}
+	for t in trees:
+		if not by.has(t[0]):
+			by[t[0]] = []
+		by[t[0]].append(t)
+	var body := StaticBody3D.new()
+	body.name = nm + "Trunks"
+	add_child(body)
+	for ty in by:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = tree_mesh(int(ty))
+		mm.instance_count = by[ty].size()
+		for i in by[ty].size():
+			var t: Array = by[ty][i]
+			var sc := float(t[2])
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(t[3])).scaled(Vector3.ONE * sc), t[1]))
+			mm.set_instance_color(i, t[4])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s%d" % [nm, int(ty)]
+		mmi.multimesh = mm
+		mmi.material_override = _tmat
+		mmi.visibility_range_end = far
+		mmi.visibility_range_end_margin = 15.0
+		add_child(mmi)
+	for t in trees:
+		var cs := CollisionShape3D.new()
+		var cy := CylinderShape3D.new()
+		cy.radius = 0.32 * float(t[2])
+		cy.height = 3.0
+		cs.shape = cy
+		cs.position = t[1] + Vector3(0, 1.5, 0)
+		body.add_child(cs)
+
+func _tint() -> Color:
+	return Color(1.0, 1.0, 1.0).lerp(Color(rng.randf_range(0.8, 1.1), rng.randf_range(0.9, 1.1), rng.randf_range(0.75, 1.0)), 0.6)
+
+func _trees() -> void:
+	# the plaza: four to a lawn, big and full, kept clear of the bandstand, the fountain and the clock tower
+	var plaza: Array = []
+	var spots := [[27.0, 27.0], [28.0, 16.5], [11.0, 28.0], [21.0, 21.0]]
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			for i in spots.size():
+				var o: Array = spots[i]
+				plaza.append([[1, 2, 5, 1][(i + int(sx + 1.0) + int(sz + 1.0) * 2) % 4] if i < 3 else 3, Vector3(4000.0 + sx * float(o[0]), 0.25, sz * float(o[1])),
+					rng.randf_range(0.85, 1.05), rng.randf() * TAU, _tint()])
+	_plant(plaza, "PlazaTree", 320.0)
+	# down the avenues, in iron grates at the kerb, block by block (not out in the crossings, not on the plaza, not
+	# where a lamp stands)
+	var groups := {}
+	for ax in range(1, Dream.AVES.size() - 1):
+		var x0: float = Dream.AVES[ax]
+		for side: float in [-1.0, 1.0]:
+			var x := x0 + side * 4.22
+			for row: Vector2 in Dream._block_rows():
+				var n := int((row.y - row.x - 6.0) / 14.0) + 1
+				for j in n:
+					var z := row.x + 3.0 + (j * (row.y - row.x - 6.0) / float(n - 1) if n > 1 else (row.y - row.x - 6.0) * 0.5)
+					if absf(x - 4000.0) < 37.0 and absf(z) < 37.0:
+						continue
+					for lz in range(-114, 120, 22):
+						if absf(z - float(lz)) < 1.6:
+							z += 2.2
+					var key := "%d_%d" % [ax, int(row.x)]
+					if not groups.has(key):
+						groups[key] = []
+					groups[key].append([[3, 4][rng.randi() % 2], Vector3(x, 0.15, z), rng.randf_range(0.5, 0.62), rng.randf() * TAU, _tint()])
+	var k := Dream.kit()
+	for key in groups:
+		_plant(groups[key], "AveTree" + String(key), 120.0)
+		for t in groups[key]:
+			var p: Vector3 = t[1]
+			k.box("metal_dk", p + Vector3(0, 0.01, 0), Vector3(1.3, 0.03, 1.3), 0)
+			k.box("soil", p + Vector3(0, 0.02, 0), Vector3(1.1, 0.03, 1.1), 0)
+	dream._commit(k, "TreeGrates")
+
+# ---------------------------------------------------------------- the plaza's hedges, flower beds, benches
+func _plaza_things() -> void:
+	var k := Dream.kit()
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			# a hedge along the lawn's two outer edges, with a gap in the middle of each
+			for seg in [[9.5, 18.0], [22.0, 30.6]]:
+				var c := (float(seg[0]) + float(seg[1])) * 0.5
+				var l := float(seg[1]) - float(seg[0])
+				k.box("leaf", Vector3(4000.0 + sx * c, 0.6, sz * 30.6), Vector3(l, 0.75, 0.6), 2)
+				k.box("leaf", Vector3(4000.0 + sx * 30.6, 0.6, sz * c), Vector3(0.6, 0.75, l), 2)
+			# flowers along the inner edges, on the two lawns with nothing else in them
+			if sx * sz < 0.0:
+				var cols := ["cloth_red", "ochre", "paint_white", "cloth_red", "maroon"]
+				for i in 18:
+					var t := 10.5 + i * 1.1
+					k.box("soil", Vector3(4000.0 + sx * t, 0.27, sz * 10.4), Vector3(1.1, 0.06, 0.9), 0)
+					k.box("soil", Vector3(4000.0 + sx * 10.4, 0.27, sz * t), Vector3(0.9, 0.06, 1.1), 0)
+					for j in 3:
+						var c2: String = cols[(i + j) % cols.size()]
+						k.box(c2, Vector3(4000.0 + sx * (t + (j - 1) * 0.3), 0.38, sz * (10.4 + (j - 1) * 0.25)), Vector3(0.22, 0.18, 0.22), 0)
+						k.box(cols[(i + j + 2) % cols.size()], Vector3(4000.0 + sx * (10.4 + (j - 1) * 0.25), 0.38, sz * (t + (j - 1) * 0.3)), Vector3(0.22, 0.18, 0.22), 0)
+	# benches facing the inner path
+	for b in [[3980.0, -10.7, 0.0], [4020.0, 10.7, PI]]:
+		_bench(k, Vector3(float(b[0]), 0.25, float(b[1])), float(b[2]))
+	dream._commit(k, "PlazaGarden")
+
+func _bench(k: Frontier.Kit, at: Vector3, yaw: float) -> void:
+	var bs := Basis(Vector3.UP, yaw)
+	k.box("plank_dk", at + bs * Vector3(0, 0.45, 0), Vector3(2.2, 0.08, 0.55), 2, bs)
+	k.box("plank_dk", at + bs * Vector3(0, 0.78, -0.28), Vector3(2.2, 0.4, 0.06), 0, bs)
+	for sx: float in [-0.95, 0.95]:
+		k.box("black", at + bs * Vector3(sx, 0.22, 0), Vector3(0.08, 0.44, 0.5), 0, bs)
+
+# ---------------------------------------------------------------- the Harbor Line: an American 4-4-0 at the head of the
+# train, facing the way it goes (east, out of the station), its tender behind it and four coaches behind that
+var engine: Node3D
+var chuff: AudioStreamPlayer3D
+var whistle_t := 25.0
+var cocks: CPUParticles3D
+var puff := 0.0
+const ENGINE_X := 4050.0
+func _train() -> void:
+	var k := Dream.kit()
+	var X := Basis(Vector3.BACK, -PI * 0.5)        # a cylinder's length along +x
+	var Z := Basis(Vector3.RIGHT, PI * 0.5)        # along +z: wheels and axles
+	# frame and running gear
+	k.box("black", Vector3(0.6, 1.05, 0), Vector3(9.6, 0.36, 1.0), 2)
+	k.box("red", Vector3(5.35, 1.05, 0), Vector3(0.3, 0.55, 2.7), 0)
+	k.box("black", Vector3(5.35, 1.05, 0), Vector3(0.32, 0.12, 2.72), 0)
+	for sz: float in [-0.85, 0.85]:
+		k.cyl("brass", Vector3(5.5, 1.05, sz), 0.1, 0.1, 0.35, 8, 0, X)
+	# the cowcatcher: slats raked back from the rail to the beam
+	for i in 9:
+		var z := -1.0 + i * 0.25
+		k.box("red", Vector3(5.95, 0.55, z), Vector3(1.2, 0.07, 0.07), 0, Basis(Vector3.BACK, -0.62))
+	k.box("red", Vector3(6.4, 0.12, 0), Vector3(0.12, 0.1, 2.2), 0)
+	# smokebox, its door, the headlamp on top of it, the diamond stack
+	k.cyl("black", Vector3(3.1, 2.35, 0), 0.98, 0.98, 1.75, 18, 2, X)
+	k.cyl("metal_dk", Vector3(4.85, 2.35, 0), 0.84, 0.84, 0.06, 18, 0, X)
+	k.cyl("brass", Vector3(4.9, 2.35, 0), 0.08, 0.08, 0.1, 8, 0, X)
+	k.box("black", Vector3(4.35, 3.65, 0), Vector3(0.75, 0.7, 0.7), 0)
+	k.box("brass", Vector3(4.35, 4.03, 0), Vector3(0.8, 0.06, 0.75), 0)
+	k.box("warm", Vector3(4.74, 3.65, 0), Vector3(0.04, 0.42, 0.42), 0)
+	k.cyl("black", Vector3(4.0, 3.2, 0), 0.26, 0.3, 0.7, 12, 0)
+	k.cyl("black", Vector3(4.0, 3.9, 0), 0.3, 0.72, 1.0, 14, 0)
+	k.cyl("black", Vector3(4.0, 4.9, 0), 0.72, 0.5, 0.45, 14, 0)
+	k.cyl("metal_dk", Vector3(4.0, 5.35, 0), 0.5, 0.5, 0.08, 14, 0)
+	# the boiler, with its brass bands; sand dome, bell, steam dome, whistle
+	k.cyl("black", Vector3(-2.65, 2.35, 0), 0.88, 0.88, 5.8, 18, 2, X)
+	for bx: float in [-2.0, -0.5, 1.0, 2.5]:
+		k.cyl("brass", Vector3(bx, 2.35, 0), 0.9, 0.9, 0.09, 18, 0, X)
+	k.cyl("black", Vector3(1.6, 3.05, 0), 0.4, 0.34, 0.55, 12, 0)
+	k.cyl("brass", Vector3(1.6, 3.6, 0), 0.34, 0.12, 0.22, 12, 0)
+	k.box("black", Vector3(0.45, 3.35, 0), Vector3(0.08, 0.5, 0.5), 0)
+	k.cyl("brass", Vector3(0.45, 3.25, 0), 0.24, 0.16, 0.32, 12, 0)
+	k.cyl("brass", Vector3(-0.9, 3.05, 0), 0.42, 0.36, 0.62, 12, 0)
+	k.cyl("brass", Vector3(-0.9, 3.67, 0), 0.36, 0.12, 0.22, 12, 0)
+	k.cyl("brass", Vector3(-2.25, 3.2, 0.3), 0.05, 0.08, 0.5, 8, 0)
+	# running boards and handrails
+	for sz: float in [-1.0, 1.0]:
+		k.box("black", Vector3(0.0, 1.55, sz * 1.2), Vector3(6.4, 0.06, 0.4), 0)
+		k.pole("brass", Vector3(3.0, 2.95, sz * 0.78), Vector3(-2.4, 2.95, sz * 0.78), 0.025)
+		# cylinder and steam chest
+		k.cyl("black", Vector3(3.1, 1.35, sz * 1.08), 0.38, 0.38, 1.3, 14, 0, X)
+		k.box("black", Vector3(3.75, 1.95, sz * 1.0), Vector3(1.1, 0.5, 0.5), 0)
+		k.cyl("brass", Vector3(3.05, 1.35, sz * 1.08), 0.4, 0.4, 0.06, 14, 0, X)
+	# the wheels: a lead truck of four small ones, four great drivers, rods coupling the drivers to each other and the
+	# cylinders
+	for wx: float in [3.55, 4.6]:
+		for sz: float in [-1.0, 1.0]:
+			_wheel(k, Vector3(wx, 0.42, sz * 0.72), 0.42, sz, 8, Z)
+	for wx: float in [1.15, -1.15]:
+		for sz: float in [-1.0, 1.0]:
+			_wheel(k, Vector3(wx, 0.86, sz * 0.72), 0.86, sz, 14, Z)
+	for sz: float in [-1.0, 1.0]:
+		k.box("steel", Vector3(0.0, 0.62, sz * 0.98), Vector3(2.5, 0.1, 0.06), 0)
+		k.box("steel", Vector3(2.3, 0.98, sz * 1.04), Vector3(2.4, 0.11, 0.06), 0, Basis(Vector3.BACK, 0.29))
+		k.box("steel", Vector3(3.6, 1.35, sz * 1.04), Vector3(0.5, 0.14, 0.08), 0)
+	# the cab: maroon, windows front and side, a black roof curving over, the engineer's number in gold
+	k.box("plank_dk", Vector3(-3.6, 1.45, 0), Vector3(2.3, 0.12, 2.9), 2)
+	k.box("maroon", Vector3(-2.55, 2.9, -0.85), Vector3(0.12, 2.8, 1.0), 2)
+	k.box("maroon", Vector3(-2.55, 2.9, 0.85), Vector3(0.12, 2.8, 1.0), 2)
+	k.box("maroon", Vector3(-2.55, 4.0, 0), Vector3(0.12, 0.6, 0.8), 0)
+	for sz: float in [-1.0, 1.0]:
+		k.box("glass", Vector3(-2.5, 3.35, sz * 0.85), Vector3(0.04, 0.7, 0.6), 0)
+		k.box("maroon", Vector3(-3.6, 2.05, sz * 1.42), Vector3(2.2, 1.2, 0.1), 2)
+		k.box("maroon", Vector3(-2.75, 3.2, sz * 1.42), Vector3(0.5, 1.1, 0.1), 0)
+		k.box("maroon", Vector3(-4.6, 3.2, sz * 1.42), Vector3(0.3, 1.1, 0.1), 0)
+		k.box("glass", Vector3(-3.55, 3.25, sz * 1.42), Vector3(1.3, 0.8, 0.04), 0)
+		k.box("brass", Vector3(-3.6, 2.68, sz * 1.48), Vector3(2.2, 0.05, 0.03), 0)
+		k.box("black", Vector3(-3.6, 4.32, sz * 1.05), Vector3(2.7, 0.1, 1.2), 0, Basis(Vector3.RIGHT, sz * 0.22))
+	k.box("black", Vector3(-3.6, 4.42, 0), Vector3(2.7, 0.1, 1.2), 0)
+	k.box("black", Vector3(-3.6, 4.52, 0), Vector3(1.6, 0.12, 0.7), 0)
+	# the tender: coal heaped in it, its own two trucks, the line's name along the side
+	k.box("maroon", Vector3(-7.9, 1.95, 0), Vector3(5.4, 1.6, 2.7), 2)
+	k.box("black", Vector3(-7.9, 2.8, 0), Vector3(5.5, 0.12, 2.8), 0)
+	k.box("black", Vector3(-7.9, 1.12, 0), Vector3(5.6, 0.12, 2.8), 0)
+	k.box("dark", Vector3(-7.6, 2.95, 0), Vector3(4.4, 0.4, 2.4), 0)
+	for i in 9:
+		k.box("black", Vector3(-9.4 + i * 0.4, 3.15 + (i % 3) * 0.06, -0.8 + (i * 7 % 5) * 0.4), Vector3(0.5, 0.35, 0.45), 0, Basis(Vector3(0.3, 1, 0.2).normalized(), i * 0.7))
+	for sz: float in [-1.0, 1.0]:
+		k.box("brass", Vector3(-7.9, 2.55, sz * 1.36), Vector3(5.3, 0.04, 0.02), 0)
+		k.box("brass", Vector3(-7.9, 1.35, sz * 1.36), Vector3(5.3, 0.04, 0.02), 0)
+	for tx: float in [-9.6, -6.2]:
+		k.box("black", Vector3(tx, 0.75, 0), Vector3(2.0, 0.25, 2.0), 0)
+		for wx: float in [-0.55, 0.55]:
+			for sz: float in [-1.0, 1.0]:
+				_wheel(k, Vector3(tx + wx, 0.45, sz * 0.72), 0.45, sz, 8, Z)
+	engine = Node3D.new()
+	engine.name = "Engine"
+	add_child(engine)
+	engine.position = Vector3(ENGINE_X, 0.0, -180.0)
+	k.commit(engine)
+	for sz: float in [-1.0, 1.0]:
+		var yaw := 0.0 if sz > 0.0 else PI
+		Dream.label(engine, "MERIDIAN & HARBOR", Vector3(-7.9, 1.95, sz * 1.38), 74, Color(0.95, 0.82, 0.45), yaw).visibility_range_end = 70.0
+		Dream.label(engine, "47", Vector3(-3.6, 2.15, sz * 1.48), 90, Color(0.95, 0.82, 0.45), yaw).visibility_range_end = 70.0
+	Dream.label(engine, "47", Vector3(4.89, 2.35, 0), 64, Color(0.95, 0.82, 0.45), PI * 0.5).visibility_range_end = 50.0
+	# the coaches: maroon with gold lines, a clerestory roof, a platform at each end, on two four-wheeled trucks
+	var c := Dream.kit()
+	for i in 4:
+		var cx := -18.5 - i * 15.0
+		c.box("maroon", Vector3(cx, 2.5, 0), Vector3(13.6, 2.4, 2.8), 2)
+		c.box("black", Vector3(cx, 1.2, 0), Vector3(13.6, 0.3, 2.6), 0)
+		c.box("black", Vector3(cx, 3.8, 0), Vector3(14.6, 0.18, 3.1), 0)
+		c.box("black", Vector3(cx, 4.12, 0), Vector3(12.0, 0.5, 1.5), 0)
+		c.box("black", Vector3(cx, 4.42, 0), Vector3(12.4, 0.1, 1.7), 0)
+		for sz: float in [-1.0, 1.0]:
+			c.box("glass", Vector3(cx, 4.12, sz * 0.76), Vector3(11.0, 0.25, 0.03), 0)
+			c.box("brass", Vector3(cx, 3.42, sz * 1.41), Vector3(13.4, 0.05, 0.03), 0)
+			c.box("brass", Vector3(cx, 2.05, sz * 1.41), Vector3(13.4, 0.05, 0.03), 0)
+			for wi in 8:
+				c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 2.75, sz * 1.41), Vector3(0.95, 0.8, 0.03), 0)
+				c.box("cream", Vector3(cx - 5.2 + wi * 1.48, 2.32, sz * 1.42), Vector3(1.05, 0.06, 0.03), 0)
+		for ex: float in [-7.35, 7.35]:
+			c.box("plank_dk", Vector3(cx + ex, 1.3, 0), Vector3(1.0, 0.1, 2.6), 0)
+			for sz: float in [-1.0, 1.0]:
+				c.pole("brass", Vector3(cx + ex + signf(ex) * 0.45, 1.35, sz * 1.25), Vector3(cx + ex + signf(ex) * 0.45, 2.4, sz * 1.25), 0.025)
+			c.box("plank_dk", Vector3(cx + ex * 0.93, 2.2, 0), Vector3(0.08, 2.0, 0.9), 0)
+		for tx: float in [-4.8, 4.8]:
+			c.box("black", Vector3(cx + tx, 0.75, 0), Vector3(2.2, 0.25, 2.0), 0)
+			for wx: float in [-0.6, 0.6]:
+				for sz: float in [-1.0, 1.0]:
+					_wheel(c, Vector3(cx + tx + wx, 0.45, sz * 0.72), 0.45, sz, 8, Z)
+	var coaches := Node3D.new()
+	coaches.name = "Coaches"
+	engine.add_child(coaches)
+	c.commit(coaches)
+	for i in 4:
+		for sz: float in [-1.0, 1.0]:
+			var l := Dream.label(coaches, "MERIDIAN & HARBOR", Vector3(-18.5 - i * 15.0, 3.62, sz * 1.43), 60, Color(0.95, 0.82, 0.45), 0.0 if sz > 0.0 else PI)
+			l.visibility_range_end = 60.0
+	# its breath: the chuff of the air pump and the safety valve, and steam from the cylinder cocks now and then
+	chuff = AudioStreamPlayer3D.new()
+	var cs = load("res://sfx/d_chuff.ogg")
+	if cs:
+		cs = cs.duplicate()
+		(cs as AudioStreamOggVorbis).loop = true
+		chuff.stream = cs
+	chuff.unit_size = 6.0
+	chuff.max_distance = 60.0
+	chuff.volume_db = -6.0
+	engine.add_child(chuff)
+	chuff.position = Vector3(3.0, 2.0, 0)
+	cocks = CPUParticles3D.new()
+	cocks.amount = 18
+	cocks.lifetime = 0.9
+	cocks.emitting = false
+	cocks.one_shot = false
+	cocks.direction = Vector3(0.3, -0.1, 1)
+	cocks.spread = 20.0
+	cocks.initial_velocity_min = 2.0
+	cocks.initial_velocity_max = 3.5
+	cocks.gravity = Vector3(0, 0.8, 0)
+	cocks.scale_amount_min = 0.2
+	cocks.scale_amount_max = 0.45
+	cocks.mesh = dream.steam.mesh if dream.steam else null
+	engine.add_child(cocks)
+	cocks.position = Vector3(3.1, 0.8, 1.15)
+
+func _wheel(k: Frontier.Kit, c: Vector3, r: float, side: float, spokes: int, Z: Basis) -> void:
+	var w := 0.12
+	k.cyl("black", c - Vector3(0, 0, w * 0.5), r, r, w, 18, 0, Z)
+	k.cyl("red", c - Vector3(0, 0, w * 0.5 - side * 0.01), r * 0.84, r * 0.84, w, 18, 0, Z)
+	k.cyl("brass", c - Vector3(0, 0, 0.09 - side * 0.04), r * 0.16, r * 0.16, 0.18, 8, 0, Z)
+	if spokes > 8:
+		for i in spokes:
+			var a := i * TAU / spokes
+			k.box("red", c + Vector3(cos(a), sin(a), 0) * r * 0.42 + Vector3(0, 0, side * 0.075), Vector3(r * 0.8, 0.06, 0.04), 0, Basis(Vector3.BACK, a))
+		# the counterweight
+		k.box("black", c + Vector3(0, -r * 0.45, side * 0.08), Vector3(r * 0.8, r * 0.35, 0.05), 0)
+
+# ---------------------------------------------------------------- the shops: a keeper at the door of every one near
+# you, with what they sell out under the window
+var keepers: Array = []
+var sf_keeper := {}            # shopfront index -> keeper slot
+var keep_t := 0.0
+var bark_t := 8.0
+const KEEPERS := 14
+func _shops() -> void:
+	var k := Dream.kit()
+	var sfs: Array = dream.shopfronts
+	for i in sfs.size():
+		var sf: Dictionary = sfs[i]
+		var kind: Array = KINDS.get(String(sf.n), ["d23_dry_goods", "shopkeeper", "none"])
+		var out := float(sf.out)
+		var zf := float(sf.zf)
+		var door := float(sf.x) + float(sf.w) * 0.3
+		main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": door - 0.5, "z": zf + out * 0.9, "y": 0.75, "r": 2.6})
+		_display(k, String(kind[2]), Vector3(float(sf.x) - float(sf.w) * 0.15, 0.15, zf + out * 0.42), minf(float(sf.w) * 0.42, 3.2), out, String(sf.n))
+	dream._commit(k, "Shopfronts")
+	for i in KEEPERS:
+		var p := _person(5100 + i * 37)
+		p["sf"] = -1
+		(p.m as Node3D).visible = false
+		keepers.append(p)
+
+func _display(k: Frontier.Kit, kind: String, at: Vector3, w: float, out: float, sname: String) -> void:
+	var y := at.y
+	match kind:
+		"bread", "fruit", "books", "bottles", "crates":
+			# a trestle table under the window
+			k.box("plank_dk", at + Vector3(0, 0.75, 0), Vector3(w, 0.06, 0.55), 2)
+			for sx: float in [-0.5, 0.5]:
+				k.box("plank_dk", at + Vector3(sx * (w - 0.2), 0.37, 0), Vector3(0.06, 0.74, 0.5), 0)
+			var n := int(w / 0.5)
+			for i in n:
+				var p := at + Vector3(-w * 0.5 + 0.25 + i * (w - 0.5) / maxf(1.0, n - 1), 0.78, 0)
+				match kind:
+					"bread":
+						k.box("ochre", p + Vector3(0, 0.07, -0.08), Vector3(0.32, 0.14, 0.16), 0)
+						k.box("earth", p + Vector3(0, 0.06, 0.12), Vector3(0.18, 0.12, 0.14), 0)
+					"fruit":
+						k.box("plank_v", p + Vector3(0, 0.08, 0), Vector3(0.42, 0.16, 0.45), 0)
+						for j in 4:
+							k.box(["red", "ochre", "leaf", "red"][(i + j) % 4], p + Vector3(-0.1 + (j % 2) * 0.2, 0.2, -0.1 + (j / 2) * 0.2), Vector3(0.12, 0.1, 0.12), 0)
+					"books":
+						for j in 3:
+							k.box(["maroon", "navy", "green_paint", "cream"][(i + j) % 4], p + Vector3(-0.12 + j * 0.12, 0.12, 0), Vector3(0.1, 0.24, 0.3), 0)
+					"bottles":
+						for j in 3:
+							k.cyl(["glass_green", "brass", "red"][(i + j) % 3], p + Vector3(-0.12 + j * 0.12, 0.0, 0), 0.04, 0.035, 0.26, 6, 0)
+					"crates":
+						k.box("plank_v", p + Vector3(0, 0.13, 0), Vector3(0.44, 0.26, 0.42), 0)
+		"barrels":
+			for i in 3:
+				k.cyl("log", at + Vector3(-0.6 + i * 0.6, 0.0, 0.05), 0.26, 0.26, 0.8, 10, 2)
+				k.cyl("metal_dk", at + Vector3(-0.6 + i * 0.6, 0.62, 0.05), 0.27, 0.27, 0.05, 10, 0)
+		"flowers":
+			for i in 4:
+				var p2 := at + Vector3(-0.75 + i * 0.5, 0.0, 0.05)
+				k.cyl("metal_dk", p2, 0.18, 0.2, 0.45, 8, 0)
+				for j in 4:
+					k.box(["cloth_red", "paint_white", "ochre", "maroon"][(i + j) % 4], p2 + Vector3(-0.08 + (j % 2) * 0.16, 0.55 + (j / 2) * 0.06, -0.08 + (j / 2) * 0.16), Vector3(0.14, 0.14, 0.14), 0)
+		"sign":
+			# a sandwich board on the pavement
+			var bp := at + Vector3(w * 0.25, 0, out * 0.35)
+			for s: float in [-1.0, 1.0]:
+				k.box("black", bp + Vector3(0, 0.5, s * 0.16), Vector3(0.6, 0.9, 0.04), 0, Basis(Vector3.RIGHT, -s * 0.2))
+			var l := Dream.label(dream, "OPEN\n" + sname.split(" ")[0], bp + Vector3(0, 0.55, out * 0.21), 38, Color(0.95, 0.92, 0.8), 0.0 if out > 0.0 else PI)
+			l.visibility_range_end = 25.0
+			l.rotation.x = -0.2 * out
+		_:
+			pass
+
+func label(id: String) -> Variant:
+	if dream.stuck:
+		return null
+	if id.begins_with("dshop:"):
+		var i := int(id.substr(6))
+		if not sf_keeper.has(i):
+			return null
+		var kind: Array = KINDS.get(String(dream.shopfronts[i].n), ["", "shopkeeper"])
+		return "Trade with the " + String(kind[1])
+	if id.begins_with("dcart:"):
+		var c: Array = CARTS[int(id.substr(6))]
+		return "Buy from the " + String(c[1])
+	return null
+
+func use(id: String) -> void:
+	if label(id) == null:
+		return
+	var v := ""
+	var who := ""
+	var line := ""
+	if id.begins_with("dshop:"):
+		var sf: Dictionary = dream.shopfronts[int(id.substr(6))]
+		var kind: Array = KINDS.get(String(sf.n), ["d23_dry_goods", "shopkeeper"])
+		v = String(kind[0])
+		who = String(kind[1]).capitalize()
+		line = String(BARK.get(String(sf.n), BARKS[rng.randi() % BARKS.size()]))
+	else:
+		var c: Array = CARTS[int(id.substr(6))]
+		v = String(c[0])
+		who = String(c[1]).capitalize()
+		line = NEWSIES[rng.randi() % NEWSIES.size()] if String(c[4]) == "news" else "What'll it be?"
+	Game.msg("%s: \"%s\"" % [who, line])
+	main.hud.screens.open_trade(v)
+
+func _keepers_tick(d: float, pp: Vector3) -> void:
+	keep_t -= d
+	if keep_t <= 0.0:
+		keep_t = 0.7
+		var sfs: Array = dream.shopfronts
+		var order: Array = range(sfs.size())
+		var dist := func(i: int) -> float: return Vector2(float(sfs[i].x) - pp.x, float(sfs[i].zf) - pp.z).length()
+		order.sort_custom(func(a, b): return dist.call(a) < dist.call(b))
+		var want: Array = order.slice(0, KEEPERS)
+		var cam := get_viewport().get_camera_3d()
+		for ki in keepers.size():
+			var kp: Dictionary = keepers[ki]
+			var cur := int(kp.sf)
+			if cur >= 0 and cur in want:
+				continue
+			if force <= 0.0 and cur >= 0 and dist.call(cur) < 45.0 and _seen(cam, (kp.m as Node3D).global_position):
+				continue
+			for t in want:
+				if sf_keeper.has(t):
+					continue
+				var at := _keeper_at(sfs[t])
+				if force <= 0.0 and at.distance_to(pp) < 24.0 and _seen(cam, at):
+					continue
+				if cur >= 0:
+					sf_keeper.erase(cur)
+				sf_keeper[t] = ki
+				kp.sf = t
+				var m: Node3D = kp.m
+				m.position = at
+				m.rotation.y = 0.0 if float(sfs[t].out) > 0.0 else PI
+				m.visible = true
+				break
+	for kp in keepers:
+		if int(kp.sf) < 0:
+			continue
+		var m: Node3D = kp.m
+		var dd := m.global_position.distance_to(pp)
+		if not _lod(kp, dd, d):
+			continue
+		var sf: Dictionary = dream.shopfronts[int(kp.sf)]
+		if dream.stuck:
+			_face_you(kp, d)
+			_play(kp.ap, "Idle")
+		elif dd < 4.5:
+			_face_you(kp, d)
+			_play(kp.ap, "Idle_Talking")
+			bark_t -= d
+			if bark_t <= 0.0:
+				bark_t = 14.0
+				var kind: Array = KINDS.get(String(sf.n), ["", "shopkeeper"])
+				Game.msg("%s: \"%s\"" % [String(kind[1]).capitalize(), String(BARK.get(String(sf.n), BARKS[rng.randi() % BARKS.size()]))])
+		else:
+			m.rotation.y = lerp_angle(m.rotation.y, 0.0 if float(sf.out) > 0.0 else PI, 1.0 - exp(-3.0 * d))
+			_play(kp.ap, "Idle_FoldArms" if int(kp.sf) % 2 == 0 else "Idle")
+
+func _keeper_at(sf: Dictionary) -> Vector3:
+	var door := float(sf.x) + float(sf.w) * 0.3
+	var x := door - 1.0
+	# (the street's hydrants stand a pace out from the fronts too: not on top of one)
+	for hx: float in [3935.0, 3975.0, 4025.0, 4065.0]:
+		if absf(x - hx) < 0.9:
+			x = door + 1.0
+	return Vector3(x, 0.15, float(sf.zf) + float(sf.out) * 0.6)
+
+# is a point in view (in front of the camera, close enough to matter)
+func _seen(cam: Camera3D, p: Vector3) -> bool:
+	if cam == null:
+		return false
+	return cam.global_transform.basis.z.dot(p - cam.global_position) < 2.0
+
+# ---------------------------------------------------------------- the carts and the newsies
+var sellers: Array = []
+func _carts() -> void:
+	var k := Dream.kit()
+	for i in CARTS.size():
+		var c: Array = CARTS[i]
+		var at: Vector3 = c[2]
+		var yaw := float(c[3])
+		var fwd := Vector3(sin(yaw), 0, cos(yaw))
+		var kind := String(c[4])
+		var cart := at + fwd * 1.15
+		var bs := Basis(Vector3.UP, yaw)
+		match kind:
+			"news":
+				pass
+			"shine":
+				# a high chair on a box, a footrest, the brushes and tins
+				k.box("plank_dk", cart + Vector3(0, 0.3, 0), Vector3(1.0, 0.6, 0.8), 2, bs)
+				k.box("maroon", cart + bs * Vector3(0, 0.9, 0.15), Vector3(0.7, 0.12, 0.55), 0, bs)
+				k.box("maroon", cart + bs * Vector3(0, 1.25, 0.38), Vector3(0.7, 0.6, 0.1), 0, bs)
+				k.box("brass", cart + bs * Vector3(0, 0.66, -0.42), Vector3(0.4, 0.06, 0.2), 0, bs)
+			_:
+				# a handcart: a box on two big wheels and a leg, a striped umbrella over it
+				k.box("cream" if kind != "hot_dogs" else "paint_white", cart + Vector3(0, 0.9, 0), Vector3(1.5, 0.6, 0.8), 2, bs)
+				k.box("green_paint" if kind != "hot_dogs" else "red", cart + Vector3(0, 1.22, 0), Vector3(1.55, 0.06, 0.85), 0, bs)
+				for sx: float in [-1.0, 1.0]:
+					var wc := cart + bs * Vector3(sx * 0.6, 0.45, 0.45)
+					k.cyl("plank_dk", wc - bs * Vector3(0, 0, -0.04), 0.45, 0.45, 0.06, 12, 0, bs * Basis(Vector3.RIGHT, PI * 0.5))
+					k.box("plank_dk", cart + bs * Vector3(sx * 0.6, 0.3, -0.35), Vector3(0.06, 0.6, 0.06), 0, bs)
+				k.pole("plank_dk", cart + Vector3(0, 1.2, 0), cart + Vector3(0, 2.5, 0), 0.03)
+				k.cyl("canvas_red" if i % 2 == 0 else "canvas_green", cart + Vector3(0, 2.25, 0), 1.25, 0.05, 0.45, 8, 0)
+				for j in 4:
+					var col: String = {"peanuts": ["ochre", "earth"], "flowers": ["cloth_red", "paint_white"], "hot_dogs": ["metal_dk", "red"], "fruit": ["red", "ochre"]}.get(kind, ["ochre", "red"])[j % 2]
+					k.box(col, cart + bs * Vector3(-0.5 + j * 0.33, 1.32, 0), Vector3(0.24, 0.14, 0.4), 0, bs)
+				if kind == "peanuts":
+					k.cyl("brass", cart + bs * Vector3(0.5, 1.25, 0), 0.04, 0.04, 0.7, 8, 0)
+		main.objects.add_dynamic({"_k": "point", "id": "dcart:%d" % i, "x": cart.x if kind != "news" else at.x, "z": cart.z if kind != "news" else at.z, "y": at.y + 0.6, "r": 2.6})
+		var p := _person(7300 + i * 53, 0 if kind in ["news", "shine"] else -1, "flatcap" if kind in ["news", "shine"] else "?")
+		var m: Node3D = p.m
+		m.position = at
+		m.rotation.y = yaw
+		if kind in ["news", "shine"]:
+			m.scale *= 0.84
+		p["yaw"] = yaw
+		p["kind"] = kind
+		p["call_t"] = rng.randf_range(4.0, 20.0)
+		sellers.append(p)
+	dream._commit(k, "Carts")
+
+func _sellers_tick(d: float, pp: Vector3) -> void:
+	for p in sellers:
+		var m: Node3D = p.m
+		var dd := m.global_position.distance_to(pp)
+		if not _lod(p, dd, d):
+			continue
+		if dream.stuck or dd < 4.0:
+			_face_you(p, d)
+			_play(p.ap, "Idle" if dream.stuck else "Idle_Talking")
+		else:
+			m.rotation.y = lerp_angle(m.rotation.y, float(p.yaw), 1.0 - exp(-3.0 * d))
+			_play(p.ap, "Idle")
+		# the newsies shout the headlines
+		if String(p.kind) == "news" and not dream.stuck and dd < 14.0:
+			p.call_t = float(p.call_t) - d
+			if float(p.call_t) <= 0.0:
+				p.call_t = rng.randf_range(16.0, 28.0)
+				Game.msg("Newsie: \"%s\"" % NEWSIES[rng.randi() % NEWSIES.size()])
+
+# ---------------------------------------------------------------- the walkers: round the blocks, the plaza, the
+# station hall, the platform, the wharf
+var routes: Array = []
+var walkers: Array = []
+var relo_i := 0
+var fr := 0
+const WALKERS := 32
+func _route(pts: Array, y: float) -> void:
+	var p: Array = pts.duplicate()
+	p.append(pts[0])
+	var cum: Array = [0.0]
+	var c := Vector3.ZERO
+	for i in range(1, p.size()):
+		cum.append(float(cum[i - 1]) + (p[i] as Vector3).distance_to(p[i - 1]))
+	for q in pts:
+		c += q
+	c /= pts.size()
+	var rad := 0.0
+	for q in pts:
+		rad = maxf(rad, (q as Vector3).distance_to(c))
+	routes.append({"p": p, "cum": cum, "len": float(cum[cum.size() - 1]), "c": c, "rad": rad, "y": y})
+
+func _routes() -> void:
+	for bx: Vector2 in Dream._block_cols():
+		for bz: Vector2 in Dream._block_rows():
+			var cx := (bx.x + bx.y) * 0.5
+			var cz := (bz.x + bz.y) * 0.5
+			if absf(cx - 4000.0) < 36.0 and absf(cz) < 36.0:
+				continue
+			var x0 := bx.x - 0.8
+			var x1 := bx.y + 0.8
+			var z0 := bz.x - 1.3
+			var z1 := bz.y + 1.3
+			_route([Vector3(x0, 0, z0), Vector3(x1, 0, z0), Vector3(x1, 0, z1), Vector3(x0, 0, z1)], 0.15)
+	for h: float in [32.2, 9.6]:
+		_route([Vector3(4000 - h, 0, -h), Vector3(4000 + h, 0, -h), Vector3(4000 + h, 0, h), Vector3(4000 - h, 0, h)], 0.2)
+	_route([Vector3(3962, 0, -140), Vector3(4038, 0, -140), Vector3(4038, 0, -148), Vector3(3962, 0, -148)], 0.1)
+	_route([Vector3(3944, 0, -166), Vector3(4056, 0, -166), Vector3(4056, 0, -172.2), Vector3(3944, 0, -172.2)], 0.1)
+	_route([Vector3(3915, 0, 141), Vector3(4085, 0, 141), Vector3(4085, 0, 144.5), Vector3(3915, 0, 144.5)], 0.25)
+
+func _rpos(r: Dictionary, s: float) -> Array:
+	var L := float(r.len)
+	s = fposmod(s, L)
+	var pts: Array = r.p
+	var cum: Array = r.cum
+	var i := 0
+	while i < pts.size() - 2 and s > float(cum[i + 1]):
+		i += 1
+	var a: Vector3 = pts[i]
+	var b: Vector3 = pts[i + 1]
+	var f := (s - float(cum[i])) / maxf(0.001, float(cum[i + 1]) - float(cum[i]))
+	return [a.lerp(b, clampf(f, 0.0, 1.0)), (b - a).normalized()]
+
+func _walkers() -> void:
+	for i in WALKERS:
+		var p := _person(9100 + i * 71)
+		p["r"] = 0
+		p["s"] = 0.0
+		p["dir"] = 1.0 if i % 2 == 0 else -1.0
+		p["spd"] = rng.randf_range(1.15, 1.5)
+		p["side"] = 0.32
+		p["lead"] = -1
+		p["moving"] = true
+		walkers.append(p)
+		# every fifth one has company, arm in arm
+		if i % 5 == 0:
+			var q := _person(9100 + i * 71 + 1)
+			q["lead"] = walkers.size() - 1
+			q["side"] = 0.32 - 0.62
+			q["dir"] = p.dir
+			q["spd"] = p.spd
+			q["moving"] = true
+			walkers.append(q)
+	_scatter.call_deferred()
+
+# at the start: everyone somewhere near you
+func _scatter() -> void:
+	for w in walkers:
+		if int(w.lead) < 0:
+			_relocate(w, true)
+
+func _relocate(w: Dictionary, now := false) -> void:
+	var pp := _pp()
+	var cam := get_viewport().get_camera_3d()
+	var cands: Array = []
+	for i in routes.size():
+		if (routes[i].c as Vector3).distance_to(pp) < float(routes[i].rad) + 62.0:
+			cands.append(i)
+	if cands.is_empty():
+		return
+	for t in 12:
+		var ri: int = cands[rng.randi() % cands.size()]
+		var s := rng.randf() * float(routes[ri].len)
+		var p: Vector3 = _rpos(routes[ri], s)[0]
+		var dd := p.distance_to(pp)
+		if dd > 74.0 or (not now and dd < 34.0 and _seen(cam, p)) or (not now and dd < 3.0):
+			continue
+		w.r = ri
+		w.s = s
+		return
+
+func _walkers_tick(d: float, pp: Vector3) -> void:
+	# one or two of those you've left behind come round to where you are (out of sight)
+	for t in 2:
+		relo_i = (relo_i + 1) % walkers.size()
+		var w0: Dictionary = walkers[relo_i]
+		if int(w0.lead) < 0 and (w0.m as Node3D).global_position.distance_to(pp) > 82.0:
+			_relocate(w0)
+	var near := 0
+	fr += 1
+	for wi in walkers.size():
+		var w: Dictionary = walkers[wi]
+		var m: Node3D = w.m
+		var lead := int(w.lead)
+		var far := int(w.get("st", 0)) == 2
+		var dt := d
+		# far off and out of sight: moved along now and then, not every frame
+		if far:
+			w["fa"] = float(w.get("fa", 0.0)) + d
+			if (fr + (lead if lead >= 0 else wi)) % 8 != 0:
+				continue
+			dt = float(w.fa)
+			w.fa = 0.0
+		var moving: bool
+		if lead >= 0:
+			var L: Dictionary = walkers[lead]
+			w.r = L.r
+			w.s = L.s
+			w.dir = L.dir
+			moving = bool(L.moving)
+		else:
+			moving = not dream.stuck
+			if moving and not far:
+				var r0: Array = _rpos(routes[int(w.r)], float(w.s) + float(w.dir) * 0.9)
+				if (r0[0] as Vector3).distance_to(Vector3(pp.x, 0, pp.z)) < 1.1 and absf(pp.y - float(routes[int(w.r)].y)) < 1.5:
+					moving = false
+			w.moving = moving
+			if moving:
+				w.s = float(w.s) + float(w.dir) * float(w.spd) * dt
+		var res := _rpos(routes[int(w.r)], float(w.s))
+		var dv: Vector3 = (res[1] as Vector3) * float(w.dir)
+		var pos: Vector3 = res[0] + Vector3(-dv.z, 0, dv.x) * float(w.side)
+		pos.y = float(routes[int(w.r)].y)
+		m.position = pos
+		var dd := pos.distance_to(pp)
+		if dd < 22.0:
+			near += 1
+		if not _lod(w, dd, dt):
+			continue
+		if dream.stuck:
+			_face_you(w, d)
+			_play(w.ap, "Idle")
+			continue
+		var want := atan2(dv.x, dv.z)
+		m.rotation.y = lerp_angle(m.rotation.y, want, 1.0 - exp(-9.0 * d))
+		_play(w.ap, "Walk" if moving else "Idle", float(w.spd) / 1.35 if moving else 1.0)
+	# the hubbub: louder with more people round you
+	if crowd:
+		var v := -60.0 if dream.stuck else -38.0 + minf(near, 14) * 1.3
+		crowd.volume_db = lerpf(crowd.volume_db, v, minf(1.0, d * 1.5))
+
+# ---------------------------------------------------------------- people standing about: waiting for the tram,
+# for the train, talking, sitting on the benches
+var standers: Array = []
+var crowd: AudioStreamPlayer
+const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, PI * 0.5, "Idle_FoldArms"], [4004.3, 0.15, 62.0, -PI * 0.5, "Idle"],
+	[4004.3, 0.15, 63.5, -PI * 0.5, "Idle_FoldArms"], [3978.0, 0.25, -27.0, 2.07, "Idle_Talking"], [3979.1, 0.25, -27.6, -1.07, "Idle_Talking"],
+	[4019.0, 0.25, 24.0, -2.36, "Idle_Talking"], [4018.2, 0.25, 25.0, 0.78, "Idle"], [3992.0, 0.1, -132.5, 2.07, "Idle_Talking"], [3993.1, 0.1, -133.1, -1.07, "Idle_Talking"],
+	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle_FoldArms"], [4026.0, 0.1, -170.3, PI, "Idle"],
+	[4044.0, 0.25, 139.2, -0.4, "Idle_FoldArms"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
+	[3970.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4000.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4030.0, 0.06, -143.85, 0.0, "Sitting_Idle"],
+	[3980.0, 0.31, -10.5, 0.0, "Sitting_Idle"], [4020.0, 0.31, 10.5, PI, "Sitting_Idle"]]
+func _standers() -> void:
+	for i in STAND.size():
+		var s: Array = STAND[i]
+		var p := _person(11300 + i * 29)
+		var m: Node3D = p.m
+		m.position = Vector3(float(s[0]), float(s[1]), float(s[2]))
+		m.rotation.y = float(s[3])
+		p["yaw"] = float(s[3])
+		p["anim"] = String(s[4])
+		standers.append(p)
+		# luggage beside the ones waiting for the train
+		if float(s[2]) < -150.0 and String(s[4]) != "Sitting_Idle":
+			var k := Dream.kit()
+			k.box("maroon" if i % 2 == 0 else "earth", Vector3(0.55, 0.22, 0.1), Vector3(0.6, 0.42, 0.22), 0)
+			k.box("brass", Vector3(0.55, 0.45, 0.1), Vector3(0.18, 0.04, 0.04), 0)
+			var n := Node3D.new()
+			add_child(n)
+			n.position = m.position
+			n.rotation.y = m.rotation.y
+			k.commit(n)
+
+func _standers_tick(d: float, pp: Vector3) -> void:
+	for p in standers:
+		var m: Node3D = p.m
+		var dd := m.global_position.distance_to(pp)
+		if not _lod(p, dd, d):
+			continue
+		if dream.stuck and String(p.anim) != "Sitting_Idle":
+			_face_you(p, d)
+			_play(p.ap, "Idle")
+		else:
+			_play(p.ap, String(p.anim))
+
+# ---------------------------------------------------------------- traffic: motorcars round the middle blocks, horses
+# and wagons round the outer ones; each line waits while you're in its way (and the cars for the tram)
+var vehicles: Array = []
+var loops: Array = []
+var horn_t := 0.0
+const HORSE_SCALE := 0.25
+func _vehicles() -> void:
+	loops = [
+		{"p": [Vector3(3922, 0, -78), Vector3(4078, 0, -78), Vector3(4078, 0, 78), Vector3(3922, 0, 78)], "spd": 5.0, "tram": true},
+		{"p": [Vector3(4082, 0, 118), Vector3(4082, 0, -118), Vector3(4118, 0, -118), Vector3(4118, 0, 118)], "spd": 2.1, "tram": false},
+		{"p": [Vector3(3882, 0, -118), Vector3(3882, 0, 118), Vector3(3918, 0, 118), Vector3(3918, 0, -118)], "spd": 2.1, "tram": false}]
+	for L in loops:
+		var p: Array = (L.p as Array).duplicate()
+		p.append(L.p[0])
+		var cum: Array = [0.0]
+		for i in range(1, p.size()):
+			cum.append(float(cum[i - 1]) + (p[i] as Vector3).distance_to(p[i - 1]))
+		L["p"] = p
+		L["cum"] = cum
+		L["len"] = float(cum[cum.size() - 1])
+		L["wait"] = false
+	var cols := [Color(0.05, 0.05, 0.05), Color(0.12, 0.14, 0.22), Color(0.25, 0.08, 0.08)]
+	for i in 3:
+		var c: Node3D = dream._car(cols[i])
+		vehicles.append({"n": c, "loop": 0, "s": i / 3.0, "yaw": 0.0})
+	for li: float in [1, 2]:
+		for i in 2:
+			var wg := _wagon(li * 10 + i, i == 1)
+			vehicles.append({"n": wg.n, "loop": li, "s": i / 2.0 + 0.1, "yaw": 0.0, "horse": wg.horse, "hap": wg.hap, "driver": wg.driver, "clop": wg.clop})
+
+func _wagon(seed: int, covered: bool) -> Dictionary:
+	var n := Node3D.new()
+	add_child(n)
+	var k := Dream.kit()
+	var X := Basis(Vector3.BACK, PI * 0.5)
+	k.box("plank", Vector3(0, 1.0, -1.7), Vector3(1.5, 0.12, 2.7), 2)
+	for sx: float in [-0.72, 0.72]:
+		k.box("plank_dk", Vector3(sx, 1.25, -1.7), Vector3(0.08, 0.45, 2.7), 0)
+	k.box("plank_dk", Vector3(0, 1.25, -3.02), Vector3(1.5, 0.45, 0.08), 0)
+	k.box("plank_dk", Vector3(0, 1.12, -0.2), Vector3(1.4, 0.15, 0.5), 0)
+	k.box("plank_dk", Vector3(0, 1.45, -0.42), Vector3(1.4, 0.4, 0.06), 0)
+	for w in [[-0.2, 0.5], [-2.7, 0.6]]:
+		for sx: float in [-1.0, 1.0]:
+			var r := float(w[1])
+			k.cyl("plank_dk", Vector3(sx * 0.8 - 0.04, r, float(w[0])), r, r, 0.08, 14, 0, X)
+			for j in 6:
+				var a := j * PI / 6.0
+				k.box("plank_dk", Vector3(sx * 0.8, r, float(w[0])), Vector3(0.04, r * 1.9, 0.05), 0, Basis(Vector3.RIGHT, a))
+	for sx: float in [-0.45, 0.45]:
+		k.pole("plank_dk", Vector3(sx, 1.0, 0.0), Vector3(sx * 0.85, 1.0, 2.6), 0.035)
+	if covered:
+		for i in 4:
+			k.box("canvas", Vector3(0, 2.1, -0.6 - i * 0.75), Vector3(1.55, 0.06, 0.78), 0)
+		for sx: float in [-1.0, 1.0]:
+			k.box("canvas", Vector3(sx * 0.76, 1.65, -1.75), Vector3(0.04, 0.9, 2.9), 0)
+	else:
+		for i in 5:
+			k.box(["plank_v", "earth", "plank_v", "straw", "plank_v"][i], Vector3(-0.35 + (i % 2) * 0.7, 1.35, -1.0 - i * 0.45), Vector3(0.6, 0.5, 0.42), 0)
+	k.commit(n)
+	if covered:
+		for sx: float in [-1.0, 1.0]:
+			Dream.label(n, "MERIDIAN DAIRY", Vector3(sx * 0.8, 1.7, -1.75), 48, Color(0.25, 0.2, 0.15), PI * 0.5 * sx).visibility_range_end = 30.0
+	var horse: Node3D = (load("res://chars/fauna/Horse.glb") as PackedScene).instantiate()
+	horse.scale = Vector3.ONE * HORSE_SCALE
+	n.add_child(horse)
+	horse.position = Vector3(0, 0, 1.7)
+	for g in horse.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = 110.0
+	var hap := horse.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if hap:
+		var an := hap.get_animation("WalkSlow")
+		if an:
+			an.loop_mode = Animation.LOOP_LINEAR
+		var ai := hap.get_animation("Idle")
+		if ai:
+			ai.loop_mode = Animation.LOOP_LINEAR
+		hap.play("WalkSlow")
+	var dr := _person(13100 + seed * 17, 0, "flatcap" if seed % 2 == 0 else "bowler")
+	var dm: Node3D = dr.m
+	remove_child(dm)
+	n.add_child(dm)
+	dm.position = Vector3(0, 1.2 - 0.44, -0.25)
+	if dr.ap:
+		_play(dr.ap, "Sitting_Idle")
+	var clop := AudioStreamPlayer3D.new()
+	var cs = load("res://sfx/d_clop.ogg")
+	if cs:
+		cs = cs.duplicate()
+		(cs as AudioStreamOggVorbis).loop = true
+		clop.stream = cs
+	clop.unit_size = 4.0
+	clop.max_distance = 45.0
+	clop.volume_db = -4.0
+	n.add_child(clop)
+	clop.position = Vector3(0, 0.3, 1.7)
+	return {"n": n, "horse": horse, "hap": hap, "driver": dr, "clop": clop}
+
+func _lpos(L: Dictionary, s: float) -> Array:
+	var pts: Array = L.p
+	var cum: Array = L.cum
+	var d := fposmod(s, 1.0) * float(L.len)
+	var i := 0
+	while i < pts.size() - 2 and d > float(cum[i + 1]):
+		i += 1
+	var a: Vector3 = pts[i]
+	var b: Vector3 = pts[i + 1]
+	var f := (d - float(cum[i])) / maxf(0.001, float(cum[i + 1]) - float(cum[i]))
+	return [a.lerp(b, clampf(f, 0.0, 1.0)), (b - a).normalized()]
+
+func _vehicles_tick(d: float, pp: Vector3) -> void:
+	horn_t -= d
+	# does anything stand in a line's way?
+	for L in loops:
+		L.wait = dream.stuck
+	if not dream.stuck:
+		for v in vehicles:
+			var L: Dictionary = loops[int(v.loop)]
+			var r := _lpos(L, float(v.s))
+			var ahead: Vector3 = r[0] + (r[1] as Vector3) * 3.4
+			if Vector2(ahead.x - pp.x, ahead.z - pp.z).length() < 3.0 and pp.y < 2.0:
+				L.wait = true
+				if horn_t <= 0.0 and int(v.loop) == 0:
+					horn_t = 6.0
+					Sfx.play_at("d_horn", r[0], -6.0)
+			if bool(L.tram) and absf(ahead.x - 4000.0) < 2.5:
+				for tn in [dream.tram, dream.tram2]:
+					if tn and absf((tn as Node3D).position.z - ahead.z) < 8.5:
+						L.wait = true
+	for v in vehicles:
+		var L: Dictionary = loops[int(v.loop)]
+		if not bool(L.wait):
+			v.s = fposmod(float(v.s) + d * float(L.spd) / float(L.len), 1.0)
+		var r := _lpos(L, float(v.s))
+		var n: Node3D = v.n
+		n.position = r[0]
+		var dv: Vector3 = r[1]
+		v.yaw = lerp_angle(float(v.yaw), atan2(dv.x, dv.z), 1.0 - exp(-4.0 * d))
+		n.rotation.y = float(v.yaw)
+		if v.has("hap") and v.hap:
+			var dd := n.global_position.distance_to(pp)
+			var far := dd > 90.0
+			n.visible = not far
+			_play(v.hap, "Idle" if bool(L.wait) else "WalkSlow")
+			var clop: AudioStreamPlayer3D = v.clop
+			var want := not bool(L.wait) and dd < 42.0
+			if clop.playing != want:
+				if want:
+					clop.play(randf() * 1.5)
+				else:
+					clop.stop()
+			if v.driver:
+				_lod(v.driver, dd, d)
+
+# ---------------------------------------------------------------- what 1923 keeps in its drawers, tills, trunks, crates
+func _loot_tables() -> void:
+	var L: Dictionary = Game.DB.loot
+	L["d23_trash"] = [["d23_newspaper", 1, 1], ["d23_matches", 1, 2], ["d23_apple", 1, 1], ["d23_pennies", 1, 1], ["d23_postcard", 1, 1], ["d23_cigarettes", 1, 1], ["d23_candy", 1, 1]]
+	L["d23_till"] = [["caps", 8, 40], ["d23_silver_dollar", 1, 3], ["d23_banknote", 1, 1], ["d23_pennies", 1, 3], ["d23_fountain_pen", 1, 1], ["d23_matches", 1, 1]]
+	L["d23_luggage"] = [["d23_suit", 1, 1], ["d23_necktie", 1, 2], ["d23_pocket_watch", 1, 1], ["d23_shave_kit", 1, 1], ["d23_dime_novel", 1, 1], ["d23_cigarette_case", 1, 1],
+		["d23_aspirin", 1, 2], ["d23_photograph", 1, 1], ["caps", 5, 25], ["d23_fedora", 1, 1], ["d23_cloche", 1, 1], ["d23_postcard", 1, 2], ["d23_tonic", 1, 1]]
+	L["d23_crate"] = [["d23_peaches", 1, 4], ["d23_orange", 2, 6], ["d23_cigar_box", 1, 1], ["d23_gin", 1, 2], ["d23_record", 1, 2], ["scrap_metal", 1, 2], ["d23_sarsaparilla", 1, 4],
+		["d23_root_beer", 1, 4], ["d23_milk", 1, 2]]
+	L["d23_safe"] = [["caps", 60, 150], ["d23_banknote", 2, 5], ["d23_pearls", 1, 1], ["d23_silver_dollar", 3, 8], ["d23_pocket_watch", 1, 1]]
+	L["d23_desk"] = [["d23_fountain_pen", 1, 1], ["d23_ink", 1, 1], ["d23_postcard", 1, 2], ["d23_cigarettes", 1, 1], ["caps", 3, 15], ["d23_map", 1, 1], ["d23_alarm_clock", 1, 1]]
+
+# [id, name, tier, position, yaw, kind of prop, owned, lock]
+func _containers() -> void:
+	var list := [
+		["wharf1", "Shipping Crate", "d23_crate", Vector3(4022.0, 0.25, 132.5), 0.2, "crate", false, null],
+		["wharf2", "Sea Chest", "d23_luggage", Vector3(4057.0, 0.25, 136.5), -0.3, "trunk", false, null],
+		["wharf3", "Fruit Crates", "d23_crate", Vector3(3940.0, 0.25, 133.0), 0.0, "crate", false, null],
+		["wharf4", "Dock Locker", "d23_crate", Vector3(3960.0, 0.25, 147.6), PI, "locker", true, 1],
+		["wharf5", "Coil of Rope and a Tool Box", "d23_desk", Vector3(4070.0, 0.25, 147.4), PI, "toolbox", false, null],
+		["plat1", "Steamer Trunk", "d23_luggage", Vector3(3970.5, 0.1, -168.6), 0.0, "trunk", false, null],
+		["plat2", "Valise", "d23_luggage", Vector3(4022.0, 0.1, -171.4), 0.4, "valise", false, null],
+		["plat3", "Mail Sacks", "d23_desk", Vector3(4047.0, 0.1, -168.0), 0.0, "sacks", false, null],
+		["hall1", "Ticket Office Drawer", "d23_till", Vector3(3962.5, 2.2, -156.7), 0.0, "till", true, 1],
+		["hall2", "Lost Property Cupboard", "d23_luggage", Vector3(4041.5, 0.1, -158.6), 0.0, "cupboard", true, 2],
+		["hall3", "Litter Bin", "d23_trash", Vector3(3958.5, 0.1, -133.0), 0.0, "bin", false, null],
+		["heron", "Liquor Cabinet", "d23_crate", Vector3(3993.2, 0.2, 73.0), 0.0, "cabinet", true, 2],
+		["hotel", "Guest's Valise", "d23_luggage", Vector3(4010.2, 0.2, 50.0), 0.0, "valise", false, null],
+		["exch1", "Riveter's Toolbox", "d23_desk", Vector3(4050.0, 0.15, -50.0), 0.0, "toolbox", false, null],
+		["exch2", "Lunch Pail", "d23_trash", Vector3(4066.0, 0.15, -70.0), 0.0, "pail", false, null],
+	]
+	for i in 4:
+		var a := (i + 0.5) * TAU / 4.0
+		list.append(["bin%d" % i, "Litter Bin", "d23_trash", Vector3(4000.0 + cos(a) * 34.0, 0.2, sin(a) * 34.0), 0.0, "bin", false, null])
+	# the Market Street tills, on the counters behind the keepers (the pawnbroker's is a safe)
+	for mk in Dream.MARKET:
+		var x1 := float(mk[2])
+		var gold := String(mk[0]).contains("GOLD")
+		list.append(["till_" + String(mk[0]).substr(0, 6).to_lower().replace(" ", "_"), ("Pawnshop Safe" if gold else String(mk[0]).capitalize() + " Till"), "d23_safe" if gold else "d23_till",
+			Vector3(x1 - 2.0, 1.3 if not gold else 0.2, 54.0 if not gold else 58.5), 0.0, "safe" if gold else "till", true, 3 if gold else null])
+	# and the newsstands' cash tins
+	for p in [Vector3(3965.6, 1.35, -34.75), Vector3(4034.4, 1.35, 34.45), Vector3(4008.0, 1.45, 131.35), Vector3(4008.0, 1.35, -114.65)]:
+		list.append(["news_%d" % int(p.x * 10.0 + p.z), "Newsie's Cash Tin", "d23_till", p + Vector3(0.55, 0, 0), 0.0, "tin", true, null])
+	var k := Dream.kit()
+	for e in list:
+		var at: Vector3 = e[3]
+		_prop(k, String(e[5]), at, float(e[4]))
+		var o := {"_k": "chest", "id": "d23c_" + String(e[0]), "name": String(e[1]), "tier": String(e[2]), "x": at.x, "z": at.z, "y": at.y + 0.2, "_prop": true}
+		if bool(e[6]):
+			o["owned"] = true
+		if e[7] != null:
+			o["lock"] = int(e[7])
+		main.objects.add_dynamic(o)
+	dream._commit(k, "Containers")
+
+func _prop(k: Frontier.Kit, kind: String, at: Vector3, yaw: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	match kind:
+		"crate":
+			k.box("plank_v", at + Vector3(0, 0.4, 0), Vector3(1.0, 0.8, 0.8), 2, b)
+			k.box("plank_dk", at + Vector3(0, 0.81, 0), Vector3(1.02, 0.04, 0.82), 0, b)
+		"trunk":
+			k.box("earth", at + Vector3(0, 0.3, 0), Vector3(0.95, 0.6, 0.55), 2, b)
+			k.box("maroon", at + Vector3(0, 0.62, 0), Vector3(0.97, 0.08, 0.57), 0, b)
+			for sx: float in [-0.3, 0.3]:
+				k.box("brass", at + b * Vector3(sx, 0.3, 0), Vector3(0.06, 0.62, 0.58), 0, b)
+		"valise":
+			k.box("earth", at + Vector3(0, 0.22, 0), Vector3(0.6, 0.42, 0.22), 2, b)
+			k.box("brass", at + Vector3(0, 0.45, 0), Vector3(0.2, 0.04, 0.05), 0, b)
+		"locker", "cupboard", "cabinet":
+			var h := 1.8 if kind != "cabinet" else 1.5
+			k.box("green_paint" if kind == "locker" else "plank_dk", at + Vector3(0, h * 0.5, 0), Vector3(0.9, h, 0.5), 2, b)
+			k.box("brass", at + b * Vector3(0.3, h * 0.55, -0.26), Vector3(0.04, 0.12, 0.03), 0, b)
+		"toolbox":
+			k.box("red", at + Vector3(0, 0.15, 0), Vector3(0.6, 0.3, 0.28), 2, b)
+			k.box("metal_dk", at + Vector3(0, 0.34, 0), Vector3(0.3, 0.06, 0.04), 0, b)
+			k.cyl("plank_dk", at + b * Vector3(0.8, 0.0, 0.2), 0.4, 0.4, 0.3, 12, 0)
+		"sacks":
+			for i in 3:
+				k.box("canvas", at + b * Vector3(-0.4 + i * 0.4, 0.3, 0), Vector3(0.45, 0.6, 0.45), 2 if i == 1 else 0, b)
+		"till":
+			k.box("brass", at + Vector3(0, 0.17, 0), Vector3(0.45, 0.34, 0.4), 0, b)
+			k.box("brass", at + Vector3(0, 0.38, -0.1), Vector3(0.4, 0.14, 0.12), 0, b)
+			k.box("plank_dk", at + Vector3(0, 0.05, 0.1), Vector3(0.44, 0.1, 0.22), 0, b)
+		"safe":
+			k.box("black", at + Vector3(0, 0.55, 0), Vector3(0.9, 1.1, 0.8), 2, b)
+			k.box("brass", at + b * Vector3(0, 0.6, -0.41), Vector3(0.12, 0.12, 0.03), 0, b)
+			k.box("ochre", at + b * Vector3(0, 0.95, -0.405), Vector3(0.6, 0.06, 0.01), 0, b)
+		"bin":
+			k.cyl("metal_dk", at, 0.28, 0.3, 0.85, 10, 2)
+			k.cyl("black", at + Vector3(0, 0.85, 0), 0.31, 0.31, 0.05, 10, 0)
+		"pail":
+			k.cyl("metal_dk", at, 0.16, 0.18, 0.28, 10, 0)
+			k.box("metal_dk", at + Vector3(0, 0.34, 0), Vector3(0.3, 0.02, 0.02), 0)
+		"tin":
+			k.box("red", at + Vector3(0, 0.05, 0), Vector3(0.22, 0.1, 0.16), 0, b)
+
+# things lying about: [id, item, qty, position]
+func _pickups() -> void:
+	var list := [["fount", "d23_pennies", 1, Vector3(3986.0, 0.9, -11.2)], ["hbench1", "d23_sarsaparilla", 1, Vector3(3985.0, 0.5, -144.0)],
+		["hbench2", "d23_newspaper", 1, Vector3(4015.0, 0.5, -143.9)], ["band", "d23_carnation", 1, Vector3(4014.0, 0.28, 19.2)],
+		["counter", "d23_map", 1, Vector3(3967.0, 2.2, -156.5)], ["plat", "d23_dime_novel", 1, Vector3(3999.0, 0.1, -167.5)],
+		["bollard", "d23_cigarettes", 1, Vector3(3990.0, 0.95, 149.3)], ["pbench", "d23_apple", 1, Vector3(3980.85, 0.75, -10.7)],
+		["wharf", "d23_coffee", 1, Vector3(4022.0, 1.25, 132.5)]]
+	if not dream.shopfronts.is_empty():
+		var sf: Dictionary = dream.shopfronts[0]
+		list.append(["step", "d23_milk", 2, Vector3(float(sf.x) + float(sf.w) * 0.3 + 0.7, 0.15, float(sf.zf) + float(sf.out) * 0.3)])
+	var keys := {}
+	for e in list:
+		var at: Vector3 = e[3]
+		var o := {"_k": "pickup", "id": "d23p_" + String(e[0]), "item": String(e[1]), "qty": int(e[2]), "x": at.x, "z": at.z, "y": at.y}
+		main.objects.add_dynamic(o)
+		keys[main.objects.key_of(at.x, at.z)] = true
+	for key in keys:
+		main.objects.spawn_chunk.call_deferred(key)
+
+# ---------------------------------------------------------------- every frame
+var last_pp := Vector3.INF
+var force := 2.0                 # for a moment after you arrive (or jump across the city), everyone is put out at once
+var pf := 0                       # which half of the standing-still people gets looked after this frame
+var pd := 0.0                     # the frame before's time
+func _process(d: float) -> void:
+	tt += d
+	if Game.player == null:
+		return
+	var pp := _pp()
+	if last_pp == Vector3.INF or last_pp.distance_to(pp) > 30.0:
+		force = 2.0
+		keep_t = 0.0
+		_scatter()
+	last_pp = pp
+	force -= d
+	_walkers_tick(d, pp)
+	# (build 57) the ones who mostly stand still are looked after every other frame, half each time
+	pf = (pf + 1) % 2
+	if pf == 0:
+		_keepers_tick(pd + d, pp)
+		_sellers_tick(pd + d, pp)
+	else:
+		_standers_tick(pd + d, pp)
+	pd = d
+	_vehicles_tick(d, pp)
+	_train_tick(d, pp)
+
+func _train_tick(d: float, pp: Vector3) -> void:
+	if engine == null:
+		return
+	var stack := engine.global_position + Vector3(4.0, 5.4, 0)
+	var dd := stack.distance_to(pp)
+	var want := not dream.stuck and dd < 55.0
+	if chuff and chuff.stream and chuff.playing != want:
+		if want:
+			chuff.play()
+		else:
+			chuff.stop()
+	if dream.stuck:
+		cocks.emitting = false
+		return
+	whistle_t -= d
+	if whistle_t <= 0.0:
+		whistle_t = rng.randf_range(38.0, 70.0)
+		if dd < 95.0:
+			Sfx.play_at("d_whistle", stack, -2.0)
+			puff = 2.5
+	# the cylinder cocks let go a breath of steam every so often, and with the whistle
+	puff -= d
+	cocks.emitting = fmod(tt, 9.0) < 1.2 or puff > 0.0
