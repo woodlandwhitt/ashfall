@@ -16,6 +16,7 @@ extends Node3D
 
 static var inst: DreamLife
 var dream: Dream
+var crowd_far: DreamCrowd
 var main
 var tt := 0.0
 var rng := RandomNumberGenerator.new()
@@ -53,6 +54,9 @@ func setup(d: Dream) -> void:
 	main = d.main
 	inst = self
 	rng.seed = 1923
+	crowd_far = DreamCrowd.new()
+	crowd_far.name = "Crowd"
+	add_child(crowd_far)
 	_loot_tables()
 	_trees()
 	_plaza_things()
@@ -88,13 +92,13 @@ func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed
 	var f: bool = r.randf() < 0.42 if fem < 0 else fem == 1
-	var look := {"fem": f, "body": (BODIES_F if f else BODIES)[r.randi() % (BODIES_F if f else BODIES).size()]}
+	var look := {"fem": f}
 	# everyone in a hat, as everyone was (and no wasteland hoods or packs: they're dressed for town)
 	var h = hat
 	if h == null or (typeof(h) == TYPE_STRING and h == "?"):
 		h = "cloche" if f else ["fedora", "fedora", "bowler", "flatcap", "fedora", "cap"][r.randi() % 6]
 	look["hat"] = h
-	var m := Humanoid.person(look, seed, "citizen")
+	var m := townsfolk(look, seed)
 	add_child(m)
 	var ap := m.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	for g in m.find_children("*", "GeometryInstance3D", true, false):
@@ -106,38 +110,168 @@ func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
 	if ap:
 		ap.play("Idle")
 		ap.seek(r.randf() * 2.0, true)
-	return {"m": m, "ap": ap, "mid": false, "acc": 0.0, "n": 0, "shadow": true}
+	var p := {"m": m, "ap": ap, "mid": false, "acc": 0.0, "n": 0, "shadow": true}
+	if crowd_far:
+		p["imp"] = crowd_far.take(f)
+	return p
 
-# near: played every frame; further: by hand every fourth frame, no shadow; far: not drawn at all
+# (build 59) the townsfolk dressed for June 1923, not for the wasteland or a fairy tale: men in jackets (or shirtsleeves
+# and a waistcoat colour, for the working ones), dark trousers and shoes, a fedora or a bowler or a cap; women in a
+# frock to below the knee and a cloche. Plain cloth in the colours of the day, no belts, pauldrons, bracers, capes or
+# hoods. (Used for the story's own people in the dream too.)
+const COATS := [Color(0.2, 0.2, 0.22), Color(0.13, 0.15, 0.26), Color(0.32, 0.23, 0.16), Color(0.4, 0.4, 0.4), Color(0.47, 0.4, 0.3),
+	Color(0.09, 0.09, 0.1), Color(0.27, 0.28, 0.21), Color(0.36, 0.3, 0.24), Color(0.24, 0.24, 0.3)]
+const SHIRTS := [Color(0.84, 0.81, 0.73), Color(0.74, 0.76, 0.8), Color(0.8, 0.74, 0.62)]
+const FROCKS := [Color(0.38, 0.16, 0.26), Color(0.15, 0.18, 0.32), Color(0.16, 0.32, 0.34), Color(0.62, 0.5, 0.22), Color(0.64, 0.38, 0.4),
+	Color(0.8, 0.74, 0.62), Color(0.26, 0.36, 0.23), Color(0.52, 0.47, 0.62), Color(0.5, 0.22, 0.18)]
+const HATS := [Color(0.12, 0.11, 0.1), Color(0.3, 0.24, 0.18), Color(0.38, 0.36, 0.33), Color(0.2, 0.2, 0.24), Color(0.62, 0.56, 0.42)]
+static var _skirt_mats := {}
+static func townsfolk(look: Dictionary, seed: int) -> Node3D:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var fem: bool = look.get("fem", false)
+	var coat: Color
+	var lower: Color
+	var outfit := ""
+	var mix := {}
+	if fem:
+		coat = FROCKS[r.randi() % FROCKS.size()]
+		outfit = "Female_Peasant"
+		lower = coat
+	else:
+		var kind := r.randi() % 10
+		if kind < 3:
+			# in shirtsleeves: a working man
+			coat = SHIRTS[r.randi() % SHIRTS.size()]
+			outfit = "Male_Peasant"
+			lower = COATS[r.randi() % COATS.size()].darkened(0.15)
+		else:
+			coat = COATS[r.randi() % COATS.size()]
+			outfit = "Male_Wizard" if kind < 5 else "Male_Noble"
+			lower = coat.darkened(0.2) if r.randf() < 0.6 else COATS[r.randi() % COATS.size()].darkened(0.25)
+		mix = {"Legs": "Male_Peasant", "Feet": "Male_Noble"}
+	# a story person's own colour, where they have one, shows through
+	if look.get("body"):
+		coat = coat.lerp(Color(String(look.body)), 0.35)
+	var shoes := Color(0.1, 0.075, 0.06)
+	# (the cloth shader flattens the print to a mid grey and multiplies: the dye goes in brighter than it comes out)
+	var k := 1.0 / 0.62
+	var cols := {"Body": coat * k, "Arms": coat * k, "Legs": lower * k, "Feet": shoes * k, "Acc": coat * k}
+	var skin := Color(1.0, 0.9, 0.82)
+	if look.get("skin"):
+		var c := Color(String(look.skin))
+		skin = Color(clampf(c.r / 0.62, 0.45, 1.6), clampf(c.g / 0.45, 0.4, 1.6), clampf(c.b / 0.34, 0.35, 1.6))
+	else:
+		skin = [Color(1.0, 0.9, 0.82), Color(0.95, 0.8, 0.68), Color(0.78, 0.6, 0.48), Color(0.58, 0.42, 0.32), Color(1.0, 0.86, 0.76)][r.randi() % 5]
+	var m := Humanoid.build(outfit, coat, skin, true, {"mix": mix, "cols": cols, "acc": ["none"], "nohood": true, "horns": false, "grime": 0.06, "flat": 0.82})
+	var hc: Color = Humanoid.HAIR_COLS[r.randi() % Humanoid.HAIR_COLS.size()]
+	Humanoid.face(m, r, hc, true)
+	var hat = look.get("hat", "cloche" if fem else "fedora")
+	if hat == null or String(hat) in ["", "hood", "helmet", "wide", "sheriff"]:
+		hat = "cloche" if fem else "fedora"
+	Humanoid.add_hair(m, (["Hair_Bob", "Hair_Bob", "Hair_SlickBack"] if fem else ["", "Hair_Buzzed", "Hair_SlickBack", "Hair_Balding", "Hair_SlickBack"])[r.randi() % (3 if fem else 5)], hc, String(hat))
+	if not fem and r.randf() < 0.35:
+		Humanoid.add_hair(m, "Hair_Moustache", hc)
+	var hatc: Color = HATS[r.randi() % HATS.size()]
+	if fem:
+		hatc = coat.darkened(0.3) if r.randf() < 0.5 else HATS[r.randi() % HATS.size()]
+	Humanoid.add_hat(m, String(hat), hatc)
+	if fem:
+		_skirt(m, coat)
+	var hgt := r.randf_range(0.95, 1.05) * (0.96 if fem else 1.0)
+	m.scale = Vector3.ONE * hgt
+	m.set_meta("dress", [coat, hatc, fem])
+	return m
+
+# the frock's skirt: a flared hang from the waist to below the knee, carried on the hips
+static func _skirt(m: Node3D, col: Color) -> void:
+	var sk := m.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk == null:
+		return
+	var bi := sk.find_bone("pelvis")
+	if bi < 0:
+		return
+	# the skeleton's place in the model, and the hips' rest in the skeleton: the skirt hangs straight down in the model
+	var to_model := Transform3D()
+	var n: Node = sk
+	while n != null and n != m:
+		if n is Node3D:
+			to_model = (n as Node3D).transform * to_model
+		n = n.get_parent()
+	var hips_rest := to_model * sk.get_bone_global_rest(bi)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.15
+	cm.bottom_radius = 0.3
+	cm.height = 0.6
+	cm.radial_segments = 10
+	cm.rings = 1
+	cm.cap_top = false
+	var key := col.to_html()
+	if not _skirt_mats.has(key):
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = col
+		sm.roughness = 0.92
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_skirt_mats[key] = sm
+	var mi := MeshInstance3D.new()
+	mi.name = "Skirt"
+	mi.mesh = cm
+	mi.material_override = _skirt_mats[key]
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "pelvis"
+	sk.add_child(ba)
+	ba.add_child(mi)
+	var want := Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.86)), Vector3(0, 0.66, 0.0))
+	mi.transform = hips_rest.affine_inverse() * want
+
+# (build 59) near: the real person, played every frame; further: their stand-in in the far crowd (DreamCrowd), one
+# draw for everybody; further still, in the haze: nobody. (Someone sitting keeps their real self out to the middle
+# distance, stepped by hand every fourth frame: a stand-in can't sit.)
 func _lod(p: Dictionary, dist: float, d: float) -> bool:
 	var m: Node3D = p.m
-	# (build 57, trimmed for the phone: near ones are animated every frame, mid ones by hand every fourth; past 62 m,
-	# in the haze, nobody is drawn)
-	var st := 0 if dist < 22.0 else (1 if dist < 62.0 else 2)
+	var sit := bool(p.get("noimp", false)) or not p.has("imp") or (p.imp as Array).is_empty()
+	var st := 0 if dist < DreamCrowd.NEAR else (1 if dist < (62.0 if sit else DreamCrowd.FAR) else 2)
 	var ap: AnimationPlayer = p.ap
 	if st != int(p.get("st", -1)):
 		var was := int(p.get("st", -1))
 		p["st"] = st
-		m.visible = st < 2
+		m.visible = st == 0 or (st == 1 and sit)
 		if ap:
-			# near: played every frame; further: by hand every fourth frame; out of range: not played at all
 			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if st == 0 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+			ap.active = m.visible
 		p.acc = 0.0
 		p.n = 0
 		if (st == 0) != (was == 0):
 			for g in m.find_children("*", "GeometryInstance3D", true, false):
 				var gi := g as GeometryInstance3D
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if st == 0 and gi.get_aabb().size.length() >= 0.45 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not sit and st != 1:
+			crowd_far.hide_one(p.imp)
 	if st == 2:
 		return false
-	if st == 1 and ap:
-		p.acc = float(p.acc) + d
-		p.n = int(p.n) + 1
-		if int(p.n) >= 4:
-			ap.advance(float(p.acc))
-			p.acc = 0.0
-			p.n = 0
+	if st == 1:
+		if sit:
+			if ap:
+				p.acc = float(p.acc) + d
+				p.n = int(p.n) + 1
+				if int(p.n) >= 4:
+					ap.advance(float(p.acc))
+					p.acc = 0.0
+					p.n = 0
+		else:
+			_stand_in(p)
+		# (nobody far off needs their animation or their turning-to-face worked out)
+		return sit
 	return true
+
+# a stand-in where the person is, in their clothes, walking if they are
+func _stand_in(p: Dictionary) -> void:
+	var m: Node3D = p.m
+	var dr: Array = m.get_meta("dress", [Color.GRAY, Color.DIM_GRAY, false])
+	var stride := 0.0
+	if bool(p.get("moving", false)) and not dream.stuck:
+		stride = float(p.get("spd", 1.3))
+	crowd_far.put(p.imp, m.global_transform, dr[0], dr[1], stride)
 
 func _face_you(p: Dictionary, d: float) -> void:
 	var m: Node3D = p.m
@@ -644,7 +778,7 @@ func _keepers_tick(d: float, pp: Vector3) -> void:
 				var m: Node3D = kp.m
 				m.position = at
 				m.rotation.y = 0.0 if float(sfs[t].out) > 0.0 else PI
-				m.visible = true
+				kp["st"] = -1
 				break
 	for kp in keepers:
 		if int(kp.sf) < 0:
@@ -899,6 +1033,8 @@ func _walkers_tick(d: float, pp: Vector3) -> void:
 		var dd := pos.distance_to(pp)
 		if dd < 22.0:
 			near += 1
+		if int(w.get("st", 0)) != 0 and not dream.stuck:
+			m.rotation.y = atan2(dv.x, dv.z)
 		if not _lod(w, dd, dt):
 			continue
 		if dream.stuck:
@@ -933,6 +1069,7 @@ func _standers() -> void:
 		m.rotation.y = float(s[3])
 		p["yaw"] = float(s[3])
 		p["anim"] = String(s[4])
+		p["noimp"] = String(s[4]).begins_with("Sitting")
 		standers.append(p)
 		# luggage beside the ones waiting for the train
 		if float(s[2]) < -150.0 and String(s[4]) != "Sitting_Idle":
@@ -1035,6 +1172,7 @@ func _wagon(seed: int, covered: bool) -> Dictionary:
 			ai.loop_mode = Animation.LOOP_LINEAR
 		hap.play("WalkSlow")
 	var dr := _person(13100 + seed * 17, 0, "flatcap" if seed % 2 == 0 else "bowler")
+	dr["noimp"] = true
 	var dm: Node3D = dr.m
 	remove_child(dm)
 	n.add_child(dm)
@@ -1253,6 +1391,40 @@ func _process(d: float) -> void:
 	pd = d
 	_vehicles_tick(d, pp)
 	_train_tick(d, pp)
+	if pf == 1 and (fr & 2) == 0:
+		_story_people_tick(pp)
+
+# (build 59) the story's own people in the dream (Mr. Feld, Sal, the Royale's desk clerk...) are drawn as stand-ins in
+# the far crowd too when they're not close, not talking and not with you
+var npc_slots := {}
+func _story_people_tick(pp: Vector3) -> void:
+	# anyone gone (killed, sent home, the story moved them on) gives their stand-in back
+	for key in npc_slots.keys():
+		if not is_instance_valid(instance_from_id(key)):
+			crowd_far.give_back(npc_slots[key])
+			npc_slots.erase(key)
+	for n in main.npcs:
+		if not is_instance_valid(n) or n.model == null:
+			continue
+		var m: Node3D = n.model
+		var dd: float = (n as Node3D).global_position.distance_to(pp)
+		var key: int = (n as Object).get_instance_id()
+		var real: bool = dd < DreamCrowd.NEAR or bool(n.talking) or n.follow or not m.has_meta("dress")
+		if not npc_slots.has(key):
+			npc_slots[key] = crowd_far.take(bool((m.get_meta("dress", [0, 0, false]) as Array)[2]))
+		var slot: Array = npc_slots[key]
+		if real or slot.is_empty():
+			if not m.visible:
+				m.visible = true
+			crowd_far.hide_one(slot)
+			continue
+		m.visible = false
+		if dd > DreamCrowd.FAR or not (n as Node3D).is_visible_in_tree():
+			crowd_far.hide_one(slot)
+			continue
+		var dr: Array = m.get_meta("dress", [Color(0.3, 0.3, 0.32), Color(0.15, 0.15, 0.15), false])
+		var v: Vector3 = (n as CharacterBody3D).velocity
+		crowd_far.put(slot, m.global_transform, dr[0], dr[1], 1.2 if Vector2(v.x, v.z).length() > 0.4 else 0.0)
 
 func _train_tick(d: float, pp: Vector3) -> void:
 	if engine == null:
@@ -1277,3 +1449,10 @@ func _train_tick(d: float, pp: Vector3) -> void:
 	# the cylinder cocks let go a breath of steam every so often, and with the whistle
 	puff -= d
 	cocks.emitting = fmod(tt, 9.0) < 1.2 or puff > 0.0
+
+# (build 59) for a picture of what the townsfolk can wear
+# (build 59 test) a line of townsfolk to look at the 1923 clothes
+func dress_test(i: int) -> Dictionary:
+	var m := townsfolk({"fem": i % 2 == 1}, 7919 * (i + 3))
+	add_child(m)
+	return {"m": m}

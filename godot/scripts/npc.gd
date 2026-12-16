@@ -122,7 +122,13 @@ func setup(d: Dictionary) -> void:
 			role = "robe"
 		# the Visitor is one of them, not a grey-painted man (build 24)
 		var pt0 := Time.get_ticks_usec()
-		model = Humanoid.alien(hash(id)) if id == "visitor" else Humanoid.person(look, hash(id), role)
+		# (build 59) in 1923 Meridian, dressed for 1923
+		if id == "visitor":
+			model = Humanoid.alien(hash(id))
+		elif Game.area == "dream":
+			model = DreamLife.townsfolk(look, hash(id))
+		else:
+			model = Humanoid.person(look, hash(id), role)
 		Prof.add("npc_person", Time.get_ticks_usec() - pt0)
 		ap = model.get_node("AnimationPlayer")
 		var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D

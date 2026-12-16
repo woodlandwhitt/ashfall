@@ -1510,6 +1510,8 @@ func _test_hooks() -> void:
 		await _b55_test()
 	if args.has("b57test"):
 		await _b57_test()
+	if args.has("b59test"):
+		await _b59_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -11879,6 +11881,107 @@ func _b57_test() -> void:
 	out.append("clocks stopped: trade offered %s%s" % [str(trade_stuck), "" if trade_stuck == null else " (fail)"])
 	for l in out:
 		print("B57TEST ", l)
+	get_tree().quit()
+
+# (build 59) 1923 Meridian, the second round: what a few places in the city cost to draw (Ian's four pictures were
+# taken about here), then everything the round added: the shops you walk into, the horses, the quests
+const B59_VIEWS := [["Founders Ave to the station", 3988.0, -40.0, 0.35], ["the plaza and the clock tower", 4012.0, 24.0, 0.45],
+	["Market Street", 3992.0, 42.5, -1.5708], ["on the plaza lawn", 4021.0, -21.0, -1.2]]
+func _b59_perf(out: Array) -> void:
+	for v in B59_VIEWS:
+		await _tp(float(v[1]), float(v[2]))
+		player.yaw = float(v[3])
+		player.pitch = 0.0
+		await _wait(40)
+		var t0 := Time.get_ticks_msec()
+		var dc := 0.0
+		var prim := 0.0
+		var obj := 0.0
+		for i in 40:
+			await get_tree().process_frame
+			dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			prim += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			obj += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+		if OS.get_cmdline_user_args().has("--b59census"):
+			_b59_census(out)
+		out.append("view %s: %.1f ms, %d draw calls, %d objects, %dk triangles" % [String(v[0]), (Time.get_ticks_msec() - t0) / 40.0, int(dc / 40.0), int(obj / 40.0), int(prim / 40000.0)])
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--b59shots="):
+				get_viewport().get_texture().get_image().save_png("%s_%d.png" % [a.trim_prefix("--b59shots="), B59_VIEWS.find(v)])
+
+func _b59_census(out: Array) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var groups := {}
+	for g in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if not gi.is_visible_in_tree():
+			continue
+		var d := cam.global_position.distance_to(gi.global_position)
+		var aabb: AABB = gi.global_transform * gi.get_aabb()
+		var dd := maxf(0.0, d - aabb.size.length() * 0.5)
+		if gi.visibility_range_end > 0.0 and d > gi.visibility_range_end:
+			continue
+		var path := String(gi.get_path()).split("/")
+		if Dream.inst and Dream.inst.is_ancestor_of(gi):
+			path = ("x/D/" + String(Dream.inst.get_path_to(gi))).split("/")
+		var segs: Array = []
+		for sg in path.slice(2, 5):
+			segs.append(String(sg).left(12) if not String(sg).begins_with("@") else String(sg).get_slice("@", 1))
+		var key := gi.get_class().left(5) + " " + "/".join(segs)
+		if not groups.has(key):
+			groups[key] = [0, 0]
+		groups[key][0] += 1
+		if gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and dd < 70.0:
+			groups[key][1] += 1
+	var ks := groups.keys()
+	ks.sort_custom(func(a, b): return groups[a][0] > groups[b][0])
+	var line := ""
+	for k in ks.slice(0, 22):
+		line += "%s=%d/%d, " % [k, groups[k][0], groups[k][1]]
+	out.append("  census: " + line)
+
+# a row of townsfolk on the plaza, for a picture of what they wear
+func _b59_lineup(path: String) -> void:
+	var row: Array = []
+	if DreamLife.inst:
+		for i in 8:
+			var p: Dictionary = DreamLife.inst.dress_test(i)
+			row.append(p.m)
+	var x0 := 4000.0 - (row.size() - 1) * 0.6
+	for i in row.size():
+		var m: Node3D = row[i]
+		m.global_position = Vector3(x0 + i * 1.2, 0.2, 18.0)
+		m.rotation.y = 0.0
+		var ap := m.get_node_or_null("AnimationPlayer") as AnimationPlayer
+		if ap:
+			ap.play("Idle")
+	await _tp(4000.0, 22.6)
+	player.yaw = 0.0
+	player.pitch = -0.08
+	player.visible = false
+	await _wait(30)
+	get_viewport().get_texture().get_image().save_png(path)
+
+func _b59_test() -> void:
+	var out: Array = Game.test_log
+	if Game.area != "dream":
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		Game.travel_area("dream", 4000.0, -168.0, PI)
+		return
+	await _wait(120)
+	hud.visible = false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--b59lineup="):
+			await _b59_lineup(a.trim_prefix("--b59lineup="))
+			get_tree().quit()
+			return
+	await _b59_perf(out)
+	hud.visible = true
+	for l in out:
+		print("B59TEST ", l)
 	get_tree().quit()
 
 # (build 57) walk the player along a path of points on the ground with their own capsule, the way the stick would:
