@@ -238,6 +238,7 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 	# (build 59) Ian: "make the shops actually able to go into". A signed shop is a room now: its front a window and a
 	# door that swings open as you come to it, a counter, shelves, what it sells; the floors above it solid as before.
 	var room := signed and w >= 6.0 and depth >= 7.0
+	var ctr := Vector2.ZERO        # the middle of the shop's counter, where its keeper stands behind it
 	if room:
 		k.box(mat, Vector3(cx, (4.15 + h + 0.15) * 0.5, zc), Vector3(w - 0.1, h - 4.0, depth), 2)
 		var din := minf(depth - 0.6, 8.0)
@@ -246,7 +247,7 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 			k.box(mat, Vector3(cx, 2.15, (zb + zf - out * depth) * 0.5), Vector3(w - 0.1, 4.0, depth - din), 2)
 		for sx: float in [x0 + 0.2, x1 - 0.2]:
 			k.box(mat, Vector3(sx, 2.15, (zf + zb) * 0.5), Vector3(0.3, 4.0, din), 2)
-		_shop_room(k, sname, x0, x1, zf, zb, out, mat)
+		ctr = _shop_room(k, sname, x0, x1, zf, zb, out, mat)
 	else:
 		k.box(mat, Vector3(cx, h * 0.5 + 0.15, zc), Vector3(w - 0.1, h, depth), 2)
 	# cornice and a parapet
@@ -272,7 +273,7 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 	if signed:
 		var sg := label(self, sname, Vector3(cx, 3.75, zf + out * 0.12), 72, Color(0.95, 0.85, 0.55), 0.0 if out > 0.0 else PI)
 		sg.pixel_size = 0.006
-		shopfronts.append({"n": sname, "x": cx, "w": w, "zf": zf, "out": out, "room": room})
+		shopfronts.append({"n": sname, "x": cx, "w": w, "zf": zf, "out": out, "room": room, "ctr": ctr})
 
 # (build 59) a shop you can walk into. The front: a stall riser and a big window to the left of the door, a narrow
 # one to the right, the door itself (a ShopDoor, below) with a transom light over it, wall up to the floor above. Inside:
@@ -280,7 +281,7 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 # sells, a rug, a hanging lamp, and whatever else that trade needs: hat stands, a soda fountain and its stools, a
 # butcher's block, lunch tables, a teller's grille. All merged into the block's mesh, a few dozen boxes a shop.
 var shop_doors: Array = []
-func _shop_room(k: Frontier.Kit, sname: String, x0: float, x1: float, zf: float, zb: float, out: float, mat: String) -> void:
+func _shop_room(k: Frontier.Kit, sname: String, x0: float, x1: float, zf: float, zb: float, out: float, mat: String) -> Vector2:
 	var w := x1 - x0
 	var cx := (x0 + x1) * 0.5
 	var fz := zf + out * 0.06
@@ -408,6 +409,7 @@ func _shop_room(k: Frontier.Kit, sname: String, x0: float, x1: float, zf: float,
 	d.position = Vector3(dx, 0.17, fz)
 	d.rotation.y = 0.0 if out > 0.0 else PI
 	shop_doors.append(d)
+	return Vector2(ccx, cz)
 
 # the colours a shop's stock comes in
 static func _goods_pal(sname: String) -> Array:
@@ -427,6 +429,7 @@ static func _goods_pal(sname: String) -> Array:
 		_: return ["cream", "plank_v", "earth", "navy", "paint_white"]
 
 # ---------------------------------------------------------------- Union Station and the train
+
 func _station() -> void:
 	var k := kit()
 	var x0 := 3955.0

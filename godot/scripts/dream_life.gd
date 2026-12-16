@@ -825,7 +825,12 @@ func _shops() -> void:
 		var out := float(sf.out)
 		var zf := float(sf.zf)
 		var door := float(sf.x) + float(sf.w) * 0.3
-		main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": door - 0.5, "z": zf + out * 0.9, "y": 0.75, "r": 2.6})
+		# (build 59) a shop you can walk into is traded with at its counter, the keeper behind it; the rest at the door
+		if bool(sf.get("room", false)):
+			var ctr: Vector2 = sf.ctr
+			main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": ctr.x, "z": ctr.y + out * 0.9, "y": 0.9, "r": 2.0})
+		else:
+			main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": door - 0.5, "z": zf + out * 0.9, "y": 0.75, "r": 2.6})
 		_display(k, String(kind[2]), Vector3(float(sf.x) - float(sf.w) * 0.15, 0.15, zf + out * 0.42), minf(float(sf.w) * 0.42, 3.2), out, String(sf.n))
 	dream._commit(k, "Shopfronts")
 	for i in KEEPERS:
@@ -915,6 +920,11 @@ func use(id: String) -> void:
 		v = String(kind[0])
 		who = String(kind[1]).capitalize()
 		line = String(BARK.get(String(sf.n), BARKS[rng.randi() % BARKS.size()]))
+		# (build 59) four of the trades have an errand for you: their keeper talks first, and trades from there
+		var dk := "d23k_" + v.trim_prefix("d23_")
+		if Game.DIALOGUE.has(dk):
+			main.start_dialog(null, dk)
+			return
 	else:
 		var c: Array = CARTS[int(id.substr(6))]
 		v = String(c[0])
@@ -979,6 +989,9 @@ func _keepers_tick(d: float, pp: Vector3) -> void:
 			_play(kp.ap, "Idle_Talking" if int(kp.sf) % 3 == 0 else "Idle")
 
 func _keeper_at(sf: Dictionary) -> Vector3:
+	if bool(sf.get("room", false)):
+		var ctr: Vector2 = sf.ctr
+		return Vector3(ctr.x, 0.17, ctr.y - float(sf.out) * 0.75)
 	var door := float(sf.x) + float(sf.w) * 0.3
 	var x := door - 1.0
 	# (the street's hydrants stand a pace out from the fronts too: not on top of one)

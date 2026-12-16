@@ -11774,7 +11774,9 @@ func _b57_test() -> void:
 	# the trees: real ones, in the plaza and down the avenues, and trunks you can't walk through
 	var trees := 0
 	for mm in L.find_children("*", "MultiMeshInstance3D", true, false):
-		trees += (mm as MultiMeshInstance3D).multimesh.instance_count
+		# (build 59) the crowds and the pigeons are multimeshes too: count only the trees
+		if (mm as MultiMeshInstance3D).material_override == DreamLife._tmat:
+			trees += (mm as MultiMeshInstance3D).multimesh.instance_count
 	var trunks := 0
 	for b in L.find_children("*Trunks", "StaticBody3D", true, false):
 		trunks += b.get_child_count()
@@ -11822,7 +11824,19 @@ func _b57_test() -> void:
 		L.use("dshop:%d" % ki)
 		await _wait(5)
 		var shop_open: bool = hud.screens.is_open() and String(hud.screens.shop_id).begins_with("d23_")
-		out.append("trade open with %s %s%s" % [String(hud.screens.shop_id), str(shop_open), "" if shop_open else " (fail)"])
+		# (build 59) the baker, watchmaker, florist and telegraph clerk talk first (they have an errand), and trade from there
+		var talks := Game.DIALOGUE.has("d23k_" + String(DreamLife.KINDS[String(sf.n)][0]).trim_prefix("d23_")) if DreamLife.KINDS.has(String(sf.n)) else false
+		if talks:
+			# the keeper's talk is open; its "Let's see what you've got." opens the counter's trade
+			var ti := -1
+			for j in dialog_opts.size():
+				if String(dialog_opts[j].get("t", "")).begins_with("Let's see"):
+					ti = j
+			if dialog_id.begins_with("d23k_") and ti >= 0:
+				choose(ti)
+				await _wait(5)
+			shop_open = hud.screens.is_open() and String(hud.screens.shop_id).begins_with("d23_")
+		out.append("%s with %s %s%s" % ["talking" if talks else "trade open", String(hud.screens.shop_id), str(shop_open), "" if shop_open else " (fail)"])
 		if hud.screens.is_open():
 			hud.screens.close()
 		get_tree().paused = false
