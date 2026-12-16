@@ -35,17 +35,27 @@ var seam: MeshInstance3D
 var addie_top: Node3D
 var frags: Array = []
 static var inst: Dream
+static var sky_mat: ShaderMaterial    # (build 59) the clouds over the city, drifting
+var sky_drift := 0.0
+var sky_t := 0.0
 
 # ---------------------------------------------------------------- the light: a June afternoon, warm, a little faded
 static func environment(env: Environment, sun: DirectionalLight3D) -> void:
 	var sky := Sky.new()
-	var ps := ProceduralSkyMaterial.new()
-	ps.sky_top_color = Color(0.34, 0.52, 0.76)
-	ps.sky_horizon_color = Color(0.84, 0.8, 0.7)
-	ps.ground_horizon_color = Color(0.9, 0.86, 0.78)
-	ps.ground_bottom_color = Color(0.55, 0.5, 0.44)
-	ps.sun_angle_max = 20.0
-	sky.sky_material = ps
+	# (build 59) Ian: "better sky". The same sky the valley has (scripts/sky.gdshader): a real blue overhead going
+	# dusty at the horizon, a sun with its glare, and a deck of fair-weather cumulus with a veil of cirrus, drifting
+	# slowly over the city. It was a flat blue-to-cream gradient. Drawn a little at a time (incremental), as out there.
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://scripts/sky.gdshader")
+	sun.rotation = Vector3(deg_to_rad(-48.0), deg_to_rad(-150.0), 0)
+	sm.set_shader_parameter("sun_dir", Basis.from_euler(sun.rotation).z.normalized())
+	sm.set_shader_parameter("moon_dir", Vector3(0.3, -0.9, 0.3).normalized())
+	sm.set_shader_parameter("cover", 0.46)
+	sm.set_shader_parameter("haze", 0.08)
+	sm.set_shader_parameter("octaves", 4)
+	sky_mat = sm
+	sky.sky_material = sm
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -70,6 +80,11 @@ static func environment(env: Environment, sun: DirectionalLight3D) -> void:
 # the clocks stop: the sky goes the colour of a bruise and the street lamps come on in the middle of the afternoon
 func dusk() -> void:
 	var env: Environment = main.env
+	if sky_mat:
+		# the sun drops to a red evening and the cloud thickens
+		sky_mat.set_shader_parameter("sun_dir", Basis.from_euler(Vector3(deg_to_rad(-14.0), deg_to_rad(-120.0), 0)).z.normalized())
+		sky_mat.set_shader_parameter("cover", 0.6)
+		sky_mat.set_shader_parameter("haze", 0.35)
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var ps := env.sky.sky_material as ProceduralSkyMaterial
 		ps.sky_top_color = Color(0.3, 0.14, 0.26)
@@ -1135,6 +1150,60 @@ func _edge() -> void:
 		k.box(mat, p, Vector3(rng.randf_range(2, 9), rng.randf_range(2, 12), rng.randf_range(2, 6)), 0, Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU))
 	var fr := _commit(k, "Fragments")
 	frags.append(fr)
+	_edge_rows()
+
+# (build 59) Ian: "borders and boundaries and walls where necessary". Past the outer avenues the cross streets used to
+# run out onto bare grey ground and stop at an invisible wall. Now a row of buildings stands along the far side of each
+# outer avenue, as the blocks do, so every street ends at a T against shopfronts and tenements, and the walls you can't
+# walk through are walls you can see. Their backs are lost in the fog where the city frays into pieces.
+func _edge_rows() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1923
+	var k := kit()
+	# down the far side of the two outer avenues, fronts facing back into the city
+	for side: float in [-1.0, 1.0]:
+		_edge_run(k, rng, false, 4000.0 + side * 126.0, -side, -127.0, 127.0, 22.0)
+	# across the north ends of the avenues either side of the station, and the south ends either side of the wharf:
+	# warehouses and goods sheds, so no avenue runs on out into nothing
+	_edge_run(k, rng, true, -126.0, 1.0, 3836.0, 3950.0, 30.0)
+	_edge_run(k, rng, true, -126.0, 1.0, 4050.0, 4164.0, 30.0)
+	_edge_run(k, rng, true, 126.0, -1.0, 3836.0, 3898.0, 24.0)
+	_edge_run(k, rng, true, 126.0, -1.0, 4102.0, 4164.0, 24.0)
+	_commit(k, "EdgeRows")
+
+# a run of buildings with their fronts on the line f (z = f if along_x, else x = f), facing out (+1 or -1 along the
+# other axis), from a0 to a1 along the line
+func _edge_run(k: Frontier.Kit, rng: RandomNumberGenerator, along_x: bool, f: float, out: float, a0: float, a1: float, depth: float) -> void:
+	var a := a0
+	while a < a1:
+		var w := minf(rng.randf_range(9.0, 15.0), a1 - a)
+		if w < 3.0:
+			break
+		var floors := rng.randi_range(3, 6)
+		var h := floors * 4.0 + 0.6
+		var ca := a + w * 0.5
+		var mat: String = FACADES[rng.randi() % FACADES.size()]
+		# p(d, s, y): a point d out from the front line, s along it, at height y; v(dd, ds, dy): a size the same way
+		var p := func(d: float, s2: float, y: float) -> Vector3: return Vector3(s2, y, f + d) if along_x else Vector3(f + d, y, s2)
+		var v := func(dd: float, ds: float, dy: float) -> Vector3: return Vector3(ds, dy, dd) if along_x else Vector3(dd, dy, ds)
+		k.box(mat, p.call(-out * depth * 0.5, ca, h * 0.5 + 0.15), v.call(depth, w - 0.1, h), 2)
+		k.box("stone", p.call(out * 0.25, ca, h + 0.25), v.call(0.6, w + 0.1, 0.35), 0)
+		k.box(mat, p.call(out * 0.05, ca, h + 0.7), v.call(0.2, w - 0.1, 0.6), 0)
+		var nwin := maxi(1, int(w / 2.6))
+		for fl in range(1, floors):
+			var y := fl * 4.0 + 1.9
+			for i in nwin:
+				var wa := a + (i + 0.5) * w / nwin
+				k.box("glass", p.call(out * 0.06, wa, y), v.call(0.08, 1.1, 1.9), 0)
+				k.box("stone", p.call(out * 0.12, wa, y - 1.05), v.call(0.2, 1.35, 0.14), 0)
+				k.box("cream", p.call(out * 0.09, wa, y + 1.02), v.call(0.12, 1.25, 0.12), 0)
+			k.box("stone", p.call(out * 0.1, ca, fl * 4.0 + 0.15), v.call(0.12, w - 0.1, 0.2), 0)
+		# a closed shopfront at the foot: window, door, stall riser, a furled awning
+		k.box("glass", p.call(out * 0.06, ca - w * 0.15, 1.75), v.call(0.08, w * 0.5, 2.1), 0)
+		k.box("black", p.call(out * 0.06, ca + w * 0.3, 1.25), v.call(0.1, 1.1, 2.3), 0)
+		k.box("green_paint", p.call(out * 0.11, ca, 0.45), v.call(0.12, w - 0.3, 0.6), 0)
+		k.box(AWNINGS[rng.randi() % AWNINGS.size()], p.call(out * 0.3, ca, 3.4), v.call(0.5, w - 0.4, 0.35), 0)
+		a += w
 
 # ---------------------------------------------------------------- the places the story needs
 const PTS := [["dr_train", 4006.0, -176.0, 0.1], ["dr_heron", 3972.0, 59.2, 0.2], ["dr_gin", 4040.0, 134.0, 0.25], ["dr_tower", 4000.0, 4.9, 0.2],
@@ -1193,6 +1262,12 @@ void fragment(){
 func _process(d: float) -> void:
 	tt += d
 	_doors_tick(d)
+	# the clouds move on, a touch every half second
+	sky_drift += d * 0.007
+	sky_t += d
+	if sky_mat and sky_t > 0.5:
+		sky_t = 0.0
+		sky_mat.set_shader_parameter("drift", sky_drift)
 	if not stuck:
 		for c in cars:
 			c[1] = fmod(float(c[1]) + d * float(c[2]), 1.0)
