@@ -331,6 +331,14 @@ func _render_home() -> void:
 				if Game.main.party.is_empty():
 					_label(list, "Bring a companion here to offer them a bunk.", 17, DIM)
 
+# (build 61) Dustwell Works' ledger: claim, build, the town, the crate (drawn by Works)
+func open_works() -> void:
+	_open("works")
+	Sfx.play("k_page", -6.0)
+	Works.daily()
+	Works.tab = "build" if Works.S().pieces.size() < 3 else Works.tab
+	Works.render(self)
+
 func _row_in(parent: Node) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)

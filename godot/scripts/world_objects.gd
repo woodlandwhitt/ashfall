@@ -616,6 +616,8 @@ func point_label(o: Dictionary) -> Variant:
 	var id := String(o.id)
 	if id.begins_with("home:"):
 		return Homes.label(o)
+	if id.begins_with("works:"):
+		return Works.label(o)
 	if id.begins_with("door:"):
 		return Doors.label(o)
 	if id.begins_with("bed:"):
@@ -668,6 +670,9 @@ func point_use(o: Dictionary) -> void:
 	var id := String(o.id)
 	if id.begins_with("home:"):
 		Homes.use(o)
+		return
+	if id.begins_with("works:"):
+		Works.use(o)
 		return
 	if id.begins_with("door:"):
 		Doors.use(o)
