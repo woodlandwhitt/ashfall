@@ -214,9 +214,26 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 	var cx := (x0 + x1) * 0.5
 	var zc := zf - half * depth * 0.5
 	var mat: String = FACADES[rng.randi() % FACADES.size()]
-	k.box(mat, Vector3(cx, h * 0.5 + 0.15, zc), Vector3(w - 0.1, h, depth), 2)
 	var out := float(half)     # the street side: -z for a block's north edge (half -1), +z for its south edge
 	var fz := zf + out * 0.06
+	# (build 59) the rest of what this building is, drawn in the same order as before so the city doesn't move
+	var aw: String = AWNINGS[rng.randi() % AWNINGS.size()]
+	var signed := rng.randf() < 0.85
+	var sname: String = SHOPS[rng.randi() % SHOPS.size()] if signed else ""
+	# (build 59) Ian: "make the shops actually able to go into". A signed shop is a room now: its front a window and a
+	# door that swings open as you come to it, a counter, shelves, what it sells; the floors above it solid as before.
+	var room := signed and w >= 6.0 and depth >= 7.0
+	if room:
+		k.box(mat, Vector3(cx, (4.15 + h + 0.15) * 0.5, zc), Vector3(w - 0.1, h - 4.0, depth), 2)
+		var din := minf(depth - 0.6, 8.0)
+		var zb := zf - out * din
+		if depth - din > 0.3:
+			k.box(mat, Vector3(cx, 2.15, (zb + zf - out * depth) * 0.5), Vector3(w - 0.1, 4.0, depth - din), 2)
+		for sx: float in [x0 + 0.2, x1 - 0.2]:
+			k.box(mat, Vector3(sx, 2.15, (zf + zb) * 0.5), Vector3(0.3, 4.0, din), 2)
+		_shop_room(k, sname, x0, x1, zf, zb, out, mat)
+	else:
+		k.box(mat, Vector3(cx, h * 0.5 + 0.15, zc), Vector3(w - 0.1, h, depth), 2)
 	# cornice and a parapet
 	k.box("stone", Vector3(cx, h + 0.25, zf + out * 0.25), Vector3(w + 0.1, 0.35, 0.6), 0)
 	k.box(mat, Vector3(cx, h + 0.7, zf + out * 0.05), Vector3(w - 0.1, 0.6, 0.2), 0)
@@ -232,16 +249,167 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 		# a string course between floors
 		k.box("stone", Vector3(cx, f * 4.0 + 0.15, fz + out * 0.04), Vector3(w - 0.1, 0.2, 0.12), 0)
 	# the shopfront: a wide window, a door, an awning, a sign
-	k.box("glass", Vector3(cx - w * 0.15, 1.75, fz), Vector3(w * 0.5, 2.1, 0.08), 0)
-	k.box("black", Vector3(cx + w * 0.3, 1.25, fz), Vector3(1.1, 2.3, 0.1), 0)
-	k.box("green_paint", Vector3(cx, 0.45, fz + out * 0.05), Vector3(w - 0.3, 0.6, 0.12), 0)
-	var aw: String = AWNINGS[rng.randi() % AWNINGS.size()]
+	if not room:
+		k.box("glass", Vector3(cx - w * 0.15, 1.75, fz), Vector3(w * 0.5, 2.1, 0.08), 0)
+		k.box("black", Vector3(cx + w * 0.3, 1.25, fz), Vector3(1.1, 2.3, 0.1), 0)
+		k.box("green_paint", Vector3(cx, 0.45, fz + out * 0.05), Vector3(w - 0.3, 0.6, 0.12), 0)
 	k.box(aw, Vector3(cx, 3.25, zf + out * 0.85), Vector3(w - 0.4, 0.06, 1.8), 0, Basis(Vector3.RIGHT, 0.35 * out))
-	if rng.randf() < 0.85:
-		var sname: String = SHOPS[rng.randi() % SHOPS.size()]
+	if signed:
 		var sg := label(self, sname, Vector3(cx, 3.75, zf + out * 0.12), 72, Color(0.95, 0.85, 0.55), 0.0 if out > 0.0 else PI)
 		sg.pixel_size = 0.006
-		shopfronts.append({"n": sname, "x": cx, "w": w, "zf": zf, "out": out})
+		shopfronts.append({"n": sname, "x": cx, "w": w, "zf": zf, "out": out, "room": room})
+
+# (build 59) a shop you can walk into. The front: a stall riser and a big window to the left of the door, a narrow
+# one to the right, the door itself (a ShopDoor, below) with a transom light over it, wall up to the floor above. Inside:
+# a plank floor, a counter across with the till on it, shelves up the back and side walls stocked with what the shop
+# sells, a rug, a hanging lamp, and whatever else that trade needs: hat stands, a soda fountain and its stools, a
+# butcher's block, lunch tables, a teller's grille. All merged into the block's mesh, a few dozen boxes a shop.
+var shop_doors: Array = []
+func _shop_room(k: Frontier.Kit, sname: String, x0: float, x1: float, zf: float, zb: float, out: float, mat: String) -> void:
+	var w := x1 - x0
+	var cx := (x0 + x1) * 0.5
+	var fz := zf + out * 0.06
+	var din := absf(zf - zb)
+	var into := -out                 # from the front toward the back
+	var dx := cx + w * 0.3           # the door's middle, where the old painted door was
+	var dw := 1.2
+	var dl := dx - dw * 0.5
+	var dr := dx + dw * 0.5
+	# the front wall: pier at each end, riser and big window left of the door, narrow window right, wall over it all
+	k.box(mat, Vector3(x0 + 0.3, 1.6, fz), Vector3(0.5, 2.9, 0.25), 2)
+	k.box(mat, Vector3(x1 - 0.3, 1.6, fz), Vector3(0.5, 2.9, 0.25), 2)
+	k.box(mat, Vector3(cx, 3.6, fz), Vector3(w - 0.1, 1.1, 0.25), 2)
+	k.box("green_paint", Vector3((x0 + 0.55 + dl - 0.1) * 0.5, 0.5, fz), Vector3(dl - 0.1 - x0 - 0.55, 0.7, 0.25), 2)
+	k.box("glass_clear", Vector3((x0 + 0.55 + dl - 0.1) * 0.5, 1.95, fz), Vector3(dl - 0.1 - x0 - 0.55, 2.2, 0.04), 2)
+	k.box("green_paint", Vector3(dl - 0.05, 1.6, fz), Vector3(0.1, 2.9, 0.25), 2)
+	k.box("green_paint", Vector3(dr + 0.05, 1.6, fz), Vector3(0.1, 2.9, 0.25), 2)
+	if x1 - 0.55 - (dr + 0.1) > 0.3:
+		k.box("green_paint", Vector3((dr + 0.1 + x1 - 0.55) * 0.5, 0.5, fz), Vector3(x1 - 0.55 - dr - 0.1, 0.7, 0.25), 2)
+		k.box("glass_clear", Vector3((dr + 0.1 + x1 - 0.55) * 0.5, 1.95, fz), Vector3(x1 - 0.55 - dr - 0.1, 2.2, 0.04), 2)
+	k.box("green_paint", Vector3(dx, 2.62, fz), Vector3(dw + 0.2, 0.12, 0.25), 2)
+	k.box("glass_clear", Vector3(dx, 2.86, fz), Vector3(dw, 0.36, 0.04), 2)
+	k.box("green_paint", Vector3(cx, 3.08, fz + out * 0.08), Vector3(w - 0.3, 0.14, 0.1), 0)
+	k.box("stone", Vector3(dx, 0.17, fz + out * 0.2), Vector3(dw + 0.3, 0.06, 0.5), 0)
+	# the floor, a rug, the ceiling's lamp, a skirting
+	k.box("plank", Vector3(cx, 0.16, (zf + zb) * 0.5), Vector3(w - 0.6, 0.04, din), 0)
+	k.box(["maroon", "navy", "green_paint"][absi(hash(sname)) % 3], Vector3(cx, 0.185, zf + into * din * 0.35), Vector3(minf(3.0, w - 2.0), 0.01, 1.8), 0)
+	k.box("plank_dk", Vector3(cx, 0.3, zb - into * 0.17), Vector3(w - 0.6, 0.25, 0.04), 0)
+	k.cyl("metal_dk", Vector3(cx, 3.6, zf + into * din * 0.45), 0.01, 0.01, 0.55, 4, 0)
+	k.cyl("warm", Vector3(cx, 3.42, zf + into * din * 0.45), 0.08, 0.28, 0.22, 10, 0)
+	# the counter across the room, with its till; behind it shelves up the back wall
+	var cz := zf + into * din * 0.62
+	var cw := minf(w - 2.6, 5.0)
+	var ccx := cx - (w - 0.6 - cw) * 0.25
+	k.box("plank_dk", Vector3(ccx, 0.65, cz), Vector3(cw, 1.0, 0.7), 2)
+	k.box("plank", Vector3(ccx, 1.17, cz), Vector3(cw + 0.1, 0.05, 0.8), 0)
+	k.box("brass", Vector3(ccx + cw * 0.35, 1.38, cz), Vector3(0.4, 0.36, 0.35), 0)
+	k.box("metal_dk", Vector3(ccx + cw * 0.35, 1.6, cz + out * 0.05), Vector3(0.36, 0.1, 0.2), 0)
+	var wallz := zb - into * 0.35
+	k.box("plank_dk", Vector3(cx, 1.6, wallz), Vector3(w - 1.0, 2.9, 0.4), 2)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(sname) + int(cx)
+	var pal: Array = _goods_pal(sname)
+	for sy: float in [0.75, 1.35, 1.95, 2.55]:
+		k.box("plank", Vector3(cx, sy, wallz - into * 0.21), Vector3(w - 1.0, 0.04, 0.42), 0)
+		var n := int((w - 1.4) / 0.42)
+		for gi in n:
+			if r.randf() < 0.8:
+				var gh := r.randf_range(0.18, 0.4)
+				k.box(pal[r.randi() % pal.size()], Vector3(x0 + 0.9 + gi * 0.42, sy + 0.02 + gh * 0.5, wallz - into * 0.24), Vector3(0.3, gh, 0.28), 0)
+	# side shelves along one wall, a little stock on them
+	var sideX := x0 + 0.55
+	for sy: float in [0.9, 1.6, 2.3]:
+		k.box("plank_dk", Vector3(sideX, sy, zf + into * din * 0.4), Vector3(0.45, 0.04, din * 0.5), 0)
+		for gi in 5:
+			if r.randf() < 0.75:
+				k.box(pal[r.randi() % pal.size()], Vector3(sideX, sy + 0.13, zf + into * (din * 0.2 + gi * din * 0.1)), Vector3(0.3, 0.24, 0.28), 0)
+	# what the trade itself needs
+	var mid := Vector3(cx + w * 0.12, 0.18, zf + into * din * 0.3)
+	if sname in ["MILLINERY", "HABERDASHER", "TAILOR"]:
+		# hat stands and a dummy in the window, bolts of cloth
+		for hi in 3:
+			var hp := Vector3(x0 + 1.4 + hi * 0.9, 0.18, zf + into * 0.8)
+			k.cyl("plank_dk", hp, 0.03, 0.03, 1.4, 6, 0)
+			k.cyl(pal[hi % pal.size()], hp + Vector3(0, 1.4, 0), 0.22, 0.2, 0.06, 10, 0)
+			k.cyl(pal[(hi + 1) % pal.size()], hp + Vector3(0, 1.46, 0), 0.12, 0.11, 0.14, 10, 0)
+		# a dress form on its stand: skirt, waist, shoulders, a knob for a neck
+		k.cyl("plank_dk", mid, 0.18, 0.04, 0.3, 6, 0)
+		k.cyl(pal[0], mid + Vector3(0, 0.3, 0), 0.3, 0.15, 0.55, 10, 0)
+		k.cyl(pal[0], mid + Vector3(0, 0.85, 0), 0.15, 0.2, 0.4, 10, 0)
+		k.cyl("cream", mid + Vector3(0, 1.25, 0), 0.05, 0.05, 0.12, 6, 0)
+		for bi in 4:
+			k.cyl(pal[bi % pal.size()], Vector3(ccx - cw * 0.4 + bi * 0.3, 1.2, cz), 0.12, 0.12, 0.6, 8, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	elif sname == "DRUGS & SODA":
+		# the soda fountain: a marble bar with stools before it and the taps behind
+		for si in 4:
+			var sp := Vector3(ccx - cw * 0.4 + si * cw * 0.27, 0.18, cz + out * 0.75)
+			k.cyl("metal_dk", sp, 0.04, 0.04, 0.7, 6, 0)
+			k.cyl("maroon", sp + Vector3(0, 0.7, 0), 0.2, 0.2, 0.1, 10, 0)
+		k.box("paint_white", Vector3(ccx, 1.21, cz), Vector3(cw + 0.12, 0.03, 0.82), 0)
+		for ti in 3:
+			k.cyl("brass", Vector3(ccx - 0.4 + ti * 0.4, 1.23, cz - out * 0.25), 0.03, 0.03, 0.35, 6, 0)
+	elif sname == "LUNCH ROOM":
+		for ti in 2:
+			var tp := Vector3(x0 + 1.6 + ti * 2.2, 0.18, zf + into * din * 0.3)
+			k.box("cloth_white", tp + Vector3(0, 0.78, 0), Vector3(0.9, 0.04, 0.9), 0)
+			k.cyl("plank_dk", tp, 0.05, 0.05, 0.76, 6, 0)
+			for ci in 2:
+				var cp := tp + Vector3(0, 0, (ci * 2 - 1) * 0.7)
+				k.box("plank_dk", cp + Vector3(0, 0.45, 0), Vector3(0.42, 0.05, 0.42), 2)
+				k.box("plank_dk", cp + Vector3(0, 0.75, (ci * 2 - 1) * 0.19), Vector3(0.42, 0.55, 0.04), 0)
+	elif sname == "BUTCHER":
+		k.box("plank", mid + Vector3(0, 0.45, 0), Vector3(0.9, 0.9, 0.9), 2)
+		for hi in 5:
+			k.box("red", Vector3(x0 + 1.2 + hi * 0.5, 2.6, wallz - into * 0.6), Vector3(0.22, 0.5, 0.18), 0)
+		k.box("metal_dk", Vector3(cx, 3.0, wallz - into * 0.6), Vector3(w - 1.5, 0.04, 0.04), 0)
+	elif sname == "BANK" or sname == "INSURANCE" or sname == "TELEGRAPH":
+		# a counter with a brass grille over it, a clock on the wall, a writing desk
+		for gi in int(cw / 0.15):
+			k.box("brass", Vector3(ccx - cw * 0.5 + gi * 0.15, 1.75, cz), Vector3(0.02, 1.1, 0.02), 0)
+		k.box("brass", Vector3(ccx, 2.3, cz), Vector3(cw, 0.05, 0.05), 0)
+		k.box("plank_dk", mid + Vector3(0, 0.55, 0), Vector3(1.4, 0.06, 0.7), 2)
+		k.cyl("paint_white", Vector3(cx, 3.1, wallz - into * 0.22), 0.3, 0.3, 0.03, 12, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	elif sname == "GROCER" or sname == "BAKERY" or sname == "FLORIST":
+		# crates and baskets on the floor before the counter
+		for ci in 4:
+			var cp2 := Vector3(x0 + 1.3 + ci * 0.75, 0.18, zf + into * 1.2)
+			k.box("plank_v", cp2 + Vector3(0, 0.2, 0), Vector3(0.6, 0.4, 0.5), 0)
+			for fi in 4:
+				k.box(pal[(ci + fi) % pal.size()], cp2 + Vector3(-0.13 + (fi % 2) * 0.26, 0.45, -0.1 + (fi / 2) * 0.2), Vector3(0.18, 0.12, 0.16), 0)
+	elif sname == "WATCHES & CLOCKS" or sname == "PHOTOGRAPHS":
+		# a glass case of small things, a tall clock
+		k.box("plank_dk", mid + Vector3(0, 0.45, 0), Vector3(1.6, 0.9, 0.6), 2)
+		k.box("glass_clear", mid + Vector3(0, 1.1, 0), Vector3(1.6, 0.4, 0.6), 0)
+		k.box("plank_dk", Vector3(x1 - 1.0, 1.15, wallz - into * 0.9), Vector3(0.5, 1.95, 0.35), 2)
+		k.cyl("paint_white", Vector3(x1 - 1.0, 1.75, wallz - into * 1.08), 0.18, 0.18, 0.02, 12, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	else:
+		# a table of goods in the middle of the floor
+		k.box("plank_dk", mid + Vector3(0, 0.4, 0), Vector3(1.4, 0.06, 0.8), 2)
+		for gi in 4:
+			k.box(pal[gi % pal.size()], mid + Vector3(-0.45 + gi * 0.3, 0.5, 0), Vector3(0.24, 0.16, 0.5), 0)
+	# the door: hinged at its left jamb (seen from the street), swinging in as you come to it
+	var d := ShopDoor.make(dw, 2.5)
+	add_child(d)
+	d.position = Vector3(dx, 0.17, fz)
+	d.rotation.y = 0.0 if out > 0.0 else PI
+	shop_doors.append(d)
+
+# the colours a shop's stock comes in
+static func _goods_pal(sname: String) -> Array:
+	match sname:
+		"BAKERY": return ["ochre", "earth", "cream", "ochre"]
+		"GROCER": return ["red", "ochre", "leaf", "plank_v", "earth"]
+		"FLORIST": return ["cloth_red", "paint_white", "ochre", "leaf", "maroon"]
+		"BOOKS", "STATIONER": return ["maroon", "navy", "green_paint", "cream", "earth"]
+		"DRUGS & SODA": return ["glass_green", "brass", "paint_white", "red", "navy"]
+		"CIGARS": return ["earth", "plank_dk", "ochre", "maroon"]
+		"MILLINERY": return ["maroon", "navy", "cream", "cloth_red", "green_paint"]
+		"HABERDASHER", "TAILOR": return ["navy", "black", "plank_dk", "cream", "maroon"]
+		"HARDWARE": return ["metal_dk", "steel", "red", "plank_v", "black"]
+		"SHOES REPAIRED": return ["plank_dk", "black", "earth", "maroon"]
+		"BUTCHER": return ["red", "paint_white", "maroon"]
+		"WATCHES & CLOCKS", "PHOTOGRAPHS": return ["brass", "black", "plank_dk", "paint_white"]
+		_: return ["cream", "plank_v", "earth", "navy", "paint_white"]
 
 # ---------------------------------------------------------------- Union Station and the train
 func _station() -> void:
@@ -764,16 +932,16 @@ func _car(col: Color) -> Node3D:
 			k.box("black", Vector3(sx * 0.8, 0.9, e * 1.25), Vector3(0.32, 0.04, 0.6), 0)
 			k.box("black", Vector3(sx * 0.8, 0.78, e * 1.62), Vector3(0.32, 0.04, 0.35), 0, Basis(Vector3.RIGHT, e * 0.7))
 			k.box("black", Vector3(sx * 0.8, 0.68, e * 0.9), Vector3(0.32, 0.04, 0.5), 0, Basis(Vector3.RIGHT, -e * 0.55))
-			DreamLife.spoked_wheel(k, "rubber", "plank_dk", Vector3(sx * 0.8, 0.4, e * 1.25), 0.4, Basis(), 12, 0.1)
+			DreamLife.spoked_wheel(k, "rubber", "rubber", Vector3(sx * 0.8, 0.4, e * 1.25), 0.4, Basis(), 12, 0.1)
 	k.box("black", Vector3(0, 0.95, 1.15), Vector3(0.95, 0.5, 1.0), 0)
 	k.box("black", Vector3(0, 1.22, 1.15), Vector3(0.7, 0.06, 1.0), 0)
 	# the radiator: brass shell, dark core, a cap
 	k.box("brass", Vector3(0, 1.0, 1.7), Vector3(0.75, 0.68, 0.1), 0)
-	k.box("metal_dk", Vector3(0, 0.98, 1.76), Vector3(0.6, 0.52, 0.02), 0)
+	k.box("rubber", Vector3(0, 0.98, 1.76), Vector3(0.6, 0.52, 0.02), 0)
 	k.cyl("brass", Vector3(0, 1.34, 1.7), 0.05, 0.05, 0.08, 6, 0)
 	for sx: float in [-1.0, 1.0]:
 		k.cyl("brass", Vector3(sx * 0.55, 1.02, 1.72), 0.12, 0.12, 0.14, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
-		k.cyl("paint_white", Vector3(sx * 0.55, 1.02, 1.86), 0.09, 0.09, 0.01, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+		k.cyl("glass", Vector3(sx * 0.55, 1.02, 1.86), 0.09, 0.09, 0.01, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
 	# the body: tall, square, windows all round, a flat roof with a little overhang
 	k.box("black", Vector3(0, 1.0, -0.45), Vector3(1.4, 0.7, 2.1), 0)
 	for sx: float in [-1.0, 1.0]:
@@ -786,11 +954,11 @@ func _car(col: Color) -> Node3D:
 	k.box("glass", Vector3(0, 1.72, -1.52), Vector3(0.6, 0.35, 0.03), 0)
 	k.box("rubber", Vector3(0, 2.05, -0.42), Vector3(1.48, 0.07, 2.3), 0)
 	# the spare on the back, the tail lamp
-	DreamLife.spoked_wheel(k, "rubber", "plank_dk", Vector3(0, 1.0, -1.62), 0.38, Basis(Vector3.UP, PI * 0.5), 12, 0.1)
-	k.box("red", Vector3(0.6, 0.75, -1.58), Vector3(0.08, 0.1, 0.06), 0)
+	DreamLife.spoked_wheel(k, "rubber", "rubber", Vector3(0, 1.0, -1.62), 0.38, Basis(Vector3.UP, PI * 0.5), 12, 0.1)
+	k.box("brass", Vector3(0.6, 0.75, -1.58), Vector3(0.08, 0.1, 0.06), 0)
 	# the driver: a hat and shoulders behind the windscreen
-	k.box("navy", Vector3(0.3, 1.5, 0.2), Vector3(0.5, 0.45, 0.35), 0)
-	k.box("bone", Vector3(0.3, 1.82, 0.22), Vector3(0.2, 0.24, 0.2), 0)
+	k.box("rubber", Vector3(0.3, 1.5, 0.2), Vector3(0.5, 0.45, 0.35), 0)
+	k.box("rubber", Vector3(0.3, 1.82, 0.22), Vector3(0.2, 0.24, 0.2), 0)
 	k.box("rubber", Vector3(0.3, 1.97, 0.22), Vector3(0.32, 0.05, 0.32), 0)
 	k.cyl("rubber", Vector3(0.3, 1.25, 0.5), 0.17, 0.17, 0.03, 10, 0, Basis(Vector3.RIGHT, 1.0))
 	k.commit(n)
@@ -803,7 +971,7 @@ func _car(col: Color) -> Node3D:
 			m.metallic = 0.4
 			(mi as MeshInstance3D).material_override = m
 		# a car is small: nothing of it past the haze
-		(mi as MeshInstance3D).visibility_range_end = 120.0
+		(mi as MeshInstance3D).visibility_range_end = 85.0
 	return n
 
 # (build 59) a real 1920s streetcar, not a green box (Ian: "the tram is a plain green box"): a double-ended car on two
@@ -825,7 +993,7 @@ func _tram(dest: String) -> Node3D:
 			k.box("metal_dk", Vector3(sx * 0.82, 0.62, tz), Vector3(0.16, 0.12, 1.0), 0)
 			for wz: float in [-0.72, 0.72]:
 				k.cyl("metal_dk", Vector3(sx * 0.76, 0.36, tz + wz), 0.36, 0.36, 0.1, 14, 0, Basis(Vector3.BACK, PI * 0.5))
-				k.cyl("steel", Vector3(sx * 0.66, 0.36, tz + wz), 0.39, 0.39, 0.03, 14, 0, Basis(Vector3.BACK, PI * 0.5))
+				k.cyl("metal_dk", Vector3(sx * 0.66, 0.36, tz + wz), 0.39, 0.39, 0.03, 14, 0, Basis(Vector3.BACK, PI * 0.5))
 		k.box("black", Vector3(0, 0.62, tz), Vector3(1.7, 0.14, 0.3), 0)
 	# the floor and the underframe, the motor and the air tank between the trucks
 	k.box("black", Vector3(0, 0.82, 0), Vector3(W - 0.1, 0.16, L + 2.8), 0)
@@ -858,7 +1026,7 @@ func _tram(dest: String) -> Node3D:
 	for sx: float in [-1.0, 1.0]:
 		for ci in 10:
 			k.box("glass", Vector3(sx * 0.56, 3.27, -hl + 0.8 + ci * 0.82), Vector3(0.02, 0.18, 0.55), 0)
-	k.box("plank_dk", Vector3(0, 3.52, 0), Vector3(0.5, 0.06, 3.4), 0)
+	k.box("black", Vector3(0, 3.52, 0), Vector3(0.5, 0.06, 3.4), 0)
 	# the vestibules at both ends: tapered sides, three-pane front, headlamp, destination box, lifeguard, step
 	for e: float in [-1.0, 1.0]:
 		var ez := e * (hl + 0.7)
@@ -878,7 +1046,7 @@ func _tram(dest: String) -> Node3D:
 		k.box("cream", Vector3(0, 2.82, e * (hl + 1.3)), Vector3(W - 0.4, 0.26, 0.2), 0)
 		# headlamp on the dash, a bell gong, a lifeguard of slats, the coupler
 		k.cyl("brass", Vector3(0, 1.38, e * (hl + 1.4)), 0.16, 0.16, 0.18, 10, 0, Basis(Vector3.RIGHT, e * PI * 0.5))
-		k.cyl("paint_white", Vector3(0, 1.38, e * (hl + 1.5)), 0.12, 0.12, 0.02, 10, 0, Basis(Vector3.RIGHT, e * PI * 0.5))
+		k.cyl("cream", Vector3(0, 1.38, e * (hl + 1.5)), 0.12, 0.12, 0.02, 10, 0, Basis(Vector3.RIGHT, e * PI * 0.5))
 		for si in 6:
 			k.box("black", Vector3(-0.85 + si * 0.34, 0.38, e * (hl + 1.6)), Vector3(0.05, 0.05, 0.5), 0)
 		k.box("black", Vector3(0, 0.38, e * (hl + 1.85)), Vector3(1.9, 0.08, 0.06), 0)
@@ -898,18 +1066,17 @@ func _tram(dest: String) -> Node3D:
 	for pi in 9:
 		var pz := -hl + 0.8 + rr.randi_range(0, 7) * (L - 1.2) / 7.0
 		var px := (1.0 if pi % 2 == 0 else -1.0) * 0.75
-		k.box(["navy", "black", "maroon", "plank_dk"][pi % 4], Vector3(px, 1.95, pz), Vector3(0.45, 0.45, 0.3), 0)
-		k.box("bone", Vector3(px, 2.32, pz), Vector3(0.2, 0.24, 0.2), 0)
-		k.box(["black", "plank_dk", "navy"][pi % 3], Vector3(px, 2.48, pz), Vector3(0.3, 0.06, 0.3), 0)
+		k.box("black", Vector3(px, 1.95, pz), Vector3(0.45, 0.45, 0.3), 0)
+		k.box("cream", Vector3(px, 2.32, pz), Vector3(0.2, 0.24, 0.2), 0)
+		k.box("black", Vector3(px, 2.48, pz), Vector3(0.3, 0.06, 0.3), 0)
 	k.commit(n)
+	for g in n.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = 150.0
 	# the lettering: the line's name in the destination boxes, the company and number on the belt, advertising cards
 	var fleet := 100 + (absi(hash(dest)) % 80)
 	for e: float in [-1.0, 1.0]:
 		var dl := label(n, dest, Vector3(0, 3.1, e * (hl + 1.41)), 30, Color(0.98, 0.95, 0.8), 0.0 if e > 0.0 else PI)
 		dl.pixel_size = 0.004
-		var nl := label(n, str(fleet), Vector3(0, 1.05, e * (hl + 1.43)), 36, Color(0.95, 0.8, 0.4), 0.0 if e > 0.0 else PI)
-		nl.pixel_size = 0.004
-		nl.visibility_range_end = 30.0
 	const ADS := ["MERIDIAN GAZETTE  2 CENTS", "BOLAND'S BREAD  FRESH DAILY", "SEE THE HARBOR BY EXCURSION BOAT", "DR. PALMER'S TONIC FOR NERVES"]
 	for sx: float in [-1.0, 1.0]:
 		var cl := label(n, "MERIDIAN CITY RAILWAY", Vector3(sx * (W * 0.5 + 0.05), 1.38, 0), 34, Color(0.92, 0.76, 0.36), sx * PI * 0.5)
@@ -1025,6 +1192,7 @@ void fragment(){
 # ---------------------------------------------------------------- the day going on
 func _process(d: float) -> void:
 	tt += d
+	_doors_tick(d)
 	if not stuck:
 		for c in cars:
 			c[1] = fmod(float(c[1]) + d * float(c[2]), 1.0)
@@ -1062,6 +1230,21 @@ func _process(d: float) -> void:
 		(f as Node3D).rotation.y = tt * 0.004
 	if stuck:
 		_stuck_tick(d)
+
+# (build 59) the shop doors open as you come up to them and close behind you, a bell over each
+var door_i := 0
+func _doors_tick(d: float) -> void:
+	if Game.player == null or shop_doors.is_empty():
+		return
+	var pp: Vector3 = Game.player.global_position
+	# look at a few doors a frame; the ones nearby every frame
+	for n in 6:
+		door_i = (door_i + 1) % shop_doors.size()
+		var sd: ShopDoor = shop_doors[door_i]
+		sd.near = sd.global_position.distance_squared_to(pp) < 900.0
+	for sd: ShopDoor in shop_doors:
+		if sd.near:
+			sd.tick(d, pp, not stuck)
 
 func _plaza_loop(t: float) -> Vector3:
 	# a lane two metres in from the middle of the streets round the plaza, anticlockwise

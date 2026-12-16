@@ -6570,6 +6570,15 @@ void fragment(){
 			sm2.shader = sh2
 			_mats[k] = sm2
 			return sm2
+		# (build 59) a shop window you can see into: faintly tinted, mostly clear
+		if k == "glass_clear":
+			st.albedo_color = Color(0.55, 0.62, 0.6, 0.22)
+			st.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			st.roughness = 0.1
+			st.metallic = 0.4
+			st.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_mats[k] = st
+			return st
 		st.roughness = 0.2 if k == "glass" else (0.5 if k == "metal" else 0.85)
 		st.metallic = 0.6 if k == "metal" else (0.3 if k == "glass" else 0.0)
 		if k in ["brass", "steel_blue", "metal_dk"]:

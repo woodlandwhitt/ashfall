@@ -11988,6 +11988,16 @@ func _b59_test() -> void:
 					await _tp(tp.x - 4.5, tp.z + 10.0)
 					player.yaw = atan2(-4.5, 10.0)
 					player.pitch = -0.1
+				elif f[0].begins_with("in:"):
+					var nm2 := f[0].trim_prefix("in:")
+					for sf in Dream.inst.shopfronts:
+						if String(sf.n).begins_with(nm2) and bool(sf.get("room", false)):
+							var o2 := float(sf.out)
+							await _tp(float(sf.x) + float(sf.w) * 0.3 - 0.3, float(sf.zf) - o2 * 1.0)
+							player.yaw = (0.0 if o2 > 0.0 else PI) + float(f[1])
+							player.pitch = -0.15
+							print("B59TEST inside ", sf.n, " at ", player.global_position)
+							break
 				elif f[0].begins_with("sign:"):
 					var nm := f[0].trim_prefix("sign:")
 					for sf in Dream.inst.shopfronts:
@@ -12007,6 +12017,23 @@ func _b59_test() -> void:
 			get_tree().quit()
 			return
 	await _b59_perf(out)
+	# (build 59) you can walk into the shops through their doors, and out again
+	var tried := 0
+	for sf in Dream.inst.shopfronts:
+		if not bool(sf.get("room", false)) or tried >= 4:
+			continue
+		tried += 1
+		var o := float(sf.out)
+		var dx := float(sf.x) + float(sf.w) * 0.3
+		var zf := float(sf.zf)
+		var r1 := await _walk([Vector2(dx, zf + o * 2.5), Vector2(dx, zf - o * 3.0)])
+		var r2 := await _walk([Vector2(dx, zf - o * 3.0), Vector2(dx, zf + o * 2.5)])
+		out.append("walk into %s and out: %s / %s" % [sf.n, r1, r2])
+	var rooms := 0
+	for sf in Dream.inst.shopfronts:
+		if bool(sf.get("room", false)):
+			rooms += 1
+	out.append("%d of %d signed shops are rooms you can go into, %d doors" % [rooms, Dream.inst.shopfronts.size(), Dream.inst.shop_doors.size()])
 	hud.visible = true
 	for l in out:
 		print("B59TEST ", l)

@@ -67,6 +67,8 @@ func setup(d: Dream) -> void:
 	_walkers()
 	_standers()
 	_vehicles()
+	_horses()
+	_street_life()
 	_containers()
 	_pickups()
 	crowd = Sfx.loop("o_crowd", -60.0)
@@ -150,6 +152,10 @@ static func townsfolk(look: Dictionary, seed: int) -> Node3D:
 			outfit = "Male_Wizard" if kind < 5 else "Male_Noble"
 			lower = coat.darkened(0.2) if r.randf() < 0.6 else COATS[r.randi() % COATS.size()].darkened(0.25)
 		mix = {"Legs": "Male_Peasant", "Feet": "Male_Noble"}
+	# (build 59) a uniform: a policeman's blue, a cabbie's brown
+	if look.has("coat"):
+		coat = look.coat
+		lower = coat.darkened(0.15)
 	# a story person's own colour, where they have one, shows through
 	if look.get("body"):
 		coat = coat.lerp(Color(String(look.body)), 0.35)
@@ -1284,14 +1290,15 @@ func _vehicles() -> void:
 		L["cum"] = cum
 		L["len"] = float(cum[cum.size() - 1])
 		L["wait"] = false
-	var cols := [Color(0.05, 0.05, 0.05), Color(0.12, 0.14, 0.22), Color(0.25, 0.08, 0.08)]
-	for i in 3:
+	var cols := [Color(0.05, 0.05, 0.05), Color(0.12, 0.14, 0.22), Color(0.25, 0.08, 0.08), Color(0.05, 0.05, 0.05), Color(0.16, 0.2, 0.14)]
+	# (build 59) "better traffic": five motor cars round the ring instead of three, and a hansom cab on each outer loop
+	for i in 5:
 		var c: Node3D = dream._car(cols[i])
-		vehicles.append({"n": c, "loop": 0, "s": i / 3.0, "yaw": 0.0})
+		vehicles.append({"n": c, "loop": 0, "s": i / 5.0, "yaw": 0.0})
 	for li: float in [1, 2]:
-		for i in 2:
-			var wg := _wagon(li * 10 + i, i == 1)
-			vehicles.append({"n": wg.n, "loop": li, "s": i / 2.0 + 0.1, "yaw": 0.0, "horse": wg.horse, "hap": wg.hap, "driver": wg.driver, "clop": wg.clop})
+		for i in 3:
+			var wg := _wagon(li * 10 + i, i == 1) if i < 2 else _cab(li * 10 + i)
+			vehicles.append({"n": wg.n, "loop": li, "s": i / 3.0 + 0.1, "yaw": 0.0, "horse": wg.horse, "hap": wg.hap, "driver": wg.driver, "clop": wg.clop})
 
 func _wagon(seed: int, covered: bool) -> Dictionary:
 	var n := Node3D.new()
@@ -1360,6 +1367,305 @@ func _wagon(seed: int, covered: bool) -> Dictionary:
 	n.add_child(clop)
 	clop.position = Vector3(0, 0.3, 1.7)
 	return {"n": n, "horse": horse, "hap": hap, "driver": dr, "clop": clop}
+
+# (build 59) a horse for whoever needs one: the model, looping its walk and its idle, nothing of it past the haze
+static func horse(at: Node3D) -> Array:
+	var h: Node3D = (load("res://chars/fauna/Horse.glb") as PackedScene).instantiate()
+	h.scale = Vector3.ONE * HORSE_SCALE
+	at.add_child(h)
+	for g in h.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = 110.0
+	var hap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if hap:
+		for an in ["WalkSlow", "Walk", "Idle"]:
+			var a := hap.get_animation(an)
+			if a:
+				a.loop_mode = Animation.LOOP_LINEAR
+	return [h, hap]
+
+# (build 59) a hansom cab: two tall wheels, the closed cab with its doors and window, the driver's perch up behind
+# it, shafts forward to the horse. Ian asked for horses: they pull these round the outer streets with the wagons.
+func _cab(seed: int) -> Dictionary:
+	var n := Node3D.new()
+	add_child(n)
+	var k := Dream.kit()
+	var body: String = ["black", "maroon", "navy"][seed % 3]
+	k.box(body, Vector3(0, 1.55, -0.5), Vector3(1.4, 1.3, 1.3), 2)
+	k.box("black", Vector3(0, 2.25, -0.55), Vector3(1.5, 0.1, 1.5), 0)
+	k.box(body, Vector3(0, 1.0, 0.25), Vector3(1.3, 0.25, 0.4), 0)
+	k.box("glass", Vector3(0, 1.85, 0.16), Vector3(1.1, 0.5, 0.03), 0)
+	for sx: float in [-1.0, 1.0]:
+		k.box("glass", Vector3(sx * 0.71, 1.8, -0.5), Vector3(0.02, 0.45, 0.6), 0)
+		k.box("brass", Vector3(sx * 0.6, 1.95, 0.2), Vector3(0.12, 0.18, 0.12), 0)
+		DreamLife.spoked_wheel(k, "metal_dk", "black", Vector3(sx * 0.82, 0.75, -0.55), 0.75, Basis(), 12, 0.06)
+		k.pole("plank_dk", Vector3(sx * 0.45, 1.0, 0.3), Vector3(sx * 0.42, 1.05, 2.6), 0.03)
+	k.pole("metal_dk", Vector3(-0.82, 0.75, -0.55), Vector3(0.82, 0.75, -0.55), 0.04)
+	# the driver's seat high at the back, and the reins
+	k.box("plank_dk", Vector3(0, 2.45, -1.35), Vector3(0.6, 0.08, 0.45), 0)
+	k.box("plank_dk", Vector3(0, 2.1, -1.4), Vector3(0.12, 0.7, 0.12), 0)
+	k.commit(n)
+	var hh := horse(n)
+	(hh[0] as Node3D).position = Vector3(0, 0, 1.7)
+	if hh[1]:
+		(hh[1] as AnimationPlayer).play("WalkSlow")
+	var dr := _person(14100 + seed * 19, 0, "bowler")
+	dr["noimp"] = true
+	var dm: Node3D = dr.m
+	remove_child(dm)
+	n.add_child(dm)
+	dm.position = Vector3(0, 2.5 - 0.44, -1.4)
+	if dr.ap:
+		_play(dr.ap, "Sitting_Idle")
+	var clop := AudioStreamPlayer3D.new()
+	var cs = load("res://sfx/d_clop.ogg")
+	if cs:
+		cs = cs.duplicate()
+		(cs as AudioStreamOggVorbis).loop = true
+		clop.stream = cs
+	clop.unit_size = 4.0
+	clop.max_distance = 45.0
+	clop.volume_db = -4.0
+	n.add_child(clop)
+	clop.position = Vector3(0, 0.3, 1.7)
+	return {"n": n, "horse": hh[0], "hap": hh[1], "driver": dr, "clop": clop}
+
+# (build 59) horses about the city, standing: a mounted policeman by the clock tower, a cab and its horse at the
+# station's rank, a saddle horse tied at a rail on Market Street. They shift and stamp and swish (the idle), and the
+# policeman's horse walks a slow round of the plaza's edge now and then.
+var mounted: Dictionary = {}
+const HORSE_BACK := 1.12
+func _horses() -> void:
+	# the mounted policeman: a navy coat, a cap, astride (sitting, as near as we have)
+	var mp := Node3D.new()
+	add_child(mp)
+	var hh := horse(mp)
+	var rider := townsfolk({"fem": false, "hat": "cap", "coat": Color(0.1, 0.12, 0.22)}, 4711)
+	mp.add_child(rider)
+	rider.position = Vector3(0, HORSE_BACK - 0.44, 0.05)
+	var rap := rider.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if rap:
+		_play(rap, "Sitting_Idle")
+		rap.speed_scale = 0.5
+	for g in rider.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = 70.0
+	mounted = {"n": mp, "hap": hh[1], "rider": rider, "t": 0.0, "walk": false}
+	mp.position = Vector3(4037.2, 0.0, 33.0)
+	mp.rotation.y = PI
+	if hh[1]:
+		(hh[1] as AnimationPlayer).play("Idle")
+	# the cab rank at the station: a cab, its horse eating from a nosebag, the cabbie up on his perch
+	var cab := _cab(77)
+	var cn: Node3D = cab.n
+	cn.position = Vector3(4014.0, 0.0, -122.6)
+	cn.rotation.y = PI * 0.5
+	if cab.hap:
+		(cab.hap as AnimationPlayer).play("Idle")
+	(cab.clop as AudioStreamPlayer3D).queue_free()
+	# a saddle horse at a hitching rail outside the Heron's street, the rail and a water trough
+	var k := Dream.kit()
+	var hr := Vector3(3975.0, 0.15, 44.4)
+	k.box("plank_dk", hr + Vector3(0, 1.0, 0), Vector3(2.6, 0.1, 0.1), 2)
+	for sx: float in [-1.2, 1.2]:
+		k.box("plank_dk", hr + Vector3(sx, 0.5, 0), Vector3(0.12, 1.0, 0.12), 2)
+	k.box("plank_v", hr + Vector3(2.2, 0.35, 0.3), Vector3(1.6, 0.6, 0.6), 2)
+	k.box("glass", hr + Vector3(2.2, 0.62, 0.3), Vector3(1.45, 0.02, 0.45), 0)
+	dream._commit(k, "HitchingRail")
+	var sh := Node3D.new()
+	add_child(sh)
+	var h2 := horse(sh)
+	sh.position = hr + Vector3(0, -0.15, -1.4)
+	sh.rotation.y = 0.0
+	if h2[1]:
+		(h2[1] as AnimationPlayer).play("Idle")
+	# a saddle on it
+	var sk := Dream.kit()
+	sk.box("earth", Vector3(0, HORSE_BACK - 0.05, 0.05), Vector3(0.5, 0.12, 0.7), 0)
+	sk.box("earth", Vector3(0, HORSE_BACK - 0.35, 0.05), Vector3(0.62, 0.5, 0.04), 0)
+	sk.commit(sh)
+
+# the policeman's slow round: every couple of minutes a walk along the plaza's east side and back
+func _mounted_tick(d: float, pp: Vector3) -> void:
+	if mounted.is_empty():
+		return
+	var mp: Node3D = mounted.n
+	var far := mp.global_position.distance_to(pp) > 110.0
+	mp.visible = not far
+	if far or dream.stuck:
+		return
+	mounted.t = float(mounted.t) + d
+	var cyc := fmod(float(mounted.t), 150.0)
+	var hap: AnimationPlayer = mounted.hap
+	# out along the edge of the plaza (z from 33 to -33) and back
+	var walking := cyc > 90.0
+	if walking:
+		var u := (cyc - 90.0) / 60.0
+		var z := 33.0 - 66.0 * (u * 2.0 if u < 0.5 else 2.0 - u * 2.0)
+		var going := u < 0.5
+		var target := Vector3(4037.2, 0.0, z)
+		# not into you
+		if Vector2(target.x - pp.x, target.z - pp.z).length() > 2.6:
+			mp.position = target
+		mp.rotation.y = lerp_angle(mp.rotation.y, PI if going else 0.0, 1.0 - exp(-3.0 * d))
+	elif mp.position.z > 32.0:
+		mp.rotation.y = lerp_angle(mp.rotation.y, PI, 1.0 - exp(-2.0 * d))
+	if hap and walking != bool(mounted.walk):
+		mounted.walk = walking
+		_play(hap, "WalkSlow" if walking else "Idle")
+
+# (build 59) "more dynamism": pigeons on the plaza that clatter up when you walk at them and settle again; flags on
+# the tall buildings and the clock tower stirring in the wind; a little smoke from chimneys; a traffic policeman on
+# his box at the plaza's north-west corner, turning and waving the cars on.
+var pigeons: MultiMesh
+var pig: Array = []
+var cop: Dictionary = {}
+func _street_life() -> void:
+	# pigeons: one draw for all of them
+	pigeons = MultiMesh.new()
+	pigeons.transform_format = MultiMesh.TRANSFORM_3D
+	pigeons.use_colors = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	DreamCrowd._box(st, Vector3(0, 0.1, 0), Vector3(0.12, 0.11, 0.24), 0.0)
+	DreamCrowd._box(st, Vector3(0, 0.19, 0.12), Vector3(0.08, 0.08, 0.08), 0.0)
+	DreamCrowd._box(st, Vector3(0, 0.09, -0.16), Vector3(0.1, 0.03, 0.12), 0.0)
+	DreamCrowd._box(st, Vector3(0.1, 0.12, 0), Vector3(0.08, 0.02, 0.18), 0.0)
+	DreamCrowd._box(st, Vector3(-0.1, 0.12, 0), Vector3(0.08, 0.02, 0.18), 0.0)
+	st.generate_normals()
+	pigeons.mesh = st.commit()
+	pigeons.instance_count = 40
+	var pm := StandardMaterial3D.new()
+	pm.vertex_color_use_as_albedo = true
+	pm.roughness = 0.9
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = pigeons
+	mi.material_override = pm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 70.0
+	add_child(mi)
+	for i in 40:
+		var home := Vector3(4000.0 + rng.randf_range(-14.0, 14.0), 0.2, rng.randf_range(-14.0, 14.0))
+		if absf(home.x - 4000.0) < 5.0 and absf(home.z) < 5.0:
+			home.x += 7.0
+		pig.append({"home": home, "p": home, "y": rng.randf() * TAU, "fly": 0.0, "peck": rng.randf() * 3.0})
+		pigeons.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(pig[i].y)), home))
+		pigeons.set_instance_color(i, [Color(0.42, 0.43, 0.48), Color(0.35, 0.35, 0.38), Color(0.55, 0.55, 0.58), Color(0.3, 0.28, 0.27)][i % 4])
+	# the traffic policeman on his box at the corner
+	var k := Dream.kit()
+	var cp := Vector3(3960.0, 0.0, -40.0)
+	k.cyl("paint_white", cp, 0.55, 0.6, 0.35, 12, 2)
+	k.cyl("red", cp + Vector3(0, 0.35, 0), 0.56, 0.56, 0.05, 12, 0)
+	k.pole("black", cp + Vector3(0.45, 0.35, 0.0), cp + Vector3(0.45, 2.6, 0.0), 0.04)
+	k.box("paint_white", cp + Vector3(0.45, 2.75, 0), Vector3(0.6, 0.3, 0.04), 0)
+	dream._commit(k, "TrafficBox")
+	Dream.label(dream, "STOP", cp + Vector3(0.45, 2.75, 0.03), 40, Color(0.6, 0.08, 0.06), 0.0).visibility_range_end = 40.0
+	Dream.label(dream, "GO", cp + Vector3(0.45, 2.75, -0.03), 40, Color(0.1, 0.4, 0.12), PI).visibility_range_end = 40.0
+	var pc := _person(4242, 0, "cap")
+	var pcm: Node3D = pc.m
+	pcm.position = cp + Vector3(0, 0.4, 0)
+	pc["noimp"] = false
+	pc["turn"] = 0.0
+	cop = pc
+	# flags: on the clock tower's gallery, on the Exchange, on the station, stirring
+	var fsh := Shader.new()
+	fsh.code = """shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 col : source_color = vec3(0.6, 0.1, 0.1);
+uniform vec3 col2 : source_color = vec3(0.9, 0.9, 0.86);
+void vertex() {
+	float u = UV.x;
+	VERTEX.z += sin(TIME * 3.1 + u * 6.0 + NODE_POSITION_WORLD.x) * 0.18 * u;
+	VERTEX.y += sin(TIME * 2.3 + u * 4.0) * 0.05 * u;
+}
+void fragment() {
+	float band = step(0.5, fract(UV.y * 3.5));
+	ALBEDO = mix(col, col2, band * step(0.3, UV.x));
+	if (UV.x < 0.3 && UV.y > 0.5) { ALBEDO = vec3(0.1, 0.14, 0.35); }
+	ROUGHNESS = 0.9;
+}"""
+	var fm := ShaderMaterial.new()
+	fm.shader = fsh
+	var fmesh := PlaneMesh.new()
+	fmesh.size = Vector2(1.8, 1.1)
+	fmesh.subdivide_width = 8
+	fmesh.orientation = PlaneMesh.FACE_Z
+	fmesh.center_offset = Vector3(0.9, 0, 0)
+	for fp in [Vector3(4000.0, Dream.TOWER_TOP + 7.2, 0.0), Vector3(4060.0, Dream.EX_TOP + 3.0, -60.0), Vector3(4000.0, 19.0, -186.0)]:
+		var pk := Dream.kit()
+		pk.pole("metal_dk", fp - Vector3(0, 4.0, 0), fp + Vector3(0, 0.6, 0), 0.05)
+		dream._commit(pk, "Flagpole")
+		var f := MeshInstance3D.new()
+		f.mesh = fmesh
+		f.material_override = fm
+		f.position = fp
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(f)
+	# a breath of smoke from a few chimneys, drifting off with the flags
+	var crng := RandomNumberGenerator.new()
+	crng.seed = 59
+	for i in 4:
+		var sm := CPUParticles3D.new()
+		sm.amount = 8
+		sm.lifetime = 5.0
+		sm.direction = Vector3(-0.3, 1, 0.1)
+		sm.spread = 10.0
+		sm.initial_velocity_min = 0.5
+		sm.initial_velocity_max = 0.9
+		sm.gravity = Vector3(-0.3, 0.1, 0)
+		sm.scale_amount_min = 0.4
+		sm.scale_amount_max = 0.9
+		sm.mesh = dream.steam.mesh if dream.steam else null
+		sm.visibility_range_end = 150.0
+		add_child(sm)
+		sm.position = [Vector3(3935.0, 17.5, -100.0), Vector3(4068.0, 21.5, 60.0), Vector3(3925.0, 13.5, 95.0), Vector3(4105.0, 17.5, -55.0)][i]
+
+func _life_tick(d: float, pp: Vector3) -> void:
+	# pigeons: pecking about their spot, up and away from you, back down after
+	var near_plaza := Vector2(pp.x - 4000.0, pp.z).length() < 70.0
+	if near_plaza and not dream.stuck:
+		for i in pig.size():
+			var g: Dictionary = pig[i]
+			var p: Vector3 = g.p
+			var dv := Vector2(p.x - pp.x, p.z - pp.z)
+			if float(g.fly) <= 0.0 and dv.length() < 3.0:
+				g.fly = 4.0 + randf() * 2.0
+				g.y = atan2(dv.x, dv.y)
+			if float(g.fly) > 0.0:
+				g.fly = float(g.fly) - d
+				var up := float(g.fly) > 2.5
+				var dir := Vector3(sin(float(g.y)), 0, cos(float(g.y)))
+				if up:
+					p += dir * d * 6.0 + Vector3.UP * d * 3.0
+				else:
+					# circling back to settle
+					var home: Vector3 = g.home
+					p = p.move_toward(home + Vector3(0, 0.0, 0), d * 7.0)
+					g.y = atan2(home.x - p.x, home.z - p.z)
+				if float(g.fly) <= 0.0:
+					p = g.home
+				g.p = p
+				var flap := Basis(Vector3.UP, float(g.y)).scaled(Vector3(1.0 + 0.6 * sin(tt * 30.0 + i), 1.0, 1.0))
+				pigeons.set_instance_transform(i, Transform3D(flap, p))
+			else:
+				g.peck = float(g.peck) - d
+				if float(g.peck) <= 0.0:
+					g.peck = randf_range(0.8, 3.0)
+					g.y = float(g.y) + randf_range(-1.2, 1.2)
+					var step := Vector3(sin(float(g.y)), 0, cos(float(g.y))) * 0.15
+					var home2: Vector3 = g.home
+					p = (p + step) if (p + step).distance_to(home2) < 1.5 else p
+					g.p = p
+				var bob := 0.03 * absf(sin(tt * 6.0 + i)) if fmod(tt + i, 3.0) < 0.6 else 0.0
+				pigeons.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(g.y)).rotated(Vector3(cos(float(g.y)), 0, -sin(float(g.y))), bob * 8.0), p))
+	# the traffic policeman turns to each way in turn and waves
+	if not cop.is_empty() and not dream.stuck:
+		cop.turn = float(cop.turn) + d
+		var m: Node3D = cop.m
+		var dd := m.global_position.distance_to(pp)
+		var face := floorf(float(cop.turn) / 7.0) * PI * 0.5
+		m.rotation.y = lerp_angle(m.rotation.y, face, 1.0 - exp(-3.0 * d))
+		if _lod(cop, dd, d) and cop.ap:
+			_play(cop.ap, "Idle_Talking" if fmod(float(cop.turn), 7.0) < 3.0 else "Idle")
+	_mounted_tick(d, pp)
 
 func _lpos(L: Dictionary, s: float) -> Array:
 	var pts: Array = L.p
@@ -1560,6 +1866,7 @@ func _process(d: float) -> void:
 	pd = d
 	_vehicles_tick(d, pp)
 	_train_tick(d, pp)
+	_life_tick(d, pp)
 	if pf == 1 and (fr & 2) == 0:
 		_story_people_tick(pp)
 
