@@ -11982,7 +11982,13 @@ func _b59_test() -> void:
 		if a.begins_with("--b59snap="):
 			for e in a.trim_prefix("--b59snap=").split(";"):
 				var f: PackedStringArray = e.split(",")
-				if f[0].begins_with("sign:"):
+				if f[0] == "tram":
+					var tp: Vector3 = Dream.inst.tram.global_position
+					print("B59TEST tram at ", tp)
+					await _tp(tp.x - 4.5, tp.z + 10.0)
+					player.yaw = atan2(-4.5, 10.0)
+					player.pitch = -0.1
+				elif f[0].begins_with("sign:"):
 					var nm := f[0].trim_prefix("sign:")
 					for sf in Dream.inst.shopfronts:
 						if String(sf.n).begins_with(nm):

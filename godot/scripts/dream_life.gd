@@ -482,6 +482,7 @@ var engine: Node3D
 var chuff: AudioStreamPlayer3D
 var whistle_t := 25.0
 var cocks: CPUParticles3D
+var stack_smoke: CPUParticles3D
 var puff := 0.0
 const ENGINE_X := 4050.0
 func _train() -> void:
@@ -571,6 +572,7 @@ func _train() -> void:
 		for wx: float in [-0.55, 0.55]:
 			for sz: float in [-1.0, 1.0]:
 				_wheel(k, Vector3(tx + wx, 0.45, sz * 0.72), 0.45, sz, 8, Z)
+	_engine_details(k, X, Z)
 	engine = Node3D.new()
 	engine.name = "Engine"
 	add_child(engine)
@@ -595,7 +597,12 @@ func _train() -> void:
 			c.box("brass", Vector3(cx, 3.42, sz * 1.41), Vector3(13.4, 0.05, 0.03), 0)
 			c.box("brass", Vector3(cx, 2.05, sz * 1.41), Vector3(13.4, 0.05, 0.03), 0)
 			for wi in 8:
-				c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 2.75, sz * 1.41), Vector3(0.95, 0.8, 0.03), 0)
+				# (build 59) every third window open, its lower sash down, so you can see in
+				if (wi + i + int(sz)) % 3 == 0:
+					c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 3.0, sz * 1.41), Vector3(0.95, 0.3, 0.03), 0)
+					c.box("plank_dk", Vector3(cx - 5.2 + wi * 1.48, 2.4, sz * 1.38), Vector3(0.95, 0.06, 0.06), 0)
+				else:
+					c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 2.75, sz * 1.41), Vector3(0.95, 0.8, 0.03), 0)
 				c.box("cream", Vector3(cx - 5.2 + wi * 1.48, 2.32, sz * 1.42), Vector3(1.05, 0.06, 0.03), 0)
 		for ex: float in [-7.35, 7.35]:
 			c.box("plank_dk", Vector3(cx + ex, 1.3, 0), Vector3(1.0, 0.1, 2.6), 0)
@@ -607,6 +614,7 @@ func _train() -> void:
 			for wx: float in [-0.6, 0.6]:
 				for sz: float in [-1.0, 1.0]:
 					_wheel(c, Vector3(cx + tx + wx, 0.45, sz * 0.72), 0.45, sz, 8, Z)
+	_coach_details(c)
 	var coaches := Node3D.new()
 	coaches.name = "Coaches"
 	engine.add_child(coaches)
@@ -642,6 +650,129 @@ func _train() -> void:
 	cocks.mesh = dream.steam.mesh if dream.steam else null
 	engine.add_child(cocks)
 	cocks.position = Vector3(3.1, 0.8, 1.15)
+	# (build 59) a lazy drift of smoke from the stack while she stands, and the safety valve feathering
+	stack_smoke = CPUParticles3D.new()
+	stack_smoke.amount = 14
+	stack_smoke.lifetime = 4.0
+	stack_smoke.direction = Vector3(-0.4, 1, 0.1)
+	stack_smoke.spread = 12.0
+	stack_smoke.initial_velocity_min = 0.6
+	stack_smoke.initial_velocity_max = 1.1
+	stack_smoke.gravity = Vector3(-0.25, 0.15, 0)
+	stack_smoke.scale_amount_min = 0.25
+	stack_smoke.scale_amount_max = 0.6
+	stack_smoke.color = Color(0.42, 0.4, 0.4, 0.7)
+	stack_smoke.mesh = dream.steam.mesh if dream.steam else null
+	engine.add_child(stack_smoke)
+	stack_smoke.position = Vector3(4.0, 5.45, 0)
+	stack_smoke.visibility_range_end = 120.0
+
+# (build 59) Ian: "improve the train so it looks so much more realistic, finer details". The engine's plumbing and
+# fittings: the air pump on the boiler's flank with its pipes, the injectors under the cab, sand pipes down to the
+# rails, the generator and the marker lamps, the valve gear between the cylinders and the drivers, steps and grab
+# irons, the bell's yoke, the tender's ladder, toolbox and lamp. All of it in the engine's one merged mesh.
+func _engine_details(k: Frontier.Kit, X: Basis, Z: Basis) -> void:
+	for sz: float in [-1.0, 1.0]:
+		# the air pump on the right flank, the injector on the left, their pipes running forward
+		if sz > 0.0:
+			k.cyl("black", Vector3(0.9, 1.95, 1.22), 0.2, 0.2, 1.1, 10, 0)
+			k.cyl("brass", Vector3(0.9, 3.05, 1.22), 0.22, 0.22, 0.06, 10, 0)
+			k.cyl("metal_dk", Vector3(0.9, 1.65, 1.22), 0.17, 0.17, 0.08, 10, 0)
+			k.pole("metal_dk", Vector3(0.9, 2.6, 1.1), Vector3(3.3, 2.6, 0.95), 0.035)
+			k.pole("metal_dk", Vector3(-2.2, 1.7, 1.1), Vector3(0.7, 1.7, 1.15), 0.04)
+		else:
+			k.cyl("brass", Vector3(-2.2, 1.45, -1.25), 0.1, 0.1, 0.4, 8, 0, X)
+			k.pole("brass", Vector3(-2.0, 1.45, -1.25), Vector3(3.2, 1.85, -0.95), 0.04)
+		# a pipe along the boiler top to the whistle, a handrail stanchion line along each side
+		k.pole("brass", Vector3(-2.3, 3.05, sz * 0.35), Vector3(1.55, 3.05, sz * 0.35), 0.02)
+		for hx: float in [-1.8, 0.0, 1.8]:
+			k.pole("brass", Vector3(hx, 2.95, sz * 0.78), Vector3(hx, 2.7, sz * 0.87), 0.015)
+		# sand pipes from the dome down in front of each driver
+		for wx: float in [1.15, -1.15]:
+			k.pole("metal_dk", Vector3(1.6, 2.95, sz * 0.4), Vector3(wx + 0.75, 1.0, sz * 0.75), 0.022)
+		# the valve gear: the eccentric crank on the rear driver, the link, the radius rod forward to the crosshead
+		k.box("steel", Vector3(-1.15, 0.86, sz * 1.1), Vector3(0.1, 0.36, 0.06), 0, Basis(Vector3.BACK, 0.5))
+		k.box("metal_dk", Vector3(-0.2, 1.4, sz * 1.12), Vector3(0.14, 0.55, 0.06), 0, Basis(Vector3.BACK, 0.15))
+		k.box("steel", Vector3(0.9, 1.55, sz * 1.12), Vector3(2.2, 0.07, 0.05), 0, Basis(Vector3.BACK, -0.05))
+		k.box("steel", Vector3(2.35, 1.35, sz * 1.1), Vector3(0.5, 0.06, 0.25), 0)
+		# the crosshead guides behind the cylinders
+		k.box("steel", Vector3(2.0, 1.48, sz * 1.08), Vector3(1.2, 0.05, 0.12), 0)
+		k.box("steel", Vector3(2.0, 1.22, sz * 1.08), Vector3(1.2, 0.05, 0.12), 0)
+		# steps up to the running board and the cab, with grab irons
+		k.box("black", Vector3(4.6, 0.85, sz * 1.25), Vector3(0.35, 0.05, 0.3), 0)
+		k.box("black", Vector3(-2.9, 0.75, sz * 1.35), Vector3(0.45, 0.05, 0.3), 0)
+		k.box("black", Vector3(-2.9, 1.15, sz * 1.35), Vector3(0.45, 0.05, 0.3), 0)
+		k.pole("brass", Vector3(-2.6, 1.6, sz * 1.5), Vector3(-2.6, 3.4, sz * 1.5), 0.02)
+		# marker lamps on the smokebox shoulders, green for an extra
+		k.box("black", Vector3(4.2, 3.2, sz * 0.75), Vector3(0.2, 0.25, 0.2), 0)
+		k.box("glass_green", Vector3(4.31, 3.2, sz * 0.75), Vector3(0.02, 0.14, 0.14), 0)
+		# the tender: ladder, the toolbox, the back-up lamp
+		for ry in 5:
+			k.box("metal_dk", Vector3(-10.62, 1.4 + ry * 0.3, sz * 0.9), Vector3(0.04, 0.03, 0.4), 0)
+		k.box("black", Vector3(-6.0, 3.05, sz * 1.05), Vector3(1.2, 0.35, 0.4), 0)
+	k.pole("metal_dk", Vector3(-10.62, 1.4, -0.7), Vector3(-10.62, 2.8, -0.7), 0.02)
+	k.pole("metal_dk", Vector3(-10.62, 1.4, 0.7), Vector3(-10.62, 2.8, 0.7), 0.02)
+	k.box("black", Vector3(-10.4, 3.2, 0), Vector3(0.3, 0.3, 0.3), 0)
+	k.box("warm", Vector3(-10.56, 3.2, 0), Vector3(0.02, 0.18, 0.18), 0)
+	# the generator behind the stack, the bell's yoke, the whistle and the safety valves on the steam dome
+	k.cyl("metal_dk", Vector3(3.2, 3.4, 0), 0.16, 0.16, 0.5, 10, 0, X)
+	k.box("black", Vector3(0.45, 3.4, 0), Vector3(0.12, 0.08, 0.65), 0)
+	k.cyl("brass", Vector3(-0.9, 3.85, 0.18), 0.05, 0.05, 0.25, 6, 0)
+	k.cyl("brass", Vector3(-0.9, 3.85, -0.18), 0.05, 0.05, 0.25, 6, 0)
+	# number plate frame and the hinges on the smokebox door, the coupler on the pilot beam
+	k.cyl("brass", Vector3(4.92, 2.35, 0), 0.32, 0.32, 0.03, 16, 0, X)
+	for hy: float in [-0.4, 0.4]:
+		k.box("metal_dk", Vector3(4.92, 2.35 + hy, 0.4), Vector3(0.04, 0.08, 0.6), 0)
+	k.box("metal_dk", Vector3(5.7, 1.05, 0), Vector3(0.6, 0.18, 0.2), 0)
+	# the brake shoes against the drivers, the equalising beams
+	for wx: float in [1.15, -1.15]:
+		for sz: float in [-1.0, 1.0]:
+			k.box("metal_dk", Vector3(wx - 0.85, 0.75, sz * 0.72), Vector3(0.1, 0.5, 0.14), 0, Basis(Vector3.BACK, 0.15))
+	for sz: float in [-1.0, 1.0]:
+		k.box("black", Vector3(0.0, 0.95, sz * 0.6), Vector3(3.2, 0.12, 0.1), 0)
+
+# (build 59) the coaches' finer parts: framed windows with a few people at them, roof vents along the clerestory,
+# the diaphragms between cars, steps down from the platforms, truss rods and the battery box under the floor, the
+# car number at each end, the couplers
+func _coach_details(c: Frontier.Kit) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1923
+	for i in 4:
+		var cx := -18.5 - i * 15.0
+		for sz: float in [-1.0, 1.0]:
+			for wi in 9:
+				c.box("black", Vector3(cx - 5.94 + wi * 1.48, 2.75, sz * 1.415), Vector3(0.08, 0.86, 0.02), 0)
+			c.box("black", Vector3(cx, 3.17, sz * 1.415), Vector3(11.9, 0.05, 0.02), 0)
+			# passengers: heads and shoulders against about half the windows
+			# the open windows: the dark of the inside, and somebody sitting at most of them
+			for wi in 8:
+				if (wi + i + int(sz)) % 3 == 0:
+					var px := cx - 5.2 + wi * 1.48
+					c.box("dark", Vector3(px, 2.62, sz * 1.412), Vector3(0.95, 0.5, 0.02), 0)
+					if r.randf() < 0.75:
+						px += r.randf_range(-0.18, 0.18)
+						c.box(["navy", "black", "maroon", "plank_dk", "cream"][r.randi() % 5], Vector3(px, 2.5, sz * 1.418), Vector3(0.42, 0.26, 0.02), 0)
+						c.box("bone", Vector3(px, 2.72, sz * 1.42), Vector3(0.17, 0.2, 0.02), 0)
+						if r.randf() < 0.7:
+							c.box(["black", "plank_dk", "maroon"][r.randi() % 3], Vector3(px, 2.84, sz * 1.422), Vector3(0.26, 0.06, 0.02), 0)
+			# the truss rods with their queen posts, under the floor
+			c.pole("metal_dk", Vector3(cx - 3.6, 1.05, sz * 0.9), Vector3(cx - 1.5, 0.65, sz * 0.9), 0.025)
+			c.pole("metal_dk", Vector3(cx - 1.5, 0.65, sz * 0.9), Vector3(cx + 1.5, 0.65, sz * 0.9), 0.025)
+			c.pole("metal_dk", Vector3(cx + 1.5, 0.65, sz * 0.9), Vector3(cx + 3.6, 1.05, sz * 0.9), 0.025)
+			for qx: float in [-1.5, 1.5]:
+				c.box("metal_dk", Vector3(cx + qx, 0.85, sz * 0.9), Vector3(0.08, 0.4, 0.08), 0)
+			# steps down from each end platform
+			for ex: float in [-7.0, 7.0]:
+				c.box("black", Vector3(cx + ex, 1.0, sz * 1.25), Vector3(0.5, 0.04, 0.3), 0)
+				c.box("black", Vector3(cx + ex, 0.7, sz * 1.25), Vector3(0.5, 0.04, 0.3), 0)
+		c.box("black", Vector3(cx + 0.5, 0.85, 0), Vector3(1.4, 0.5, 0.8), 0)
+		# vents along the clerestory roof
+		for vx in 6:
+			c.cyl("black", Vector3(cx - 5.0 + vx * 2.0, 4.47, 0.45), 0.1, 0.1, 0.18, 8, 0)
+			c.cyl("black", Vector3(cx - 5.0 + vx * 2.0, 4.47, -0.45), 0.1, 0.1, 0.18, 8, 0)
+		# the diaphragm to the next car, and the couplers
+		c.box("rubber", Vector3(cx - 7.6, 2.4, 0), Vector3(0.4, 2.2, 1.2), 0)
+		c.box("metal_dk", Vector3(cx + 7.7, 1.1, 0), Vector3(0.5, 0.18, 0.2), 0)
 
 # (build 59) a cart's or a cab's wheel: an iron tyre on a wooden rim, spokes and a hub, its axle along bs's X. (They
 # were flat dark discs.)
@@ -1477,7 +1608,11 @@ func _train_tick(d: float, pp: Vector3) -> void:
 			chuff.stop()
 	if dream.stuck:
 		cocks.emitting = false
+		if stack_smoke:
+			stack_smoke.emitting = false
 		return
+	if stack_smoke:
+		stack_smoke.emitting = dd < 120.0
 	whistle_t -= d
 	if whistle_t <= 0.0:
 		whistle_t = rng.randf_range(38.0, 70.0)

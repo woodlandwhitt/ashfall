@@ -97,6 +97,7 @@ func setup(m) -> void:
 	_docks()
 	_street_things()
 	_vehicles()
+	_overhead()
 	_edge()
 	_points()
 	_grain()
@@ -747,17 +748,51 @@ func _vehicles() -> void:
 	tram2 = _tram("FOUNDERS AVE · HARBOR")
 	tram2.position = Vector3(4000, 0, 83)
 
+# (build 59) a 1920s motor car, in the shape of the Ford sedans that filled every street: a tall closed body on a
+# chassis, sweeping mudguards over spoked wooden wheels, running boards, the brass radiator and headlamps, a spare
+# wheel on the back and somebody at the wheel. One merged mesh, its body in its own paint.
 func _car(col: Color) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	var k := kit()
-	k.box("black", Vector3(0, 0.55, 0), Vector3(1.6, 0.3, 3.6), 0)
-	k.box("black", Vector3(0, 1.0, 1.1), Vector3(1.2, 0.6, 1.0), 0)
-	k.box("black", Vector3(0, 1.3, -0.4), Vector3(1.5, 1.2, 1.6), 0)
-	k.box("glass", Vector3(0, 1.5, 0.42), Vector3(1.4, 0.6, 0.04), 0)
-	k.box("brass", Vector3(0, 1.0, 1.62), Vector3(0.9, 0.5, 0.06), 0)
-	for w in [Vector3(-0.8, 0.42, 1.2), Vector3(0.8, 0.42, 1.2), Vector3(-0.8, 0.42, -1.2), Vector3(0.8, 0.42, -1.2)]:
-		k.cyl("rubber", w - Vector3(0.08 * signf(w.x), 0, 0), 0.42, 0.42, 0.16, 14, 0, Basis(Vector3.BACK, PI * 0.5))
+	# chassis, running boards, bonnet, scuttle
+	k.box("rubber", Vector3(0, 0.55, 0), Vector3(1.0, 0.16, 3.6), 0)
+	for sx: float in [-1.0, 1.0]:
+		k.box("rubber", Vector3(sx * 0.78, 0.42, 0), Vector3(0.34, 0.04, 1.7), 0)
+		# the mudguards: a slope down to the running board front and back, a curve over each wheel
+		for e: float in [-1.0, 1.0]:
+			k.box("black", Vector3(sx * 0.8, 0.9, e * 1.25), Vector3(0.32, 0.04, 0.6), 0)
+			k.box("black", Vector3(sx * 0.8, 0.78, e * 1.62), Vector3(0.32, 0.04, 0.35), 0, Basis(Vector3.RIGHT, e * 0.7))
+			k.box("black", Vector3(sx * 0.8, 0.68, e * 0.9), Vector3(0.32, 0.04, 0.5), 0, Basis(Vector3.RIGHT, -e * 0.55))
+			DreamLife.spoked_wheel(k, "rubber", "plank_dk", Vector3(sx * 0.8, 0.4, e * 1.25), 0.4, Basis(), 12, 0.1)
+	k.box("black", Vector3(0, 0.95, 1.15), Vector3(0.95, 0.5, 1.0), 0)
+	k.box("black", Vector3(0, 1.22, 1.15), Vector3(0.7, 0.06, 1.0), 0)
+	# the radiator: brass shell, dark core, a cap
+	k.box("brass", Vector3(0, 1.0, 1.7), Vector3(0.75, 0.68, 0.1), 0)
+	k.box("metal_dk", Vector3(0, 0.98, 1.76), Vector3(0.6, 0.52, 0.02), 0)
+	k.cyl("brass", Vector3(0, 1.34, 1.7), 0.05, 0.05, 0.08, 6, 0)
+	for sx: float in [-1.0, 1.0]:
+		k.cyl("brass", Vector3(sx * 0.55, 1.02, 1.72), 0.12, 0.12, 0.14, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+		k.cyl("paint_white", Vector3(sx * 0.55, 1.02, 1.86), 0.09, 0.09, 0.01, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	# the body: tall, square, windows all round, a flat roof with a little overhang
+	k.box("black", Vector3(0, 1.0, -0.45), Vector3(1.4, 0.7, 2.1), 0)
+	for sx: float in [-1.0, 1.0]:
+		k.box("black", Vector3(sx * 0.68, 1.68, -0.45), Vector3(0.06, 0.66, 2.1), 0)
+		for wz: float in [0.15, -0.6, -1.25]:
+			k.box("glass", Vector3(sx * 0.71, 1.72, wz), Vector3(0.02, 0.48, 0.55), 0)
+		k.box("brass", Vector3(sx * 0.72, 1.15, 0.4), Vector3(0.02, 0.03, 0.12), 0)
+	k.box("glass", Vector3(0, 1.72, 0.62), Vector3(1.25, 0.55, 0.03), 0)
+	k.box("black", Vector3(0, 1.72, 0.64), Vector3(1.4, 0.06, 0.05), 0)
+	k.box("glass", Vector3(0, 1.72, -1.52), Vector3(0.6, 0.35, 0.03), 0)
+	k.box("rubber", Vector3(0, 2.05, -0.42), Vector3(1.48, 0.07, 2.3), 0)
+	# the spare on the back, the tail lamp
+	DreamLife.spoked_wheel(k, "rubber", "plank_dk", Vector3(0, 1.0, -1.62), 0.38, Basis(Vector3.UP, PI * 0.5), 12, 0.1)
+	k.box("red", Vector3(0.6, 0.75, -1.58), Vector3(0.08, 0.1, 0.06), 0)
+	# the driver: a hat and shoulders behind the windscreen
+	k.box("navy", Vector3(0.3, 1.5, 0.2), Vector3(0.5, 0.45, 0.35), 0)
+	k.box("bone", Vector3(0.3, 1.82, 0.22), Vector3(0.2, 0.24, 0.2), 0)
+	k.box("rubber", Vector3(0.3, 1.97, 0.22), Vector3(0.32, 0.05, 0.32), 0)
+	k.cyl("rubber", Vector3(0.3, 1.25, 0.5), 0.17, 0.17, 0.03, 10, 0, Basis(Vector3.RIGHT, 1.0))
 	k.commit(n)
 	# its own paint, for the body
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
@@ -767,33 +802,147 @@ func _car(col: Color) -> Node3D:
 			m.roughness = 0.25
 			m.metallic = 0.4
 			(mi as MeshInstance3D).material_override = m
+		# a car is small: nothing of it past the haze
+		(mi as MeshInstance3D).visibility_range_end = 120.0
 	return n
 
+# (build 59) a real 1920s streetcar, not a green box (Ian: "the tram is a plain green box"): a double-ended car on two
+# trucks, panelled green below a cream belt with the company's name and fleet number in gold, a row of drop sash
+# windows with posts between, an arched roof with a raised clerestory along the middle and its little windows,
+# vestibules at both ends with three-pane fronts, a headlamp, a lifeguard grille and a step, the destination box over
+# the front, advertisement cards along the letterboard, the trolley pole up to the wire. All of it one merged mesh
+# per paint (a handful of draws), with a few passengers' heads and shoulders in the windows.
 func _tram(dest: String) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	var k := kit()
-	k.box("green_paint", Vector3(0, 1.6, 0), Vector3(2.4, 2.4, 11.0), 0)
-	k.box("cream", Vector3(0, 3.0, 0), Vector3(2.5, 0.5, 11.1), 0)
-	k.box("cream", Vector3(0, 3.35, 0), Vector3(2.2, 0.3, 10.0), 0)
-	for i in 6:
-		for sx in [-1.21, 1.21]:
-			k.box("glass", Vector3(sx, 2.0, -4.0 + i * 1.6), Vector3(0.04, 0.9, 1.1), 0)
-	k.box("black", Vector3(0, 0.3, 0), Vector3(2.0, 0.4, 9.0), 0)
-	k.pole("black", Vector3(0, 3.5, -2.0), Vector3(0, 6.0, 1.0), 0.03)
+	var L := 9.0          # the saloon between the vestibules
+	var W := 2.4
+	# the trucks: side frames, springs and four wheels each
+	for tz: float in [-3.1, 3.1]:
+		for sx: float in [-1.0, 1.0]:
+			k.box("black", Vector3(sx * 0.82, 0.42, tz), Vector3(0.12, 0.22, 2.2), 0)
+			k.box("metal_dk", Vector3(sx * 0.82, 0.62, tz), Vector3(0.16, 0.12, 1.0), 0)
+			for wz: float in [-0.72, 0.72]:
+				k.cyl("metal_dk", Vector3(sx * 0.76, 0.36, tz + wz), 0.36, 0.36, 0.1, 14, 0, Basis(Vector3.BACK, PI * 0.5))
+				k.cyl("steel", Vector3(sx * 0.66, 0.36, tz + wz), 0.39, 0.39, 0.03, 14, 0, Basis(Vector3.BACK, PI * 0.5))
+		k.box("black", Vector3(0, 0.62, tz), Vector3(1.7, 0.14, 0.3), 0)
+	# the floor and the underframe, the motor and the air tank between the trucks
+	k.box("black", Vector3(0, 0.82, 0), Vector3(W - 0.1, 0.16, L + 2.8), 0)
+	k.box("metal_dk", Vector3(0.4, 0.55, 0), Vector3(0.7, 0.4, 1.6), 0)
+	k.cyl("metal_dk", Vector3(-0.5, 0.55, -0.8), 0.22, 0.22, 1.6, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	# the saloon: panelled dash, cream belt rail, windows with posts, letterboard
+	var hl := L * 0.5
+	for sx: float in [-1.0, 1.0]:
+		var x := sx * W * 0.5
+		k.box("green_paint", Vector3(x, 1.3, 0), Vector3(0.08, 0.84, L), 0)
+		# beading round the panels
+		for pz in range(-4, 5):
+			k.box("brass", Vector3(x + sx * 0.045, 1.3, pz * 1.0), Vector3(0.012, 0.7, 0.03), 0)
+		k.box("cream", Vector3(x + sx * 0.01, 1.76, 0), Vector3(0.1, 0.1, L + 0.05), 0)
+		k.box("cream", Vector3(x, 0.92, 0), Vector3(0.1, 0.06, L + 0.05), 0)
+		# eight windows a side, every other one with its lower sash down for the warm day
+		for wi in 8:
+			var wz := -hl + 0.6 + wi * (L - 1.2) / 7.0
+			k.box("green_paint", Vector3(x, 2.25, wz - 0.56), Vector3(0.08, 0.9, 0.1), 0)
+			k.box("glass", Vector3(x, 2.48 if wi % 2 == 0 else 2.2, wz), Vector3(0.03, 0.42 if wi % 2 == 0 else 0.84, 1.0), 0)
+			k.box("green_paint", Vector3(x + sx * 0.01, 2.27, wz), Vector3(0.05, 0.04, 1.02), 0)
+		k.box("green_paint", Vector3(x, 2.25, hl - 0.05), Vector3(0.08, 0.9, 0.1), 0)
+		k.box("cream", Vector3(x, 2.82, 0), Vector3(0.1, 0.26, L + 0.05), 0)
+	# the arched roof, the clerestory along its middle with its little tilted windows, the trolley plank
+	for r in 4:
+		var a := (r - 1.5) * 0.32
+		k.box("cream", Vector3(sin(a) * 0.95, 3.03 + cos(a) * 0.1 - absf(a) * 0.22, 0), Vector3(0.64, 0.06, L + 2.5), 0, Basis(Vector3.BACK, -a))
+	k.box("cream", Vector3(0, 3.27, 0), Vector3(1.1, 0.32, L - 0.6), 0)
+	k.box("green_paint", Vector3(0, 3.45, 0), Vector3(1.25, 0.05, L - 0.4), 0)
+	for sx: float in [-1.0, 1.0]:
+		for ci in 10:
+			k.box("glass", Vector3(sx * 0.56, 3.27, -hl + 0.8 + ci * 0.82), Vector3(0.02, 0.18, 0.55), 0)
+	k.box("plank_dk", Vector3(0, 3.52, 0), Vector3(0.5, 0.06, 3.4), 0)
+	# the vestibules at both ends: tapered sides, three-pane front, headlamp, destination box, lifeguard, step
+	for e: float in [-1.0, 1.0]:
+		var ez := e * (hl + 0.7)
+		k.box("green_paint", Vector3(0, 1.3, e * (hl + 1.35)), Vector3(W - 0.5, 0.84, 0.08), 0)
+		for sx: float in [-1.0, 1.0]:
+			k.box("green_paint", Vector3(sx * (W * 0.5 - 0.1), 1.3, ez), Vector3(0.08, 0.84, 1.3), 0, Basis(Vector3.UP, -sx * e * 0.18))
+			k.box("green_paint", Vector3(sx * (W * 0.5 - 0.12), 2.25, ez + e * 0.6), Vector3(0.08, 0.9, 0.08), 0)
+			# the doors: folding, half glass
+			k.box("green_paint", Vector3(sx * (W * 0.5 - 0.08), 1.6, ez - e * 0.15), Vector3(0.05, 1.5, 0.7), 0)
+			k.box("glass", Vector3(sx * (W * 0.5 - 0.03), 2.0, ez - e * 0.15), Vector3(0.02, 0.6, 0.55), 0)
+			k.box("black", Vector3(sx * (W * 0.5 - 0.1), 0.62, ez - e * 0.15), Vector3(0.35, 0.05, 0.6), 0)
+		for pi in 3:
+			var px := (pi - 1) * 0.62
+			k.box("glass", Vector3(px, 2.3, e * (hl + 1.36)), Vector3(0.56, 0.8, 0.03), 0, Basis(Vector3.UP, (pi - 1) * -e * 0.2))
+			k.box("green_paint", Vector3(px + 0.31, 2.3, e * (hl + 1.36)), Vector3(0.06, 0.9, 0.06), 0)
+		k.box("cream", Vector3(0, 1.76, e * (hl + 1.38)), Vector3(W - 0.5, 0.1, 0.08), 0)
+		k.box("cream", Vector3(0, 2.82, e * (hl + 1.3)), Vector3(W - 0.4, 0.26, 0.2), 0)
+		# headlamp on the dash, a bell gong, a lifeguard of slats, the coupler
+		k.cyl("brass", Vector3(0, 1.38, e * (hl + 1.4)), 0.16, 0.16, 0.18, 10, 0, Basis(Vector3.RIGHT, e * PI * 0.5))
+		k.cyl("paint_white", Vector3(0, 1.38, e * (hl + 1.5)), 0.12, 0.12, 0.02, 10, 0, Basis(Vector3.RIGHT, e * PI * 0.5))
+		for si in 6:
+			k.box("black", Vector3(-0.85 + si * 0.34, 0.38, e * (hl + 1.6)), Vector3(0.05, 0.05, 0.5), 0)
+		k.box("black", Vector3(0, 0.38, e * (hl + 1.85)), Vector3(1.9, 0.08, 0.06), 0)
+		k.box("metal_dk", Vector3(0, 0.75, e * (hl + 1.6)), Vector3(0.18, 0.14, 0.4), 0)
+		# the destination box over the front windows
+		k.box("black", Vector3(0, 3.1, e * (hl + 1.25)), Vector3(1.6, 0.36, 0.3), 0)
+		# the motorman's controller and brake staff, by the front window
+		k.box("metal_dk", Vector3(-0.55, 1.4, e * (hl + 1.05)), Vector3(0.3, 0.9, 0.3), 0)
+		k.pole("brass", Vector3(0.5, 0.95, e * (hl + 1.1)), Vector3(0.5, 1.9, e * (hl + 1.1)), 0.025)
+	# the trolley pole, sprung on its base, up and back to the wire at six metres
+	k.box("metal_dk", Vector3(0, 3.6, -1.2), Vector3(0.4, 0.15, 0.5), 0)
+	k.pole("metal_dk", Vector3(0, 3.66, -1.2), Vector3(0, 5.95, 3.6), 0.035)
+	k.cyl("brass", Vector3(-0.07, 5.95, 3.6), 0.07, 0.07, 0.14, 8, 0, Basis(Vector3.BACK, PI * 0.5))
+	# a few people riding: heads and shoulders against the windows
+	var rr := RandomNumberGenerator.new()
+	rr.seed = hash(dest)
+	for pi in 9:
+		var pz := -hl + 0.8 + rr.randi_range(0, 7) * (L - 1.2) / 7.0
+		var px := (1.0 if pi % 2 == 0 else -1.0) * 0.75
+		k.box(["navy", "black", "maroon", "plank_dk"][pi % 4], Vector3(px, 1.95, pz), Vector3(0.45, 0.45, 0.3), 0)
+		k.box("bone", Vector3(px, 2.32, pz), Vector3(0.2, 0.24, 0.2), 0)
+		k.box(["black", "plank_dk", "navy"][pi % 3], Vector3(px, 2.48, pz), Vector3(0.3, 0.06, 0.3), 0)
 	k.commit(n)
-	label(n, dest, Vector3(0, 2.75, 5.56), 40, Color(0.95, 0.9, 0.7), 0.0)
-	label(n, dest, Vector3(0, 2.75, -5.56), 40, Color(0.95, 0.9, 0.7), PI)
+	# the lettering: the line's name in the destination boxes, the company and number on the belt, advertising cards
+	var fleet := 100 + (absi(hash(dest)) % 80)
+	for e: float in [-1.0, 1.0]:
+		var dl := label(n, dest, Vector3(0, 3.1, e * (hl + 1.41)), 30, Color(0.98, 0.95, 0.8), 0.0 if e > 0.0 else PI)
+		dl.pixel_size = 0.004
+		var nl := label(n, str(fleet), Vector3(0, 1.05, e * (hl + 1.43)), 36, Color(0.95, 0.8, 0.4), 0.0 if e > 0.0 else PI)
+		nl.pixel_size = 0.004
+		nl.visibility_range_end = 30.0
+	const ADS := ["MERIDIAN GAZETTE  2 CENTS", "BOLAND'S BREAD  FRESH DAILY", "SEE THE HARBOR BY EXCURSION BOAT", "DR. PALMER'S TONIC FOR NERVES"]
+	for sx: float in [-1.0, 1.0]:
+		var cl := label(n, "MERIDIAN CITY RAILWAY", Vector3(sx * (W * 0.5 + 0.05), 1.38, 0), 34, Color(0.92, 0.76, 0.36), sx * PI * 0.5)
+		cl.pixel_size = 0.0045
+		cl.visibility_range_end = 35.0
+		var ad := label(n, ADS[(fleet + int(sx + 1.0)) % ADS.size()], Vector3(sx * (W * 0.5 + 0.06), 2.82, 0), 26, Color(0.25, 0.15, 0.1), sx * PI * 0.5)
+		ad.pixel_size = 0.0045
+		ad.outline_size = 0
+		ad.visibility_range_end = 30.0
 	# you can't walk through it
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(2.4, 3.4, 11.0)
+	bs.size = Vector3(2.4, 3.4, 11.8)
 	cs.shape = bs
 	cs.position.y = 1.7
 	sb.add_child(cs)
 	n.add_child(sb)
 	return n
+
+# (build 59) the overhead: a trolley wire down each tram line at six metres, held on span wires between iron poles
+# at the kerbs, so the trolley poles have something to run on
+func _overhead() -> void:
+	var k := kit()
+	for zc: float in [-83.0, 83.0]:
+		k.box("metal_dk", Vector3(4000, 6.0, zc), Vector3(0.025, 0.025, 78), 0)
+		for i in 5:
+			var z := zc - 36.0 + i * 18.0
+			for sx: float in [-1.0, 1.0]:
+				k.cyl("green_paint", Vector3(4000 + sx * 6.9, 0.0, z), 0.09, 0.07, 7.0, 8, 2)
+				k.cyl("green_paint", Vector3(4000 + sx * 6.9, 6.9, z), 0.12, 0.03, 0.4, 8, 0)
+			k.box("metal_dk", Vector3(4000, 6.15, z), Vector3(13.8, 0.02, 0.02), 0)
+	_commit(k, "Overhead")
 
 # ---------------------------------------------------------------- the edge: walls you can't see, and past them pieces
 # of the city hanging in white nothing, turning slowly
