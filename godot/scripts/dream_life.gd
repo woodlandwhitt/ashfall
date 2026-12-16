@@ -16,6 +16,7 @@ extends Node3D
 
 static var inst: DreamLife
 var dream: Dream
+var crowd_far: DreamCrowd
 var main
 var tt := 0.0
 var rng := RandomNumberGenerator.new()
@@ -53,6 +54,9 @@ func setup(d: Dream) -> void:
 	main = d.main
 	inst = self
 	rng.seed = 1923
+	crowd_far = DreamCrowd.new()
+	crowd_far.name = "Crowd"
+	add_child(crowd_far)
 	_loot_tables()
 	_trees()
 	_plaza_things()
@@ -63,6 +67,8 @@ func setup(d: Dream) -> void:
 	_walkers()
 	_standers()
 	_vehicles()
+	_horses()
+	_street_life()
 	_containers()
 	_pickups()
 	crowd = Sfx.loop("o_crowd", -60.0)
@@ -88,13 +94,13 @@ func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed
 	var f: bool = r.randf() < 0.42 if fem < 0 else fem == 1
-	var look := {"fem": f, "body": (BODIES_F if f else BODIES)[r.randi() % (BODIES_F if f else BODIES).size()]}
+	var look := {"fem": f}
 	# everyone in a hat, as everyone was (and no wasteland hoods or packs: they're dressed for town)
 	var h = hat
 	if h == null or (typeof(h) == TYPE_STRING and h == "?"):
 		h = "cloche" if f else ["fedora", "fedora", "bowler", "flatcap", "fedora", "cap"][r.randi() % 6]
 	look["hat"] = h
-	var m := Humanoid.person(look, seed, "citizen")
+	var m := townsfolk(look, seed)
 	add_child(m)
 	var ap := m.get_node_or_null("AnimationPlayer") as AnimationPlayer
 	for g in m.find_children("*", "GeometryInstance3D", true, false):
@@ -106,38 +112,172 @@ func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
 	if ap:
 		ap.play("Idle")
 		ap.seek(r.randf() * 2.0, true)
-	return {"m": m, "ap": ap, "mid": false, "acc": 0.0, "n": 0, "shadow": true}
+	var p := {"m": m, "ap": ap, "mid": false, "acc": 0.0, "n": 0, "shadow": true}
+	if crowd_far:
+		p["imp"] = crowd_far.take(f)
+	return p
 
-# near: played every frame; further: by hand every fourth frame, no shadow; far: not drawn at all
+# (build 59) the townsfolk dressed for June 1923, not for the wasteland or a fairy tale: men in jackets (or shirtsleeves
+# and a waistcoat colour, for the working ones), dark trousers and shoes, a fedora or a bowler or a cap; women in a
+# frock to below the knee and a cloche. Plain cloth in the colours of the day, no belts, pauldrons, bracers, capes or
+# hoods. (Used for the story's own people in the dream too.)
+const COATS := [Color(0.2, 0.2, 0.22), Color(0.13, 0.15, 0.26), Color(0.32, 0.23, 0.16), Color(0.4, 0.4, 0.4), Color(0.47, 0.4, 0.3),
+	Color(0.09, 0.09, 0.1), Color(0.27, 0.28, 0.21), Color(0.36, 0.3, 0.24), Color(0.24, 0.24, 0.3)]
+const SHIRTS := [Color(0.84, 0.81, 0.73), Color(0.74, 0.76, 0.8), Color(0.8, 0.74, 0.62)]
+const FROCKS := [Color(0.38, 0.16, 0.26), Color(0.15, 0.18, 0.32), Color(0.16, 0.32, 0.34), Color(0.62, 0.5, 0.22), Color(0.64, 0.38, 0.4),
+	Color(0.8, 0.74, 0.62), Color(0.26, 0.36, 0.23), Color(0.52, 0.47, 0.62), Color(0.5, 0.22, 0.18)]
+const HATS := [Color(0.12, 0.11, 0.1), Color(0.3, 0.24, 0.18), Color(0.38, 0.36, 0.33), Color(0.2, 0.2, 0.24), Color(0.62, 0.56, 0.42)]
+static var _skirt_mats := {}
+static func townsfolk(look: Dictionary, seed: int) -> Node3D:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var fem: bool = look.get("fem", false)
+	var coat: Color
+	var lower: Color
+	var outfit := ""
+	var mix := {}
+	if fem:
+		coat = FROCKS[r.randi() % FROCKS.size()]
+		outfit = "Female_Peasant"
+		lower = coat
+	else:
+		var kind := r.randi() % 10
+		if kind < 3:
+			# in shirtsleeves: a working man
+			coat = SHIRTS[r.randi() % SHIRTS.size()]
+			outfit = "Male_Peasant"
+			lower = COATS[r.randi() % COATS.size()].darkened(0.15)
+		else:
+			coat = COATS[r.randi() % COATS.size()]
+			outfit = "Male_Wizard" if kind < 5 else "Male_Noble"
+			lower = coat.darkened(0.2) if r.randf() < 0.6 else COATS[r.randi() % COATS.size()].darkened(0.25)
+		mix = {"Legs": "Male_Peasant", "Feet": "Male_Noble"}
+	# (build 59) a uniform: a policeman's blue, a cabbie's brown
+	if look.has("coat"):
+		coat = look.coat
+		lower = coat.darkened(0.15)
+	# a story person's own colour, where they have one, shows through
+	if look.get("body"):
+		coat = coat.lerp(Color(String(look.body)), 0.35)
+	var shoes := Color(0.1, 0.075, 0.06)
+	# (the cloth shader flattens the print to a mid grey and multiplies: the dye goes in brighter than it comes out)
+	var k := 1.0 / 0.62
+	var cols := {"Body": coat * k, "Arms": coat * k, "Legs": lower * k, "Feet": shoes * k, "Acc": coat * k}
+	var skin := Color(1.0, 0.9, 0.82)
+	if look.get("skin"):
+		var c := Color(String(look.skin))
+		skin = Color(clampf(c.r / 0.62, 0.45, 1.6), clampf(c.g / 0.45, 0.4, 1.6), clampf(c.b / 0.34, 0.35, 1.6))
+	else:
+		skin = [Color(1.0, 0.9, 0.82), Color(0.95, 0.8, 0.68), Color(0.78, 0.6, 0.48), Color(0.58, 0.42, 0.32), Color(1.0, 0.86, 0.76)][r.randi() % 5]
+	var m := Humanoid.build(outfit, coat, skin, true, {"mix": mix, "cols": cols, "acc": ["none"], "nohood": true, "horns": false, "grime": 0.06, "flat": 0.82})
+	var hc: Color = Humanoid.HAIR_COLS[r.randi() % Humanoid.HAIR_COLS.size()]
+	Humanoid.face(m, r, hc, true)
+	var hat = look.get("hat", "cloche" if fem else "fedora")
+	if hat == null or String(hat) in ["", "hood", "helmet", "wide", "sheriff"]:
+		hat = "cloche" if fem else "fedora"
+	Humanoid.add_hair(m, (["Hair_Bob", "Hair_Bob", "Hair_SlickBack"] if fem else ["", "Hair_Buzzed", "Hair_SlickBack", "Hair_Balding", "Hair_SlickBack"])[r.randi() % (3 if fem else 5)], hc, String(hat))
+	if not fem and r.randf() < 0.35:
+		Humanoid.add_hair(m, "Hair_Moustache", hc)
+	var hatc: Color = HATS[r.randi() % HATS.size()]
+	if fem:
+		hatc = coat.darkened(0.3) if r.randf() < 0.5 else HATS[r.randi() % HATS.size()]
+	Humanoid.add_hat(m, String(hat), hatc)
+	if fem:
+		_skirt(m, coat)
+	var hgt := r.randf_range(0.95, 1.05) * (0.96 if fem else 1.0)
+	m.scale = Vector3.ONE * hgt
+	m.set_meta("dress", [coat, hatc, fem])
+	return m
+
+# the frock's skirt: a flared hang from the waist to below the knee, carried on the hips
+static func _skirt(m: Node3D, col: Color) -> void:
+	var sk := m.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk == null:
+		return
+	var bi := sk.find_bone("pelvis")
+	if bi < 0:
+		return
+	# the skeleton's place in the model, and the hips' rest in the skeleton: the skirt hangs straight down in the model
+	var to_model := Transform3D()
+	var n: Node = sk
+	while n != null and n != m:
+		if n is Node3D:
+			to_model = (n as Node3D).transform * to_model
+		n = n.get_parent()
+	var hips_rest := to_model * sk.get_bone_global_rest(bi)
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.15
+	cm.bottom_radius = 0.3
+	cm.height = 0.6
+	cm.radial_segments = 10
+	cm.rings = 1
+	cm.cap_top = false
+	var key := col.to_html()
+	if not _skirt_mats.has(key):
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = col
+		sm.roughness = 0.92
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_skirt_mats[key] = sm
+	var mi := MeshInstance3D.new()
+	mi.name = "Skirt"
+	mi.mesh = cm
+	mi.material_override = _skirt_mats[key]
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "pelvis"
+	sk.add_child(ba)
+	ba.add_child(mi)
+	var want := Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.86)), Vector3(0, 0.66, 0.0))
+	mi.transform = hips_rest.affine_inverse() * want
+
+# (build 59) near: the real person, played every frame; further: their stand-in in the far crowd (DreamCrowd), one
+# draw for everybody; further still, in the haze: nobody. (Someone sitting keeps their real self out to the middle
+# distance, stepped by hand every fourth frame: a stand-in can't sit.)
 func _lod(p: Dictionary, dist: float, d: float) -> bool:
 	var m: Node3D = p.m
-	# (build 57, trimmed for the phone: near ones are animated every frame, mid ones by hand every fourth; past 62 m,
-	# in the haze, nobody is drawn)
-	var st := 0 if dist < 22.0 else (1 if dist < 62.0 else 2)
+	var sit := bool(p.get("noimp", false)) or not p.has("imp") or (p.imp as Array).is_empty()
+	var st := 0 if dist < DreamCrowd.NEAR else (1 if dist < (62.0 if sit else DreamCrowd.FAR) else 2)
 	var ap: AnimationPlayer = p.ap
 	if st != int(p.get("st", -1)):
 		var was := int(p.get("st", -1))
 		p["st"] = st
-		m.visible = st < 2
+		m.visible = st == 0 or (st == 1 and sit)
 		if ap:
-			# near: played every frame; further: by hand every fourth frame; out of range: not played at all
 			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if st == 0 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+			ap.active = m.visible
 		p.acc = 0.0
 		p.n = 0
 		if (st == 0) != (was == 0):
 			for g in m.find_children("*", "GeometryInstance3D", true, false):
 				var gi := g as GeometryInstance3D
 				gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if st == 0 and gi.get_aabb().size.length() >= 0.45 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not sit and st != 1:
+			crowd_far.hide_one(p.imp)
 	if st == 2:
 		return false
-	if st == 1 and ap:
-		p.acc = float(p.acc) + d
-		p.n = int(p.n) + 1
-		if int(p.n) >= 4:
-			ap.advance(float(p.acc))
-			p.acc = 0.0
-			p.n = 0
+	if st == 1:
+		if sit:
+			if ap:
+				p.acc = float(p.acc) + d
+				p.n = int(p.n) + 1
+				if int(p.n) >= 4:
+					ap.advance(float(p.acc))
+					p.acc = 0.0
+					p.n = 0
+		else:
+			_stand_in(p)
+		# (nobody far off needs their animation or their turning-to-face worked out)
+		return sit
 	return true
+
+# a stand-in where the person is, in their clothes, walking if they are
+func _stand_in(p: Dictionary) -> void:
+	var m: Node3D = p.m
+	var dr: Array = m.get_meta("dress", [Color.GRAY, Color.DIM_GRAY, false])
+	var stride := 0.0
+	if bool(p.get("moving", false)) and not dream.stuck:
+		stride = float(p.get("spd", 1.3))
+	crowd_far.put(p.imp, m.global_transform, dr[0], dr[1], stride)
 
 func _face_you(p: Dictionary, d: float) -> void:
 	var m: Node3D = p.m
@@ -305,17 +445,31 @@ func _plaza_things() -> void:
 				var l := float(seg[1]) - float(seg[0])
 				k.box("leaf", Vector3(4000.0 + sx * c, 0.6, sz * 30.6), Vector3(l, 0.75, 0.6), 2)
 				k.box("leaf", Vector3(4000.0 + sx * 30.6, 0.6, sz * c), Vector3(0.6, 0.75, l), 2)
-			# flowers along the inner edges, on the two lawns with nothing else in them
+			# (build 59) flower beds along the inner edges, on the two lawns with nothing else in them: a stone kerb, dark
+			# earth, a low mass of leaves and the flowers dotted through it at different heights. (They were rows of
+			# little coloured blocks, which from the path looked like scattered bricks.)
 			if sx * sz < 0.0:
-				var cols := ["cloth_red", "ochre", "paint_white", "cloth_red", "maroon"]
-				for i in 18:
-					var t := 10.5 + i * 1.1
-					k.box("soil", Vector3(4000.0 + sx * t, 0.27, sz * 10.4), Vector3(1.1, 0.06, 0.9), 0)
-					k.box("soil", Vector3(4000.0 + sx * 10.4, 0.27, sz * t), Vector3(0.9, 0.06, 1.1), 0)
-					for j in 3:
-						var c2: String = cols[(i + j) % cols.size()]
-						k.box(c2, Vector3(4000.0 + sx * (t + (j - 1) * 0.3), 0.38, sz * (10.4 + (j - 1) * 0.25)), Vector3(0.22, 0.18, 0.22), 0)
-						k.box(cols[(i + j + 2) % cols.size()], Vector3(4000.0 + sx * (10.4 + (j - 1) * 0.25), 0.38, sz * (t + (j - 1) * 0.3)), Vector3(0.22, 0.18, 0.22), 0)
+				var cols := ["cloth_red", "ochre", "paint_white", "cloth_red", "maroon", "paint_white"]
+				var fr2 := RandomNumberGenerator.new()
+				fr2.seed = int(sx * 7 + sz * 13 + 100)
+				for along in [true, false]:
+					var mid := 4000.0 + sx * 20.4
+					var c3 := Vector3(mid, 0, sz * 10.4) if along else Vector3(4000.0 + sx * 10.4, 0, sz * 20.4)
+					var len3 := Vector3(19.6, 0, 1.2) if along else Vector3(1.2, 0, 19.6)
+					k.box("stone", c3 + Vector3(0, 0.3, 0), len3 + Vector3(0.3, 0.16, 0.3), 2)
+					k.box("soil", c3 + Vector3(0, 0.39, 0), len3 + Vector3(0, 0.02, 0), 0)
+					# leaves in a few overlapping humps, not one block
+					for h in 7:
+						var t3 := -8.4 + h * 2.8 + fr2.randf_range(-0.3, 0.3)
+						var hp := c3 + (Vector3(t3, 0.5, fr2.randf_range(-0.1, 0.1)) if along else Vector3(fr2.randf_range(-0.1, 0.1), 0.5, t3))
+						k.box("moss", hp, (Vector3(3.2, 0.26, 0.95) if along else Vector3(0.95, 0.26, 3.2)), 0, Basis(Vector3.UP, fr2.randf_range(-0.06, 0.06)))
+					for f in 200:
+						var t4 := fr2.randf_range(-9.5, 9.5)
+						var q := fr2.randf_range(-0.42, 0.42)
+						var fp := c3 + (Vector3(t4, 0, q) if along else Vector3(q, 0, t4))
+						var fh := fr2.randf_range(0.62, 0.74)
+						var fsz := fr2.randf_range(0.09, 0.15)
+						k.box(cols[fr2.randi() % cols.size()], fp + Vector3(0, fh, 0), Vector3(fsz, fsz * 0.4, fsz), 0, Basis(Vector3.UP, fr2.randf() * PI))
 	# benches facing the inner path
 	for b in [[3980.0, -10.7, 0.0], [4020.0, 10.7, PI]]:
 		_bench(k, Vector3(float(b[0]), 0.25, float(b[1])), float(b[2]))
@@ -334,6 +488,7 @@ var engine: Node3D
 var chuff: AudioStreamPlayer3D
 var whistle_t := 25.0
 var cocks: CPUParticles3D
+var stack_smoke: CPUParticles3D
 var puff := 0.0
 const ENGINE_X := 4050.0
 func _train() -> void:
@@ -423,6 +578,7 @@ func _train() -> void:
 		for wx: float in [-0.55, 0.55]:
 			for sz: float in [-1.0, 1.0]:
 				_wheel(k, Vector3(tx + wx, 0.45, sz * 0.72), 0.45, sz, 8, Z)
+	_engine_details(k, X, Z)
 	engine = Node3D.new()
 	engine.name = "Engine"
 	add_child(engine)
@@ -447,7 +603,12 @@ func _train() -> void:
 			c.box("brass", Vector3(cx, 3.42, sz * 1.41), Vector3(13.4, 0.05, 0.03), 0)
 			c.box("brass", Vector3(cx, 2.05, sz * 1.41), Vector3(13.4, 0.05, 0.03), 0)
 			for wi in 8:
-				c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 2.75, sz * 1.41), Vector3(0.95, 0.8, 0.03), 0)
+				# (build 59) every third window open, its lower sash down, so you can see in
+				if (wi + i + int(sz)) % 3 == 0:
+					c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 3.0, sz * 1.41), Vector3(0.95, 0.3, 0.03), 0)
+					c.box("plank_dk", Vector3(cx - 5.2 + wi * 1.48, 2.4, sz * 1.38), Vector3(0.95, 0.06, 0.06), 0)
+				else:
+					c.box("glass", Vector3(cx - 5.2 + wi * 1.48, 2.75, sz * 1.41), Vector3(0.95, 0.8, 0.03), 0)
 				c.box("cream", Vector3(cx - 5.2 + wi * 1.48, 2.32, sz * 1.42), Vector3(1.05, 0.06, 0.03), 0)
 		for ex: float in [-7.35, 7.35]:
 			c.box("plank_dk", Vector3(cx + ex, 1.3, 0), Vector3(1.0, 0.1, 2.6), 0)
@@ -459,6 +620,7 @@ func _train() -> void:
 			for wx: float in [-0.6, 0.6]:
 				for sz: float in [-1.0, 1.0]:
 					_wheel(c, Vector3(cx + tx + wx, 0.45, sz * 0.72), 0.45, sz, 8, Z)
+	_coach_details(c)
 	var coaches := Node3D.new()
 	coaches.name = "Coaches"
 	engine.add_child(coaches)
@@ -494,6 +656,146 @@ func _train() -> void:
 	cocks.mesh = dream.steam.mesh if dream.steam else null
 	engine.add_child(cocks)
 	cocks.position = Vector3(3.1, 0.8, 1.15)
+	# (build 59) a lazy drift of smoke from the stack while she stands, and the safety valve feathering
+	stack_smoke = CPUParticles3D.new()
+	stack_smoke.amount = 14
+	stack_smoke.lifetime = 4.0
+	stack_smoke.direction = Vector3(-0.4, 1, 0.1)
+	stack_smoke.spread = 12.0
+	stack_smoke.initial_velocity_min = 0.6
+	stack_smoke.initial_velocity_max = 1.1
+	stack_smoke.gravity = Vector3(-0.25, 0.15, 0)
+	stack_smoke.scale_amount_min = 0.25
+	stack_smoke.scale_amount_max = 0.6
+	stack_smoke.color = Color(0.42, 0.4, 0.4, 0.7)
+	stack_smoke.mesh = dream.steam.mesh if dream.steam else null
+	engine.add_child(stack_smoke)
+	stack_smoke.position = Vector3(4.0, 5.45, 0)
+	stack_smoke.visibility_range_end = 120.0
+
+# (build 59) Ian: "improve the train so it looks so much more realistic, finer details". The engine's plumbing and
+# fittings: the air pump on the boiler's flank with its pipes, the injectors under the cab, sand pipes down to the
+# rails, the generator and the marker lamps, the valve gear between the cylinders and the drivers, steps and grab
+# irons, the bell's yoke, the tender's ladder, toolbox and lamp. All of it in the engine's one merged mesh.
+func _engine_details(k: Frontier.Kit, X: Basis, Z: Basis) -> void:
+	for sz: float in [-1.0, 1.0]:
+		# the air pump on the right flank, the injector on the left, their pipes running forward
+		if sz > 0.0:
+			k.cyl("black", Vector3(0.9, 1.95, 1.22), 0.2, 0.2, 1.1, 10, 0)
+			k.cyl("brass", Vector3(0.9, 3.05, 1.22), 0.22, 0.22, 0.06, 10, 0)
+			k.cyl("metal_dk", Vector3(0.9, 1.65, 1.22), 0.17, 0.17, 0.08, 10, 0)
+			k.pole("metal_dk", Vector3(0.9, 2.6, 1.1), Vector3(3.3, 2.6, 0.95), 0.035)
+			k.pole("metal_dk", Vector3(-2.2, 1.7, 1.1), Vector3(0.7, 1.7, 1.15), 0.04)
+		else:
+			k.cyl("brass", Vector3(-2.2, 1.45, -1.25), 0.1, 0.1, 0.4, 8, 0, X)
+			k.pole("brass", Vector3(-2.0, 1.45, -1.25), Vector3(3.2, 1.85, -0.95), 0.04)
+		# a pipe along the boiler top to the whistle, a handrail stanchion line along each side
+		k.pole("brass", Vector3(-2.3, 3.05, sz * 0.35), Vector3(1.55, 3.05, sz * 0.35), 0.02)
+		for hx: float in [-1.8, 0.0, 1.8]:
+			k.pole("brass", Vector3(hx, 2.95, sz * 0.78), Vector3(hx, 2.7, sz * 0.87), 0.015)
+		# sand pipes from the dome down in front of each driver
+		for wx: float in [1.15, -1.15]:
+			k.pole("metal_dk", Vector3(1.6, 2.95, sz * 0.4), Vector3(wx + 0.75, 1.0, sz * 0.75), 0.022)
+		# the valve gear: the eccentric crank on the rear driver, the link, the radius rod forward to the crosshead
+		k.box("steel", Vector3(-1.15, 0.86, sz * 1.1), Vector3(0.1, 0.36, 0.06), 0, Basis(Vector3.BACK, 0.5))
+		k.box("metal_dk", Vector3(-0.2, 1.4, sz * 1.12), Vector3(0.14, 0.55, 0.06), 0, Basis(Vector3.BACK, 0.15))
+		k.box("steel", Vector3(0.9, 1.55, sz * 1.12), Vector3(2.2, 0.07, 0.05), 0, Basis(Vector3.BACK, -0.05))
+		k.box("steel", Vector3(2.35, 1.35, sz * 1.1), Vector3(0.5, 0.06, 0.25), 0)
+		# the crosshead guides behind the cylinders
+		k.box("steel", Vector3(2.0, 1.48, sz * 1.08), Vector3(1.2, 0.05, 0.12), 0)
+		k.box("steel", Vector3(2.0, 1.22, sz * 1.08), Vector3(1.2, 0.05, 0.12), 0)
+		# steps up to the running board and the cab, with grab irons
+		k.box("black", Vector3(4.6, 0.85, sz * 1.25), Vector3(0.35, 0.05, 0.3), 0)
+		k.box("black", Vector3(-2.9, 0.75, sz * 1.35), Vector3(0.45, 0.05, 0.3), 0)
+		k.box("black", Vector3(-2.9, 1.15, sz * 1.35), Vector3(0.45, 0.05, 0.3), 0)
+		k.pole("brass", Vector3(-2.6, 1.6, sz * 1.5), Vector3(-2.6, 3.4, sz * 1.5), 0.02)
+		# marker lamps on the smokebox shoulders, green for an extra
+		k.box("black", Vector3(4.2, 3.2, sz * 0.75), Vector3(0.2, 0.25, 0.2), 0)
+		k.box("glass_green", Vector3(4.31, 3.2, sz * 0.75), Vector3(0.02, 0.14, 0.14), 0)
+		# the tender: ladder, the toolbox, the back-up lamp
+		for ry in 5:
+			k.box("metal_dk", Vector3(-10.62, 1.4 + ry * 0.3, sz * 0.9), Vector3(0.04, 0.03, 0.4), 0)
+		k.box("black", Vector3(-6.0, 3.05, sz * 1.05), Vector3(1.2, 0.35, 0.4), 0)
+	k.pole("metal_dk", Vector3(-10.62, 1.4, -0.7), Vector3(-10.62, 2.8, -0.7), 0.02)
+	k.pole("metal_dk", Vector3(-10.62, 1.4, 0.7), Vector3(-10.62, 2.8, 0.7), 0.02)
+	k.box("black", Vector3(-10.4, 3.2, 0), Vector3(0.3, 0.3, 0.3), 0)
+	k.box("warm", Vector3(-10.56, 3.2, 0), Vector3(0.02, 0.18, 0.18), 0)
+	# the generator behind the stack, the bell's yoke, the whistle and the safety valves on the steam dome
+	k.cyl("metal_dk", Vector3(3.2, 3.4, 0), 0.16, 0.16, 0.5, 10, 0, X)
+	k.box("black", Vector3(0.45, 3.4, 0), Vector3(0.12, 0.08, 0.65), 0)
+	k.cyl("brass", Vector3(-0.9, 3.85, 0.18), 0.05, 0.05, 0.25, 6, 0)
+	k.cyl("brass", Vector3(-0.9, 3.85, -0.18), 0.05, 0.05, 0.25, 6, 0)
+	# number plate frame and the hinges on the smokebox door, the coupler on the pilot beam
+	k.cyl("brass", Vector3(4.92, 2.35, 0), 0.32, 0.32, 0.03, 16, 0, X)
+	for hy: float in [-0.4, 0.4]:
+		k.box("metal_dk", Vector3(4.92, 2.35 + hy, 0.4), Vector3(0.04, 0.08, 0.6), 0)
+	k.box("metal_dk", Vector3(5.7, 1.05, 0), Vector3(0.6, 0.18, 0.2), 0)
+	# the brake shoes against the drivers, the equalising beams
+	for wx: float in [1.15, -1.15]:
+		for sz: float in [-1.0, 1.0]:
+			k.box("metal_dk", Vector3(wx - 0.85, 0.75, sz * 0.72), Vector3(0.1, 0.5, 0.14), 0, Basis(Vector3.BACK, 0.15))
+	for sz: float in [-1.0, 1.0]:
+		k.box("black", Vector3(0.0, 0.95, sz * 0.6), Vector3(3.2, 0.12, 0.1), 0)
+
+# (build 59) the coaches' finer parts: framed windows with a few people at them, roof vents along the clerestory,
+# the diaphragms between cars, steps down from the platforms, truss rods and the battery box under the floor, the
+# car number at each end, the couplers
+func _coach_details(c: Frontier.Kit) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1923
+	for i in 4:
+		var cx := -18.5 - i * 15.0
+		for sz: float in [-1.0, 1.0]:
+			for wi in 9:
+				c.box("black", Vector3(cx - 5.94 + wi * 1.48, 2.75, sz * 1.415), Vector3(0.08, 0.86, 0.02), 0)
+			c.box("black", Vector3(cx, 3.17, sz * 1.415), Vector3(11.9, 0.05, 0.02), 0)
+			# passengers: heads and shoulders against about half the windows
+			# the open windows: the dark of the inside, and somebody sitting at most of them
+			for wi in 8:
+				if (wi + i + int(sz)) % 3 == 0:
+					var px := cx - 5.2 + wi * 1.48
+					c.box("dark", Vector3(px, 2.62, sz * 1.412), Vector3(0.95, 0.5, 0.02), 0)
+					if r.randf() < 0.75:
+						px += r.randf_range(-0.18, 0.18)
+						c.box(["navy", "black", "maroon", "plank_dk", "cream"][r.randi() % 5], Vector3(px, 2.5, sz * 1.418), Vector3(0.42, 0.26, 0.02), 0)
+						c.box("bone", Vector3(px, 2.72, sz * 1.42), Vector3(0.17, 0.2, 0.02), 0)
+						if r.randf() < 0.7:
+							c.box(["black", "plank_dk", "maroon"][r.randi() % 3], Vector3(px, 2.84, sz * 1.422), Vector3(0.26, 0.06, 0.02), 0)
+			# the truss rods with their queen posts, under the floor
+			c.pole("metal_dk", Vector3(cx - 3.6, 1.05, sz * 0.9), Vector3(cx - 1.5, 0.65, sz * 0.9), 0.025)
+			c.pole("metal_dk", Vector3(cx - 1.5, 0.65, sz * 0.9), Vector3(cx + 1.5, 0.65, sz * 0.9), 0.025)
+			c.pole("metal_dk", Vector3(cx + 1.5, 0.65, sz * 0.9), Vector3(cx + 3.6, 1.05, sz * 0.9), 0.025)
+			for qx: float in [-1.5, 1.5]:
+				c.box("metal_dk", Vector3(cx + qx, 0.85, sz * 0.9), Vector3(0.08, 0.4, 0.08), 0)
+			# steps down from each end platform
+			for ex: float in [-7.0, 7.0]:
+				c.box("black", Vector3(cx + ex, 1.0, sz * 1.25), Vector3(0.5, 0.04, 0.3), 0)
+				c.box("black", Vector3(cx + ex, 0.7, sz * 1.25), Vector3(0.5, 0.04, 0.3), 0)
+		c.box("black", Vector3(cx + 0.5, 0.85, 0), Vector3(1.4, 0.5, 0.8), 0)
+		# vents along the clerestory roof
+		for vx in 6:
+			c.cyl("black", Vector3(cx - 5.0 + vx * 2.0, 4.47, 0.45), 0.1, 0.1, 0.18, 8, 0)
+			c.cyl("black", Vector3(cx - 5.0 + vx * 2.0, 4.47, -0.45), 0.1, 0.1, 0.18, 8, 0)
+		# the diaphragm to the next car, and the couplers
+		c.box("rubber", Vector3(cx - 7.6, 2.4, 0), Vector3(0.4, 2.2, 1.2), 0)
+		c.box("metal_dk", Vector3(cx + 7.7, 1.1, 0), Vector3(0.5, 0.18, 0.2), 0)
+
+# (build 59) a cart's or a cab's wheel: an iron tyre on a wooden rim, spokes and a hub, its axle along bs's X. (They
+# were flat dark discs.)
+static func spoked_wheel(k: Frontier.Kit, tyre: String, wood: String, c: Vector3, r: float, bs: Basis, spokes := 10, w := 0.07) -> void:
+	var segs := 14
+	var seg_l := TAU * r / segs * 1.08
+	for i in segs:
+		var a := i * TAU / segs
+		var rb := bs * Basis(Vector3.RIGHT, a)
+		k.box(tyre, c + rb * Vector3(0, r - 0.025, 0), Vector3(w, 0.05, seg_l), 0, rb)
+		k.box(wood, c + rb * Vector3(0, r - 0.07, 0), Vector3(w * 0.8, 0.05, seg_l * 0.9), 0, rb)
+	for i in spokes:
+		var a := (i + 0.5) * TAU / spokes
+		var rb := bs * Basis(Vector3.RIGHT, a)
+		k.box(wood, c + rb * Vector3(0, r * 0.5, 0), Vector3(0.03, r * 0.9, 0.035), 0, rb)
+	k.cyl(wood, c - bs.x * 0.07, r * 0.16, r * 0.16, 0.14, 8, 0, bs * Basis(Vector3.BACK, PI * 0.5))
+	k.cyl(tyre, c - bs.x * 0.1, r * 0.07, r * 0.07, 0.2, 6, 0, bs * Basis(Vector3.BACK, PI * 0.5))
 
 func _wheel(k: Frontier.Kit, c: Vector3, r: float, side: float, spokes: int, Z: Basis) -> void:
 	var w := 0.12
@@ -523,7 +825,12 @@ func _shops() -> void:
 		var out := float(sf.out)
 		var zf := float(sf.zf)
 		var door := float(sf.x) + float(sf.w) * 0.3
-		main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": door - 0.5, "z": zf + out * 0.9, "y": 0.75, "r": 2.6})
+		# (build 59) a shop you can walk into is traded with at its counter, the keeper behind it; the rest at the door
+		if bool(sf.get("room", false)):
+			var ctr: Vector2 = sf.ctr
+			main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": ctr.x, "z": ctr.y + out * 0.9, "y": 0.9, "r": 2.0})
+		else:
+			main.objects.add_dynamic({"_k": "point", "id": "dshop:%d" % i, "x": door - 0.5, "z": zf + out * 0.9, "y": 0.75, "r": 2.6})
 		_display(k, String(kind[2]), Vector3(float(sf.x) - float(sf.w) * 0.15, 0.15, zf + out * 0.42), minf(float(sf.w) * 0.42, 3.2), out, String(sf.n))
 	dream._commit(k, "Shopfronts")
 	for i in KEEPERS:
@@ -574,9 +881,16 @@ func _display(k: Frontier.Kit, kind: String, at: Vector3, w: float, out: float, 
 			var bp := at + Vector3(w * 0.25, 0, out * 0.35)
 			for s: float in [-1.0, 1.0]:
 				k.box("black", bp + Vector3(0, 0.5, s * 0.16), Vector3(0.6, 0.9, 0.04), 0, Basis(Vector3.RIGHT, -s * 0.2))
-			var l := Dream.label(dream, "OPEN\n" + sname.split(" ")[0], bp + Vector3(0, 0.55, out * 0.21), 38, Color(0.95, 0.92, 0.8), 0.0 if out > 0.0 else PI)
+			# (build 59) the lettering sized to the board, so a long word like MILLINERY isn't wider than it, and tilted
+			# the way the board leans on either side of the street
+			var word := sname.split(" ")[0]
+			var fnt := ThemeDB.fallback_font
+			var wpx := maxf(fnt.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x, fnt.get_string_size("OPEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x)
+			var l := Dream.label(dream, "OPEN\n" + word, bp + Vector3(0, 0.52, out * 0.205), 38, Color(0.95, 0.92, 0.8), 0.0 if out > 0.0 else PI)
+			l.pixel_size = minf(0.0055, 0.48 / maxf(1.0, wpx))
+			l.outline_size = 4
 			l.visibility_range_end = 25.0
-			l.rotation.x = -0.2 * out
+			l.rotation.x = -0.2
 		_:
 			pass
 
@@ -606,6 +920,11 @@ func use(id: String) -> void:
 		v = String(kind[0])
 		who = String(kind[1]).capitalize()
 		line = String(BARK.get(String(sf.n), BARKS[rng.randi() % BARKS.size()]))
+		# (build 59) four of the trades have an errand for you: their keeper talks first, and trades from there
+		var dk := "d23k_" + v.trim_prefix("d23_")
+		if Game.DIALOGUE.has(dk):
+			main.start_dialog(null, dk)
+			return
 	else:
 		var c: Array = CARTS[int(id.substr(6))]
 		v = String(c[0])
@@ -644,7 +963,7 @@ func _keepers_tick(d: float, pp: Vector3) -> void:
 				var m: Node3D = kp.m
 				m.position = at
 				m.rotation.y = 0.0 if float(sfs[t].out) > 0.0 else PI
-				m.visible = true
+				kp["st"] = -1
 				break
 	for kp in keepers:
 		if int(kp.sf) < 0:
@@ -667,9 +986,12 @@ func _keepers_tick(d: float, pp: Vector3) -> void:
 				Game.msg("%s: \"%s\"" % [String(kind[1]).capitalize(), String(BARK.get(String(sf.n), BARKS[rng.randi() % BARKS.size()]))])
 		else:
 			m.rotation.y = lerp_angle(m.rotation.y, 0.0 if float(sf.out) > 0.0 else PI, 1.0 - exp(-3.0 * d))
-			_play(kp.ap, "Idle_FoldArms" if int(kp.sf) % 2 == 0 else "Idle")
+			_play(kp.ap, "Idle_Talking" if int(kp.sf) % 3 == 0 else "Idle")
 
 func _keeper_at(sf: Dictionary) -> Vector3:
+	if bool(sf.get("room", false)):
+		var ctr: Vector2 = sf.ctr
+		return Vector3(ctr.x, 0.17, ctr.y - float(sf.out) * 0.75)
 	var door := float(sf.x) + float(sf.w) * 0.3
 	var x := door - 1.0
 	# (the street's hydrants stand a pace out from the fronts too: not on top of one)
@@ -710,8 +1032,8 @@ func _carts() -> void:
 				k.box("cream" if kind != "hot_dogs" else "paint_white", cart + Vector3(0, 0.9, 0), Vector3(1.5, 0.6, 0.8), 2, bs)
 				k.box("green_paint" if kind != "hot_dogs" else "red", cart + Vector3(0, 1.22, 0), Vector3(1.55, 0.06, 0.85), 0, bs)
 				for sx: float in [-1.0, 1.0]:
-					var wc := cart + bs * Vector3(sx * 0.6, 0.45, 0.45)
-					k.cyl("plank_dk", wc - bs * Vector3(0, 0, -0.04), 0.45, 0.45, 0.06, 12, 0, bs * Basis(Vector3.RIGHT, PI * 0.5))
+					var wc := cart + bs * Vector3(sx * 0.82, 0.45, 0.3)
+					spoked_wheel(k, "metal_dk", "plank_dk", wc, 0.45, bs, 10)
 					k.box("plank_dk", cart + bs * Vector3(sx * 0.6, 0.3, -0.35), Vector3(0.06, 0.6, 0.06), 0, bs)
 				k.pole("plank_dk", cart + Vector3(0, 1.2, 0), cart + Vector3(0, 2.5, 0), 0.03)
 				k.cyl("canvas_red" if i % 2 == 0 else "canvas_green", cart + Vector3(0, 2.25, 0), 1.25, 0.05, 0.45, 8, 0)
@@ -899,6 +1221,8 @@ func _walkers_tick(d: float, pp: Vector3) -> void:
 		var dd := pos.distance_to(pp)
 		if dd < 22.0:
 			near += 1
+		if int(w.get("st", 0)) != 0 and not dream.stuck:
+			m.rotation.y = atan2(dv.x, dv.z)
 		if not _lod(w, dd, dt):
 			continue
 		if dream.stuck:
@@ -917,11 +1241,11 @@ func _walkers_tick(d: float, pp: Vector3) -> void:
 # for the train, talking, sitting on the benches
 var standers: Array = []
 var crowd: AudioStreamPlayer
-const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, PI * 0.5, "Idle_FoldArms"], [4004.3, 0.15, 62.0, -PI * 0.5, "Idle"],
-	[4004.3, 0.15, 63.5, -PI * 0.5, "Idle_FoldArms"], [3978.0, 0.25, -27.0, 2.07, "Idle_Talking"], [3979.1, 0.25, -27.6, -1.07, "Idle_Talking"],
+const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, PI * 0.5, "Idle"], [4004.3, 0.15, 62.0, -PI * 0.5, "Idle"],
+	[4004.3, 0.15, 63.5, -PI * 0.5, "Idle"], [3978.0, 0.25, -27.0, 2.07, "Idle_Talking"], [3979.1, 0.25, -27.6, -1.07, "Idle_Talking"],
 	[4019.0, 0.25, 24.0, -2.36, "Idle_Talking"], [4018.2, 0.25, 25.0, 0.78, "Idle"], [3992.0, 0.1, -132.5, 2.07, "Idle_Talking"], [3993.1, 0.1, -133.1, -1.07, "Idle_Talking"],
-	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle_FoldArms"], [4026.0, 0.1, -170.3, PI, "Idle"],
-	[4044.0, 0.25, 139.2, -0.4, "Idle_FoldArms"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
+	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle"], [4026.0, 0.1, -170.3, PI, "Idle"],
+	[4044.0, 0.25, 139.2, -0.4, "Idle"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
 	[3970.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4000.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4030.0, 0.06, -143.85, 0.0, "Sitting_Idle"],
 	[3980.0, 0.31, -10.5, 0.0, "Sitting_Idle"], [4020.0, 0.31, 10.5, PI, "Sitting_Idle"]]
 func _standers() -> void:
@@ -933,6 +1257,7 @@ func _standers() -> void:
 		m.rotation.y = float(s[3])
 		p["yaw"] = float(s[3])
 		p["anim"] = String(s[4])
+		p["noimp"] = String(s[4]).begins_with("Sitting")
 		standers.append(p)
 		# luggage beside the ones waiting for the train
 		if float(s[2]) < -150.0 and String(s[4]) != "Sitting_Idle":
@@ -978,14 +1303,15 @@ func _vehicles() -> void:
 		L["cum"] = cum
 		L["len"] = float(cum[cum.size() - 1])
 		L["wait"] = false
-	var cols := [Color(0.05, 0.05, 0.05), Color(0.12, 0.14, 0.22), Color(0.25, 0.08, 0.08)]
-	for i in 3:
+	var cols := [Color(0.05, 0.05, 0.05), Color(0.12, 0.14, 0.22), Color(0.25, 0.08, 0.08), Color(0.05, 0.05, 0.05), Color(0.16, 0.2, 0.14)]
+	# (build 59) "better traffic": five motor cars round the ring instead of three, and a hansom cab on each outer loop
+	for i in 5:
 		var c: Node3D = dream._car(cols[i])
-		vehicles.append({"n": c, "loop": 0, "s": i / 3.0, "yaw": 0.0})
+		vehicles.append({"n": c, "loop": 0, "s": i / 5.0, "yaw": 0.0})
 	for li: float in [1, 2]:
-		for i in 2:
-			var wg := _wagon(li * 10 + i, i == 1)
-			vehicles.append({"n": wg.n, "loop": li, "s": i / 2.0 + 0.1, "yaw": 0.0, "horse": wg.horse, "hap": wg.hap, "driver": wg.driver, "clop": wg.clop})
+		for i in 3:
+			var wg := _wagon(li * 10 + i, i == 1) if i < 2 else _cab(li * 10 + i)
+			vehicles.append({"n": wg.n, "loop": li, "s": i / 3.0 + 0.1, "yaw": 0.0, "horse": wg.horse, "hap": wg.hap, "driver": wg.driver, "clop": wg.clop})
 
 func _wagon(seed: int, covered: bool) -> Dictionary:
 	var n := Node3D.new()
@@ -1035,6 +1361,7 @@ func _wagon(seed: int, covered: bool) -> Dictionary:
 			ai.loop_mode = Animation.LOOP_LINEAR
 		hap.play("WalkSlow")
 	var dr := _person(13100 + seed * 17, 0, "flatcap" if seed % 2 == 0 else "bowler")
+	dr["noimp"] = true
 	var dm: Node3D = dr.m
 	remove_child(dm)
 	n.add_child(dm)
@@ -1053,6 +1380,305 @@ func _wagon(seed: int, covered: bool) -> Dictionary:
 	n.add_child(clop)
 	clop.position = Vector3(0, 0.3, 1.7)
 	return {"n": n, "horse": horse, "hap": hap, "driver": dr, "clop": clop}
+
+# (build 59) a horse for whoever needs one: the model, looping its walk and its idle, nothing of it past the haze
+static func horse(at: Node3D) -> Array:
+	var h: Node3D = (load("res://chars/fauna/Horse.glb") as PackedScene).instantiate()
+	h.scale = Vector3.ONE * HORSE_SCALE
+	at.add_child(h)
+	for g in h.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = 110.0
+	var hap := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if hap:
+		for an in ["WalkSlow", "Walk", "Idle"]:
+			var a := hap.get_animation(an)
+			if a:
+				a.loop_mode = Animation.LOOP_LINEAR
+	return [h, hap]
+
+# (build 59) a hansom cab: two tall wheels, the closed cab with its doors and window, the driver's perch up behind
+# it, shafts forward to the horse. Ian asked for horses: they pull these round the outer streets with the wagons.
+func _cab(seed: int) -> Dictionary:
+	var n := Node3D.new()
+	add_child(n)
+	var k := Dream.kit()
+	var body: String = ["black", "maroon", "navy"][seed % 3]
+	k.box(body, Vector3(0, 1.55, -0.5), Vector3(1.4, 1.3, 1.3), 2)
+	k.box("black", Vector3(0, 2.25, -0.55), Vector3(1.5, 0.1, 1.5), 0)
+	k.box(body, Vector3(0, 1.0, 0.25), Vector3(1.3, 0.25, 0.4), 0)
+	k.box("glass", Vector3(0, 1.85, 0.16), Vector3(1.1, 0.5, 0.03), 0)
+	for sx: float in [-1.0, 1.0]:
+		k.box("glass", Vector3(sx * 0.71, 1.8, -0.5), Vector3(0.02, 0.45, 0.6), 0)
+		k.box("brass", Vector3(sx * 0.6, 1.95, 0.2), Vector3(0.12, 0.18, 0.12), 0)
+		DreamLife.spoked_wheel(k, "metal_dk", "black", Vector3(sx * 0.82, 0.75, -0.55), 0.75, Basis(), 12, 0.06)
+		k.pole("plank_dk", Vector3(sx * 0.45, 1.0, 0.3), Vector3(sx * 0.42, 1.05, 2.6), 0.03)
+	k.pole("metal_dk", Vector3(-0.82, 0.75, -0.55), Vector3(0.82, 0.75, -0.55), 0.04)
+	# the driver's seat high at the back, and the reins
+	k.box("plank_dk", Vector3(0, 2.45, -1.35), Vector3(0.6, 0.08, 0.45), 0)
+	k.box("plank_dk", Vector3(0, 2.1, -1.4), Vector3(0.12, 0.7, 0.12), 0)
+	k.commit(n)
+	var hh := horse(n)
+	(hh[0] as Node3D).position = Vector3(0, 0, 1.7)
+	if hh[1]:
+		(hh[1] as AnimationPlayer).play("WalkSlow")
+	var dr := _person(14100 + seed * 19, 0, "bowler")
+	dr["noimp"] = true
+	var dm: Node3D = dr.m
+	remove_child(dm)
+	n.add_child(dm)
+	dm.position = Vector3(0, 2.5 - 0.44, -1.4)
+	if dr.ap:
+		_play(dr.ap, "Sitting_Idle")
+	var clop := AudioStreamPlayer3D.new()
+	var cs = load("res://sfx/d_clop.ogg")
+	if cs:
+		cs = cs.duplicate()
+		(cs as AudioStreamOggVorbis).loop = true
+		clop.stream = cs
+	clop.unit_size = 4.0
+	clop.max_distance = 45.0
+	clop.volume_db = -4.0
+	n.add_child(clop)
+	clop.position = Vector3(0, 0.3, 1.7)
+	return {"n": n, "horse": hh[0], "hap": hh[1], "driver": dr, "clop": clop}
+
+# (build 59) horses about the city, standing: a mounted policeman by the clock tower, a cab and its horse at the
+# station's rank, a saddle horse tied at a rail on Market Street. They shift and stamp and swish (the idle), and the
+# policeman's horse walks a slow round of the plaza's edge now and then.
+var mounted: Dictionary = {}
+const HORSE_BACK := 1.12
+func _horses() -> void:
+	# the mounted policeman: a navy coat, a cap, astride (sitting, as near as we have)
+	var mp := Node3D.new()
+	add_child(mp)
+	var hh := horse(mp)
+	var rider := townsfolk({"fem": false, "hat": "cap", "coat": Color(0.1, 0.12, 0.22)}, 4711)
+	mp.add_child(rider)
+	rider.position = Vector3(0, HORSE_BACK - 0.44, 0.05)
+	var rap := rider.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if rap:
+		_play(rap, "Sitting_Idle")
+		rap.speed_scale = 0.5
+	for g in rider.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = 70.0
+	mounted = {"n": mp, "hap": hh[1], "rider": rider, "t": 0.0, "walk": false}
+	mp.position = Vector3(4037.2, 0.0, 33.0)
+	mp.rotation.y = PI
+	if hh[1]:
+		(hh[1] as AnimationPlayer).play("Idle")
+	# the cab rank at the station: a cab, its horse eating from a nosebag, the cabbie up on his perch
+	var cab := _cab(77)
+	var cn: Node3D = cab.n
+	cn.position = Vector3(4014.0, 0.0, -122.6)
+	cn.rotation.y = PI * 0.5
+	if cab.hap:
+		(cab.hap as AnimationPlayer).play("Idle")
+	(cab.clop as AudioStreamPlayer3D).queue_free()
+	# a saddle horse at a hitching rail outside the Heron's street, the rail and a water trough
+	var k := Dream.kit()
+	var hr := Vector3(3975.0, 0.15, 44.4)
+	k.box("plank_dk", hr + Vector3(0, 1.0, 0), Vector3(2.6, 0.1, 0.1), 2)
+	for sx: float in [-1.2, 1.2]:
+		k.box("plank_dk", hr + Vector3(sx, 0.5, 0), Vector3(0.12, 1.0, 0.12), 2)
+	k.box("plank_v", hr + Vector3(2.2, 0.35, 0.3), Vector3(1.6, 0.6, 0.6), 2)
+	k.box("glass", hr + Vector3(2.2, 0.62, 0.3), Vector3(1.45, 0.02, 0.45), 0)
+	dream._commit(k, "HitchingRail")
+	var sh := Node3D.new()
+	add_child(sh)
+	var h2 := horse(sh)
+	sh.position = hr + Vector3(0, -0.15, -1.4)
+	sh.rotation.y = 0.0
+	if h2[1]:
+		(h2[1] as AnimationPlayer).play("Idle")
+	# a saddle on it
+	var sk := Dream.kit()
+	sk.box("earth", Vector3(0, HORSE_BACK - 0.05, 0.05), Vector3(0.5, 0.12, 0.7), 0)
+	sk.box("earth", Vector3(0, HORSE_BACK - 0.35, 0.05), Vector3(0.62, 0.5, 0.04), 0)
+	sk.commit(sh)
+
+# the policeman's slow round: every couple of minutes a walk along the plaza's east side and back
+func _mounted_tick(d: float, pp: Vector3) -> void:
+	if mounted.is_empty():
+		return
+	var mp: Node3D = mounted.n
+	var far := mp.global_position.distance_to(pp) > 110.0
+	mp.visible = not far
+	if far or dream.stuck:
+		return
+	mounted.t = float(mounted.t) + d
+	var cyc := fmod(float(mounted.t), 150.0)
+	var hap: AnimationPlayer = mounted.hap
+	# out along the edge of the plaza (z from 33 to -33) and back
+	var walking := cyc > 90.0
+	if walking:
+		var u := (cyc - 90.0) / 60.0
+		var z := 33.0 - 66.0 * (u * 2.0 if u < 0.5 else 2.0 - u * 2.0)
+		var going := u < 0.5
+		var target := Vector3(4037.2, 0.0, z)
+		# not into you
+		if Vector2(target.x - pp.x, target.z - pp.z).length() > 2.6:
+			mp.position = target
+		mp.rotation.y = lerp_angle(mp.rotation.y, PI if going else 0.0, 1.0 - exp(-3.0 * d))
+	elif mp.position.z > 32.0:
+		mp.rotation.y = lerp_angle(mp.rotation.y, PI, 1.0 - exp(-2.0 * d))
+	if hap and walking != bool(mounted.walk):
+		mounted.walk = walking
+		_play(hap, "WalkSlow" if walking else "Idle")
+
+# (build 59) "more dynamism": pigeons on the plaza that clatter up when you walk at them and settle again; flags on
+# the tall buildings and the clock tower stirring in the wind; a little smoke from chimneys; a traffic policeman on
+# his box at the plaza's north-west corner, turning and waving the cars on.
+var pigeons: MultiMesh
+var pig: Array = []
+var cop: Dictionary = {}
+func _street_life() -> void:
+	# pigeons: one draw for all of them
+	pigeons = MultiMesh.new()
+	pigeons.transform_format = MultiMesh.TRANSFORM_3D
+	pigeons.use_colors = true
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	DreamCrowd._box(st, Vector3(0, 0.1, 0), Vector3(0.12, 0.11, 0.24), 0.0)
+	DreamCrowd._box(st, Vector3(0, 0.19, 0.12), Vector3(0.08, 0.08, 0.08), 0.0)
+	DreamCrowd._box(st, Vector3(0, 0.09, -0.16), Vector3(0.1, 0.03, 0.12), 0.0)
+	DreamCrowd._box(st, Vector3(0.1, 0.12, 0), Vector3(0.08, 0.02, 0.18), 0.0)
+	DreamCrowd._box(st, Vector3(-0.1, 0.12, 0), Vector3(0.08, 0.02, 0.18), 0.0)
+	st.generate_normals()
+	pigeons.mesh = st.commit()
+	pigeons.instance_count = 40
+	var pm := StandardMaterial3D.new()
+	pm.vertex_color_use_as_albedo = true
+	pm.roughness = 0.9
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = pigeons
+	mi.material_override = pm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 70.0
+	add_child(mi)
+	for i in 40:
+		var home := Vector3(4000.0 + rng.randf_range(-14.0, 14.0), 0.2, rng.randf_range(-14.0, 14.0))
+		if absf(home.x - 4000.0) < 5.0 and absf(home.z) < 5.0:
+			home.x += 7.0
+		pig.append({"home": home, "p": home, "y": rng.randf() * TAU, "fly": 0.0, "peck": rng.randf() * 3.0})
+		pigeons.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(pig[i].y)), home))
+		pigeons.set_instance_color(i, [Color(0.42, 0.43, 0.48), Color(0.35, 0.35, 0.38), Color(0.55, 0.55, 0.58), Color(0.3, 0.28, 0.27)][i % 4])
+	# the traffic policeman on his box at the corner
+	var k := Dream.kit()
+	var cp := Vector3(3960.0, 0.0, -40.0)
+	k.cyl("paint_white", cp, 0.55, 0.6, 0.35, 12, 2)
+	k.cyl("red", cp + Vector3(0, 0.35, 0), 0.56, 0.56, 0.05, 12, 0)
+	k.pole("black", cp + Vector3(0.45, 0.35, 0.0), cp + Vector3(0.45, 2.6, 0.0), 0.04)
+	k.box("paint_white", cp + Vector3(0.45, 2.75, 0), Vector3(0.6, 0.3, 0.04), 0)
+	dream._commit(k, "TrafficBox")
+	Dream.label(dream, "STOP", cp + Vector3(0.45, 2.75, 0.03), 40, Color(0.6, 0.08, 0.06), 0.0).visibility_range_end = 40.0
+	Dream.label(dream, "GO", cp + Vector3(0.45, 2.75, -0.03), 40, Color(0.1, 0.4, 0.12), PI).visibility_range_end = 40.0
+	var pc := _person(4242, 0, "cap")
+	var pcm: Node3D = pc.m
+	pcm.position = cp + Vector3(0, 0.4, 0)
+	pc["noimp"] = false
+	pc["turn"] = 0.0
+	cop = pc
+	# flags: on the clock tower's gallery, on the Exchange, on the station, stirring
+	var fsh := Shader.new()
+	fsh.code = """shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 col : source_color = vec3(0.6, 0.1, 0.1);
+uniform vec3 col2 : source_color = vec3(0.9, 0.9, 0.86);
+void vertex() {
+	float u = UV.x;
+	VERTEX.z += sin(TIME * 3.1 + u * 6.0 + NODE_POSITION_WORLD.x) * 0.18 * u;
+	VERTEX.y += sin(TIME * 2.3 + u * 4.0) * 0.05 * u;
+}
+void fragment() {
+	float band = step(0.5, fract(UV.y * 3.5));
+	ALBEDO = mix(col, col2, band * step(0.3, UV.x));
+	if (UV.x < 0.3 && UV.y > 0.5) { ALBEDO = vec3(0.1, 0.14, 0.35); }
+	ROUGHNESS = 0.9;
+}"""
+	var fm := ShaderMaterial.new()
+	fm.shader = fsh
+	var fmesh := PlaneMesh.new()
+	fmesh.size = Vector2(1.8, 1.1)
+	fmesh.subdivide_width = 8
+	fmesh.orientation = PlaneMesh.FACE_Z
+	fmesh.center_offset = Vector3(0.9, 0, 0)
+	for fp in [Vector3(4000.0, Dream.TOWER_TOP + 7.2, 0.0), Vector3(4060.0, Dream.EX_TOP + 3.0, -60.0), Vector3(4000.0, 19.0, -186.0)]:
+		var pk := Dream.kit()
+		pk.pole("metal_dk", fp - Vector3(0, 4.0, 0), fp + Vector3(0, 0.6, 0), 0.05)
+		dream._commit(pk, "Flagpole")
+		var f := MeshInstance3D.new()
+		f.mesh = fmesh
+		f.material_override = fm
+		f.position = fp
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(f)
+	# a breath of smoke from a few chimneys, drifting off with the flags
+	var crng := RandomNumberGenerator.new()
+	crng.seed = 59
+	for i in 4:
+		var sm := CPUParticles3D.new()
+		sm.amount = 8
+		sm.lifetime = 5.0
+		sm.direction = Vector3(-0.3, 1, 0.1)
+		sm.spread = 10.0
+		sm.initial_velocity_min = 0.5
+		sm.initial_velocity_max = 0.9
+		sm.gravity = Vector3(-0.3, 0.1, 0)
+		sm.scale_amount_min = 0.4
+		sm.scale_amount_max = 0.9
+		sm.mesh = dream.steam.mesh if dream.steam else null
+		sm.visibility_range_end = 150.0
+		add_child(sm)
+		sm.position = [Vector3(3935.0, 17.5, -100.0), Vector3(4068.0, 21.5, 60.0), Vector3(3925.0, 13.5, 95.0), Vector3(4105.0, 17.5, -55.0)][i]
+
+func _life_tick(d: float, pp: Vector3) -> void:
+	# pigeons: pecking about their spot, up and away from you, back down after
+	var near_plaza := Vector2(pp.x - 4000.0, pp.z).length() < 70.0
+	if near_plaza and not dream.stuck:
+		for i in pig.size():
+			var g: Dictionary = pig[i]
+			var p: Vector3 = g.p
+			var dv := Vector2(p.x - pp.x, p.z - pp.z)
+			if float(g.fly) <= 0.0 and dv.length() < 3.0:
+				g.fly = 4.0 + randf() * 2.0
+				g.y = atan2(dv.x, dv.y)
+			if float(g.fly) > 0.0:
+				g.fly = float(g.fly) - d
+				var up := float(g.fly) > 2.5
+				var dir := Vector3(sin(float(g.y)), 0, cos(float(g.y)))
+				if up:
+					p += dir * d * 6.0 + Vector3.UP * d * 3.0
+				else:
+					# circling back to settle
+					var home: Vector3 = g.home
+					p = p.move_toward(home + Vector3(0, 0.0, 0), d * 7.0)
+					g.y = atan2(home.x - p.x, home.z - p.z)
+				if float(g.fly) <= 0.0:
+					p = g.home
+				g.p = p
+				var flap := Basis(Vector3.UP, float(g.y)).scaled(Vector3(1.0 + 0.6 * sin(tt * 30.0 + i), 1.0, 1.0))
+				pigeons.set_instance_transform(i, Transform3D(flap, p))
+			else:
+				g.peck = float(g.peck) - d
+				if float(g.peck) <= 0.0:
+					g.peck = randf_range(0.8, 3.0)
+					g.y = float(g.y) + randf_range(-1.2, 1.2)
+					var step := Vector3(sin(float(g.y)), 0, cos(float(g.y))) * 0.15
+					var home2: Vector3 = g.home
+					p = (p + step) if (p + step).distance_to(home2) < 1.5 else p
+					g.p = p
+				var bob := 0.03 * absf(sin(tt * 6.0 + i)) if fmod(tt + i, 3.0) < 0.6 else 0.0
+				pigeons.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(g.y)).rotated(Vector3(cos(float(g.y)), 0, -sin(float(g.y))), bob * 8.0), p))
+	# the traffic policeman turns to each way in turn and waves
+	if not cop.is_empty() and not dream.stuck:
+		cop.turn = float(cop.turn) + d
+		var m: Node3D = cop.m
+		var dd := m.global_position.distance_to(pp)
+		var face := floorf(float(cop.turn) / 7.0) * PI * 0.5
+		m.rotation.y = lerp_angle(m.rotation.y, face, 1.0 - exp(-3.0 * d))
+		if _lod(cop, dd, d) and cop.ap:
+			_play(cop.ap, "Idle_Talking" if fmod(float(cop.turn), 7.0) < 3.0 else "Idle")
+	_mounted_tick(d, pp)
 
 func _lpos(L: Dictionary, s: float) -> Array:
 	var pts: Array = L.p
@@ -1253,6 +1879,41 @@ func _process(d: float) -> void:
 	pd = d
 	_vehicles_tick(d, pp)
 	_train_tick(d, pp)
+	_life_tick(d, pp)
+	if pf == 1 and (fr & 2) == 0:
+		_story_people_tick(pp)
+
+# (build 59) the story's own people in the dream (Mr. Feld, Sal, the Royale's desk clerk...) are drawn as stand-ins in
+# the far crowd too when they're not close, not talking and not with you
+var npc_slots := {}
+func _story_people_tick(pp: Vector3) -> void:
+	# anyone gone (killed, sent home, the story moved them on) gives their stand-in back
+	for key in npc_slots.keys():
+		if not is_instance_valid(instance_from_id(key)):
+			crowd_far.give_back(npc_slots[key])
+			npc_slots.erase(key)
+	for n in main.npcs:
+		if not is_instance_valid(n) or n.model == null:
+			continue
+		var m: Node3D = n.model
+		var dd: float = (n as Node3D).global_position.distance_to(pp)
+		var key: int = (n as Object).get_instance_id()
+		var real: bool = dd < DreamCrowd.NEAR or bool(n.talking) or n.follow or not m.has_meta("dress")
+		if not npc_slots.has(key):
+			npc_slots[key] = crowd_far.take(bool((m.get_meta("dress", [0, 0, false]) as Array)[2]))
+		var slot: Array = npc_slots[key]
+		if real or slot.is_empty():
+			if not m.visible:
+				m.visible = true
+			crowd_far.hide_one(slot)
+			continue
+		m.visible = false
+		if dd > DreamCrowd.FAR or not (n as Node3D).is_visible_in_tree():
+			crowd_far.hide_one(slot)
+			continue
+		var dr: Array = m.get_meta("dress", [Color(0.3, 0.3, 0.32), Color(0.15, 0.15, 0.15), false])
+		var v: Vector3 = (n as CharacterBody3D).velocity
+		crowd_far.put(slot, m.global_transform, dr[0], dr[1], 1.2 if Vector2(v.x, v.z).length() > 0.4 else 0.0)
 
 func _train_tick(d: float, pp: Vector3) -> void:
 	if engine == null:
@@ -1267,7 +1928,11 @@ func _train_tick(d: float, pp: Vector3) -> void:
 			chuff.stop()
 	if dream.stuck:
 		cocks.emitting = false
+		if stack_smoke:
+			stack_smoke.emitting = false
 		return
+	if stack_smoke:
+		stack_smoke.emitting = dd < 120.0
 	whistle_t -= d
 	if whistle_t <= 0.0:
 		whistle_t = rng.randf_range(38.0, 70.0)
@@ -1277,3 +1942,10 @@ func _train_tick(d: float, pp: Vector3) -> void:
 	# the cylinder cocks let go a breath of steam every so often, and with the whistle
 	puff -= d
 	cocks.emitting = fmod(tt, 9.0) < 1.2 or puff > 0.0
+
+# (build 59) for a picture of what the townsfolk can wear
+# (build 59 test) a line of townsfolk to look at the 1923 clothes
+func dress_test(i: int) -> Dictionary:
+	var m := townsfolk({"fem": i % 2 == 1}, 7919 * (i + 3))
+	add_child(m)
+	return {"m": m}

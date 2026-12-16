@@ -108,14 +108,16 @@ export const VENDORS = {
 };
 
 // the keepers will sell you what's in their windows now (Hester wasn't wrong: nobody comes in. You can, though)
-const trade = (v, t = 'Let\'s see what you\'ve got.') => ({t, if: G => !G.flags.dream_stuck, act: G => G.openTrade(v)});
+// (each act is written out in full: a story function can't see the consts around it, so a shared helper left
+// G.openTrade(v) with no v and these six never opened. Fixed in build 59)
+const trade = (t, act) => ({t, if: G => !G.flags.dream_stuck, act});
 export const INJECT = [
-  {npc: 'otto', node: 'hub', opts: [trade('d23_pell', 'Can I buy one of your toys?')]},
-  {npc: 'bright', node: 'hub', opts: [trade('d23_herald', 'I\'ll take a paper. And whatever else you\'ve got.')]},
-  {npc: 'sal', node: 'hub', opts: [trade('d23_sal', 'What\'s on the shelf behind you?')]},
-  {npc: 'hester_gold', node: 'hub', opts: [trade('d23_gold', 'Show me what people have pawned.')]},
-  {npc: 'pruitt', node: 'hub', opts: [trade('d23_royale', 'Does the hotel sell anything at the desk?')]},
-  {npc: 'rhodes', node: 'hub', opts: [trade('d23_rhodes', 'I\'d like to buy a record.')]},
+  {npc: 'otto', node: 'hub', opts: [trade('Can I buy one of your toys?', G => G.openTrade('d23_pell'))]},
+  {npc: 'bright', node: 'hub', opts: [trade('I\'ll take a paper. And whatever else you\'ve got.', G => G.openTrade('d23_herald'))]},
+  {npc: 'sal', node: 'hub', opts: [trade('What\'s on the shelf behind you?', G => G.openTrade('d23_sal'))]},
+  {npc: 'hester_gold', node: 'hub', opts: [trade('Show me what people have pawned.', G => G.openTrade('d23_gold'))]},
+  {npc: 'pruitt', node: 'hub', opts: [trade('Does the hotel sell anything at the desk?', G => G.openTrade('d23_royale'))]},
+  {npc: 'rhodes', node: 'hub', opts: [trade('I\'d like to buy a record.', G => G.openTrade('d23_rhodes'))]},
 ];
 
 // Tommy's papers: the newsstands stood in the crossings and on the roadway, and were moved onto the pavements

@@ -280,7 +280,7 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 			elif src is StandardMaterial3D:
 				var grime := float(opts.get("grime", 0.0))
 				# the knight's tabard keeps its folds but loses the cross on its front (build 24)
-				var flat := 0.85 if nm.begins_with("Male_Knight_Body") else 0.0
+				var flat := 0.85 if nm.begins_with("Male_Knight_Body") else float(opts.get("flat", 0.0))
 				var key := "cloth_%s_%s_%s_%.1f_%.1f" % [src.resource_name, tint.to_html(), ghoul, grime, flat]
 				m.set_surface_override_material(s, _mat(key, func():
 					if ghoul:

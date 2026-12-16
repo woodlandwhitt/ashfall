@@ -1510,6 +1510,8 @@ func _test_hooks() -> void:
 		await _b55_test()
 	if args.has("b57test"):
 		await _b57_test()
+	if args.has("b59test"):
+		await _b59_test()
 	if args.has("ashtest"):
 		await _ash_test()
 	if args.has("storytest"):
@@ -11772,7 +11774,9 @@ func _b57_test() -> void:
 	# the trees: real ones, in the plaza and down the avenues, and trunks you can't walk through
 	var trees := 0
 	for mm in L.find_children("*", "MultiMeshInstance3D", true, false):
-		trees += (mm as MultiMeshInstance3D).multimesh.instance_count
+		# (build 59) the crowds and the pigeons are multimeshes too: count only the trees
+		if (mm as MultiMeshInstance3D).material_override == DreamLife._tmat:
+			trees += (mm as MultiMeshInstance3D).multimesh.instance_count
 	var trunks := 0
 	for b in L.find_children("*Trunks", "StaticBody3D", true, false):
 		trunks += b.get_child_count()
@@ -11820,7 +11824,19 @@ func _b57_test() -> void:
 		L.use("dshop:%d" % ki)
 		await _wait(5)
 		var shop_open: bool = hud.screens.is_open() and String(hud.screens.shop_id).begins_with("d23_")
-		out.append("trade open with %s %s%s" % [String(hud.screens.shop_id), str(shop_open), "" if shop_open else " (fail)"])
+		# (build 59) the baker, watchmaker, florist and telegraph clerk talk first (they have an errand), and trade from there
+		var talks := Game.DIALOGUE.has("d23k_" + String(DreamLife.KINDS[String(sf.n)][0]).trim_prefix("d23_")) if DreamLife.KINDS.has(String(sf.n)) else false
+		if talks:
+			# the keeper's talk is open; its "Let's see what you've got." opens the counter's trade
+			var ti := -1
+			for j in dialog_opts.size():
+				if String(dialog_opts[j].get("t", "")).begins_with("Let's see"):
+					ti = j
+			if dialog_id.begins_with("d23k_") and ti >= 0:
+				choose(ti)
+				await _wait(5)
+			shop_open = hud.screens.is_open() and String(hud.screens.shop_id).begins_with("d23_")
+		out.append("%s with %s %s%s" % ["talking" if talks else "trade open", String(hud.screens.shop_id), str(shop_open), "" if shop_open else " (fail)"])
 		if hud.screens.is_open():
 			hud.screens.close()
 		get_tree().paused = false
@@ -11879,6 +11895,162 @@ func _b57_test() -> void:
 	out.append("clocks stopped: trade offered %s%s" % [str(trade_stuck), "" if trade_stuck == null else " (fail)"])
 	for l in out:
 		print("B57TEST ", l)
+	get_tree().quit()
+
+# (build 59) 1923 Meridian, the second round: what a few places in the city cost to draw (Ian's four pictures were
+# taken about here), then everything the round added: the shops you walk into, the horses, the quests
+const B59_VIEWS := [["Founders Ave to the station", 3988.0, -40.0, 0.35], ["the plaza and the clock tower", 4012.0, 24.0, 0.45],
+	["Market Street", 3992.0, 42.5, -1.5708], ["on the plaza lawn", 4021.0, -21.0, -1.2]]
+func _b59_perf(out: Array) -> void:
+	for v in B59_VIEWS:
+		await _tp(float(v[1]), float(v[2]))
+		player.yaw = float(v[3])
+		player.pitch = 0.0
+		await _wait(40)
+		var t0 := Time.get_ticks_msec()
+		var dc := 0.0
+		var prim := 0.0
+		var obj := 0.0
+		for i in 40:
+			await get_tree().process_frame
+			dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			prim += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			obj += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+		if OS.get_cmdline_user_args().has("--b59census"):
+			_b59_census(out)
+		out.append("view %s: %.1f ms, %d draw calls, %d objects, %dk triangles" % [String(v[0]), (Time.get_ticks_msec() - t0) / 40.0, int(dc / 40.0), int(obj / 40.0), int(prim / 40000.0)])
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--b59shots="):
+				get_viewport().get_texture().get_image().save_png("%s_%d.png" % [a.trim_prefix("--b59shots="), B59_VIEWS.find(v)])
+
+func _b59_census(out: Array) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var groups := {}
+	for g in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		if not gi.is_visible_in_tree():
+			continue
+		var d := cam.global_position.distance_to(gi.global_position)
+		var aabb: AABB = gi.global_transform * gi.get_aabb()
+		var dd := maxf(0.0, d - aabb.size.length() * 0.5)
+		if gi.visibility_range_end > 0.0 and d > gi.visibility_range_end:
+			continue
+		var path := String(gi.get_path()).split("/")
+		if Dream.inst and Dream.inst.is_ancestor_of(gi):
+			path = ("x/D/" + String(Dream.inst.get_path_to(gi))).split("/")
+		var segs: Array = []
+		for sg in path.slice(2, 5):
+			segs.append(String(sg).left(12) if not String(sg).begins_with("@") else String(sg).get_slice("@", 1))
+		var key := gi.get_class().left(5) + " " + "/".join(segs)
+		if not groups.has(key):
+			groups[key] = [0, 0]
+		groups[key][0] += 1
+		if gi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and dd < 70.0:
+			groups[key][1] += 1
+	var ks := groups.keys()
+	ks.sort_custom(func(a, b): return groups[a][0] > groups[b][0])
+	var line := ""
+	for k in ks.slice(0, 22):
+		line += "%s=%d/%d, " % [k, groups[k][0], groups[k][1]]
+	out.append("  census: " + line)
+
+# a row of townsfolk on the plaza, for a picture of what they wear
+func _b59_lineup(path: String) -> void:
+	var row: Array = []
+	if DreamLife.inst:
+		for i in 8:
+			var p: Dictionary = DreamLife.inst.dress_test(i)
+			row.append(p.m)
+	var x0 := 4000.0 - (row.size() - 1) * 0.6
+	for i in row.size():
+		var m: Node3D = row[i]
+		m.global_position = Vector3(x0 + i * 1.2, 0.2, 18.0)
+		m.rotation.y = 0.0
+		var ap := m.get_node_or_null("AnimationPlayer") as AnimationPlayer
+		if ap:
+			ap.play("Idle")
+	await _tp(4000.0, 22.6)
+	player.yaw = 0.0
+	player.pitch = -0.08
+	player.visible = false
+	await _wait(30)
+	get_viewport().get_texture().get_image().save_png(path)
+
+func _b59_test() -> void:
+	var out: Array = Game.test_log
+	if Game.area != "dream":
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		Game.travel_area("dream", 4000.0, -168.0, PI)
+		return
+	await _wait(120)
+	hud.visible = false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--b59lineup="):
+			await _b59_lineup(a.trim_prefix("--b59lineup="))
+			get_tree().quit()
+			return
+		# pictures from places: "x,z,yaw,pitch,file" or "sign:NAME,file" (in front of that shop), ';' between them
+		if a.begins_with("--b59snap="):
+			for e in a.trim_prefix("--b59snap=").split(";"):
+				var f: PackedStringArray = e.split(",")
+				if f[0] == "tram":
+					var tp: Vector3 = Dream.inst.tram.global_position
+					print("B59TEST tram at ", tp)
+					await _tp(tp.x - 4.5, tp.z + 10.0)
+					player.yaw = atan2(-4.5, 10.0)
+					player.pitch = -0.1
+				elif f[0].begins_with("in:"):
+					var nm2 := f[0].trim_prefix("in:")
+					for sf in Dream.inst.shopfronts:
+						if String(sf.n).begins_with(nm2) and bool(sf.get("room", false)):
+							var o2 := float(sf.out)
+							await _tp(float(sf.x) + float(sf.w) * 0.3 - 0.3, float(sf.zf) - o2 * 1.0)
+							player.yaw = (0.0 if o2 > 0.0 else PI) + float(f[1])
+							player.pitch = -0.15
+							print("B59TEST inside ", sf.n, " at ", player.global_position)
+							break
+				elif f[0].begins_with("sign:"):
+					var nm := f[0].trim_prefix("sign:")
+					for sf in Dream.inst.shopfronts:
+						if String(sf.n).begins_with(nm):
+							var o := float(sf.out)
+							await _tp(float(sf.x) + float(sf.w) * 0.25, float(sf.zf) + o * 3.2)
+							player.yaw = 0.0 if o > 0.0 else PI
+							player.pitch = -0.3
+							break
+				else:
+					await _tp(float(f[0]), float(f[1]))
+					player.yaw = float(f[2])
+					player.pitch = float(f[3])
+				await _wait(30)
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(f[f.size() - 1])
+			get_tree().quit()
+			return
+	await _b59_perf(out)
+	# (build 59) you can walk into the shops through their doors, and out again
+	var tried := 0
+	for sf in Dream.inst.shopfronts:
+		if not bool(sf.get("room", false)) or tried >= 4:
+			continue
+		tried += 1
+		var o := float(sf.out)
+		var dx := float(sf.x) + float(sf.w) * 0.3
+		var zf := float(sf.zf)
+		var r1 := await _walk([Vector2(dx, zf + o * 2.5), Vector2(dx, zf - o * 3.0)])
+		var r2 := await _walk([Vector2(dx, zf - o * 3.0), Vector2(dx, zf + o * 2.5)])
+		out.append("walk into %s and out: %s / %s" % [sf.n, r1, r2])
+	var rooms := 0
+	for sf in Dream.inst.shopfronts:
+		if bool(sf.get("room", false)):
+			rooms += 1
+	out.append("%d of %d signed shops are rooms you can go into, %d doors" % [rooms, Dream.inst.shopfronts.size(), Dream.inst.shop_doors.size()])
+	hud.visible = true
+	for l in out:
+		print("B59TEST ", l)
 	get_tree().quit()
 
 # (build 57) walk the player along a path of points on the ground with their own capsule, the way the stick would:
