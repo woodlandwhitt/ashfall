@@ -30,6 +30,7 @@ func stolen_n(id: String) -> int:
 	return mini(int(stolen.get(id, 0)), count(id))
 var drops: Dictionary = {}    # build 26: what you dropped, lying where you left it: id -> {area, item, qty, x, y, z}
 var homes: Dictionary = {}    # build 25: the houses you own, their upgrades, furnishings and residents, and the stash
+var works: Dictionary = {}    # build 61: Dustwell Works, the settlement you build (Works)
 var day := 1
 var player_name := "Wanderer"
 var rad := 0.0               # radiation 0..100: eats into max health; at 100 it eats health
@@ -469,7 +470,7 @@ func save_game(slot: String) -> bool:
 	var s := {"v": 1, "time": Time.get_datetime_string_from_system(), "pos": [player.global_position.x, player.global_position.y, player.global_position.z, player.yaw],
 		"inv": inv, "flags": flags, "quests": quests, "kills": kills, "hp": hp, "caps": caps, "xp": xp, "level": level, "points": points, "perk_pts": perk_pts, "ap": ap, "name": player_name, "area": area, "rad": rad, "tod": time, "buffs": buffs, "drugs": drugs, "addict": addict,
 		"stats": stats, "perks": perks, "karma": karma, "weapon": weapon, "nade": nade, "chem": chem, "armor": armor, "magd": magd, "magt": magt, "ammo_sel": ammo_sel, "discovered": discovered,
-		"dead": dead, "looted": looted, "killed": killed, "shops": shops, "upgrades": upgrades, "opened": opened, "day": day, "mods": mods, "homes": homes, "drops": drops, "stolen": stolen}
+		"dead": dead, "looted": looted, "killed": killed, "shops": shops, "upgrades": upgrades, "opened": opened, "day": day, "mods": mods, "homes": homes, "drops": drops, "stolen": stolen, "works": works}
 	var f := FileAccess.open("user://save_" + slot + ".json", FileAccess.WRITE)
 	if f == null:
 		return false
@@ -498,9 +499,10 @@ func load_game(slot: String) -> bool:
 	magt = s.get("magt", {})
 	ammo_sel = s.get("ammo_sel", {})
 	_mod_cache.clear()
-	for k in ["killed", "shops", "upgrades", "opened", "homes", "drops", "stolen"]:
+	for k in ["killed", "shops", "upgrades", "opened", "homes", "drops", "stolen", "works"]:
 		set(k, s.get(k, {}))
 	Homes.normalize()
+	Works.normalize()
 	day = int(s.get("day", 1))
 	for st in SPECIAL:
 		if not stats.has(st):
@@ -567,7 +569,7 @@ func reset() -> void:
 		load_area("world")
 	player_name = "Wanderer"
 	inv = {"vault_suit": 1, "pipe_pistol": 1, "ammo_9": 36, "stimpak": 2}
-	for k in ["flags", "quests", "kills", "perks", "discovered", "dead", "looted", "killed", "shops", "upgrades", "opened", "mods", "homes", "drops", "stolen"]:
+	for k in ["flags", "quests", "kills", "perks", "discovered", "dead", "looted", "killed", "shops", "upgrades", "opened", "mods", "homes", "drops", "stolen", "works"]:
 		set(k, {})
 	_mod_cache.clear()
 	day = 1

@@ -1155,6 +1155,9 @@ class TouchPad extends Control:
 		if forging:
 			Game.main.forge.touch(k, on)
 			return
+		# (build 61) building at Dustwell Works: FIRE places, RLD turns, NADE stops
+		if Game.main.works and Game.main.works.touch(k, on):
+			return
 		match k:
 			"fire": p.trigger = on
 			"use": if on: Game.main.interact()
@@ -1204,6 +1207,8 @@ class TouchPad extends Control:
 				txt = "USE"
 			if Game.main and Game.main.forge and Game.main.forge.active:
 				txt = Game.main.forge.button_label(k, txt)
+			elif Game.main and Game.main.works and Game.main.works.placing != "":
+				txt = Game.main.works.button_label(k, txt)
 			elif Game.dev.noclip and k in ["jump", "run"]:
 				txt = "UP" if k == "jump" else "DOWN"
 			draw_string(f, b[0] + Vector2(-b[1], 7), txt, HORIZONTAL_ALIGNMENT_CENTER, b[1] * 2.0, 20, Color(1, 0.9, 0.7, 0.9))

@@ -27,6 +27,7 @@ var reactor: Reactor
 var silo: Silo9
 var events: RoadEvents
 var forge: Forge
+var works: Works      # (build 61) Dustwell Works
 var atmos: Atmos
 var buggy: Buggy
 var khole: KHole
@@ -95,6 +96,8 @@ func _ready() -> void:
 	# companions who live in a house of yours are at home there (build 25)
 	Homes.interiors.clear()
 	Homes.apply_residents()
+	# (build 61) the people of Dustwell Works
+	Works.apply_people()
 	# townsfolk and hostiles are spawned chunk by chunk as the world streams in
 	for i in R.npcs.size():
 		var d: Dictionary = R.npcs[i]
@@ -173,6 +176,11 @@ func _ready() -> void:
 		add_child(roads)
 		roads.build()
 		reactor = Reactor.new(self)
+		# (build 61) Dustwell Works: the plot west of town, and what's been built on it
+		works = Works.new()
+		works.name = "Works"
+		add_child(works)
+		works.setup(self)
 		add_child(reactor)
 		silo = Silo9.new(self)
 		add_child(silo)
@@ -1508,6 +1516,20 @@ func _test_hooks() -> void:
 		await _b54_test()
 	if args.has("b55test"):
 		await _b55_test()
+	if args.has("worksdemo") and Game.area == "world":
+		await _wait(20)
+		Works.demo()
+		if args.has("worksplace"):
+			await _wait(5)
+			works.start_place(String(args.worksplace))
+		if args.has("worksledger"):
+			await _wait(5)
+			Works.tab = String(args.worksledger)
+			hud.screens.open_works()
+			Works.tab = String(args.worksledger)
+			Works.render(hud.screens)
+	if args.has("b61test"):
+		await _b61_test()
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -6712,6 +6734,8 @@ var radio_loop: AudioStreamPlayer
 
 # Meridian Free Radio's news desk: a line for each thing in the valley you've had a hand in, newest first
 const NEWS := [
+	["f:works_town", "Dustwell's got a neighbour. The Works out west has a dozen roofs, a pump that doesn't squeal and a guard who waves. Sheriff Voss calls it 'promising', which from her is a parade."],
+	["f:works_claimed", "Somebody's staked the empty ground west of Dustwell. Tents going up, a board with a ledger on it. If you're short of a roof and long on patience, they say there's room."],
 	["q:still_waters", "News from the north: Stillwater says the perch are back at the inlet. Somebody went down into the Glass Bowl and came back up. Drink up, valley."],
 	["q:the_spire", "Word from Old Meridian: Tobiah Fenn is out of the Spire and back at the Garage. The Duchess is reported to be furious, or possibly fine. Hard to tell with her."],
 	["q:children_of_glass", "The pilgrims on the Glass Bowl's rim have had a visitor. Whatever was said, the lanterns aren't lit the way they were."],
@@ -12081,3 +12105,58 @@ func _walk(path: Array) -> String:
 				return "stuck at (%.1f, %.1f, %.1f) on the way to (%.0f, %.0f) (fail)" % [p.x, p.y, p.z, t.x, t.y]
 	return "ok"
 
+
+# (build 61) Dustwell Works: claim the plot, build a town's worth of pieces, let the days pass for people to come,
+# check they're live, solid, saved and paid, and that the building mode and the ledger open
+func _b61_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	player.global_position = Vector3(Works.CX + 20.0, Game.height(Works.CX + 20.0, Works.CZ) + 0.3, Works.CZ)
+	await _wait(120)
+	out.append_array(Works.selftest(self))
+	await _wait(10)
+	Works.selftest_days(self, out)
+	await _wait(150)
+	var live := npcs.filter(func(n): return is_instance_valid(n) and String(n.id).begins_with("works_"))
+	out.append("settlers standing in the world: %d of %d; guards armed %s" % [live.size(), Works.S().people.size(),
+		str(live.filter(func(n): return String(n.id).begins_with("works_guard")).all(func(n): return n.held != null))])
+	# walls are walls: into the rain tank from the south, and round it
+	var into := await _walk([Vector2(Works.CX - 4.0, Works.CZ - 15.0), Vector2(Works.CX - 4.0, Works.CZ - 5.0)])
+	var round_ := await _walk([Vector2(Works.CX - 4.0, Works.CZ - 15.0), Vector2(Works.CX - 7.5, Works.CZ - 13.0), Vector2(Works.CX - 7.5, Works.CZ - 4.0)])
+	out.append("walking into the rain tank: %s (stuck expected); round it: %s" % [into, round_])
+	var shack := await _walk([Vector2(Works.CX - 9.0, Works.CZ + 11.0), Vector2(Works.CX - 9.0, Works.CZ + 0.0)])
+	out.append("walking through the shack's back wall: %s (stuck expected)" % shack)
+	player.set_physics_process(true)
+	# the building mode: a ghost in front of you, turned, stopped
+	player.global_position = Vector3(Works.CX + 2.0, Game.height(Works.CX + 2.0, Works.CZ - 16.0) + 0.3, Works.CZ - 16.0)
+	player.yaw = PI
+	await _wait(10)
+	works.start_place("tent")
+	await _wait(10)
+	var gw := works.ghost != null
+	var why0 := works.ghost_why
+	works.touch("reload", true)
+	var r1 := works.rot
+	out.append("placing: ghost %s at (%.1f, %.1f) '%s'; turned to %d; FIRE label %s" % [str(gw), works.ghost_at.x - Works.CX, works.ghost_at.z - Works.CZ, why0, r1, works.button_label("fire", "FIRE")])
+	var n0: int = Works.S().pieces.size()
+	works.touch("fire", true)
+	await _wait(5)
+	out.append("placed from the mode: pieces %d -> %d; '%s'" % [n0, Works.S().pieces.size(), works.ghost_why])
+	works.touch("nade", true)
+	out.append("stopped: %s" % str(works.placing == "" and works.ghost == null))
+	hud.screens.open_works()
+	await _wait(3)
+	out.append("ledger open: %s, mode %s" % [str(hud.screens.is_open()), hud.screens.mode])
+	for tb in ["town", "pieces", "build"]:
+		Works.tab = tb
+		Works.render(hud.screens)
+		await _wait(2)
+	hud.screens.close()
+	out.append("radio: works lines %d" % radio_news().filter(func(l): return "Works" in String(l) or "west of Dustwell" in String(l)).size())
+	for l in out:
+		print("B61TEST ", l)
+	get_tree().quit()

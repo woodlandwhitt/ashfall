@@ -77,7 +77,7 @@ New mechanics to add after parity:
 - Cover-aware enemy AI with flanking, using the navmesh.
 - Factions with reputation.
 - A dynamic radio DJ that reacts to your deeds.
-- Settlement building at Dustwell.
+- Settlement building at Dustwell. (Build 61: Dustwell Works.)
 
 ## Story overhaul
 
@@ -978,3 +978,25 @@ Keep every existing quest and line, then deepen them:
     the city and a dot for you. Fog a little thinner (0.0042). The crowd trimmed for phones: nobody drawn past 62 m,
     the standing-still people looked after every other frame. Carry weight doesn't slow you, and the 1923 goods weigh
     ounces; a big pack weight comes from what you carry in.
+56. **godot-61 (branch `dustwell-works`, for review):** **Dustwell Works** (`works.gd`), the last of the "new
+   mechanics after parity": settlement building at Dustwell. Open ground on the west side of town, past Corran's
+   House (plot centre -165, 88, 24 m round), with a claim notice on a board. Stake the claim for 250 chits if
+   Dustwell sees you as neutral or better, and the board is the Works ledger. **Building:** fourteen pieces, each
+   for chits and scrap you carry (scrap metal, duct tape, gears, copper wire): a bedroll tent (1 bed), a settler
+   shack (3), a garden bed (feeds 2), a hand pump (water for 3), a rain tank (2), a fire pit, a table, a washing
+   line, a lamp post and a string of lights (comfort, lit at dusk), a market stall (trade), sandbags and a scrap
+   fence (defence) and a watchtower (defence, a guard posts by it). Pick one on the ledger and its outline stands in
+   front of you, green where it fits and red where it doesn't (off the plot, too steep, in the way), with the reason
+   on screen: walk it to the spot, FIRE places, RLD turns, NADE stops (click or F, R, X on a keyboard). Each piece
+   is Frontier's own model with its own colliders, walked round and baked round by the navigation; WHAT'S BUILT
+   takes one down for half back. **People:** a settler a day while there's a bed, food and water for one more, up to
+   twelve, each with a name, a look, a job and something to say (and how the Works is doing). Every third stands
+   guard, armed, counted with the town's deputies when raiders come; the others keep a stall, farm or haul scrap.
+   **The crate:** food and water past what the Works needs, herbs, scrap and parts, and the stalls' takings, a day at
+   a time, a week at most; TOWN shows the people, beds, food, water, comfort, stalls and defence, and what's keeping
+   newcomers away. Dustwell's standing rises at three, six and nine settlers; Meridian Free Radio notices the claim
+   and, at six, the town. Kept in `Game.works` with the save. `--b61test` (claim, a town's worth of pieces, six days,
+   settlers standing armed, walls solid, the building mode, the ledger, a save's round trip), `--worksdemo` (a town
+   built for screenshots; with `--worksplace=shack` or `--worksledger=town`).
+   Carried over: the old map's towns' props looked over, the scuttler as an animated model if one turns up, a
+   stutter profile on the phone itself, Halcyon, the dream city and the new Spire floors looked over on the phone.

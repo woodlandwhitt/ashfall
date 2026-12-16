@@ -178,6 +178,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif Game.main.forge and Game.main.forge.active and not (e is InputEventKey and e.keycode in [KEY_F1, KEY_F2, KEY_QUOTELEFT, KEY_ESCAPE]):
 		return
+	elif Game.main.works and Game.main.works.placing != "" and e is InputEventKey and e.keycode in [KEY_F, KEY_R, KEY_X]:
+		return
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_E: Game.main.interact()
