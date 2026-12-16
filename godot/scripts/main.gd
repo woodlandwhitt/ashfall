@@ -11978,6 +11978,28 @@ func _b59_test() -> void:
 			await _b59_lineup(a.trim_prefix("--b59lineup="))
 			get_tree().quit()
 			return
+		# pictures from places: "x,z,yaw,pitch,file" or "sign:NAME,file" (in front of that shop), ';' between them
+		if a.begins_with("--b59snap="):
+			for e in a.trim_prefix("--b59snap=").split(";"):
+				var f: PackedStringArray = e.split(",")
+				if f[0].begins_with("sign:"):
+					var nm := f[0].trim_prefix("sign:")
+					for sf in Dream.inst.shopfronts:
+						if String(sf.n).begins_with(nm):
+							var o := float(sf.out)
+							await _tp(float(sf.x) + float(sf.w) * 0.25, float(sf.zf) + o * 3.2)
+							player.yaw = 0.0 if o > 0.0 else PI
+							player.pitch = -0.3
+							break
+				else:
+					await _tp(float(f[0]), float(f[1]))
+					player.yaw = float(f[2])
+					player.pitch = float(f[3])
+				await _wait(30)
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(f[f.size() - 1])
+			get_tree().quit()
+			return
 	await _b59_perf(out)
 	hud.visible = true
 	for l in out:

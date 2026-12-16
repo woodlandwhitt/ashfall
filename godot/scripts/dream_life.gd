@@ -439,17 +439,31 @@ func _plaza_things() -> void:
 				var l := float(seg[1]) - float(seg[0])
 				k.box("leaf", Vector3(4000.0 + sx * c, 0.6, sz * 30.6), Vector3(l, 0.75, 0.6), 2)
 				k.box("leaf", Vector3(4000.0 + sx * 30.6, 0.6, sz * c), Vector3(0.6, 0.75, l), 2)
-			# flowers along the inner edges, on the two lawns with nothing else in them
+			# (build 59) flower beds along the inner edges, on the two lawns with nothing else in them: a stone kerb, dark
+			# earth, a low mass of leaves and the flowers dotted through it at different heights. (They were rows of
+			# little coloured blocks, which from the path looked like scattered bricks.)
 			if sx * sz < 0.0:
-				var cols := ["cloth_red", "ochre", "paint_white", "cloth_red", "maroon"]
-				for i in 18:
-					var t := 10.5 + i * 1.1
-					k.box("soil", Vector3(4000.0 + sx * t, 0.27, sz * 10.4), Vector3(1.1, 0.06, 0.9), 0)
-					k.box("soil", Vector3(4000.0 + sx * 10.4, 0.27, sz * t), Vector3(0.9, 0.06, 1.1), 0)
-					for j in 3:
-						var c2: String = cols[(i + j) % cols.size()]
-						k.box(c2, Vector3(4000.0 + sx * (t + (j - 1) * 0.3), 0.38, sz * (10.4 + (j - 1) * 0.25)), Vector3(0.22, 0.18, 0.22), 0)
-						k.box(cols[(i + j + 2) % cols.size()], Vector3(4000.0 + sx * (10.4 + (j - 1) * 0.25), 0.38, sz * (t + (j - 1) * 0.3)), Vector3(0.22, 0.18, 0.22), 0)
+				var cols := ["cloth_red", "ochre", "paint_white", "cloth_red", "maroon", "paint_white"]
+				var fr2 := RandomNumberGenerator.new()
+				fr2.seed = int(sx * 7 + sz * 13 + 100)
+				for along in [true, false]:
+					var mid := 4000.0 + sx * 20.4
+					var c3 := Vector3(mid, 0, sz * 10.4) if along else Vector3(4000.0 + sx * 10.4, 0, sz * 20.4)
+					var len3 := Vector3(19.6, 0, 1.2) if along else Vector3(1.2, 0, 19.6)
+					k.box("stone", c3 + Vector3(0, 0.3, 0), len3 + Vector3(0.3, 0.16, 0.3), 2)
+					k.box("soil", c3 + Vector3(0, 0.39, 0), len3 + Vector3(0, 0.02, 0), 0)
+					# leaves in a few overlapping humps, not one block
+					for h in 7:
+						var t3 := -8.4 + h * 2.8 + fr2.randf_range(-0.3, 0.3)
+						var hp := c3 + (Vector3(t3, 0.5, fr2.randf_range(-0.1, 0.1)) if along else Vector3(fr2.randf_range(-0.1, 0.1), 0.5, t3))
+						k.box("moss", hp, (Vector3(3.2, 0.26, 0.95) if along else Vector3(0.95, 0.26, 3.2)), 0, Basis(Vector3.UP, fr2.randf_range(-0.06, 0.06)))
+					for f in 200:
+						var t4 := fr2.randf_range(-9.5, 9.5)
+						var q := fr2.randf_range(-0.42, 0.42)
+						var fp := c3 + (Vector3(t4, 0, q) if along else Vector3(q, 0, t4))
+						var fh := fr2.randf_range(0.62, 0.74)
+						var fsz := fr2.randf_range(0.09, 0.15)
+						k.box(cols[fr2.randi() % cols.size()], fp + Vector3(0, fh, 0), Vector3(fsz, fsz * 0.4, fsz), 0, Basis(Vector3.UP, fr2.randf() * PI))
 	# benches facing the inner path
 	for b in [[3980.0, -10.7, 0.0], [4020.0, 10.7, PI]]:
 		_bench(k, Vector3(float(b[0]), 0.25, float(b[1])), float(b[2]))
@@ -629,6 +643,23 @@ func _train() -> void:
 	engine.add_child(cocks)
 	cocks.position = Vector3(3.1, 0.8, 1.15)
 
+# (build 59) a cart's or a cab's wheel: an iron tyre on a wooden rim, spokes and a hub, its axle along bs's X. (They
+# were flat dark discs.)
+static func spoked_wheel(k: Frontier.Kit, tyre: String, wood: String, c: Vector3, r: float, bs: Basis, spokes := 10, w := 0.07) -> void:
+	var segs := 14
+	var seg_l := TAU * r / segs * 1.08
+	for i in segs:
+		var a := i * TAU / segs
+		var rb := bs * Basis(Vector3.RIGHT, a)
+		k.box(tyre, c + rb * Vector3(0, r - 0.025, 0), Vector3(w, 0.05, seg_l), 0, rb)
+		k.box(wood, c + rb * Vector3(0, r - 0.07, 0), Vector3(w * 0.8, 0.05, seg_l * 0.9), 0, rb)
+	for i in spokes:
+		var a := (i + 0.5) * TAU / spokes
+		var rb := bs * Basis(Vector3.RIGHT, a)
+		k.box(wood, c + rb * Vector3(0, r * 0.5, 0), Vector3(0.03, r * 0.9, 0.035), 0, rb)
+	k.cyl(wood, c - bs.x * 0.07, r * 0.16, r * 0.16, 0.14, 8, 0, bs * Basis(Vector3.BACK, PI * 0.5))
+	k.cyl(tyre, c - bs.x * 0.1, r * 0.07, r * 0.07, 0.2, 6, 0, bs * Basis(Vector3.BACK, PI * 0.5))
+
 func _wheel(k: Frontier.Kit, c: Vector3, r: float, side: float, spokes: int, Z: Basis) -> void:
 	var w := 0.12
 	k.cyl("black", c - Vector3(0, 0, w * 0.5), r, r, w, 18, 0, Z)
@@ -708,9 +739,16 @@ func _display(k: Frontier.Kit, kind: String, at: Vector3, w: float, out: float, 
 			var bp := at + Vector3(w * 0.25, 0, out * 0.35)
 			for s: float in [-1.0, 1.0]:
 				k.box("black", bp + Vector3(0, 0.5, s * 0.16), Vector3(0.6, 0.9, 0.04), 0, Basis(Vector3.RIGHT, -s * 0.2))
-			var l := Dream.label(dream, "OPEN\n" + sname.split(" ")[0], bp + Vector3(0, 0.55, out * 0.21), 38, Color(0.95, 0.92, 0.8), 0.0 if out > 0.0 else PI)
+			# (build 59) the lettering sized to the board, so a long word like MILLINERY isn't wider than it, and tilted
+			# the way the board leans on either side of the street
+			var word := sname.split(" ")[0]
+			var fnt := ThemeDB.fallback_font
+			var wpx := maxf(fnt.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x, fnt.get_string_size("OPEN", HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x)
+			var l := Dream.label(dream, "OPEN\n" + word, bp + Vector3(0, 0.52, out * 0.205), 38, Color(0.95, 0.92, 0.8), 0.0 if out > 0.0 else PI)
+			l.pixel_size = minf(0.0055, 0.48 / maxf(1.0, wpx))
+			l.outline_size = 4
 			l.visibility_range_end = 25.0
-			l.rotation.x = -0.2 * out
+			l.rotation.x = -0.2
 		_:
 			pass
 
@@ -801,7 +839,7 @@ func _keepers_tick(d: float, pp: Vector3) -> void:
 				Game.msg("%s: \"%s\"" % [String(kind[1]).capitalize(), String(BARK.get(String(sf.n), BARKS[rng.randi() % BARKS.size()]))])
 		else:
 			m.rotation.y = lerp_angle(m.rotation.y, 0.0 if float(sf.out) > 0.0 else PI, 1.0 - exp(-3.0 * d))
-			_play(kp.ap, "Idle_FoldArms" if int(kp.sf) % 2 == 0 else "Idle")
+			_play(kp.ap, "Idle_Talking" if int(kp.sf) % 3 == 0 else "Idle")
 
 func _keeper_at(sf: Dictionary) -> Vector3:
 	var door := float(sf.x) + float(sf.w) * 0.3
@@ -844,8 +882,8 @@ func _carts() -> void:
 				k.box("cream" if kind != "hot_dogs" else "paint_white", cart + Vector3(0, 0.9, 0), Vector3(1.5, 0.6, 0.8), 2, bs)
 				k.box("green_paint" if kind != "hot_dogs" else "red", cart + Vector3(0, 1.22, 0), Vector3(1.55, 0.06, 0.85), 0, bs)
 				for sx: float in [-1.0, 1.0]:
-					var wc := cart + bs * Vector3(sx * 0.6, 0.45, 0.45)
-					k.cyl("plank_dk", wc - bs * Vector3(0, 0, -0.04), 0.45, 0.45, 0.06, 12, 0, bs * Basis(Vector3.RIGHT, PI * 0.5))
+					var wc := cart + bs * Vector3(sx * 0.82, 0.45, 0.3)
+					spoked_wheel(k, "metal_dk", "plank_dk", wc, 0.45, bs, 10)
 					k.box("plank_dk", cart + bs * Vector3(sx * 0.6, 0.3, -0.35), Vector3(0.06, 0.6, 0.06), 0, bs)
 				k.pole("plank_dk", cart + Vector3(0, 1.2, 0), cart + Vector3(0, 2.5, 0), 0.03)
 				k.cyl("canvas_red" if i % 2 == 0 else "canvas_green", cart + Vector3(0, 2.25, 0), 1.25, 0.05, 0.45, 8, 0)
@@ -1053,11 +1091,11 @@ func _walkers_tick(d: float, pp: Vector3) -> void:
 # for the train, talking, sitting on the benches
 var standers: Array = []
 var crowd: AudioStreamPlayer
-const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, PI * 0.5, "Idle_FoldArms"], [4004.3, 0.15, 62.0, -PI * 0.5, "Idle"],
-	[4004.3, 0.15, 63.5, -PI * 0.5, "Idle_FoldArms"], [3978.0, 0.25, -27.0, 2.07, "Idle_Talking"], [3979.1, 0.25, -27.6, -1.07, "Idle_Talking"],
+const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, PI * 0.5, "Idle"], [4004.3, 0.15, 62.0, -PI * 0.5, "Idle"],
+	[4004.3, 0.15, 63.5, -PI * 0.5, "Idle"], [3978.0, 0.25, -27.0, 2.07, "Idle_Talking"], [3979.1, 0.25, -27.6, -1.07, "Idle_Talking"],
 	[4019.0, 0.25, 24.0, -2.36, "Idle_Talking"], [4018.2, 0.25, 25.0, 0.78, "Idle"], [3992.0, 0.1, -132.5, 2.07, "Idle_Talking"], [3993.1, 0.1, -133.1, -1.07, "Idle_Talking"],
-	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle_FoldArms"], [4026.0, 0.1, -170.3, PI, "Idle"],
-	[4044.0, 0.25, 139.2, -0.4, "Idle_FoldArms"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
+	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle"], [4026.0, 0.1, -170.3, PI, "Idle"],
+	[4044.0, 0.25, 139.2, -0.4, "Idle"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
 	[3970.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4000.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4030.0, 0.06, -143.85, 0.0, "Sitting_Idle"],
 	[3980.0, 0.31, -10.5, 0.0, "Sitting_Idle"], [4020.0, 0.31, 10.5, PI, "Sitting_Idle"]]
 func _standers() -> void:
