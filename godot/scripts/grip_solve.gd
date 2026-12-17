@@ -27,6 +27,13 @@ var ca: ClipAudit
 var evals := 0
 # (melee, --mkeep) how far a finger may open from its fist (radians a joint): further and a finger stood out pointing
 var max_open := 99.0
+# (build 70) the fingers whose wrap scores a hand's place: on a gun's grip the middle, ring and little finger (the
+# index is on the trigger); on a melee handle all four (a hammer grip: scored without the index, the handle settled
+# where the index had to point out straight)
+var wrap_fingers: Array = [1, 2, 3]
+# (build 70) a thumb in the handle swings out of it (a gun's grip: it lies along the frame) or stays tucked over the
+# fingers (a melee hammer grip: swung clear it stood straight out sideways)
+var thumb_escape := true
 
 func _init(main: Node) -> void:
 	m = main
@@ -114,6 +121,12 @@ func solve_hand(sd: String, l: Vector3, r: Vector3, jl: Array, jr: Array, long: 
 		if sd == "l":
 			return await ev(p, r, jj, other)
 		return await ev(l, p, other, jj)
+	# (--lwrap: the support hand searched for its wrap too, all four fingers round the handguard)
+	if sd == "l" and OS.get_cmdline_user_args().has("--lwrap"):
+		wrap_fingers = [0, 1, 2, 3]
+		var res: Dictionary = await fit(call, sd, pos, G, true, false, true)
+		wrap_fingers = [1, 2, 3]
+		return res
 	return await fit(call, sd, pos, G, sd == "r", true, true)
 
 # the fit itself, for any hand and anything that moves it (call(p, joints) -> a measure): wrap searches for where the
@@ -171,20 +184,20 @@ func _wrap_score(call: Callable, pos: Vector3, sd: String, base: Array) -> float
 		return -100.0 - palm(t0.by, sd)
 	var touched := [false, false, false, false]
 	var blocked := [false, false, false, false]
-	for fi in [1, 2, 3]:
+	for fi in wrap_fingers:
 		if seg(t0.by, sd, fi, 1) > 0:
 			blocked[fi] = true
 	var step := 0.16
 	for it in 12:
 		var prev: Array = ang.duplicate()
-		for fi in [1, 2, 3]:
+		for fi in wrap_fingers:
 			if touched[fi] or blocked[fi]:
 				continue
 			for j in 3:
 				ang[fi * 3 + j] = minf(MAXJ[j], float(ang[fi * 3 + j]) + step * RATIO[j])
 		var t: Dictionary = await call.call(pos, ang)
 		var any := false
-		for fi in [1, 2, 3]:
+		for fi in wrap_fingers:
 			if touched[fi] or blocked[fi]:
 				continue
 			if seg(t.by, sd, fi, 1) > 0:
@@ -196,7 +209,7 @@ func _wrap_score(call: Callable, pos: Vector3, sd: String, base: Array) -> float
 		if not any:
 			break
 	var sc := 0.0
-	for fi in [1, 2, 3]:
+	for fi in wrap_fingers:
 		var w := float(ang[fi * 3]) + float(ang[fi * 3 + 1]) + float(ang[fi * 3 + 2])
 		if blocked[fi]:
 			sc -= 2.0
@@ -220,7 +233,11 @@ func _wrap_search(call: Callable, pos: Vector3, sd: String, use_hi := true) -> V
 	var best := pos
 	var bs: float = await _wrap_score(call, pos, sd, J)
 	var s0 := bs
-	for seed in [Vector3(0, -0.02, 0), Vector3(0, -0.04, 0), Vector3(0.01, -0.02, 0.015), Vector3(0.01, -0.03, -0.01)]:
+	var seeds: Array = [Vector3(0, -0.02, 0), Vector3(0, -0.04, 0), Vector3(0.01, -0.02, 0.015), Vector3(0.01, -0.03, -0.01)]
+	# (a support hand searched for its wrap: from well below too, where a handguard's underside is)
+	if sd == "l" and OS.get_cmdline_user_args().has("--lwrap"):
+		seeds += [Vector3(0, -0.07, 0), Vector3(0, -0.1, 0), Vector3(0.02, -0.1, 0), Vector3(-0.02, -0.12, 0), Vector3(0, -0.12, -0.03)]
+	for seed in seeds:
 		var s: float = await _wrap_score(call, pos + seed, sd, J) + hi.call(pos + seed)
 		if s > bs:
 			bs = s
@@ -240,7 +257,7 @@ func _wrap_search(call: Callable, pos: Vector3, sd: String, use_hi := true) -> V
 			var improved := false
 			for d in [Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 				var p: Vector3 = best + d * step
-				if p.distance_to(pos) > 0.08:
+				if p.distance_to(pos) > (0.15 if sd == "l" and OS.get_cmdline_user_args().has("--lwrap") else 0.08):
 					continue
 				var s: float = await _wrap_score(call, p, sd, J) + hi.call(p)
 				if s > bs + 0.05:
@@ -351,8 +368,10 @@ func _close(call: Callable, pos: Vector3, ang: Array, sd: String, pal0: int) -> 
 				moved = true
 		if not moved:
 			break
-	# straight and still in: a thumb swings out (not on a melee fist, which keeps its shape)
+	# straight and still in: a thumb swings out (not on a melee fist, which keeps its shape, nor a melee thumb)
 	for fi in (inn if max_open > 10.0 else []):
+		if fi == 4 and not thumb_escape:
+			continue
 		if fi < 4:
 			ang[fi * 3] = MINJ[0]
 		else:
@@ -590,12 +609,54 @@ func run_melee(path: String, only := "") -> Dictionary:
 		var t_0 := Time.get_ticks_msec()
 		evals = 0
 		var e: Dictionary = fx.duplicate(true)
-		if write:
+		# (build 70, --mthumb) the thumbs only, on a fit already made: a thumb whose root presses into the handle swung a
+		# little (at most a fifth of a radian each way, so it stays tucked over the fingers) and opened a little, the
+		# least change that clears it
+		if write and OS.get_cmdline_user_args().has("--mthumb"):
+			for sd in (["r", "l"] if two else ["r"]):
+				var J: Array = (jr if sd == "r" else jl).duplicate()
+				var mt: Dictionary = await mev.call(adj, jl, jr, ladj)
+				var n0 := seg(mt.by, sd, 4, 1)
+				if n0 == 0:
+					continue
+				var best: Array = J.duplicate()
+				var bn := n0
+				var bcost := 0.0
+				for dz in [0.0, -0.1, 0.1, -0.2, 0.2]:
+					for dyw in [0.0, -0.1, 0.1, -0.2, 0.2]:
+						for op in [0.0, 0.15, 0.3]:
+							var T: Array = J.duplicate()
+							T[15] = float(J[15]) + dz
+							T[16] = float(J[16]) + dyw
+							for k in 3:
+								T[12 + k] = maxf(0.0, float(J[12 + k]) - op)
+							var t: Dictionary
+							if sd == "r":
+								t = await mev.call(adj, jl, T, ladj)
+							else:
+								t = await mev.call(adj, T, jr, ladj)
+							var n := seg(t.by, sd, 4, 1)
+							var cost: float = absf(dz) + absf(dyw) + op
+							if n < bn or (n == bn and cost < bcost):
+								bn = n
+								best = T
+								bcost = cost
+				if bn < n0:
+					if sd == "r":
+						jr = best.map(func(x): return snappedf(x, 0.01))
+					else:
+						jl = best.map(func(x): return snappedf(x, 0.01))
+			e["jr"] = jr
+			if two:
+				e["jl"] = jl
+		elif write:
 			var callr := func(p: Vector3, jj: Array) -> Dictionary:
 				return await mev.call(p, jl, jj)
 			# (--mkeep: the handle and the hands stay where they were, only each finger opens and closes onto the handle;
 			# moving them let the hand go off the haft and the trigger finger point)
 			var keep := OS.get_cmdline_user_args().has("--mkeep")
+			wrap_fingers = [0, 1, 2, 3]
+			thumb_escape = false
 			if keep:
 				max_open = 0.35
 			var hr: Dictionary = await fit(callr, "r", adj, jr, not keep, false, not keep)
@@ -612,8 +673,29 @@ func run_melee(path: String, only := "") -> Dictionary:
 				J0.fill(0.0)
 				var bsc := -1e9
 				var start := ladj
+				# (build 70) first which way the hand is turned on the haft: its thumb up or down it, its fingers at
+				# eight angles round it, each tried at a few places, the best wrap kept
+				var best_o: Array = []
+				if not keep:
+					var bo := -1e9
+					for sgn in [1.0, -1.0]:
+						for ai in 8:
+							var a: float = ai * TAU / 8.0
+							vm.melee_lorient(a, sgn)
+							for dy in [0.0, -0.1]:
+								for ox in [0.0, -0.04, 0.04]:
+									for oz in [0.0, -0.04, 0.04]:
+										var c := ladj + Vector3(ox, dy, oz)
+										var sc0: float = await _wrap_score(calll, c, "l", J0)
+										if sc0 > bo:
+											bo = sc0
+											best_o = [a, sgn]
+											start = c
+					print("GRIPMELEE %s left turned %s on the haft, wrap %.2f" % [wid, str(best_o), bo])
+					vm.melee_lorient(best_o[0], best_o[1])
+					bsc = bo
 				# (and off the haft's axis: the hand was set with the haft through the middle of its palm)
-				for dy in ([] if keep else [0.0, -0.05, -0.1, -0.15, -0.2]):
+				for dy in ([] if keep or not best_o.is_empty() else [0.0, -0.05, -0.1, -0.15, -0.2]):
 					for ox in [0.0, -0.04, 0.04]:
 						for oz in [0.0, -0.04, 0.04]:
 							var c := ladj + Vector3(ox, dy, oz)
@@ -624,9 +706,11 @@ func run_melee(path: String, only := "") -> Dictionary:
 				var hl: Dictionary = await fit(calll, "l", start, jl, not keep, false, not keep)
 				var ml: Dictionary = await mev.call(adj, jl, jr, ladj)
 				print("GRIPMELEE %s left: as it was %d, fit %d (palm left %d) at %s from %s, score %.2f" % [wid, ml.l, hl.n, hl.palm_left, str(hl.pos), str(start), bsc])
-				if int(hl.n) <= int(ml.l):
+				if int(hl.n) <= int(ml.l) or not best_o.is_empty():
 					jl = hl.j
 					ladj = hl.pos
+					if not best_o.is_empty():
+						e["mlo"] = [snappedf(best_o[0], 0.0001), best_o[1]]
 			e["m"] = [snappedf(adj.x, 0.0001), snappedf(adj.y, 0.0001), snappedf(adj.z, 0.0001)]
 			e["jr"] = jr
 			if two:

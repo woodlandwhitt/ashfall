@@ -530,6 +530,9 @@ func setup_melee(armed: bool, id: String) -> void:
 	if melee_kind != "fist":
 		var hy2 := (hy - up * hy.dot(up)).normalized()
 		hand_vm = Basis(hy2.cross(up).normalized(), hy2, up)
+		_m_up = up
+		_m_f0 = hy2
+	_m_svm = sk_from_vm
 	var rt := Node3D.new()
 	mount.add_child(rt)
 	rt.transform = to_mount.call(Transform3D(hand_vm, grip_vm - hand_vm * Vector3(-0.03, 0.065, 0.0)))
@@ -590,6 +593,7 @@ func setup_melee(armed: bool, id: String) -> void:
 		var lb_mount: Basis = to_mount.call(Transform3D(lhand, Vector3.ZERO)).basis
 		lt.basis = (holder.transform.basis.orthonormalized().inverse() * lb_mount).orthonormalized()
 		lt.position = Vector3(0.0, 0.3, 0.0) - lt.basis * Vector3(-0.03, 0.065, 0.0)
+		melee_holder_b = holder.transform.basis
 		ikl.pin_rotation = true
 		ikl.use_pole = true
 		ikl.pole = sk_from_vm * Vector3(-0.3, -0.8, -0.1)
@@ -610,6 +614,8 @@ func setup_melee(armed: bool, id: String) -> void:
 	var mfx: Dictionary = grip_fix().get(melee_kind, {})
 	if mfx.has("m"):
 		melee_adj = _v3(mfx.m)
+	if mfx.has("mlo") and two:
+		melee_lorient(float(mfx.mlo[0]), float(mfx.mlo[1]))
 	if mfx.has("ml") and two:
 		melee_lnudge(_v3(mfx.ml))
 	if mfx.has("jl") or mfx.has("jr"):
@@ -1032,9 +1038,35 @@ func melee_nudge(adj: Vector3) -> void:
 # (build 68) the left hand on a two-handed haft moved along and round it (grip_fix's "ml", in the weapon's space)
 var melee_lt: Node3D
 var melee_l0 := Vector3.ZERO
+var melee_lv := Vector3.ZERO
 func melee_lnudge(v: Vector3) -> void:
+	melee_lv = v
 	if is_instance_valid(melee_lt):
 		melee_lt.position = melee_l0 + v
+
+# (build 70) the left hand turned to hold the haft as the right does, along the tunnel of its fist: its thumb up the
+# haft (s 1) or down it (s -1), its fingers round it at angle a (radians about the haft from where the right's point).
+# It was set as the bare-fist guard, turned across the haft, so no place on it let the fingers close round it. (The
+# left hand's basis is the right's mirrored and turned half about its fingers: see the fist guard's.)
+var _m_svm := Transform3D.IDENTITY
+var _m_up := Vector3.UP
+var _m_f0 := Vector3.FORWARD
+var melee_holder_b := Basis.IDENTITY
+func melee_lorient(a: float, s: float) -> void:
+	if not is_instance_valid(melee_lt) or not is_instance_valid(mount):
+		return
+	var M := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1))
+	var ul: Vector3 = _m_up * s
+	var fl: Vector3 = Basis(_m_up, a) * _m_f0
+	var zr: Vector3 = M * ul
+	var yr: Vector3 = M * fl
+	var xr: Vector3 = yr.cross(zr).normalized()
+	var lb_vm := Basis(-(M * xr), fl, ul).orthonormalized()
+	var w: Transform3D = _m_svm * Transform3D(lb_vm, Vector3.ZERO)
+	var lb_mount: Basis = (mount.transform.affine_inverse() * Transform3D(w.basis.orthonormalized(), w.origin)).basis
+	melee_lt.basis = (melee_holder_b.orthonormalized().inverse() * lb_mount).orthonormalized()
+	melee_l0 = Vector3(0.0, 0.3, 0.0) - melee_lt.basis * Vector3(-0.03, 0.065, 0.0)
+	melee_lt.position = melee_l0 + melee_lv
 
 # (build 35) your sleeves are whatever you're wearing: the jacket's leather, the suit's blue, the plate's grey
 var worn := "-"

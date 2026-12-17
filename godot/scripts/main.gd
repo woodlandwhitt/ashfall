@@ -12678,7 +12678,7 @@ func _b68_test() -> void:
 	var r: Dictionary = await gs.run("-")
 	out.append("guns with both hands clear: %d of %d, points in %d (1087 before build 68)%s" % [r.clean, r.of, r.points, "" if r.clean >= 44 and r.points <= 60 else " (fail)"])
 	var rm: Dictionary = await gs.run_melee("-")
-	out.append("melee weapons with both hands clear: %d of %d, points in %d (3119 before)%s" % [rm.clean, rm.of, rm.points, "" if rm.points < 3119 and rm.clean >= 3 else " (fail)"])
+	out.append("melee weapons with both hands clear: %d of %d, points in %d (3119 before)%s" % [rm.clean, rm.of, rm.points, "" if rm.points <= 250 and rm.clean >= 3 else " (fail)"])
 	for l in out:
 		print("B68TEST ", l)
 	get_tree().quit()

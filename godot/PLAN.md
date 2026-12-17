@@ -1131,3 +1131,14 @@ Keep every existing quest and line, then deepen them:
    (`Fauna.CHITIN`). `--b69test`.
    Carried over: melee handles re-aimed in the hand (and the two-handed haft hand), the Pulse Carbine's and
    Ridgeback's support palms, a stutter profile on the phone itself.
+63. **godot-70 (branch `melee-grips`):** the melee grips, carried over from build 68 ("all hand grips ... zero
+   clipping"). A handle's place in the hand is searched again (`--gripsolve --melee`), now scoring the wrap of all
+   four fingers, as a hammer grip closes (scored on three, the handle settled where the index had to point out
+   straight), and the thumb stays tucked over the fingers rather than swinging clear (it stood straight out
+   sideways): the handle now runs diagonally across the palm to its heel. The left hand on a two-handed haft can be
+   turned (`Viewmodel.melee_lorient`, grip_fix's `mlo`): it was set as the bare-fist guard, across the haft, so no
+   place on it let the fingers close round it; turned along the haft (all five came out thumb down it, the fingers
+   225 degrees round), it closes in a fist on the haft. `--mthumb` then eases each thumb a fifth of a radian at most.
+   Melee hand points in the weapon, measured as drawn: 3119 (build 67) to 2614 (68) to 86; 6 of 14 clean (the lead
+   pipe, cleaver, shovel, and the 1923 cane, hatpin and razor); what's left is thumb roots against a handle and the
+   heel of the hand on the machete and knife. `--b68test` holds melee to 250 points.
