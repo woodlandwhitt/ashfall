@@ -1086,3 +1086,8 @@ Keep every existing quest and line, then deepen them:
    Piper (the 1923 shopkeepers' errands and greetings, Tamsin, Adair's new talks, the Haven journal and others);
    `voice/voices.json` now records every character's voice again. Still unvoiced: lines built at run time (house
    prices) and narration.
+60. **godot-67 (branch `wmrd-songs`):** **Six more records on WMRD.** The Pip-Boy's 1923 station had four Kevin
+   MacLeod tracks with The Entertainer listed twice; it now also plays "Maple Leaf Rag", "Alexander's Ragtime Band",
+   "Jeanie with the Light Brown Hair", "Aloha 'Oe", "The Butcher's March" and "The Halcyon Waltz" (ours), played from
+   the public-domain scores in music21's corpus by `tools/dream/music.py` (piano, banjo, brass, fiddle, uke, a dance
+   band's drums, then wow, hiss and crackle off a gramophone). `--b57test` loads every WMRD record and counts the six.

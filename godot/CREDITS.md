@@ -69,5 +69,10 @@ All third-party assets are free and need no sign-up.
 - **Meridian's flowers and hedges** (scripts/dream_flora.gd, build 64): made in code for this game.
 - **WMRD's music** (music/the_entertainer_1923.ogg, build 57): "The Entertainer" (Scott Joplin, public domain)
   performed by Kevin MacLeod (incompetech.com), CC BY 4.0, given a gramophone's sound for this game.
+- **WMRD's records** (music/wmrd_*.ogg, build 67): "Maple Leaf Rag" (Scott Joplin, 1899), "Alexander's Ragtime
+  Band" (Irving Berlin, 1911), "Jeanie with the Light Brown Hair" (Stephen Foster, 1854), "Aloha 'Oe" (Lili'uokalani,
+  1878) and "The Butcher's March" (Ryan's Mammoth Collection, 1883), all public domain, played for this game by
+  tools/dream/music.py from the scores in the music21 corpus (BSD licence) with synthesized instruments and a gramophone's
+  sound; "The Halcyon Waltz" is written for this game.
 - **The city's sounds** (sfx/d_whistle, d_tram_bell, d_horn, d_clop, d_chuff, build 57): made for this game
   (tools/sfx/dreamgen.py).
