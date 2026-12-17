@@ -1,7 +1,7 @@
 class_name DreamTests
 # (build 62) checks and pictures for the dream city (1923 Meridian), run with
-#   --b59test --b62 [--b62info] [--b62shots="x,y,z,lx,ly,lz,file;..."] [--b62perf]
-# --b62shots puts a camera of its own at (x, y, z) looking at (lx, ly, lz); a first field of "hats" or "horses" first
+#   --b59test --b62 [--b64ground="x,z;..." (what a ray down there hits)] [--b62info] [--b62shots="x,y,z,lx,ly,lz,file;..."] [--b62perf]
+# --b62shots puts a camera of its own (a field "think" sets off an intrusive thought just before the next shot) at (x, y, z) looking at (lx, ly, lz); a first field of "hats" or "horses" first
 # lines up townsfolk in each hat, or the horses, on the plaza's south lawn for a close look.
 
 static func run(main: Node) -> void:
@@ -17,6 +17,14 @@ static func run(main: Node) -> void:
 			await _perf(main, out)
 		if a == "--b62check":
 			await _check(main, L, out)
+		if a.begins_with("--b64ground="):
+			await main.get_tree().physics_frame
+			var space: PhysicsDirectSpaceState3D = main.get_viewport().world_3d.direct_space_state
+			for e in a.trim_prefix("--b64ground=").split(";"):
+				var f := e.split(",")
+				var q := PhysicsRayQueryParameters3D.create(Vector3(float(f[0]), 12.0, float(f[1])), Vector3(float(f[0]), -2.0, float(f[1])))
+				var hit := space.intersect_ray(q)
+				out.append("ground %s -> %s" % [e, str(hit.get("position", "none")) + " " + str(hit.get("collider", ""))])
 	for l in out:
 		print("B62TEST ", l)
 
@@ -70,6 +78,11 @@ static func _shots(main: Node, spec: String) -> void:
 			continue
 		if f.size() == 1 and f[0] == "horses":
 			_horse_lineup()
+			continue
+		# (build 64) "think": the next shot is taken in the middle of one of the dream's intrusive thoughts
+		if f.size() == 1 and f[0] == "think":
+			for t in main.get_tree().root.find_children("*", "DreamThoughts", true, false):
+				t.call("_think")
 			continue
 		if f.size() < 7:
 			continue
@@ -128,11 +141,7 @@ static func _horse_lineup() -> void:
 			h.walk(1.6 if i < 4 else 3.6)
 		if i == 2:
 			var r := DreamLife.townsfolk({"fem": false, "hat": "fedora"}, 77)
-			var ba := BoneAttachment3D.new()
-			h.sk.add_child(ba)
-			ba.bone_name = "body"
-			ba.add_child(r)
-			DreamLife.seat(r, Vector3(0, DreamHorse.BACK + 0.065 - 1.24, -0.05), "ride")
+			h.mount(r)
 	# a motor car with its driver
 	var car: Node3D = L.dream._car(Color(0.12, 0.14, 0.22))
 	car.position = Vector3(4008.0, 0.0, -45.0)

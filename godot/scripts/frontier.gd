@@ -6551,6 +6551,35 @@ void fragment(){
 		if s.size() > 3:
 			sm.set_shader_parameter("rust", s[3])
 		m = sm
+	elif k == "dflora":
+		# (build 64) 1923 Meridian's flowers and leaves (DreamFlora): their own colours, both sides of a petal lit,
+		# and stirring in the breeze as far as their colour's alpha lets them (a stem's root not at all)
+		var fm := ShaderMaterial.new()
+		var fsh := Shader.new()
+		fsh.code = """shader_type spatial;
+render_mode cull_disabled;
+varying vec3 col;
+void vertex(){
+	col = COLOR.rgb;
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float s = COLOR.a;
+	VERTEX.x += sin(TIME * 1.6 + w.x * 0.8 + w.z * 0.5) * 0.02 * s;
+	VERTEX.z += cos(TIME * 1.2 + w.z * 0.9 + w.x * 0.3) * 0.016 * s;
+}
+void fragment(){
+	// lit as the ground under it is, whichever way a petal or a leaf faces and from whichever side it's seen, so a bed
+	// of them reads as one planting and not a scatter of dark slivers
+	vec3 up = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	vec3 nn = dot(NORMAL, VIEW) < 0.0 ? -NORMAL : NORMAL;
+	NORMAL = normalize(mix(nn, up, 0.75));
+	ALBEDO = col;
+	// and light through them: a leaf in shade still glows a little green, not black
+	EMISSION = col * 0.35;
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.25;
+}"""
+		fm.shader = fsh
+		m = fm
 	else:
 		var st := StandardMaterial3D.new()
 		var cols := {"metal": Color(0.28, 0.28, 0.3), "bone": Color(0.84, 0.8, 0.7), "red": Color(0.5, 0.11, 0.08), "ochre": Color(0.72, 0.48, 0.16),

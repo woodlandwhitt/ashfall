@@ -28,6 +28,10 @@ SPECIAL = {
 	"pip": ["f", 0, 0.95, "asetrate=22050*1.2,aresample=22050,atempo=0.833"],
 	"overseer": ["f", 4, 1.05, ""],
 	# (build 47) the Hollowmouth: a deep, slow voice from inside a tree, dropped a fourth, slowed, a long hollow echo
+	# (build 64) the dream's intrusive thoughts: close in the ear, breathy, doubled a hair apart and echoing inside the
+	# head; and the girl's, higher and further off
+	"thought": ["m", 20, 1.12, "asetrate=22050*0.96,aresample=22050,atempo=1.042,highpass=f=220,lowpass=f=4200,chorus=0.7:0.9:22|31:0.5|0.4:0.3|0.5:1.6|2.1,aecho=0.8:0.75:70|150:0.35|0.2,volume=0.9"],
+	"thought_g": ["f", 1, 1.15, "asetrate=22050*1.06,aresample=22050,atempo=0.943,highpass=f=300,lowpass=f=5000,aecho=0.8:0.85:110|240|420:0.4|0.28|0.16,volume=0.85"],
 	"hollowmouth": ["m", 0, 1.0, "asetrate=22050*0.78,aresample=22050,atempo=0.9,bass=g=5,lowpass=f=3000,aecho=0.8:0.88:90|210|380:0.42|0.3|0.18"],
 }
 f0 = {int(k): v for k, v in json.load(open(F0)).items() if v > 0}

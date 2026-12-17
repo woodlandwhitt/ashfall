@@ -444,36 +444,35 @@ func _plaza_things() -> void:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			# a hedge along the lawn's two outer edges, with a gap in the middle of each
+			# (build 64) its top rounded over, and sprigs of leaf standing out of it (DreamFlora.hedge_fuzz)
+			var hr := RandomNumberGenerator.new()
+			hr.seed = int(sx * 3 + sz * 5 + 50)
 			for seg in [[9.5, 18.0], [22.0, 30.6]]:
 				var c := (float(seg[0]) + float(seg[1])) * 0.5
 				var l := float(seg[1]) - float(seg[0])
-				k.box("leaf", Vector3(4000.0 + sx * c, 0.6, sz * 30.6), Vector3(l, 0.75, 0.6), 2)
-				k.box("leaf", Vector3(4000.0 + sx * 30.6, 0.6, sz * c), Vector3(0.6, 0.75, l), 2)
+				k.box("leaf", Vector3(4000.0 + sx * c, 0.5, sz * 30.6), Vector3(l, 0.6, 0.6), 2)
+				k.box("leaf", Vector3(4000.0 + sx * 30.6, 0.5, sz * c), Vector3(0.6, 0.6, l), 2)
+				k.cyl("leaf", Vector3(4000.0 + sx * (c - l * 0.5), 0.8, sz * 30.6), 0.3, 0.3, l, 8, 0, Basis(Vector3.BACK, -sx * PI * 0.5))
+				k.cyl("leaf", Vector3(4000.0 + sx * 30.6, 0.8, sz * (c - l * 0.5)), 0.3, 0.3, l, 8, 0, Basis(Vector3.RIGHT, sz * PI * 0.5))
+				var fk := dream.flora_kit(Vector3(4000.0 + sx * 20.0, 0, sz * 20.0))
+				DreamFlora.hedge_fuzz(fk, Vector3(4000.0 + sx * float(seg[0]), 0.22, sz * 30.6), Vector3(4000.0 + sx * float(seg[1]), 0.22, sz * 30.6), 0.6, 0.6, hr)
+				DreamFlora.hedge_fuzz(fk, Vector3(4000.0 + sx * 30.6, 0.22, sz * float(seg[0])), Vector3(4000.0 + sx * 30.6, 0.22, sz * float(seg[1])), 0.6, 0.6, hr)
 			# (build 59) flower beds along the inner edges, on the two lawns with nothing else in them: a stone kerb, dark
-			# earth, a low mass of leaves and the flowers dotted through it at different heights. (They were rows of
-			# little coloured blocks, which from the path looked like scattered bricks.)
+			# earth, and planted. (build 64: "make the flowers actually look like flowers") real plants now, DreamFlora's:
+			# clumps of leaves, and through them drifts of tulips, geraniums, roses, daisies and blue spikes
 			if sx * sz < 0.0:
-				var cols := ["cloth_red", "ochre", "paint_white", "cloth_red", "maroon", "paint_white"]
 				var fr2 := RandomNumberGenerator.new()
 				fr2.seed = int(sx * 7 + sz * 13 + 100)
+				var scheme := [DreamFlora.REDS[0], DreamFlora.REDS[3], DreamFlora.REDS[5], DreamFlora.REDS[2], DreamFlora.REDS[9], DreamFlora.REDS[1], DreamFlora.REDS[7]]
+				var kinds := [DreamFlora.TULIP, DreamFlora.GERANIUM, DreamFlora.DAISY, DreamFlora.ROSE, DreamFlora.SPIKE, DreamFlora.GERANIUM, DreamFlora.TULIP]
 				for along in [true, false]:
 					var mid := 4000.0 + sx * 20.4
 					var c3 := Vector3(mid, 0, sz * 10.4) if along else Vector3(4000.0 + sx * 10.4, 0, sz * 20.4)
 					var len3 := Vector3(19.6, 0, 1.2) if along else Vector3(1.2, 0, 19.6)
 					k.box("stone", c3 + Vector3(0, 0.3, 0), len3 + Vector3(0.3, 0.16, 0.3), 2)
 					k.box("soil", c3 + Vector3(0, 0.39, 0), len3 + Vector3(0, 0.02, 0), 0)
-					# leaves in a few overlapping humps, not one block
-					for h in 7:
-						var t3 := -8.4 + h * 2.8 + fr2.randf_range(-0.3, 0.3)
-						var hp := c3 + (Vector3(t3, 0.5, fr2.randf_range(-0.1, 0.1)) if along else Vector3(fr2.randf_range(-0.1, 0.1), 0.5, t3))
-						k.box("moss", hp, (Vector3(3.2, 0.26, 0.95) if along else Vector3(0.95, 0.26, 3.2)), 0, Basis(Vector3.UP, fr2.randf_range(-0.06, 0.06)))
-					for f in 200:
-						var t4 := fr2.randf_range(-9.5, 9.5)
-						var q := fr2.randf_range(-0.42, 0.42)
-						var fp := c3 + (Vector3(t4, 0, q) if along else Vector3(q, 0, t4))
-						var fh := fr2.randf_range(0.62, 0.74)
-						var fsz := fr2.randf_range(0.09, 0.15)
-						k.box(cols[fr2.randi() % cols.size()], fp + Vector3(0, fh, 0), Vector3(fsz, fsz * 0.4, fsz), 0, Basis(Vector3.UP, fr2.randf() * PI))
+					var fk := dream.flora_kit(c3)
+					DreamFlora.bed(fk, c3 - len3 * 0.47, c3 + len3 * 0.47, 0.4, 280, fr2, scheme, kinds)
 	# benches facing the inner path
 	for b in [[3980.0, -10.7, 0.0], [4020.0, 10.7, PI]]:
 		_bench(k, Vector3(float(b[0]), 0.25, float(b[1])), float(b[2]))
@@ -984,11 +983,20 @@ func _display(k: Frontier.Kit, kind: String, at: Vector3, w: float, out: float, 
 				k.cyl("log", at + Vector3(-0.6 + i * 0.6, 0.0, 0.05), 0.26, 0.26, 0.8, 10, 2)
 				k.cyl("metal_dk", at + Vector3(-0.6 + i * 0.6, 0.62, 0.05), 0.27, 0.27, 0.05, 10, 0)
 		"flowers":
+			# (build 64) zinc buckets of cut flowers, a different kind in each, the stems standing in water
+			var fr3 := RandomNumberGenerator.new()
+			fr3.seed = int(at.x * 13.0 + at.z * 7.0)
+			var fk2 := dream.flora_kit(at)
 			for i in 4:
 				var p2 := at + Vector3(-0.75 + i * 0.5, 0.0, 0.05)
 				k.cyl("metal_dk", p2, 0.18, 0.2, 0.45, 8, 0)
-				for j in 4:
-					k.box(["cloth_red", "paint_white", "ochre", "maroon"][(i + j) % 4], p2 + Vector3(-0.08 + (j % 2) * 0.16, 0.55 + (j / 2) * 0.06, -0.08 + (j / 2) * 0.16), Vector3(0.14, 0.14, 0.14), 0)
+				var kind2: int = [DreamFlora.ROSE, DreamFlora.TULIP, DreamFlora.DAISY, DreamFlora.SPIKE][i]
+				var col2: Color = [DreamFlora.REDS[0], DreamFlora.REDS[5], DreamFlora.REDS[3], DreamFlora.REDS[9]][i]
+				for j in 9:
+					var a2 := fr3.randf() * TAU
+					var rr2 := fr3.randf_range(0.0, 0.12)
+					var root := p2 + Vector3(cos(a2) * rr2, 0.4, sin(a2) * rr2)
+					DreamFlora.plant(fk2, root, kind2, col2.lerp(Color.WHITE, fr3.randf_range(0.0, 0.15)), fr3.randf_range(0.32, 0.5), fr3, 1)
 		"sign":
 			# a sandwich board on the pavement
 			var bp := at + Vector3(w * 0.25, 0, out * 0.35)
@@ -1151,9 +1159,22 @@ func _carts() -> void:
 					k.box("plank_dk", cart + bs * Vector3(sx * 0.6, 0.3, -0.35), Vector3(0.06, 0.6, 0.06), 0, bs)
 				k.pole("plank_dk", cart + Vector3(0, 1.2, 0), cart + Vector3(0, 2.5, 0), 0.03)
 				k.cyl("canvas_red" if i % 2 == 0 else "canvas_green", cart + Vector3(0, 2.25, 0), 1.25, 0.05, 0.45, 8, 0)
-				for j in 4:
-					var col: String = {"peanuts": ["ochre", "earth"], "flowers": ["cloth_red", "paint_white"], "hot_dogs": ["metal_dk", "red"], "fruit": ["red", "ochre"]}.get(kind, ["ochre", "red"])[j % 2]
-					k.box(col, cart + bs * Vector3(-0.5 + j * 0.33, 1.32, 0), Vector3(0.24, 0.14, 0.4), 0, bs)
+				if kind == "flowers":
+					# (build 64) bunches of real flowers on the cart, heads up out of their paper
+					var fr4 := RandomNumberGenerator.new()
+					fr4.seed = 4242
+					var fk3 := dream.flora_kit(cart)
+					for j in 4:
+						var bp := cart + bs * Vector3(-0.5 + j * 0.33, 1.25, 0)
+						k.cyl("cream", bp, 0.1, 0.16, 0.12, 6, 0)
+						var col3: Color = DreamFlora.REDS[[0, 3, 2, 5][j]]
+						for f in 7:
+							var ro := bp + Vector3(fr4.randf_range(-0.07, 0.07), 0.05, fr4.randf_range(-0.07, 0.07))
+							DreamFlora.plant(fk3, ro, [DreamFlora.ROSE, DreamFlora.DAISY, DreamFlora.ROSE, DreamFlora.TULIP][j], col3, fr4.randf_range(0.22, 0.32), fr4, 0)
+				else:
+					for j in 4:
+						var col: String = {"peanuts": ["ochre", "earth"], "hot_dogs": ["metal_dk", "red"], "fruit": ["red", "ochre"]}.get(kind, ["ochre", "red"])[j % 2]
+						k.box(col, cart + bs * Vector3(-0.5 + j * 0.33, 1.32, 0), Vector3(0.24, 0.14, 0.4), 0, bs)
 				if kind == "peanuts":
 					k.cyl("brass", cart + bs * Vector3(0.5, 1.25, 0), 0.04, 0.04, 0.7, 8, 0)
 		main.objects.add_dynamic({"_k": "point", "id": "dcart:%d" % i, "x": cart.x if kind != "news" else at.x, "z": cart.z if kind != "news" else at.z, "y": at.y + 0.6, "r": 2.6})
@@ -1709,11 +1730,8 @@ func _horses() -> void:
 	var hh := horse(mp, 2, "saddle")
 	var rider := townsfolk({"fem": false, "hat": "cap", "coat": Color(0.1, 0.12, 0.22)}, 4711)
 	# (build 62) astride, in the saddle, riding with the horse's back as it walks
-	var ba := BoneAttachment3D.new()
-	hh.sk.add_child(ba)
-	ba.bone_name = "body"
-	ba.add_child(rider)
-	seat(rider, Vector3(0, DreamHorse.BACK + 0.065 - 1.24, -0.05), "ride")
+	add_child(rider)
+	hh.mount(rider)
 	for g in rider.find_children("*", "GeometryInstance3D", true, false):
 		(g as GeometryInstance3D).visibility_range_end = 70.0
 	mounted = {"n": mp, "horse": hh, "rider": rider, "t": 0.0, "walk": false}
@@ -2001,14 +2019,16 @@ func _vehicles_tick(d: float, pp: Vector3) -> void:
 # ---------------------------------------------------------------- what 1923 keeps in its drawers, tills, trunks, crates
 func _loot_tables() -> void:
 	var L: Dictionary = Game.DB.loot
-	L["d23_trash"] = [["d23_newspaper", 1, 1], ["d23_matches", 1, 2], ["d23_apple", 1, 1], ["d23_pennies", 1, 1], ["d23_postcard", 1, 1], ["d23_cigarettes", 1, 1], ["d23_candy", 1, 1]]
-	L["d23_till"] = [["caps", 8, 40], ["d23_silver_dollar", 1, 3], ["d23_banknote", 1, 1], ["d23_pennies", 1, 3], ["d23_fountain_pen", 1, 1], ["d23_matches", 1, 1]]
+	# (build 64) more of 1923 in the drawers and bins, and a little more of what's under it
+	L["d23_trash"] = [["d23_newspaper", 1, 1], ["d23_matches", 1, 2], ["d23_apple", 1, 1], ["d23_pennies", 1, 1], ["d23_postcard", 1, 1], ["d23_cigarettes", 1, 1], ["d23_candy", 1, 1],
+		["d23_chewing_gum", 1, 2], ["d23_cracker_jack", 1, 1], ["d23_telegram_form", 1, 1], ["d23_blotter", 1, 1]]
+	L["d23_till"] = [["caps", 8, 40], ["d23_silver_dollar", 1, 3], ["d23_banknote", 1, 1], ["d23_pennies", 1, 3], ["d23_fountain_pen", 1, 1], ["d23_matches", 1, 1], ["d23_gold_certificate", 1, 1], ["d23_stamps", 1, 1]]
 	L["d23_luggage"] = [["d23_suit", 1, 1], ["d23_necktie", 1, 2], ["d23_pocket_watch", 1, 1], ["d23_shave_kit", 1, 1], ["d23_dime_novel", 1, 1], ["d23_cigarette_case", 1, 1],
 		["d23_aspirin", 1, 2], ["d23_photograph", 1, 1], ["caps", 5, 25], ["d23_fedora", 1, 1], ["d23_cloche", 1, 1], ["d23_postcard", 1, 2], ["d23_tonic", 1, 1]]
 	L["d23_crate"] = [["d23_peaches", 1, 4], ["d23_orange", 2, 6], ["d23_cigar_box", 1, 1], ["d23_gin", 1, 2], ["d23_record", 1, 2], ["scrap_metal", 1, 2], ["d23_sarsaparilla", 1, 4],
 		["d23_root_beer", 1, 4], ["d23_milk", 1, 2]]
-	L["d23_safe"] = [["caps", 60, 150], ["d23_banknote", 2, 5], ["d23_pearls", 1, 1], ["d23_silver_dollar", 3, 8], ["d23_pocket_watch", 1, 1]]
-	L["d23_desk"] = [["d23_fountain_pen", 1, 1], ["d23_ink", 1, 1], ["d23_postcard", 1, 2], ["d23_cigarettes", 1, 1], ["caps", 3, 15], ["d23_map", 1, 1], ["d23_alarm_clock", 1, 1]]
+	L["d23_safe"] = [["caps", 60, 150], ["d23_banknote", 2, 5], ["d23_pearls", 1, 1], ["d23_silver_dollar", 3, 8], ["d23_pocket_watch", 1, 1], ["d23_liberty_bond", 1, 2], ["d23_passbook", 1, 1]]
+	L["d23_desk"] = [["d23_fountain_pen", 1, 1], ["d23_ink", 1, 1], ["d23_postcard", 1, 2], ["d23_cigarettes", 1, 1], ["caps", 3, 15], ["d23_map", 1, 1], ["d23_alarm_clock", 1, 1], ["d23_pencils", 1, 1], ["d23_diary", 1, 1], ["d23_calendar", 1, 1], ["d23_envelopes", 1, 1]]
 
 # [id, name, tier, position, yaw, kind of prop, owned, lock]
 func _containers() -> void:

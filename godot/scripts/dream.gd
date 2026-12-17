@@ -120,8 +120,30 @@ func setup(m) -> void:
 	var life := DreamLife.new()
 	add_child(life)
 	life.setup(self)
+	_flora_commit()
+	# (build 64) the thoughts that aren't the city's
+	var thoughts := DreamThoughts.new()
+	add_child(thoughts)
+	thoughts.setup(self)
 	if Game.flags.get("dream_stuck", false) and not Game.flags.get("dream_escaped", false):
 		set_stuck.call_deferred()
+
+# (build 64) the flowers (DreamFlora): their own kits, one for each 120 m square of the city (a draw each), committed
+# with the rest and drawn only near (55 m): petals are small
+var flora := {}
+func flora_kit(p: Vector3) -> Frontier.Kit:
+	var key := Vector2i(floori(p.x / 120.0), floori(p.z / 120.0))
+	if not flora.has(key):
+		flora[key] = kit()
+	return flora[key]
+
+func _flora_commit() -> void:
+	for key: Vector2i in flora:
+		var n := _commit(flora[key], "Flowers_%d_%d" % [key.x, key.y])
+		for g in n.find_children("*", "GeometryInstance3D", true, false):
+			(g as GeometryInstance3D).visibility_range_end = 55.0
+			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flora.clear()
 
 static func kit() -> Frontier.Kit:
 	var k := Frontier.Kit.new()
@@ -304,9 +326,19 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 			var bx3 := x0 + (i2 + 0.5) * w / nw2
 			var by := 4.0 + 1.9 - 1.05
 			k.box("green_paint", Vector3(bx3, by + 0.2, fz + out * 0.24), Vector3(1.15, 0.24, 0.3), 0)
-			k.box("moss", Vector3(bx3, by + 0.36, fz + out * 0.24), Vector3(1.05, 0.14, 0.24), 0)
+			k.box("soil", Vector3(bx3, by + 0.33, fz + out * 0.24), Vector3(1.05, 0.02, 0.24), 0)
+			# (build 64) geraniums and trailing leaves in it, not coloured blocks
+			var fk := flora_kit(Vector3(bx3, 0, fz))
+			var fr := RandomNumberGenerator.new()
+			fr.seed = int(bx3 * 31.0 + fz * 17.0)
+			var wcol: Color = DreamFlora.REDS[[1, 3, 2, 0][(i2 + int(hv * 10.0)) % 4]]
 			for fl in 5:
-				k.box(["canvas_red", "paint_white", "cream"][(fl + i2) % 3], Vector3(bx3 - 0.42 + fl * 0.21, by + 0.45, fz + out * (0.2 + 0.04 * (fl % 2))), Vector3(0.1, 0.06, 0.1), 0)
+				var root := Vector3(bx3 - 0.42 + fl * 0.21, by + 0.34, fz + out * (0.2 + 0.05 * (fl % 2)))
+				DreamFlora.clump(fk, root, 0.14, fr, 4)
+				DreamFlora.plant(fk, root, DreamFlora.GERANIUM, wcol, fr.randf_range(0.16, 0.24), fr, 1)
+			# leaves trailing over the front edge
+			for tl in 3:
+				DreamFlora.leaf(fk, Vector3(bx3 - 0.35 + tl * 0.35, by + 0.34, fz + out * 0.32), Vector3(0, -0.6, 0) + Vector3(0, 0, out), 0.3, 0.06, 0.9, DreamFlora.LEAF, 0.0)
 	# by some shop doors, against the wall: crates of produce, barrels or a stack of milk churns
 	if signed and hv2 > 0.2 and hv2 < 0.5:
 		var bx4 := x0 + 0.75
