@@ -6939,7 +6939,14 @@ const STATIONS := [
 	# an announcer with a voice like a starched collar. The valley's stations don't reach there, and it doesn't reach out
 	{"id": "wmrd", "n": "WMRD Meridian · 1923", "dj": "wmrd", "area": "dream", "tracks": [["the_entertainer_1923", "The Entertainer (Joplin)", "Kevin MacLeod"],
 		["devonshire_waltz", "Devonshire Waltz Allegretto", "Kevin MacLeod"], ["adeste_fideles_waltz", "Adeste Fideles Waltz", "Kevin MacLeod"],
-		["grand_dark_waltz", "Grand Dark Waltz Allegro", "Kevin MacLeod"], ["the_entertainer_1923", "The Entertainer (Joplin)", "Kevin MacLeod"]]},
+		["grand_dark_waltz", "Grand Dark Waltz Allegro", "Kevin MacLeod"],
+		# (build 67) six more off the gramophone, played from the published scores (all before 1929) by tools/dream/music.py
+		["wmrd_maple_leaf_rag", "Maple Leaf Rag", "Scott Joplin, 1899"],
+		["wmrd_alexanders_ragtime_band", "Alexander's Ragtime Band", "Irving Berlin, 1911"],
+		["wmrd_jeanie", "Jeanie with the Light Brown Hair", "Stephen Foster, 1854"],
+		["wmrd_aloha_oe", "Aloha 'Oe", "Lili'uokalani, 1878"],
+		["wmrd_butchers_march", "The Butcher's March", "Ryan's Mammoth Collection, 1883"],
+		["wmrd_halcyon_waltz", "The Halcyon Waltz", "WMRD house orchestra"]]},
 ]
 const WMRD := ["Good afternoon, Meridian! This is WMRD, the Voice of the Harbor, broadcasting from atop the Hotel Royale.",
 	"WMRD brings you the latest in syncopated music. Roll back the rugs, ladies and gentlemen.",
@@ -12060,6 +12067,17 @@ func _b57_test() -> void:
 	var sid := String(STATIONS[station].id)
 	out.append("radio in the dream: '%s'%s" % [sid, "" if sid == "wmrd" else " (fail)"])
 	set_radio(false)
+	# every record WMRD has loads, and the station has the six played from the old scores (build 67)
+	var recs := 0
+	var wbad: Array = []
+	for t in STATIONS[station].tracks:
+		if load("res://music/%s.ogg" % t[0]) is AudioStream:
+			recs += 1
+		else:
+			wbad.append(t[0])
+	var olds := (STATIONS[station].tracks as Array).filter(func(t): return String(t[0]).begins_with("wmrd_")).size()
+	out.append("WMRD records %d load, %d from the old scores%s%s" % [recs, olds, (" missing " + str(wbad)) if wbad else "",
+		"" if wbad.is_empty() and olds >= 6 else " (fail)"])
 	# a walk through the streets: nobody walks through you, traffic stops for you
 	await _tp(3962.0, -36.0)
 	await _wait(60)
