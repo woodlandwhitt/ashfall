@@ -787,8 +787,12 @@ func point_use(o: Dictionary) -> void:
 			return
 		"haven":
 			# (build 46) not with Kess's Bloodhound still on your trail: you'd lead him to the door
-			if G.has("regulator") and Game.flags.get("coreChoice") == "scram" and Game.quests.has("regroad") and not Game.quests.regroad.done and Game.stage("regroad") < 2:
-				Game.msg("Not yet. Kess's people are on your trail, and you'd be leading them straight to four hundred people behind a door.")
+			if G.has("regulator") and Game.flags.get("coreChoice") == "scram" and Game.quests.has("regroad") and not Game.quests.regroad.done and Game.stage("regroad") < 4:
+				# (build 65) two more stages before the delivery: the Bloodhound's camp and Kess's chalked waymarkers
+				if Game.stage("regroad") < 2:
+					Game.msg("Not yet. Kess's people are on your trail, and you'd be leading them straight to four hundred people behind a door.")
+				else:
+					Game.msg("Not yet. Kess's chalk is still on the waymarkers below Meridian, pointing whoever she sends next the way you went.")
 				return
 			if G.has("regulator") and Game.flags.get("coreChoice") == "scram":
 				Game.take("regulator", 1)

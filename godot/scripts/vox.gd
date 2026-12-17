@@ -97,6 +97,8 @@ func _place() -> void:
 				_prop(pid, kind, pos, float(e.get("yaw", hash(id) % 628 / 100.0)))
 	# (build 62) the Calloway photograph's frame on its nightstand
 	Calloway.place(main)
+	# (build 65) the Bloodhound's camp and Kess's chalked waymarkers (The Regulator Road, story65)
+	RegRoad.place(main)
 
 func _pos(e: Dictionary, have: Dictionary) -> Variant:
 	if e.has("near"):
