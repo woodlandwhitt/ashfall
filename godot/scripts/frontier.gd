@@ -567,6 +567,7 @@ static func _north(L: Array) -> void:
 	L.append(R("shack", -126, 86, 1, {"w": 8, "d": 7, "role": "player_home", "home": "dustwell", "m": "plank", "roof": "tin"}))
 	# (build 51) the Calloway house, standing again where its brick ruin was, its porch to the square
 	_calloway(L)
+	_old_towns(L)
 	L.append(R("remains", -177.0, 130.0, 0, {"seed": 27}))
 	L.append(R("snag", -180.5, 127.0, 0))
 	# build 29: the Drowners' camp on the reservoir's north shore (Teo Lind in the cage), and the pilgrims' hollow
@@ -1824,6 +1825,45 @@ static func _calloway(L: Array) -> void:
 		else:
 			e["id"] = q[4]
 			L.append(R(q[0], p.x, p.y, int(q[3]), e))
+
+# (build 69: "the old map's towns' props looked over") the Silver Spur and Lakeview Plaza stood as bare boxes in the
+# dust, nothing round them. The Spur, a casino in an old motor court: its sign out by the road, sandbags either side of
+# the door (the house's guns stand there), lamps and a bench, the high rollers' cars, the bins and empties round the
+# side. The Plaza, a dead mall: its sign by the road, a car park of rusting cars under light poles, barriers across the
+# entrance, a bench, and round the back a loading yard (a container, barrels, pallets, bags)
+static func _old_towns(L: Array) -> void:
+	# the Spur: its door on the north face (z 59.4), the building x 3..21, z 59..72
+	L.append(R("sign", 12.0, 53.0, 2, {"text": "THE SILVER SPUR\nCARDS  DICE  THE WHEEL\nNO GUNS AT THE TABLES"}))
+	L.append(R("sandbags", 9.2, 58.0, 0))
+	L.append(R("sandbags", 14.8, 58.0, 0))
+	L.append(R("lamp", 5.5, 57.8, 0))
+	L.append(R("lamp", 18.5, 57.8, 0))
+	L.append(R("bench", 17.0, 57.6, 2))
+	L.append(R("kit", 4.0, 52.0, 0, {"id": "k:q_Vehicle_Sports", "len": 4.6, "yaw": 0.15}))
+	L.append(R("kit", 20.5, 51.5, 0, {"id": "k:q_Vehicle_Pickup", "len": 5.2, "yaw": -0.2, "burnt": true}))
+	L.append(R("kit", 25.5, 64.0, 0, {"id": "k:q_Vehicle_Truck", "len": 6.0, "yaw": 1.5}))
+	L.append(R("kit", 22.2, 60.6, 0, {"id": "k:q_Barrel", "len": 0.9}))
+	L.append(R("kit", 22.6, 61.8, 0, {"id": "k:s_barrel-open", "len": 0.9}))
+	L.append(R("crates", 22.6, 70.0, 1))
+	L.append(R("kit", 24.0, 68.0, 0, {"id": "k:q_Wheels_Stack", "len": 1.4}))
+	L.append(R("kit", 1.8, 71.0, 0, {"id": "k:q_TrashBag_2", "len": 0.9}))
+	# the Plaza: the building x -347..-313, z -51..-29, its doors on the east face by the road
+	L.append(R("sign", -303.0, -24.0, 1, {"text": "LAKEVIEW PLAZA\nSHOPS  CINEMA  FOOD COURT\nOPEN SEVEN DAYS"}))
+	for c in [[-341.0, -22.0, 1.57, "k:q_Vehicle_Sports", 4.6, false], [-334.5, -21.4, 1.62, "k:q_Vehicle_Pickup", 5.2, true],
+			[-322.0, -17.5, 0.2, "k:q_Vehicle_Truck", 6.0, false], [-346.0, -15.5, 1.5, "k:q_Vehicle_Sports", 4.6, true],
+			[-316.0, -20.5, -1.45, "k:q_Vehicle_Pickup", 5.2, false]]:
+		L.append(R("kit", c[0], c[1], 0, {"id": c[3], "len": c[4], "yaw": c[2], "burnt": c[5]}))
+	for p in [[-337.0, -25.5], [-321.0, -25.5], [-308.5, -40.0]]:
+		L.append(R("lamp", p[0], p[1], 0))
+	L.append(R("kit", -309.5, -28.5, 0, {"id": "k:q_TrafficBarrier_1", "len": 2.0, "yaw": 1.57}))
+	L.append(R("kit", -309.8, -33.5, 0, {"id": "k:q_PlasticBarrier", "len": 1.4, "yaw": 1.4}))
+	L.append(R("bench", -310.0, -37.0, 1))
+	L.append(R("kit", -352.5, -44.0, 0, {"id": "k:q_Container_Red", "len": 6.0, "yaw": 1.57}))
+	L.append(R("kit", -350.5, -36.0, 0, {"id": "k:q_Barrel", "len": 0.9}))
+	L.append(R("kit", -351.3, -35.2, 0, {"id": "k:q_Barrel", "len": 0.9}))
+	L.append(R("kit", -350.8, -31.5, 0, {"id": "k:q_Pallet_Broken", "len": 1.2, "yaw": 0.3}))
+	L.append(R("kit", -349.8, -52.6, 0, {"id": "k:q_TrashBag_2", "len": 0.9}))
+	L.append(R("scrap", -352.0, -27.0, 0))
 
 static func _townhouse(kit: Kit, d: Dictionary) -> void:
 	var w := float(d.get("w", 10.0))

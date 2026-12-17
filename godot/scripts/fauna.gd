@@ -19,7 +19,46 @@ const KINDS := {
 	# (build 55: "boars as animated models") the boar: Quaternius's farm pig (LowPoly Animated Farm Animals, CC0),
 	# gone wild: a coarse black-brown coat, a paler belly, mange, and tusks out of its jaw (see _tusks)
 	"boar": ["Pig", 0.15, Color(0.13, 0.1, 0.08), Color(0.3, 0.24, 0.19), 0.4, 0.0],
+	# (build 69: "the scuttler as an animated model if one turns up") the scuttler: WaySel's Mire Crawler (Moonlit Moat,
+	# MIT), a rigged six-legged beetle with its own idle, walk, attack, hurt and death. It came from a swamp, green and
+	# mossy with plants on its back; here its shell is dark dusty chitin and the growth on it dried to lichen (CHITIN)
+	"scuttler": ["Crawler", 0.85, Color(0.17, 0.12, 0.085), Color(0.5, 0.45, 0.34), 0.0, 0.0],
 }
+# the crawler's clips under the names the creatures' code plays
+const ALIAS := {"Crawler": [["Idle", "idle"], ["Walk", "walk"], ["Attack", "attack"], ["Death", "dead"], ["Idle_HitReact1", "hurt"], ["Idle_HitReact2", "hurt"]]}
+
+# a beetle's shell over the model's own painting: its light and dark kept, its colour the wasteland's (a dark glossy
+# brown-black, a little iridescent at a glancing angle, dust in the creases), and what grew on its back dried out
+const CHITIN := """
+shader_type spatial;
+render_mode cull_back;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform vec4 shell : source_color = vec4(0.17, 0.12, 0.085, 1.0);
+uniform vec4 lichen : source_color = vec4(0.5, 0.45, 0.34, 1.0);
+uniform float seed = 0.0;
+varying vec3 rp;
+void vertex() {
+	rp = COLOR.rgb;
+}
+void fragment() {
+	vec3 t = texture(tex, UV).rgb;
+	float lum = dot(t, vec3(0.3, 0.59, 0.11));
+	float green = clamp((t.g - max(t.r, t.b)) * 5.0, 0.0, 1.0);
+	float back = smoothstep(0.6, 0.82, rp.y);
+	float dry = green * back;
+	vec3 c = shell.rgb * (0.45 + lum * 1.35);
+	// dust settled in the dark creases and down the legs
+	c = mix(c, vec3(0.42, 0.36, 0.28) * (0.6 + lum), smoothstep(0.3, 0.12, lum) * 0.35 + (1.0 - smoothstep(0.1, 0.3, rp.y)) * 0.3);
+	c = mix(c, lichen.rgb * (0.65 + lum * 0.7), dry);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	c += vec3(0.05, 0.08, 0.06) * fres * (1.0 - dry) * (0.6 + 0.4 * sin(seed + rp.x * 9.0));
+	ALBEDO = c;
+	ROUGHNESS = mix(0.3, 0.9, dry);
+	SPECULAR = mix(0.65, 0.2, dry);
+	RIM = 0.2;
+	RIM_TINT = 0.5;
+}
+"""
 static var _scenes := {}
 static var _meshes := {}
 static var _mats := {}
@@ -103,6 +142,13 @@ void fragment() {
 	RIM_TINT = 0.6;
 }
 """
+
+static func _chitin() -> Shader:
+	if not _mats.has("_ch"):
+		var sh := Shader.new()
+		sh.code = CHITIN
+		_mats["_ch"] = sh
+	return _mats["_ch"]
 
 static func _shader() -> Shader:
 	if not _mats.has("_sh"):
@@ -198,6 +244,16 @@ static func make(kind: String, sd: int) -> Node3D:
 		m.mesh = _rest_mesh(file + "/" + m.name, src)
 		for i in m.mesh.get_surface_count():
 			var pm := ShaderMaterial.new()
+			if kind == "scuttler":
+				pm.shader = _chitin()
+				var om := mats[i] as BaseMaterial3D
+				pm.set_shader_parameter("tex", om.albedo_texture if om else null)
+				var tn := Color(rng.randf_range(0.85, 1.15), rng.randf_range(0.9, 1.1), rng.randf_range(0.85, 1.1))
+				pm.set_shader_parameter("shell", Color(k[2].r * tn.r, k[2].g * tn.g, k[2].b * tn.b))
+				pm.set_shader_parameter("lichen", k[3])
+				pm.set_shader_parameter("seed", rng.randf() * 20.0)
+				m.set_surface_override_material(i, pm)
+				continue
 			pm.shader = _shader()
 			var orig := mats[i] as BaseMaterial3D
 			var part := _part(m.mesh.surface_get_name(i))
@@ -220,6 +276,14 @@ static func make(kind: String, sd: int) -> Node3D:
 	if kind == "boar":
 		_tusks(inst, rng)
 	var ap := inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap and ALIAS.has(file):
+		var lib := ap.get_animation_library("")
+		for pr in ALIAS[file]:
+			if lib and not lib.has_animation(pr[0]) and lib.has_animation(pr[1]):
+				var an: Animation = lib.get_animation(pr[1])
+				if pr[0] in ["Idle", "Walk"]:
+					an.loop_mode = Animation.LOOP_LINEAR
+				lib.add_animation(pr[0], an)
 	if ap:
 		root.set_meta("ap", ap)
 		ap.play("Idle")

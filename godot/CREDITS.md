@@ -76,3 +76,6 @@ All third-party assets are free and need no sign-up.
   sound; "The Halcyon Waltz" is written for this game.
 - **The city's sounds** (sfx/d_whistle, d_tram_bell, d_horn, d_clop, d_chuff, build 57): made for this game
   (tools/sfx/dreamgen.py).
+- **The scuttler** (chars/fauna/Crawler.glb, build 69): the Mire Crawler from WaySel's Moonlit Moat
+  (github.com/WaySel-org/moonlit-moat), MIT licence (chars/fauna/LICENSE_WaySel_MoonlitMoat_MIT.txt), its own rig and
+  idle, walk, attack, hurt and death; repainted in the game as dusty chitin (scripts/fauna.gd, CHITIN).

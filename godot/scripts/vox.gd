@@ -101,6 +101,8 @@ func _place() -> void:
 	RegRoad.place(main)
 	# (build 66) the weather station on the east ridge (What the Overseer Knew, story66)
 	WeatherStation.place(main)
+	# (build 69) the quarry's blower, sand bin and pit pump house (Iron and Fire, story69)
+	IronFire.place(main)
 
 func _pos(e: Dictionary, have: Dictionary) -> Variant:
 	if e.has("near"):

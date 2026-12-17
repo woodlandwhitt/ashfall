@@ -1574,6 +1574,12 @@ func _test_hooks() -> void:
 		await _b65_test()
 	if args.has("b66test"):
 		await _b66_test()
+	if args.has("b69test"):
+		await _b69_test()
+		return
+	if args.has("b68test"):
+		await _b68_test()
+		return
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -2393,6 +2399,15 @@ func _test_hooks() -> void:
 	if args.has("wrapfine"):
 		await _wait(20)
 		await wrap_fine(String(args.wrapfine).get_slice(",", 0), String(args.wrapfine).get_slice(",", 1), String(args.get("only", "")))
+		get_tree().quit()
+		return
+	# (build 68) --gripsolve=PATH: both hands on every gun closed round it joint by joint (GripSolve); - measures only
+	if args.has("gripsolve"):
+		await _wait(30)
+		if args.has("melee"):
+			await GripSolve.new(self).run_melee(String(args.gripsolve), String(args.get("only", "")))
+		else:
+			await GripSolve.new(self).run(String(args.gripsolve), String(args.get("only", "")))
 		get_tree().quit()
 		return
 	if args.has("clipaudit"):
@@ -4020,7 +4035,17 @@ func _b17_test() -> void:
 	var fu = _obj_point("quarry_furnace")
 	out.append("furnace point %s label %s" % [str(fu != null), str(objects.point_label(fu)) if fu else "-"])
 	if fu:
+		# (build 69) Iron and Fire, longer: the furnace looked at, the belt from the pit pump house, foundry sand,
+		# the pour, a night's cooling, then the casting knocked out
 		objects.point_use(fu)
+		for pid in ["ic_pump", "ic_sand"]:
+			var pp = _obj_point(pid)
+			if pp:
+				objects.point_use(pp)
+		objects.point_use(fu)
+		Game.day += 1
+		objects.point_use(fu)
+	out.append("iron and fire: belt %s, poured %s, casting %s" % [str(Game.flags.has("ic_belt")), str(Game.flags.has("ic_poured")), str(Game.has("housing_cast"))])
 	await _tp(0, 212)
 	out.append(_dlg2("calder", ["You want people to leave", "I hear you"]))
 	await _tp(-10, 209)
@@ -8097,6 +8122,11 @@ const FINGERS := ["index", "middle", "ring", "pinky", "thumb"]
 
 func _clip_eval(ca: ClipAudit, l: Vector3, r: Vector3, c: float, fl: Array = [], fr: Array = []) -> Dictionary:
 	player.vm.nudge(l, r, c, fl, fr)
+	# (build 68) a fit with every joint set (from --gripsolve) is measured with its joints
+	if fl.is_empty() and fr.is_empty():
+		var jfx: Dictionary = Viewmodel.grip_fix().get(Game.weapon, {})
+		if jfx.has("jl") or jfx.has("jr"):
+			player.vm.joints(jfx.get("jl", []), jfx.get("jr", []))
 	var worst := {"l": 0, "r": 0, "dl": 0.0, "dr": 0.0, "by": {}}
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -9463,8 +9493,17 @@ func _b36_test() -> void:
 	var closed := 0
 	for k in gfx:
 		var fr: Array = (gfx[k] as Dictionary).get("fr", [])
+		var jr: Array = (gfx[k] as Dictionary).get("jr", [])
 		if fr.size() >= 4 and (float(fr[1]) + float(fr[2]) + float(fr[3])) / 3.0 >= 0.95:
 			closed += 1
+		# (build 68: every joint its own; closed means the middle, ring and little fingers bent 2 radians or more each,
+		# knuckle to tip, round the grip)
+		elif jr.size() >= 12:
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 2.0:
+				closed += 1
 	Game.give("hunting_rifle", 1)
 	Game.weapon = "hunting_rifle"
 	player.weapon_changed()
@@ -9619,8 +9658,17 @@ func _b37_test() -> void:
 	var closed := 0
 	for k in gfx:
 		var fr: Array = (gfx[k] as Dictionary).get("fr", [])
+		var jr: Array = (gfx[k] as Dictionary).get("jr", [])
 		if fr.size() >= 4 and (float(fr[1]) + float(fr[2]) + float(fr[3])) / 3.0 >= 0.95:
 			closed += 1
+		# (build 68: every joint its own; closed means the middle, ring and little fingers bent 2 radians or more each,
+		# knuckle to tip, round the grip)
+		elif jr.size() >= 12:
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 2.0:
+				closed += 1
 	Game.give("lead_pipe", 1)
 	Game.weapon = "lead_pipe"
 	player.weapon_changed()
@@ -12582,3 +12630,161 @@ func _b61_test() -> void:
 	for l in out:
 		print("B61TEST ", l)
 	get_tree().quit()
+
+# build 68 (Ian: "all hand grips, front and back hands placement should look realistic with zero clipping"): every gun
+# and melee weapon's hands as --gripsolve fitted them, measured fresh, and the gun hands closed round their grips
+func _b68_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(30)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	var gfx := Viewmodel.grip_fix()
+	var guns := _clip_guns()
+	var joints := 0
+	var wrapped := 0
+	for k in guns:
+		var e: Dictionary = gfx.get(k, {})
+		if e.has("jl") and e.has("jr"):
+			joints += 1
+			var jr: Array = e.jr
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 1.5:
+				wrapped += 1
+	out.append("guns fitted joint by joint: %d of %d; gun hand round the grip (middle, ring, little 1.5 rad or more): %d%s" % [joints, guns.size(), wrapped,
+		"" if joints == guns.size() and wrapped >= guns.size() - 6 else " (fail)"])
+	# the viewmodel holds a gun the way it was fitted
+	Game.give("arc_pistol", 1)
+	Game.weapon = "arc_pistol"
+	player.weapon_changed()
+	await _wait(6)
+	var rc: FingerCurl = player.vm.r_curl
+	var want: Array = (gfx.get("arc_pistol", {}) as Dictionary).get("jr", [])
+	var got := -1.0
+	if rc:
+		for e in rc.bones:
+			if player.vm.skel.get_bone_name(e[0]) == "middle_02_r":
+				got = float(e[1])
+	out.append("the arc pistol's middle finger %.2f as fitted %.2f%s" % [got, float(want[4]) if want.size() > 4 else -9.0, "" if want.size() > 4 and absf(got - float(want[4])) < 0.01 else " (fail)"])
+	# every gun measured fresh: hands in the gun (points of the arm more than 2.5 mm inside it)
+	var gs := GripSolve.new(self)
+	var r: Dictionary = await gs.run("-")
+	out.append("guns with both hands clear: %d of %d, points in %d (1087 before build 68)%s" % [r.clean, r.of, r.points, "" if r.clean >= 44 and r.points <= 60 else " (fail)"])
+	var rm: Dictionary = await gs.run_melee("-")
+	out.append("melee weapons with both hands clear: %d of %d, points in %d (3119 before)%s" % [rm.clean, rm.of, rm.points, "" if rm.points < 3119 and rm.clean >= 3 else " (fail)"])
+	for l in out:
+		print("B68TEST ", l)
+	get_tree().quit()
+
+# build 69: Iron and Fire, longer (story69, iron_fire.gd): the blower without its belt, the pit pump house and its
+# last shift log, the sand bin, the pour, a night's cooling, the casting knocked out and taken to Ruth
+func _b69_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	var site := get_node_or_null("IC_quarry")
+	var belt := get_node_or_null("Prop_ic_belt")
+	out.append("quarry site built %s, the belt on its hook %s; stages %d%s" % [str(site != null), str(belt != null), (Game.qdef("housing_cast").get("stages", []) as Array).size(),
+		"" if site and belt and (Game.qdef("housing_cast").stages as Array).size() == 7 else " (fail)"])
+	Game.G.start("housing_cast")
+	Game.give("scrap_metal", 6)
+	Game.give("fuel_can", 1)
+	for i in 3:
+		Game.check_quests()
+	var s0 := Game.stage("housing_cast")
+	await _tp(161.0, 364.0)
+	await _wait(30)
+	var fu = _obj_point("quarry_furnace")
+	var l0 = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	# (looking at the furnace opens on a card: the chalk on the blower; put it down)
+	if VoxLog.inst and VoxLog.inst.reading():
+		VoxLog.inst.close_reader()
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("housing_cast")
+	var l1 = objects.point_label(fu) if fu else null
+	out.append("the furnace: '%s' then '%s'; stage %d -> %d, chalk seen %s%s" % [str(l0), str(l1), s0, s1, str(Game.flags.has("ic_seen")),
+		"" if s0 == 1 and s1 == 2 and String(l1).contains("belt") else " (fail)"])
+	# the pump house: the belt and the last shift's log
+	await _tp(PUMP_AT.x, PUMP_AT.y)
+	await _wait(20)
+	var pp = _obj_point("ic_pump")
+	var lp = objects.point_label(pp) if pp else null
+	if pp:
+		objects.point_use(pp)
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("Duane")
+	if vl:
+		vl.close_reader()
+	for i in 3:
+		Game.check_quests()
+	await _wait(2)
+	var notes: Dictionary = Game.flags.get("notes", {})
+	out.append("the pump house: '%s'; card %s, belt %s, its prop gone %s, note %s, stage %d%s" % [str(lp), str(card_ok), str(Game.has("drive_belt")),
+		str(get_node_or_null("Prop_ic_belt") == null), str(notes.has("ic_shift")), Game.stage("housing_cast"),
+		"" if card_ok and Game.has("drive_belt") and notes.has("ic_shift") and Game.stage("housing_cast") == 3 else " (fail)"])
+	# the sand, the pour
+	await _tp(161.0, 364.0)
+	await _wait(20)
+	var sp = _obj_point("ic_sand")
+	if sp:
+		objects.point_use(sp)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("housing_cast")
+	var lpour = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	for i in 3:
+		Game.check_quests()
+	var s4 := Game.stage("housing_cast")
+	var lcool = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	var early: bool = not Game.has("housing_cast")
+	out.append("sand %s, stage %d; '%s'; poured %s, stage %d; then '%s', not out the same day %s%s" % [str(Game.has("foundry_sand") or Game.flags.has("ic_poured")), s3, str(lpour),
+		str(Game.flags.has("ic_poured")), s4, str(lcool), str(early), "" if s3 == 4 and Game.flags.has("ic_poured") and s4 == 5 and early and not Game.has("scrap_metal") else " (fail)"])
+	# a night, and it's knocked out
+	Game.day += 1
+	var lout = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	for i in 3:
+		Game.check_quests()
+	var s5 := Game.stage("housing_cast")
+	out.append("next day: '%s'; casting %s, stage %d%s" % [str(lout), str(Game.has("housing_cast")), s5, "" if Game.has("housing_cast") and s5 == 6 else " (fail)"])
+	# Ruth takes it
+	out.append(_dlg2("ruth", ["A new housing", "Three down"]))
+	out.append("done %s%s" % [str(Game.is_done("housing_cast")), "" if Game.is_done("housing_cast") else " (fail)"])
+	# the scuttler, an animated beetle now, with every clip the creatures' code plays
+	var sc := Fauna.make("scuttler", 3)
+	add_child(sc)
+	var sap := Fauna.anim(sc)
+	var clips: Array = ["Idle", "Walk", "Attack", "Death", "Idle_HitReact1"].filter(func(n): return sap != null and sap.has_animation(n))
+	var chit := false
+	for mi in sc.find_children("*", "MeshInstance3D", true, false):
+		var om = (mi as MeshInstance3D).get_surface_override_material(0)
+		chit = chit or (om is ShaderMaterial and (om as ShaderMaterial).get_shader_parameter("tex") != null)
+	out.append("scuttler animated %s, clips %s, chitin shell %s%s" % [str(Fauna.has("scuttler")), str(clips), str(chit), "" if Fauna.has("scuttler") and clips.size() == 5 and chit else " (fail)"])
+	sc.queue_free()
+	# the Silver Spur and Lakeview Plaza dressed
+	var spur := Frontier.layout().filter(func(d): return float(d.x) > 0.0 and float(d.x) < 27.0 and float(d.z) > 50.0 and float(d.z) < 72.0).size()
+	var plaza := Frontier.layout().filter(func(d): return float(d.x) > -355.0 and float(d.x) < -300.0 and float(d.z) > -55.0 and float(d.z) < -12.0).size()
+	out.append("dressed round the Silver Spur %d, Lakeview Plaza %d%s" % [spur, plaza, "" if spur >= 12 and plaza >= 14 else " (fail)"])
+	for l in out:
+		print("B69TEST ", l)
+	get_tree().quit()
+
+const PUMP_AT := Vector2(172.0, 383.0)

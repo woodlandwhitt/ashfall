@@ -51,3 +51,23 @@ func _process_modification_with_delta(_d: float) -> void:
 			sk.set_bone_pose_rotation(e[0], rest * (e[2] as Quaternion) * Quaternion(AXIS, float(e[1]) * scale_k))
 		else:
 			sk.set_bone_pose_rotation(e[0], rest * Quaternion(AXIS, float(e[1]) * scale_k))
+
+# (build 68) each joint its own angle, as --gripsolve found them closing round the grip like a real hand: knuckle,
+# middle and tip of index, middle, ring and little finger, then the thumb's three, then the thumb's swing out from the
+# palm (about its root's z and y) and the trigger finger's sideways swing at the knuckle: 18 numbers
+func setup_joints(sk: Skeleton3D, side: String, ja: Array) -> void:
+	bones.clear()
+	var fs := ["index", "middle", "ring", "pinky", "thumb"]
+	var tsw := Quaternion.IDENTITY
+	if ja.size() >= 17:
+		tsw = Quaternion(Vector3(0, 0, 1), float(ja[15])) * Quaternion(Vector3(0, 1, 0), float(ja[16]))
+	var isw := Quaternion(Vector3(0, 0, 1), float(ja[17])) if ja.size() >= 18 else Quaternion.IDENTITY
+	for fi in 5:
+		for j in 3:
+			var b := sk.find_bone("%s_0%d_%s" % [fs[fi], j + 1, side])
+			if b < 0:
+				continue
+			var pre := Quaternion.IDENTITY
+			if j == 0:
+				pre = tsw if fi == 4 else (isw if fi == 0 else Quaternion.IDENTITY)
+			bones.append([b, float(ja[fi * 3 + j]), pre])
