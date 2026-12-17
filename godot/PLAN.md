@@ -1000,3 +1000,22 @@ Keep every existing quest and line, then deepen them:
    built for screenshots; with `--worksplace=shack` or `--worksledger=town`).
    Carried over: the old map's towns' props looked over, the scuttler as an animated model if one turns up, a
    stutter profile on the phone itself, Halcyon, the dream city and the new Spire floors looked over on the phone.
+57. **godot-62 (branch `base-fixes-62`, for review):** Ian's base-game list from his phone. **The vault's black
+   boxes:** the shell shaders in `vault.gd` (walls, cuts, ceiling, floor) and the interiors' paper shader in `main.gd`
+   get the mountains' fix: no specular highlight, smoothstep edges kept apart, and the wall pattern worked from
+   coordinates near the vault (an `org` uniform) instead of the far-off world numbers. They didn't show on the
+   desktop GL or Vulkan software renderers here, so this is the same cure as the mountains, to be looked at on the
+   phone. **The Calloway house (Dustwell's two-storey house):** the upstairs floor's joists ran straight across the
+   stairwell and hung over the stair like loose boards; now they stop at a trimmer beside the hole and a header at its
+   end. **Things you read:** letters, notes, ledgers and the like open on a reading card (title, the words, and a
+   foot line for "Added to your notes" and the rest) and still go into your notes; a card can carry its own buttons.
+   The yellow rings show only on what your followed quest wants (within 4 m of its marker), not on everything you can
+   pick up or read. **The Well Knows Us** (`calloway.gd`, `story62.mjs`): a tin picture frame on the Calloway
+   nightstand, three girls on a porch rail. Read Ada's letters or pick up the photograph and the quest starts: take
+   the photograph, call down Dustwell's well, then show Old Tamsin. Give it to her for her late husband's whistle and
+   good karma, or keep it. **Guns:** grips re-fitted (`--clipaudit --refine`) and kept only where a fresh measurement
+   came out better: Brannock Longhorn, Longhorn, Magnum, Rocket Tube and Thresher. The refine pass made the long guns
+   worse when measured fresh, so their old fits stay; 52 of 54 guns still have a finger or heel a centimetre or two in.
+   Also: `_rough_now` no longer errors on a node freed before its deferred call. `--b62test` (the stairwell open down
+   to the stair, the frame, the letters' card and note, taking the photograph, the rings, the well, Tamsin),
+   `--whatat=x,y,z,r`.

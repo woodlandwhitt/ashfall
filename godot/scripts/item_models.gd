@@ -372,6 +372,10 @@ static func _more(root: Node3D, id: String, t: String, it: Dictionary, rng: Rand
 		if id.ends_with("_fmj") or id.ends_with("_ex"):
 			_mesh(root, _box(Vector3(size.x * 1.01, size.y * 0.25, size.z * 1.01)), Vector3(0, size.y * 0.7, 0), _mm("load" + id.get_slice("_", id.get_slice_count("_") - 1), Color(0.75, 0.45, 0.2) if id.ends_with("_fmj") else Color(0.8, 0.1, 0.08), 0.5, 0.3, 0.2))
 		return true
+	if id == "cal_photo":
+		# (build 62) the Calloway photograph in its tin frame, standing on its leg
+		root.add_child(Calloway.frame())
+		return true
 	match id:
 		"shade_ash":
 			_mesh(root, _sph(0.05, 0.05), Vector3(0, 0.025, 0), _mm("ashcloth", Color(0.25, 0.22, 0.2), 0.95))

@@ -635,6 +635,9 @@ func point_label(o: Dictionary) -> Variant:
 		"recycler":
 			return "Inspect the water recycler"
 		"well":
+			# (build 62) Ada Calloway's letter: "come by the square and call down"
+			if G.questActive("calloway_well") and G.qStage("calloway_well") == 1:
+				return "Call down the well"
 			return "Draw a water sample" if not G.questDone("bad_water") and not G.has("sample_well") else "Drink from the well"
 		"pool":
 			return "Take a glowing water sample" if not G.questDone("bad_water") and not G.has("sample_glow") else null
@@ -665,6 +668,58 @@ func _pt(o: Dictionary) -> Dictionary:
 		if not String(k).begins_with("_"):
 			p[k] = o[k]
 	return p
+
+# (build 62) the card's title from the prompt: "Read the letters on the desk" is The letters on the desk
+static func read_title(l: String) -> String:
+	for pre in ["Read the ", "Look at the "]:
+		if l.begins_with(pre):
+			return "The " + l.substr(pre.length())
+	for pre in ["Read ", "Look at "]:
+		if l.begins_with(pre):
+			var r := l.substr(pre.length())
+			return r.substr(0, 1).to_upper() + r.substr(1)
+	return ""
+
+const _SYS := ["Added to your notes", "Note added", "Vox added", "New quest", "Quest updated", "Quest complete", "Received ", "Level up",
+	"Discovered", "+", "Took ", "Dropped "]
+static func _is_sys(t: String) -> bool:
+	for pre in _SYS:
+		if t.begins_with(pre):
+			return true
+	return false
+
+func _read_card(id: String, title: String, cap: Array) -> void:
+	var body: Array = []
+	var foot: Array = []
+	for t in cap:
+		if _is_sys(String(t)):
+			foot.append(String(t))
+		else:
+			body.append(String(t))
+	var text := "\n\n".join(body)
+	var vl: VoxLog = VoxLog.inst
+	# the story opened its own card (a photograph with something to do): what else it said goes under it
+	if vl.reading():
+		vl.add_foot(body + foot)
+		return
+	if text.length() < 24:
+		for t in cap:
+			Game.message.emit(String(t))
+		return
+	# kept in the Pip's NOTES: the story's own note gets the words read with it; otherwise the reading itself
+	var notes: Dictionary = Game.flags.get("notes", {})
+	if Game.last_note_id != "" and notes.has(Game.last_note_id):
+		var nt := String(notes[Game.last_note_id].get("t", ""))
+		if not nt.contains(text):
+			notes[Game.last_note_id]["t"] = nt + "\n\n" + text
+	elif not notes.has("read_" + id):
+		notes["read_" + id] = {"h": title, "t": text, "day": int(Game.day), "n": notes.size()}
+		Game.flags["notes"] = notes
+		foot.append("Added to your notes: " + title)
+	elif String(notes["read_" + id].get("t", "")) != text:
+		notes["read_" + id]["t"] = text
+	Sfx.play("k_page", -8.0)
+	vl.show_card(title, text, [], foot)
 
 func point_use(o: Dictionary) -> void:
 	var id := String(o.id)
@@ -706,6 +761,9 @@ func point_use(o: Dictionary) -> void:
 				main.leave_vault()
 			return
 		"well":
+			if point_label(o) == "Call down the well":
+				G.talk("cal_well")
+				return
 			if point_label(o) == "Drink from the well":
 				Game.hp = minf(Game.hp_max, Game.hp + 6.0)
 				Sfx.play("o_splash", -6.0)
@@ -740,11 +798,21 @@ func point_use(o: Dictionary) -> void:
 				main.vault_travel(true)
 			return
 	var qp := _qp(o)
-	if qp.has("label") and qp.has("use") and Game.vm.truthy(Game.vm.call_value(qp.label, [_pt(o)])):
+	var lbl = Game.vm.call_value(qp.label, [_pt(o)]) if qp.has("label") and qp.has("use") else null
+	if lbl != null and Game.vm.truthy(lbl):
 		var p := _pt(o)
+		# (build 62) something you read or look at opens on a card, and goes into your notes
+		var title := String(qp.card) if qp.has("card") else read_title(str(lbl))
+		if title != "" and VoxLog.inst != null:
+			Game.read_cap = []
+			Game.last_note_id = ""
 		Game.vm.call_value(qp.use, [p])
 		for k in p:
 			o[k] = p[k]
+		if Game.read_cap != null:
+			var cap: Array = Game.read_cap
+			Game.read_cap = null
+			_read_card(id, title, cap)
 		Game.check_quests()
 		return
 	if id in ["blackjack", "roulette", "dice"]:

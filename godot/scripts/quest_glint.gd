@@ -48,7 +48,8 @@ func _ready() -> void:
 		add_child(r)
 		pool.append([s, r])
 
-# the points worth a glint right now: story points whose label is up (the quest wants them), not doors or games
+# the points worth a glint right now: story points whose label is up, not doors or games (and, from build 62, only
+# the ones the followed quest points at: see _process)
 static func wanted(o: Dictionary) -> bool:
 	if String(o.get("_k", "")) != "point":
 		return false
@@ -79,6 +80,15 @@ func _process(d: float) -> void:
 		var kx := floori((pp.x - Game.x0) / objs.CH)
 		var kz := floori((pp.z - Game.z0) / objs.CH)
 		var found: Array = []
+		# (build 62: "quest markers ... not just random markers") only what the quest you're following wants right
+		# now glints: every story point with a prompt used to, so letters, photographs and shelves all had rings
+		var aims: Array = []
+		for tg in Game.quest_targets():
+			if tg is Vector3:
+				aims.append(Vector2(tg.x, tg.z))
+		var spot := Game.quest_spot()
+		if not spot.is_empty() and String(spot.get("area", "")) == Game.area:
+			aims.append(Vector2(float(spot.x), float(spot.z)))
 		for dx in [-1, 0, 1]:
 			for dz in [-1, 0, 1]:
 				for o in objs.grid.get(str(kx + dx) + "_" + str(kz + dz), []):
@@ -88,6 +98,13 @@ func _process(d: float) -> void:
 					var at := Vector3(float(o.x), y, float(o.z))
 					# (build 54) a door is its own sign: no glint or ring in front of one
 					if PassDoor.nearest(at, 2.4) != null:
+						continue
+					var aimed := false
+					for a in aims:
+						if (a as Vector2).distance_to(Vector2(at.x, at.z)) < 4.0:
+							aimed = true
+							break
+					if not aimed:
 						continue
 					var dist := at.distance_to(pp)
 					if dist < RANGE:

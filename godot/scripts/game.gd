@@ -633,13 +633,30 @@ func height(x: float, z: float) -> float:
 
 # ---------------------------------------------------------------- inventory, quests
 func msg(t: String) -> void:
-	message.emit(t)
 	# (build 47) the words that came with a quest item you just picked up go into your notes with it
 	if not _note_pend.is_empty() and int(_note_pend.f) == Engine.get_process_frames() and not t.begins_with("Added to your notes"):
 		var notes: Dictionary = flags.get("notes", {})
 		if notes.has(_note_pend.id):
 			notes[_note_pend.id]["t"] = t + "\n\n" + String(notes[_note_pend.id]["t"])
 		_note_pend = {}
+	# (build 62) while you read something (WorldObjects.point_use), its words are kept for the reading card
+	if read_cap != null:
+		(read_cap as Array).append(t)
+		return
+	message.emit(t)
+
+# (build 62: "let's have a context menu pop up for items like these and still have them added to notes") a point
+# you read or look at gathers what it says here instead of in the corner, and it opens on its own card
+var read_cap = null
+var last_note_id := ""
+# something else opened instead (a conversation, a door, a menu): what was said so far goes out as before
+func read_flush() -> void:
+	if read_cap == null:
+		return
+	var c: Array = read_cap
+	read_cap = null
+	for t in c:
+		message.emit(String(t))
 
 # (build 47: "for quest markers ... the safe, not just the marker, or whatever item is needed, and add it to notes or
 # a quest item") every quest item you're handed is written into the Pip-Boy's notes too, under Found: what it is, and

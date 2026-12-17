@@ -1854,9 +1854,16 @@ static func _townhouse(kit: Kit, d: Dictionary) -> void:
 	kit.box("plank_dk", Vector3((sx1 + hw - t * 0.5) * 0.5, fy, 0), Vector3(hw - t * 0.5 - sx1, 0.2, dd - t), 2)
 	kit.box("plank_dk", Vector3((sx0 + sx1) * 0.5, fy, (-hd + t * 0.5 + sz_top) * 0.5), Vector3(sx1 - sx0, 0.2, sz_top + hd - t * 0.5), 2)
 	kit.box("plank_dk", Vector3((sx0 + sx1) * 0.5, fy, (hole_z1 + hd - t * 0.5) * 0.5), Vector3(sx1 - sx0, 0.2, hd - t * 0.5 - hole_z1), 2)
+	# (build 62) the joists stop at the stairwell: they used to run straight across it, so from upstairs they read
+	# as loose boards hanging over the stair (and the top one went through it). A trimmer frames the open side.
 	for jz in range(-3, 4):
-		if absf(jz) < 3.6:
-			kit.box("plank", Vector3(0, TH_F2 - 0.29, float(jz) * 1.1), Vector3(w - t, 0.18, 0.12), 0)
+		var jzf := float(jz) * 1.1
+		if jzf > sz_top - 0.1 and jzf < hole_z1 + 0.1:
+			kit.box("plank", Vector3((sx1 + hw - t * 0.5) * 0.5, TH_F2 - 0.29, jzf), Vector3(hw - t * 0.5 - sx1, 0.18, 0.12), 0)
+		else:
+			kit.box("plank", Vector3(0, TH_F2 - 0.29, jzf), Vector3(w - t, 0.18, 0.12), 0)
+	kit.box("plank", Vector3(sx1 + 0.07, TH_F2 - 0.29, (sz_top + hole_z1) * 0.5), Vector3(0.14, 0.18, hole_z1 - sz_top + 0.14), 0)
+	kit.box("plank", Vector3((sx0 + sx1) * 0.5, TH_F2 - 0.29, hole_z1 + 0.07), Vector3(sx1 - sx0, 0.18, 0.14), 0)
 	# the stair: a slope to walk (its own collider), treads and risers on it, a stringer, and a handrail on posts on
 	# its open side
 	var rise := TH_F2 - 0.16

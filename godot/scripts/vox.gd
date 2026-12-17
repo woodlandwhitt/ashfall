@@ -21,6 +21,9 @@ var sub: Label
 var reader: PanelContainer
 var reader_title: Label
 var reader_text: RichTextLabel
+var reader_foot: Label
+var reader_acts: HBoxContainer
+var reader_close: Button
 static var inst: VoxLog
 
 func setup(m) -> void:
@@ -92,6 +95,8 @@ func _place() -> void:
 						objs.add_dynamic(hp)
 			if not taken(kind, id):
 				_prop(pid, kind, pos, float(e.get("yaw", hash(id) % 628 / 100.0)))
+	# (build 62) the Calloway photograph's frame on its nightstand
+	Calloway.place(main)
 
 func _pos(e: Dictionary, have: Dictionary) -> Variant:
 	if e.has("near"):
@@ -290,19 +295,72 @@ func _build_reader() -> void:
 	reader_text.add_theme_color_override("default_color", Color(0.16, 0.12, 0.08))
 	reader_text.scroll_active = true
 	v.add_child(reader_text)
-	var close := Button.new()
-	close.text = "PUT IT DOWN"
-	close.custom_minimum_size = Vector2(0, 48)
-	close.add_theme_font_size_override("font_size", 18)
-	close.pressed.connect(close_reader)
-	v.add_child(close)
+	# (build 62) what reading it did (into your notes, a quest), small under the words
+	reader_foot = Label.new()
+	reader_foot.add_theme_font_size_override("font_size", 15)
+	reader_foot.add_theme_color_override("font_color", Color(0.36, 0.27, 0.15))
+	reader_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reader_foot.visible = false
+	v.add_child(reader_foot)
+	# the buttons: what the thing lets you do (take it), then put it down
+	reader_acts = HBoxContainer.new()
+	reader_acts.add_theme_constant_override("separation", 10)
+	v.add_child(reader_acts)
+	reader_close = Button.new()
+	reader_close.text = "PUT IT DOWN"
+	reader_close.custom_minimum_size = Vector2(0, 48)
+	reader_close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reader_close.add_theme_font_size_override("font_size", 18)
+	reader_close.pressed.connect(close_reader)
+	reader_acts.add_child(reader_close)
 	main.hud.root.add_child(reader)
+
+func _clear_acts() -> void:
+	for c in reader_acts.get_children():
+		if c != reader_close:
+			c.queue_free()
+	reader_foot.text = ""
+	reader_foot.visible = false
+
+# (build 62) a thing in the world read or looked at (a letter, a photograph, a stencil): its words on the card, with
+# buttons for what it lets you do ([label, a story function given G]), each closing the card when pressed
+func show_card(title: String, text: String, acts: Array = [], foot: Array = []) -> void:
+	_clear_acts()
+	reader_title.text = title
+	reader_text.text = text
+	reader_text.scroll_to_line(0)
+	var i := 0
+	for a in acts:
+		var b := Button.new()
+		b.text = String(a[0]).to_upper()
+		b.custom_minimum_size = Vector2(0, 48)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 18)
+		var f = a[1]
+		b.pressed.connect(func():
+			close_reader()
+			Game.vm.call_value(f, [Game.G])
+			Game.check_quests())
+		reader_acts.add_child(b)
+		reader_acts.move_child(b, i)
+		i += 1
+	add_foot(foot)
+	_open_reader()
+
+func add_foot(lines: Array) -> void:
+	for l in lines:
+		reader_foot.text += ("\n" if reader_foot.text != "" else "") + String(l)
+	reader_foot.visible = reader_foot.text != ""
 
 func read(id: String) -> void:
 	var e: Dictionary = notes().get(id, {})
+	_clear_acts()
 	reader_title.text = String(e.get("t", id))
 	reader_text.text = String(e.get("text", ""))
 	reader_text.scroll_to_line(0)
+	_open_reader()
+
+func _open_reader() -> void:
 	reader.visible = true
 	Game.paused = true
 	get_tree().paused = true

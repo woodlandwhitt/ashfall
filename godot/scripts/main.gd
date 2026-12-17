@@ -475,7 +475,7 @@ func _dress_cell(root: Node) -> void:
 				if _paper == null:
 					var sh := Shader.new()
 					sh.code = """shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform sampler2D plaster : source_color, filter_linear_mipmap, repeat_enable;
 uniform float floor_y = -60.0;
 varying vec3 wp;
@@ -504,7 +504,6 @@ void fragment(){
 	// floors, rugs and table-tops that shared the plaster keep a plain worn finish
 	ALBEDO = mix(c * 0.9, pl * vec3(0.62, 0.58, 0.52), step(0.6, abs(wn.y)));
 	ROUGHNESS = 0.9;
-	SPECULAR = 0.2;
 }"""
 					_paper = ShaderMaterial.new()
 					_paper.shader = sh
@@ -1390,6 +1389,45 @@ func _test_hooks() -> void:
 		if args.has("tradesel"):
 			hud.screens.shop_sel = String(args.tradesel)
 			hud.screens._render_trade()
+	# build 62: --whatat=x,y,z,r: every mesh whose box comes within r of the point, nearest first (for finding what pokes
+	# through a wall)
+	if args.has("whatat"):
+		await _wait(40)
+		var v := String(args.whatat).split(",")
+		var pt := Vector3(float(v[0]), float(v[1]), float(v[2]))
+		print("WHATAT player at ", player.global_position)
+		var r: float = float(v[3]) if v.size() > 3 else 0.5
+		var found: Array = []
+		for n in get_tree().root.find_children("*", "VisualInstance3D", true, false):
+			var vi := n as VisualInstance3D
+			if not vi.is_visible_in_tree():
+				continue
+			var bb: AABB = vi.global_transform * vi.get_aabb()
+			var q := pt.clamp(bb.position, bb.end)
+			var dd := q.distance_to(pt)
+			if dd <= r:
+				var mdesc := ""
+				if vi is MeshInstance3D and (vi as MeshInstance3D).mesh:
+					var mm := vi as MeshInstance3D
+					for si in mm.mesh.get_surface_count():
+						var mt: Material = mm.get_active_material(si)
+						if mt is BaseMaterial3D:
+							var bm := mt as BaseMaterial3D
+							mdesc += " [%d %s r%.2f rt%s m%.2f sp%d]" % [si, bm.resource_name, bm.roughness, str(bm.roughness_texture != null), bm.metallic, bm.specular_mode]
+						elif mt:
+							var shm := mt as ShaderMaterial
+							var code: String = shm.shader.code if shm and shm.shader else ""
+							mdesc += " [%d %s %s normal %s albedo %s]" % [si, mt.get_class(), code.substr(0, 400).replace("\n", " | ") if code.length() > 0 else "", str(shm.get_shader_parameter("has_normal")) if shm else "", str(shm.get_shader_parameter("albedo_tex")) if shm else ""]
+				found.append([dd, "%s %s size %s at %s%s" % [str(vi.get_path()).right(110), vi.get_class(), str(bb.size), str(bb.position), mdesc]])
+		for n in get_tree().root.find_children("*", "Light3D", true, false):
+			var lt := n as Light3D
+			var dl := lt.global_position.distance_to(pt)
+			if dl < 6.0:
+				found.append([dl, "LIGHT %s pos %s visible %s energy %.2f range %.2f path %s" % [lt.get_class(), str(lt.global_position), str(lt.is_visible_in_tree()), lt.light_energy, (lt as OmniLight3D).omni_range if lt is OmniLight3D else 0.0, str(lt.get_path()).right(90)]])
+		found.sort_custom(func(a, b): return a[0] < b[0])
+		for f in found.slice(0, 40):
+			print("WHATAT %.2f %s" % [f[0], f[1]])
+		get_tree().quit()
 	if args.has("loadscreen"):
 		await _wait(5)
 		hud.screens.open_load(hud.screens.close)
@@ -1530,6 +1568,8 @@ func _test_hooks() -> void:
 			Works.render(hud.screens)
 	if args.has("b61test"):
 		await _b61_test()
+	if args.has("b62test"):
+		await _b62_test()
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -5800,7 +5840,8 @@ func _rough_floor(n: Node) -> void:
 	if n is GeometryInstance3D:
 		_rough_now.call_deferred(n)
 
-func _rough_now(n: Node) -> void:
+func _rough_now(n) -> void:
+	# (build 62) untyped: a node freed before this deferred call ran used to fail the typed argument with an error
 	if not is_instance_valid(n):
 		return
 	var mats: Array = []
@@ -9897,6 +9938,9 @@ func _b51_test() -> void:
 	var lp2 = _obj_point("dw_cal_letters")
 	if lp2:
 		objects.point_use(lp2)
+		# (build 62) the letters open on their card now
+		if VoxLog.inst:
+			VoxLog.inst.close_reader()
 	var sj = JSON.parse_string(FileAccess.get_file_as_string("res://data/settle.json"))
 	var by_pos: bool = sj is Dictionary and (sj.c_6_9["Node/b_906#0"][0] as Dictionary).has("p")
 	out.append("the Calloway house: built %s, upstairs on the floor %s (%.2f), the stair's treads %s, papers %d, the letters read %s, settle by position %s%s" % [str(house != null), str(up_ok), up_y2, str(steps), pts_n, str(Game.flags.has("dw_cal_letters")), str(by_pos),
@@ -12108,6 +12152,91 @@ func _walk(path: Array) -> String:
 
 # (build 61) Dustwell Works: claim the plot, build a town's worth of pieces, let the days pass for people to come,
 # check they're live, solid, saved and paid, and that the building mode and the ledger open
+# (build 62) the vault's walls, the Calloway stair, reading cards and notes, the photograph's frame and its quest, glints
+func _b62_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	var hc := Frontier.CALLOWAY
+	await _tp(hc.x, hc.y - 7.5)
+	await _wait(60)
+	var f2 := Frontier.townhouse_floor2({"k": "townhouse", "x": hc.x, "z": hc.y, "r": 2, "w": 10.0, "d": 8.0})
+	# the stairwell is open: nothing crosses it between the stair and the joists' height
+	var space := get_world_3d().direct_space_state
+	var clear := 0
+	var seen: Array = []
+	for k in 4:
+		var lz := lerpf(1.5, -1.6, k / 3.0)
+		var a := Vector3(hc.x + 4.3, f2 + 0.3, hc.y - lz)
+		var hit := Game.ray_hit(space, a, a - Vector3(0, 3.8, 0), 1, [player.get_rid()])
+		var hy: float = Game.ray_res.get_position().y if hit else -999.0
+		# the first thing under you is the stair itself (its tread or the slope under it), not a joist over it
+		var stair_y := f2 - 3.2 + 0.16 + 3.04 * (2.3 - lz) / 4.6
+		seen.append(snappedf(hy - stair_y, 0.01))
+		if hit and hy < stair_y + 0.25:
+			clear += 1
+	out.append("the stairwell: %d of 4 spots open down to the stair %s%s" % [clear, str(seen), "" if clear == 4 else " (fail)"])
+	var fr := get_node_or_null("Prop_cal_photo")
+	out.append("the photograph's frame on the nightstand: %s at %s%s" % [str(fr != null), str(fr.global_position.snappedf(0.01)) if fr else "-", "" if fr and absf(fr.global_position.y - f2) < 1.2 and fr.global_position.y > f2 + 0.3 else " (fail)"])
+	# reading the letters: a card, into notes, the quest
+	player.global_position = Vector3(hc.x + 2.0, f2 + 0.3, hc.y + 2.6)
+	await _wait(20)
+	objects.point_use(_obj_point("dw_cal_letters"))
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl.reading() and String(vl.reader_title.text) == "Ada's letters" and String(vl.reader_text.text).contains("call down")
+	vl.close_reader()
+	var notes: Dictionary = Game.flags.get("notes", {})
+	out.append("the letters: card %s, note with the words %s, quest %s%s" % [str(card_ok), str(notes.has("dw_cal2") and String(notes.dw_cal2.t).contains("call down")), str(Game.quests.has("calloway_well")),
+		"" if card_ok and notes.has("dw_cal2") and Game.quests.has("calloway_well") else " (fail)"])
+	# a plain reading (no note of its own) goes into notes as itself
+	var silo_ok := WorldObjects.read_title("Read the stencil on the missile") == "The stencil on the missile" and WorldObjects.read_title("Look at the photograph") == "The photograph"
+	# the photograph: its card has TAKE; taking lifts the frame
+	objects.point_use(_obj_point("dw_cal_photo"))
+	var take_btn: Button = null
+	for b in vl.reader_acts.get_children():
+		if b is Button and String(b.text).contains("TAKE"):
+			take_btn = b
+	out.append("the photograph's card: open %s, take button %s, titles %s" % [str(vl.reading()), str(take_btn != null), str(silo_ok)])
+	if take_btn:
+		take_btn.pressed.emit()
+	await _wait(10)
+	Game.check_quests()
+	out.append("taken: in the pack %s, frame gone %s, reader closed %s, stage %d%s" % [str(Game.has("cal_photo")), str(get_node_or_null("Prop_cal_photo") == null or get_node("Prop_cal_photo").is_queued_for_deletion()), str(not vl.reading()), Game.stage("calloway_well"),
+		"" if Game.has("cal_photo") and Game.stage("calloway_well") == 1 else " (fail)"])
+	# glints: only where the followed quest points
+	Game.flags["track"] = "calloway_well"
+	# the glint is on the photograph's spot only while the quest wanted it; now on the well, nowhere in the house
+	var gl: QuestGlint = null
+	for c in get_children():
+		if c is QuestGlint:
+			gl = c
+	await _wait(40)
+	var in_house := 0
+	if gl:
+		for lv in gl.live:
+			if Vector2(lv[1].x - hc.x, lv[1].z - hc.y).length() < 6.0:
+				in_house += 1
+	out.append("glints in the house once the photograph's taken: %d%s" % [in_house, "" if in_house == 0 else " (fail)"])
+	await _tp(-103.0, 96.0)
+	await _wait(60)
+	var wl = _obj_point("well")
+	out.append("the well's prompt: %s" % str(objects.point_label(wl)))
+	Game.G.talk("cal_well")
+	await _wait(5)
+	var vm2: Dictionary = Game.DIALOGUE.get("cal_well", {})
+	out.append("the well's dialogue: %s" % str(vm2.has("nodes")))
+	if in_dialog():
+		end_dialog()
+	Game.flags["cal_called"] = 1
+	Game.check_quests()
+	var e = Game.vm.val(Game.DIALOGUE["tamsin"].get("entry", "hub"), [Game.G])
+	out.append("then Old Tamsin: stage %d, she opens on '%s'%s" % [Game.stage("calloway_well"), str(e), "" if Game.stage("calloway_well") == 2 and str(e) == "cal1" else " (fail)"])
+	for l in out:
+		print("B62TEST ", l)
+
 func _b61_test() -> void:
 	var out: Array = []
 	Game.booted = true
