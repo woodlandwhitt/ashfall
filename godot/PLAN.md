@@ -1091,3 +1091,26 @@ Keep every existing quest and line, then deepen them:
    "Jeanie with the Light Brown Hair", "Aloha 'Oe", "The Butcher's March" and "The Halcyon Waltz" (ours), played from
    the public-domain scores in music21's corpus by `tools/dream/music.py` (piano, banjo, brass, fiddle, uke, a dance
    band's drums, then wow, hiss and crackle off a gramophone). `--b57test` loads every WMRD record and counts the six.
+61. **godot-68 (branch `grips-68`):** Ian: "not just pistol grips, but all hand grips, front and back hands placement
+   should look realistic with zero clipping". **`--gripsolve`** (`grip_solve.gd`) fits both hands on every gun and
+   melee weapon the way a hand closes on a grip. Each finger's three joints now bend on their own (`FingerCurl.
+   setup_joints`, 18 numbers a hand, grip_fix's `jl`/`jr`): before, one curl a finger bent all three joints alike, so a
+   finger on a thick grip could only go into it or stand off it straight. The gun hand's place is searched (a hill
+   climb, from a few seeds lower on the grip, `--wrapgrid` for a 1 cm grid) for where the middle, ring and little
+   fingers close a long way round the grip before they meet it, as high on the grip as it will go (lower costs score:
+   the hand otherwise slid down to wrap the magazine's base). From the hand's grip, a finger that's in the gun opens at
+   the joint behind its first segment that's in (the tip's joint for the tip), then all close together, and when a
+   segment meets the gun the joints behind it stop while those beyond it keep closing (the "autograsp" of grasp
+   planners), coarse then fine, with a hair of air left; anything still in moves the closed hand the least way out.
+   `--touchup` eases a fit off by a millimetre or two where it still touches as the game draws it (the gun's sway).
+   The viewmodel uses a joint fit exactly as measured (the pistols' thumbs were forced round after the audit, back
+   into the grip). Fresh, with rendering: guns with both hands clear 9 to 45 of 54, hand points inside 1087 to 42; the
+   gun hand closes round the grip on 50 (the pistols' gun hands had sat high on the frame, fingers through it; the
+   Arc, Glow, Tesla, Derringer, Laser, Longhorns now hold the grip itself). Left: the Pulse Carbine's and Ridgeback's
+   support palms (at the bottom edge of the view), the Rocket Tube's shoulder in the tube, a few 3 mm touches.
+   **Melee** is measured now (the audit couldn't read a weapon built from boxes and cylinders): each finger opens and
+   closes onto the handle with the hand and handle where they were (`--melee --mkeep`; moving the handle in the hand
+   cleared every haft but left the left hand beside it and the trigger finger pointing, so it isn't used), 3119 points
+   to 2614. Still to do: a handle runs through the palm by how the fist is built, and the left hand on a two-handed
+   haft is turned across it; each needs the hand re-aimed along the handle. The piston fist is a gauntlet and is left
+   out. `--b68test`; `--b36test`/`--b37test` count joint fits as closed; the old `--clipaudit` measures them.

@@ -38,7 +38,8 @@ func build_gun(host: Node, gun: Node3D) -> void:
 			continue
 		var xf := g_inv * m.global_transform
 		for si in m.mesh.get_surface_count():
-			if m.mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+			# (build 68: a box or cylinder built in code is a PrimitiveMesh, all triangles, without this call)
+			if m.mesh is ArrayMesh and (m.mesh as ArrayMesh).surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
 			var arr := m.mesh.surface_get_arrays(si)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]

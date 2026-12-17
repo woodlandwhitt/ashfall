@@ -269,7 +269,13 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 			fx = fx.duplicate()
 			fx["fr"] = Array(a.trim_prefix("--fr=").split(",")).map(func(s): return float(s))
 	if not fx.is_empty():
-		nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)), fx.get("fl", []), fx.get("fr", []))
+		# (build 68) a fit with every joint set ("jl"/"jr", from --gripsolve) is used just as it was measured: the
+		# thumbs aren't forced round afterwards (that put them back in the grip on the pistols)
+		if fx.has("jl") or fx.has("jr"):
+			nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)))
+			joints(fx.get("jl", []), fx.get("jr", []))
+		else:
+			nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)), fx.get("fl", []), fx.get("fr", []))
 
 var r_tgt: Node3D
 var r_tgt0 := Vector3.ZERO
@@ -329,6 +335,16 @@ func nudge(l: Vector3, r: Vector3, curl := -1.0, fl: Array = [], fr: Array = [])
 			r_curl = FingerCurl.new()
 			skel.add_child(r_curl)
 		r_curl.setup_each(skel, "r", fr)
+
+# (build 68) every joint of either hand set on its own (FingerCurl.setup_joints: 18 numbers a hand)
+func joints(jl: Array, jr: Array) -> void:
+	if jl.size() >= 15 and is_instance_valid(l_curl):
+		l_curl.setup_joints(skel, "l", jl)
+	if jr.size() >= 15:
+		if r_curl == null:
+			r_curl = FingerCurl.new()
+			skel.add_child(r_curl)
+		r_curl.setup_joints(skel, "r", jr)
 
 # build 26 ("fix all guns with hand clipping"): the support hand went where a fraction of the gun's bounds said, which
 # on some guns was inside the handguard (fingers through the stock, the palm buried in it). It's set against the gun's
@@ -521,6 +537,7 @@ func setup_melee(armed: bool, id: String) -> void:
 		var fcr := FingerCurl.new()
 		skel.add_child(fcr)
 		fcr.setup(skel, "r", float(_arg("mcurl", "1.3")))
+		r_curl = fcr
 	var ikr := ArmIK.new()
 	skel.add_child(ikr)
 	ikr.setup(skel, "r", rt)
@@ -581,11 +598,22 @@ func setup_melee(armed: bool, id: String) -> void:
 		var fcl := FingerCurl.new()
 		skel.add_child(fcl)
 		fcl.setup(skel, "l", 1.35)
+		l_curl = fcl
+		melee_lt = lt
+		melee_l0 = lt.position
 	# keep the weapon in the fist wherever the arm actually ends up
 	melee_off = rt.transform.affine_inverse() * holder.transform
 	melee_holder = holder
 	melee_hand = skel.find_bone("hand_r")
 	skel.skeleton_updated.connect(_follow_hand)
+	# (build 68) the fit --gripsolve found for this weapon: the handle's place in the hand and every finger joint
+	var mfx: Dictionary = grip_fix().get(melee_kind, {})
+	if mfx.has("m"):
+		melee_adj = _v3(mfx.m)
+	if mfx.has("ml") and two:
+		melee_lnudge(_v3(mfx.ml))
+	if mfx.has("jl") or mfx.has("jr"):
+		joints(mfx.get("jl", []) if two else [], mfx.get("jr", []))
 	gun = holder
 	muzzle = Node3D.new()
 	holder.add_child(muzzle)
@@ -994,7 +1022,19 @@ func _follow_hand() -> void:
 		# hand pose in the mount's space, then the weapon at its fixed offset from it
 		var hb: Transform3D = skel.get_bone_global_pose(melee_hand)
 		var in_mount: Transform3D = (kick.transform * mount.transform).affine_inverse() * hb
-		melee_holder.transform = in_mount * melee_off
+		# (build 68) the handle moved in the hand (grip_fix's "m", found by --gripsolve): into the curl of the fingers
+		melee_holder.transform = in_mount * Transform3D(Basis(), melee_adj) * melee_off
+
+var melee_adj := Vector3.ZERO
+func melee_nudge(adj: Vector3) -> void:
+	melee_adj = adj
+
+# (build 68) the left hand on a two-handed haft moved along and round it (grip_fix's "ml", in the weapon's space)
+var melee_lt: Node3D
+var melee_l0 := Vector3.ZERO
+func melee_lnudge(v: Vector3) -> void:
+	if is_instance_valid(melee_lt):
+		melee_lt.position = melee_l0 + v
 
 # (build 35) your sleeves are whatever you're wearing: the jacket's leather, the suit's blue, the plate's grey
 var worn := "-"

@@ -1574,6 +1574,9 @@ func _test_hooks() -> void:
 		await _b65_test()
 	if args.has("b66test"):
 		await _b66_test()
+	if args.has("b68test"):
+		await _b68_test()
+		return
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -2393,6 +2396,15 @@ func _test_hooks() -> void:
 	if args.has("wrapfine"):
 		await _wait(20)
 		await wrap_fine(String(args.wrapfine).get_slice(",", 0), String(args.wrapfine).get_slice(",", 1), String(args.get("only", "")))
+		get_tree().quit()
+		return
+	# (build 68) --gripsolve=PATH: both hands on every gun closed round it joint by joint (GripSolve); - measures only
+	if args.has("gripsolve"):
+		await _wait(30)
+		if args.has("melee"):
+			await GripSolve.new(self).run_melee(String(args.gripsolve), String(args.get("only", "")))
+		else:
+			await GripSolve.new(self).run(String(args.gripsolve), String(args.get("only", "")))
 		get_tree().quit()
 		return
 	if args.has("clipaudit"):
@@ -8097,6 +8109,11 @@ const FINGERS := ["index", "middle", "ring", "pinky", "thumb"]
 
 func _clip_eval(ca: ClipAudit, l: Vector3, r: Vector3, c: float, fl: Array = [], fr: Array = []) -> Dictionary:
 	player.vm.nudge(l, r, c, fl, fr)
+	# (build 68) a fit with every joint set (from --gripsolve) is measured with its joints
+	if fl.is_empty() and fr.is_empty():
+		var jfx: Dictionary = Viewmodel.grip_fix().get(Game.weapon, {})
+		if jfx.has("jl") or jfx.has("jr"):
+			player.vm.joints(jfx.get("jl", []), jfx.get("jr", []))
 	var worst := {"l": 0, "r": 0, "dl": 0.0, "dr": 0.0, "by": {}}
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -9463,8 +9480,17 @@ func _b36_test() -> void:
 	var closed := 0
 	for k in gfx:
 		var fr: Array = (gfx[k] as Dictionary).get("fr", [])
+		var jr: Array = (gfx[k] as Dictionary).get("jr", [])
 		if fr.size() >= 4 and (float(fr[1]) + float(fr[2]) + float(fr[3])) / 3.0 >= 0.95:
 			closed += 1
+		# (build 68: every joint its own; closed means the middle, ring and little fingers bent 2 radians or more each,
+		# knuckle to tip, round the grip)
+		elif jr.size() >= 12:
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 2.0:
+				closed += 1
 	Game.give("hunting_rifle", 1)
 	Game.weapon = "hunting_rifle"
 	player.weapon_changed()
@@ -9619,8 +9645,17 @@ func _b37_test() -> void:
 	var closed := 0
 	for k in gfx:
 		var fr: Array = (gfx[k] as Dictionary).get("fr", [])
+		var jr: Array = (gfx[k] as Dictionary).get("jr", [])
 		if fr.size() >= 4 and (float(fr[1]) + float(fr[2]) + float(fr[3])) / 3.0 >= 0.95:
 			closed += 1
+		# (build 68: every joint its own; closed means the middle, ring and little fingers bent 2 radians or more each,
+		# knuckle to tip, round the grip)
+		elif jr.size() >= 12:
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 2.0:
+				closed += 1
 	Game.give("lead_pipe", 1)
 	Game.weapon = "lead_pipe"
 	player.weapon_changed()
@@ -12581,4 +12616,56 @@ func _b61_test() -> void:
 	out.append("radio: works lines %d" % radio_news().filter(func(l): return "Works" in String(l) or "west of Dustwell" in String(l)).size())
 	for l in out:
 		print("B61TEST ", l)
+	get_tree().quit()
+
+# build 68 (Ian: "all hand grips, front and back hands placement should look realistic with zero clipping"): every gun
+# and melee weapon's hands as --gripsolve fitted them, measured fresh, and the gun hands closed round their grips
+func _b68_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(30)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	var gfx := Viewmodel.grip_fix()
+	var guns := _clip_guns()
+	var joints := 0
+	var wrapped := 0
+	for k in guns:
+		var e: Dictionary = gfx.get(k, {})
+		if e.has("jl") and e.has("jr"):
+			joints += 1
+			var jr: Array = e.jr
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 1.5:
+				wrapped += 1
+	out.append("guns fitted joint by joint: %d of %d; gun hand round the grip (middle, ring, little 1.5 rad or more): %d%s" % [joints, guns.size(), wrapped,
+		"" if joints == guns.size() and wrapped >= guns.size() - 6 else " (fail)"])
+	# the viewmodel holds a gun the way it was fitted
+	Game.give("arc_pistol", 1)
+	Game.weapon = "arc_pistol"
+	player.weapon_changed()
+	await _wait(6)
+	var rc: FingerCurl = player.vm.r_curl
+	var want: Array = (gfx.get("arc_pistol", {}) as Dictionary).get("jr", [])
+	var got := -1.0
+	if rc:
+		for e in rc.bones:
+			if player.vm.skel.get_bone_name(e[0]) == "middle_02_r":
+				got = float(e[1])
+	out.append("the arc pistol's middle finger %.2f as fitted %.2f%s" % [got, float(want[4]) if want.size() > 4 else -9.0, "" if want.size() > 4 and absf(got - float(want[4])) < 0.01 else " (fail)"])
+	# every gun measured fresh: hands in the gun (points of the arm more than 2.5 mm inside it)
+	var gs := GripSolve.new(self)
+	var r: Dictionary = await gs.run("-")
+	out.append("guns with both hands clear: %d of %d, points in %d (1087 before build 68)%s" % [r.clean, r.of, r.points, "" if r.clean >= 44 and r.points <= 60 else " (fail)"])
+	var rm: Dictionary = await gs.run_melee("-")
+	out.append("melee weapons with both hands clear: %d of %d, points in %d (3119 before)%s" % [rm.clean, rm.of, rm.points, "" if rm.points < 3119 and rm.clean >= 3 else " (fail)"])
+	for l in out:
+		print("B68TEST ", l)
 	get_tree().quit()
