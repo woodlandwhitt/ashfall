@@ -1,7 +1,7 @@
 # (build 62: "An actual picture frame, not just random markers. And make it a part of a quest rather than just being
 # there.") The photograph on the nightstand upstairs in the Calloway house, Dustwell, is a real thing now: a tin frame
 # standing on the nightstand with the picture in it (three girls on a porch rail, bleached nearly white), and the
-# quest it starts, The Well Knows Us (tools/story/story62.mjs). Taking it lifts the frame off the nightstand; it's in
+# quest it starts, The Well Knows Us (tools/story/story63.mjs). Taking it lifts the frame off the nightstand; it's in
 # your pack after that, and lies or stands where you drop it like anything else (ItemModels builds the same frame).
 class_name Calloway
 
