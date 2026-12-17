@@ -253,6 +253,84 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 	# cornice and a parapet
 	k.box("stone", Vector3(cx, h + 0.25, zf + out * 0.25), Vector3(w + 0.1, 0.35, 0.6), 0)
 	k.box(mat, Vector3(cx, h + 0.7, zf + out * 0.05), Vector3(w - 0.1, 0.6, 0.2), 0)
+	# (build 62) "more detail all around": on the roofs, a wooden water tank on its iron legs or a pair of chimneys; on
+	# the front, an iron fire escape down a tall building's end bay and flower boxes under some first-floor windows. Picked
+	# by a hash of where the building stands, not from rng, so the city around them stays as it was.
+	var hv := fposmod(sin(cx * 12.9898 + zf * 78.233) * 43758.5453, 1.0)
+	var hv2 := fposmod(sin(cx * 39.3468 + zf * 11.135) * 24634.6345, 1.0)
+	var roof := h + 0.15
+	if floors >= 3 and hv < 0.3:
+		var tp := Vector3(x0 + w * (0.3 + hv), roof, zc - out * depth * 0.15)
+		for lx: float in [-0.9, 0.9]:
+			for lz: float in [-0.9, 0.9]:
+				k.box("black", tp + Vector3(lx, 1.1, lz), Vector3(0.12, 2.2, 0.12), 0)
+		k.box("black", tp + Vector3(0, 2.24, 0), Vector3(2.2, 0.1, 2.2), 0)
+		k.cyl("plank_dk", tp + Vector3(0, 2.29, 0), 1.25, 1.25, 2.4, 12, 0)
+		for hy: float in [2.7, 3.5, 4.3]:
+			k.cyl("black", tp + Vector3(0, hy, 0), 1.27, 1.27, 0.06, 12, 0)
+		k.cyl("plank_dk", tp + Vector3(0, 4.69, 0), 1.35, 0.08, 0.9, 12, 0)
+	elif hv < 0.65:
+		for ch: float in [0.18, 0.82]:
+			var cp := Vector3(x0 + w * ch, roof, zc - out * depth * 0.35)
+			k.box(mat, cp + Vector3(0, 0.9, 0), Vector3(0.75, 1.8, 0.6), 0)
+			k.box("stone", cp + Vector3(0, 1.85, 0), Vector3(0.9, 0.12, 0.75), 0)
+			k.cyl("black", cp + Vector3(0.15, 1.9, 0), 0.1, 0.1, 0.35, 6, 0)
+	if floors >= 3 and w >= 8.0 and hv2 < 0.28:
+		var ex := x1 - 1.55
+		var ez := zf + out * 0.62
+		for f in range(1, floors):
+			var py := f * 4.0 + 0.85
+			k.box("black", Vector3(ex, py, ez), Vector3(2.6, 0.06, 1.1), 0)
+			k.box("black", Vector3(ex, py + 0.95, ez + out * 0.54), Vector3(2.6, 0.05, 0.05), 0)
+			k.box("black", Vector3(ex, py + 0.5, ez + out * 0.54), Vector3(2.6, 0.03, 0.03), 0)
+			for bx2: float in [-1.28, -0.64, 0.0, 0.64, 1.28]:
+				k.box("black", Vector3(ex + bx2, py + 0.48, ez + out * 0.54), Vector3(0.03, 0.95, 0.03), 0)
+			for sx3: float in [-1.28, 1.28]:
+				k.box("black", Vector3(ex + sx3, py + 0.95, ez), Vector3(0.05, 0.05, 1.1), 0)
+			k.box("black", Vector3(ex - 0.6, py - 0.35, zf + out * 0.15), Vector3(0.08, 0.08, 0.9), 0, Basis(Vector3.RIGHT, 0.7 * out))
+			if f < floors - 1:
+				# the stair up to the next landing
+				var ang := atan2(4.0, 2.0)
+				k.box("black", Vector3(ex + 0.1, py + 2.0, ez - out * 0.25), Vector3(4.45, 0.05, 0.5), 0, Basis(Vector3.BACK, ang))
+				for side2: float in [-0.25, 0.25]:
+					k.box("black", Vector3(ex + 0.1, py + 2.4, ez - out * 0.25 + side2), Vector3(4.45, 0.04, 0.04), 0, Basis(Vector3.BACK, ang))
+		# the drop ladder, hooked up under the first landing
+		k.box("black", Vector3(ex + 0.9, 3.4, ez + out * 0.3), Vector3(0.45, 1.8, 0.05), 0)
+	if floors >= 2 and hv2 > 0.55:
+		var nw2 := maxi(1, int(w / 2.6))
+		for i2 in nw2:
+			if (i2 + int(hv2 * 10.0)) % 2 == 1:
+				continue
+			var bx3 := x0 + (i2 + 0.5) * w / nw2
+			var by := 4.0 + 1.9 - 1.05
+			k.box("green_paint", Vector3(bx3, by + 0.2, fz + out * 0.24), Vector3(1.15, 0.24, 0.3), 0)
+			k.box("moss", Vector3(bx3, by + 0.36, fz + out * 0.24), Vector3(1.05, 0.14, 0.24), 0)
+			for fl in 5:
+				k.box(["canvas_red", "paint_white", "cream"][(fl + i2) % 3], Vector3(bx3 - 0.42 + fl * 0.21, by + 0.45, fz + out * (0.2 + 0.04 * (fl % 2))), Vector3(0.1, 0.06, 0.1), 0)
+	# by some shop doors, against the wall: crates of produce, barrels or a stack of milk churns
+	if signed and hv2 > 0.2 and hv2 < 0.5:
+		var bx4 := x0 + 0.75
+		var bz := zf + out * 0.45
+		var kind := int(hv * 30.0) % 3
+		if kind == 0:
+			for j in 3:
+				var c := Vector3(bx4 + j * 0.55, 0.15, bz)
+				k.box("plank", c + Vector3(0, 0.2, 0), Vector3(0.5, 0.4, 0.4), 0)
+				k.box(["canvas_red", "moss", "cream"][j], c + Vector3(0, 0.42, 0), Vector3(0.44, 0.06, 0.34), 0)
+			k.box("plank", Vector3(bx4 + 0.28, 0.75, bz), Vector3(0.5, 0.4, 0.4), 0)
+		elif kind == 1:
+			for j in 2:
+				var c2 := Vector3(bx4 + j * 0.65, 0.15, bz)
+				k.cyl("plank_dk", c2, 0.26, 0.29, 0.45, 10, 0)
+				k.cyl("plank_dk", c2 + Vector3(0, 0.45, 0), 0.29, 0.26, 0.45, 10, 0)
+				k.cyl("black", c2 + Vector3(0, 0.2, 0), 0.285, 0.285, 0.05, 10, 0)
+				k.cyl("black", c2 + Vector3(0, 0.7, 0), 0.285, 0.285, 0.05, 10, 0)
+		else:
+			for j in 3:
+				var c3 := Vector3(bx4 + j * 0.42, 0.15, bz)
+				k.cyl("metal_dk", c3, 0.17, 0.17, 0.55, 10, 0)
+				k.cyl("metal_dk", c3 + Vector3(0, 0.55, 0), 0.17, 0.08, 0.15, 10, 0)
+				k.cyl("metal_dk", c3 + Vector3(0, 0.7, 0), 0.09, 0.09, 0.08, 10, 0)
 	# windows, floor by floor
 	var nwin := maxi(1, int(w / 2.6))
 	for f in range(1, floors):
@@ -974,11 +1052,12 @@ func _car(col: Color) -> Node3D:
 	# the spare on the back, the tail lamp
 	DreamLife.spoked_wheel(k, "rubber", "rubber", Vector3(0, 1.0, -1.62), 0.38, Basis(Vector3.UP, PI * 0.5), 12, 0.1)
 	k.box("brass", Vector3(0.6, 0.75, -1.58), Vector3(0.08, 0.1, 0.06), 0)
-	# the driver: a hat and shoulders behind the windscreen
-	k.box("rubber", Vector3(0.3, 1.5, 0.2), Vector3(0.5, 0.45, 0.35), 0)
-	k.box("rubber", Vector3(0.3, 1.82, 0.22), Vector3(0.2, 0.24, 0.2), 0)
-	k.box("rubber", Vector3(0.3, 1.97, 0.22), Vector3(0.32, 0.05, 0.32), 0)
-	k.cyl("rubber", Vector3(0.3, 1.25, 0.5), 0.17, 0.17, 0.03, 10, 0, Basis(Vector3.RIGHT, 1.0))
+	# (build 62) the seat, and the wheel on its column; the cars that drive get a real driver (DreamLife._car_driver),
+	# the parked ones stand empty
+	k.box("rubber", Vector3(0, 0.88, -0.2), Vector3(1.2, 0.2, 0.5), 0)
+	k.box("rubber", Vector3(0, 1.22, -0.48), Vector3(1.2, 0.5, 0.1), 0)
+	k.cyl("rubber", Vector3(0.32, 1.32, 0.38), 0.17, 0.17, 0.03, 12, 0, Basis(Vector3.RIGHT, 1.0))
+	k.pole("rubber", Vector3(0.32, 1.32, 0.38), Vector3(0.32, 0.8, 0.75), 0.02)
 	k.commit(n)
 	# its own paint, for the body
 	for mi in n.find_children("*", "MeshInstance3D", true, false):

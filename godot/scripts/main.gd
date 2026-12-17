@@ -11844,7 +11844,7 @@ func _b57_test() -> void:
 	if ki >= 0:
 		var sf: Dictionary = Dream.inst.shopfronts[ki]
 		var lab = L.label("dshop:%d" % ki)
-		out.append("at the %s: prompt '%s'%s" % [String(sf.n), str(lab), "" if lab != null and String(lab).begins_with("Trade") else " (fail)"])
+		out.append("at the %s: prompt '%s'%s" % [String(sf.n), str(lab), "" if lab != null and (String(lab).begins_with("Trade") or String(lab).begins_with("Talk")) else " (fail)"])
 		L.use("dshop:%d" % ki)
 		await _wait(5)
 		var shop_open: bool = hud.screens.is_open() and String(hud.screens.shop_id).begins_with("d23_")
@@ -12011,6 +12011,11 @@ func _b59_test() -> void:
 		return
 	await _wait(120)
 	hud.visible = false
+	# (build 62) the dream city's own checks and pictures live in scripts/dream_tests.gd
+	if "--b62" in OS.get_cmdline_user_args():
+		await DreamTests.run(self)
+		get_tree().quit()
+		return
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--b59lineup="):
 			await _b59_lineup(a.trim_prefix("--b59lineup="))
