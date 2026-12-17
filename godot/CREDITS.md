@@ -58,6 +58,13 @@ All third-party assets are free and need no sign-up.
   via Rumpunzel/Strongerholder on GitHub; made over into vertex-coloured meshes in code (scripts/dream_life.gd).
 - **The wagon horse** (chars/fauna/Horse.glb, build 57): the horse from Quaternius "LowPoly Animated Farm Animal Pack",
   CC0 1.0, obtained via gfxfundamentals/threejsfundamentals on GitHub (packed from glTF to GLB).
+- **Meridian's horses** (chars/fauna/HorseD.glb, build 64): the horse from Quaternius "Ultimate Animated Animals",
+  CC0 1.0 (chars/fauna/LICENSE_Quaternius_Animals.txt), obtained via xxfrigorizxx/The-Legacy-Of-Seroka on GitHub
+  (_tmp_quaternius_animals/glTF/Horse.gltf); packed by tools/fauna/pack_horse.py, coated, and given bridles, saddles
+  and harness in code (scripts/dream_horse.gd).
+- **The dream's intrusive thoughts** (voice/thought/, voice/thought_g/, build 64): voiced with Piper like the characters
+  (see Voices), with effects of our own (tools/voice/gen.py).
+- **Meridian's flowers and hedges** (scripts/dream_flora.gd, build 64): made in code for this game.
 - **WMRD's music** (music/the_entertainer_1923.ogg, build 57): "The Entertainer" (Scott Joplin, public domain)
   performed by Kevin MacLeod (incompetech.com), CC BY 4.0, given a gramophone's sound for this game.
 - **The city's sounds** (sfx/d_whistle, d_tram_bell, d_horn, d_clop, d_chuff, build 57): made for this game
