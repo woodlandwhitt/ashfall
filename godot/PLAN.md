@@ -1000,7 +1000,7 @@ Keep every existing quest and line, then deepen them:
    built for screenshots; with `--worksplace=shack` or `--worksledger=town`).
    Carried over: the old map's towns' props looked over, the scuttler as an animated model if one turns up, a
    stutter profile on the phone itself, Halcyon, the dream city and the new Spire floors looked over on the phone.
-57. **godot-62 (branch `base-fixes-62`, for review):** Ian's base-game list from his phone. **The vault's black
+57. **godot-63 (branch `base-fixes-62`):** Ian's base-game list from his phone. **The vault's black
    boxes:** the shell shaders in `vault.gd` (walls, cuts, ceiling, floor) and the interiors' paper shader in `main.gd`
    get the mountains' fix: no specular highlight, smoothstep edges kept apart, and the wall pattern worked from
    coordinates near the vault (an `org` uniform) instead of the far-off world numbers. They didn't show on the
