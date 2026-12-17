@@ -1010,7 +1010,7 @@ Keep every existing quest and line, then deepen them:
    end. **Things you read:** letters, notes, ledgers and the like open on a reading card (title, the words, and a
    foot line for "Added to your notes" and the rest) and still go into your notes; a card can carry its own buttons.
    The yellow rings show only on what your followed quest wants (within 4 m of its marker), not on everything you can
-   pick up or read. **The Well Knows Us** (`calloway.gd`, `story62.mjs`): a tin picture frame on the Calloway
+   pick up or read. **The Well Knows Us** (`calloway.gd`, `story63.mjs`): a tin picture frame on the Calloway
    nightstand, three girls on a porch rail. Read Ada's letters or pick up the photograph and the quest starts: take
    the photograph, call down Dustwell's well, then show Old Tamsin. Give it to her for her late husband's whistle and
    good karma, or keep it. **Guns:** grips re-fitted (`--clipaudit --refine`) and kept only where a fresh measurement
