@@ -72,7 +72,7 @@ func _build(coat: int, tack: String) -> void:
 		_mat = StandardMaterial3D.new()
 		_mat.vertex_color_use_as_albedo = true
 		_mat.roughness = 0.62
-		_mat.specular = 0.35
+		_mat.metallic_specular = 0.35
 	mi = MeshInstance3D.new()
 	mi.mesh = _meshes[key]
 	mi.material_override = _mat
@@ -142,8 +142,10 @@ func _ell(c: Vector3, r: Vector3, seg := 8, rings := 6) -> void:
 
 func _mesh(cc: Array, tack: String) -> ArrayMesh:
 	_st = SurfaceTool.new()
-	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# (build 64) the weight count is set before begin(): set after it, Godot refuses it and logs an error for every
+	# horse it builds
 	_st.set_skin_weight_count(SurfaceTool.SKIN_4_WEIGHTS)
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var coat: Color = cc[0]
 	var hair: Color = cc[1]
 	var points: Color = cc[2]
