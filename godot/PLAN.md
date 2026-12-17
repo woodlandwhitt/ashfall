@@ -1019,3 +1019,23 @@ Keep every existing quest and line, then deepen them:
    Also: `_rough_now` no longer errors on a node freed before its deferred call. `--b62test` (the stairwell open down
    to the stair, the frame, the letters' card and note, taking the photograph, the rings, the well, Tamsin),
    `--whatat=x,y,z,r`.
+58. **godot-65 (branch `base-fixes-65`, for review):** the base game again. **Guns:** found why build 63's grip refine
+   made the long guns worse when measured fresh: its writer kept the gun hand's finger curls only when there were
+   exactly five of them (the thumb's swing makes seven, so they were dropped) and dropped the hand's `tilt`, so the
+   saved fit put the hand back on the animation's grip, deep in the gun. The writer now keeps every key the entry
+   had. `--refine --keepgrip` searches only small moves (4 to 12 mm) from where build 36 wrapped each hand round its
+   grip, instead of starting over and letting go of it. All 54 guns were re-fitted and 42 kept, each one better in a
+   fresh `--clipaudit=-`: hand points inside the gun 2943 to 1672, guns fully clean 2 to 9 (Bullpup, Grease Gun,
+   Hunting Rifle, Longshot, Service Pistol, Service Rifle and Steppe Rifle now clean; Long Silence 125 to 3, Gantry
+   Bullpup 177 to 4, Laser Rifle 90 to 7, Capacitor Rifle 58 to 3). Still clipping most: the Gamma Blunderbuss,
+   Static Pistol, Photon SMG and Microwave (130 to 203 points, a few centimetres of finger in their wide bodies).
+   **The Regulator Road, longer** (`story65.mjs`, `regroad.gd`), the first of "the later main quests lengthened":
+   five stages instead of three. After the Bloodhound, search his camp in the scrub west of the road (a cold fire
+   ring, his bedroll and saddlebag, the dogs' stake and chain): his tally book, on a reading card and into notes,
+   says he didn't track you at all; Kess's runners chalk her yard's mark (a cog struck through, and an arrow) on the
+   waymarkers along a mark's road. Then scrub the chalk off three waymarker posts on the roads below Meridian (the
+   posts stay, the chalk goes) before taking the regulator home, to Voss or to Kess. The haven door turns you away
+   until the chalk is gone; Voss's scram talk waits for the last stage; 450 XP (was 300). **Fix:** Halcyon's
+   dialogue (story52) called `G.checkQuests()`, which didn't exist, and logged an error on each of those choices.
+   `--b65test` (the camp and the posts built, the camp's card, book and note, the three posts scrubbed, the stages),
+   `--b46test` updated for the two new stages.

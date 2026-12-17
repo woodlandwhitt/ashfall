@@ -1570,6 +1570,8 @@ func _test_hooks() -> void:
 		await _b61_test()
 	if args.has("b62test"):
 		await _b62_test()
+	if args.has("b65test"):
+		await _b65_test()
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -8265,6 +8267,7 @@ func clip_audit(path: String, only := "") -> String:
 		ids = only.split(",")
 	var write := path != "-" and path != ""
 	var refine := OS.get_cmdline_user_args().has("--refine")
+	var keep := OS.get_cmdline_user_args().has("--keepgrip")
 	if write and not refine:
 		Viewmodel._grip_fix = {}     # measured from the bare grip, not over old fixes (--refine starts from them)
 	for wid in ids:
@@ -8353,6 +8356,14 @@ func clip_audit(path: String, only := "") -> String:
 				for rad in ([0.006, 0.012, 0.018, 0.024, 0.03, 0.036] if sd == "l" and vm.l_long else [0.006, 0.012, 0.018, 0.024, 0.03]):
 					for d in dirs[sd]:
 						cands.append((d as Vector3).normalized() * float(rad))
+				# (build 65) --keepgrip: only small moves from where the hand already sits (build 36 wrapped the gun hand
+				# round each long gun's grip; a search from scratch let go of it)
+				if keep:
+					var at: Vector3 = Viewmodel._v3(fx.get(sd))
+					cands = [at]
+					for rad in [0.004, 0.008, 0.012]:
+						for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+							cands.append(at + d * float(rad))
 				var open_: Array = [0.0, 0.7, 0.7, 0.7, -0.9] if sd == "r" else [0.5, 0.5, 0.5, 0.5, 0.15]
 				var bv := Vector3.ZERO
 				var bp := 1 << 30
@@ -8427,10 +8438,16 @@ func clip_audit(path: String, only := "") -> String:
 						fr = fx.get("fr", [])
 			if not e0.is_empty():
 				m = await _clip_eval(ca, l, r, c, fl, fr)
+			# (build 65) everything else the entry had (the hand's "tilt", the support curl "c") is kept, and the gun
+			# hand's fingers are written whatever their length: the thumb's swing makes them 7 long, and a refine that
+			# dropped them left the hand on the animation's grip, deep in the gun
 			var e := {}
-			if fl.size() == 5:
+			for k in fx:
+				if not String(k) in ["l", "r", "fl", "fr"]:
+					e[k] = fx[k]
+			if fl.size() >= 5:
 				e["fl"] = fl.map(func(x): return snappedf(x, 0.01))
-			if fr.size() == 5:
+			if fr.size() >= 5:
 				e["fr"] = fr.map(func(x): return snappedf(x, 0.01))
 			if l != Vector3.ZERO:
 				e["l"] = [snappedf(l.x, 0.0001), snappedf(l.y, 0.0001), snappedf(l.z, 0.0001)]
@@ -10097,6 +10114,13 @@ func _b46_test() -> void:
 	for i in 3:
 		Game.check_quests()
 	var r2 := Game.stage("regroad")
+	# (build 65) then his camp and Kess's three chalked waymarkers (story65), before the delivery
+	Game.flags["rr_camp"] = 1
+	for i in 3:
+		Game.flags["rr_m%d" % i] = 1
+	for i in 3:
+		Game.check_quests()
+	var r4 := Game.stage("regroad")
 	Game.flags["track"] = "regroad"
 	var rt := Game.quest_targets().size()
 	if door:
@@ -10105,9 +10129,9 @@ func _b46_test() -> void:
 		Game.check_quests()
 	if hud.screens.is_open():
 		hud.screens.close()
-	var rr_ok: bool = rk and md and r0 == 0 and r1 == 1 and kept and r2 == 2 and rt == 3 and String(Game.flags.get("ending", "")) == "sealed" and Game.is_done("regroad")
-	out.append("regulator road: started %s (core quest done %s); ambush %d -> %d; the door with the Bloodhound alive keeps it %s; then %d (markers %d); ending %s, done %s%s" % [
-		str(rk), str(md), r0, r1, str(kept), r2, rt, str(Game.flags.get("ending", "-")), str(Game.is_done("regroad")), "" if rr_ok else " (fail)"])
+	var rr_ok: bool = rk and md and r0 == 0 and r1 == 1 and kept and r2 == 2 and r4 == 4 and rt == 3 and String(Game.flags.get("ending", "")) == "sealed" and Game.is_done("regroad")
+	out.append("regulator road: started %s (core quest done %s); ambush %d -> %d; the door with the Bloodhound alive keeps it %s; then %d, camp and chalk %d (markers %d); ending %s, done %s%s" % [
+		str(rk), str(md), r0, r1, str(kept), r2, r4, rt, str(Game.flags.get("ending", "-")), str(Game.is_done("regroad")), "" if rr_ok else " (fail)"])
 	# ---- light the valley: the ambush, Voss, Wick, a coil (two ways), the substation, the switch
 	for f in ["ending", "coreChoice"]:
 		Game.flags.erase(f)
@@ -12158,6 +12182,72 @@ func _walk(path: Array) -> String:
 # (build 61) Dustwell Works: claim the plot, build a town's worth of pieces, let the days pass for people to come,
 # check they're live, solid, saved and paid, and that the building mode and the ledger open
 # (build 62) the vault's walls, the Calloway stair, reading cards and notes, the photograph's frame and its quest, glints
+# (build 65) The Regulator Road's new stages: the Bloodhound's camp (his tally book) and Kess's three chalked waymarkers
+func _b65_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	Game.start("regroad")
+	for i in 5:
+		Game.killed["ar%d" % i] = 1
+	Game.killed["ar_bh"] = 1
+	for i in 4:
+		Game.check_quests()
+	var s2 := Game.stage("regroad")
+	# the camp and the posts are in the world, each post with its chalk
+	var chalk := 0
+	for i in 3:
+		if get_node_or_null("Prop_rr_m%d" % i) != null and get_node_or_null("RR_post_rr_m%d" % i) != null:
+			chalk += 1
+	var camp := get_node_or_null("RR_camp")
+	out.append("stage after the Bloodhound %d; camp built %s; posts with chalk %d of 3%s" % [s2, str(camp != null), chalk, "" if s2 == 2 and camp and chalk == 3 else " (fail)"])
+	# the camp: a card with his tally, the book, a note, and the next stage
+	await _tp(RegRoad.CAMP.x + 2.0, RegRoad.CAMP.y + 2.0)
+	await _wait(30)
+	var cp = _obj_point("rr_camp")
+	if cp:
+		objects.point_use(cp)
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("Followed the chalk")
+	if vl:
+		vl.close_reader()
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("regroad")
+	var notes: Dictionary = Game.flags.get("notes", {})
+	Game.flags["track"] = "regroad"
+	var t3 := Game.quest_targets().size()
+	out.append("the camp: point %s, card %s, tally book %s, note %s, stage %d, markers %d%s" % [str(cp != null), str(card_ok), str(Game.has("rr_tally")), str(notes.has("rr_tally")), s3, t3,
+		"" if cp and card_ok and Game.has("rr_tally") and notes.has("rr_tally") and s3 == 3 and t3 == 3 else " (fail)"])
+	# the haven door still turns you away while the chalk's up
+	# scrub the three posts
+	var gone := 0
+	var steps: Array = []
+	for i in 3:
+		var at: Vector2 = RegRoad.MARKS[i][1]
+		await _tp(at.x + 1.5, at.y + 1.5)
+		await _wait(20)
+		var mp = _obj_point("rr_m%d" % i)
+		if mp:
+			objects.point_use(mp)
+		if vl and vl.reading():
+			vl.close_reader()
+		await _wait(3)
+		var n = get_node_or_null("Prop_rr_m%d" % i)
+		if n == null or n.is_queued_for_deletion():
+			gone += 1
+		for k in 3:
+			Game.check_quests()
+		steps.append(Game.stage("regroad"))
+	var post_left := get_node_or_null("RR_post_rr_m0") != null
+	out.append("the chalk: %d of 3 scrubbed off, posts left standing %s, stages %s%s" % [gone, str(post_left), str(steps), "" if gone == 3 and post_left and steps == [3, 3, 4] else " (fail)"])
+	for l in out:
+		print("B65TEST ", l)
+	print("B65TEST done")
+
 func _b62_test() -> void:
 	var out: Array = []
 	Game.booted = true

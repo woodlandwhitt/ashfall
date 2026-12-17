@@ -411,6 +411,10 @@ func takeProp(id = "") -> void:
 		var n = Game.main.get_node_or_null("Prop_" + _s(id))
 		if n:
 			n.queue_free()
+# (build 65) Halcyon's dialogue (story52) calls G.checkQuests(); only the bare checkQuests() was defined, so each of
+# those choices logged "no method checkQuests"
+func checkQuests() -> void:
+	Game.check_quests()
 # (build 51) the Spire's elevator panel: a centred menu of its stops, called from the stop `at` (lift_at's numbers)
 func liftMenu(at = 0) -> void:
 	Game.read_flush()
