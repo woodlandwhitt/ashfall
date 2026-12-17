@@ -366,7 +366,7 @@ func _fly(d: float) -> void:
 				if not Game.dev.invis:
 					Game.main.hud.hurt_from(global_position)
 					Game.hurt(dmg * randf_range(0.8, 1.2))
-					Sfx.play_at("o_bark2", global_position, 0.0, 1.5)
+					_cry("bite", 0.0)
 				atk_cd = float(Game.DB.enemies.get(type, {}).get("atk", 1.4)) + randf_range(2.0, 4.0)
 				fly_mode = "climb"
 				fly_t = 2.2
@@ -934,7 +934,11 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 				act_t = minf(Fauna.one_shot(fap, ["Attack", "Attack_Headbutt", "Jump"]), 0.9)
 			if not quad:
 				_one_shot("Zombie_Scratch" if type in ["ghoul", "glowhusk", "umbral"] and ap.has_animation("Zombie_Scratch") else ["Punch_Jab", "Punch_Cross"][randi() % 2], 0.6)
-			Sfx.play_at("o_bark1" if quad else "k_cloth1", global_position + Vector3.UP, -3.0, randf_range(0.9, 1.1))
+			if quad:
+				# (build 66) its own cry as it goes for you (every animal used to bark like the hound)
+				_cry("attack", -3.0)
+			else:
+				Sfx.play_at("k_cloth1", global_position + Vector3.UP, -3.0, randf_range(0.9, 1.1))
 		return [spd, false]
 	# ---- gunmen
 	var want_lo := 7.0
@@ -1050,7 +1054,10 @@ func _deal(amount: float) -> void:
 			Game.main.hud.hurt_from(global_position + Vector3.UP * 1.2)
 		Game.hurt(amount)
 	if not ranged:
-		Sfx.play_at("o_bark2" if quad else "x_flesh1", global_position + Vector3.UP, 0.0, randf_range(0.9, 1.1))
+		if quad:
+			_cry("bite", 0.0)
+		else:
+			Sfx.play_at("x_flesh1", global_position + Vector3.UP, 0.0, randf_range(0.9, 1.1))
 
 func _one_shot(anim: String, dur: float) -> void:
 	if ap == null:
@@ -1171,6 +1178,22 @@ func body_pos() -> Vector3:
 	return global_position
 
 
+# (build 66) an animal's attack cry or the sound of its bite: its own (sfx/c_<type>_attack, _bite, from
+# tools/sfx/creaturegen.py) or, for one without, the hound's bark only for a dog and a plain hit for anything else
+func _cry(what: String, vol: float) -> void:
+	var key := "c_%s_%s" % [type, what]
+	var p := global_position + Vector3.UP * (0.4 if quad else 1.0)
+	if Sfx.stream(key):
+		Sfx.play_at(key, p, vol, randf_range(0.92, 1.08) * (_vp if _vp > 0.0 else 1.0))
+	elif type in ["hound", "dog", "mongrel", "jackal"]:
+		Sfx.play_at("o_bark1" if what == "attack" else "o_bark2", p, vol, randf_range(0.9, 1.1))
+	elif what == "attack" and Sfx.stream("c_%s_alert" % type):
+		Sfx.play_at("c_%s_alert" % type, p, vol - 2.0, randf_range(1.0, 1.12))
+	elif type in ["sentry", "scavdrone"]:
+		Sfx.play_at("land_metal1" if what == "bite" else "k_metal_click", p, vol - 2.0, randf_range(0.9, 1.1))
+	else:
+		Sfx.play_at("x_flesh1" if what == "bite" else "c_snake_hurt2", p, vol - 3.0, randf_range(0.9, 1.1))
+
 # ---------------------------------------------------------------- build 34: a voice of its own
 # Each kind of creature has its own cries (tools/sfx/creaturegen.py: the ox bellows, a boar squeals, a hound yelps,
 # a scorpion chitters, a ghoul rasps); people grunt and gasp when they're hit, the way you do, each at the pitch of
@@ -1199,4 +1222,5 @@ func voice(what: String, vol := 0.0, at = null) -> void:
 		"die":
 			Sfx.play_at(["o_mdie1", "o_mdie2"][randi() % 2], p, vol, _vp)
 		_:
-			Sfx.play_at("o_creature1" if not quad else "o_bark1", p, vol - 4.0, _vp)
+			# (a creature with no cry of its own: a hiss, never the hound's bark)
+			Sfx.play_at("o_creature1" if not quad else "c_snake_hurt2", p, vol - 4.0, _vp)

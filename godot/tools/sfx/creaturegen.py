@@ -205,6 +205,77 @@ VOICES = {
                   "die": lambda: machine(1.0, 1400, 120, False), "alert": lambda: machine(0.5, 900, 1800, False)},
 }
 
+
+# ---------------------------------------------------------------- build 66: hisses, rattles, snaps and clicks
+# Ian: "snakes and scuttlers bark". A creature's attack and its bite used the dog's bark for every animal, and the snake
+# had no voice at all (so it fell back to the bark too). Each now has an attack cry and a bite of its own.
+def hiss(dur, lo=2600, hi=9000, swell=0.25):
+    n = int(SR * dur)
+    x = noise(dur, lo, min(hi, SR / 2 - 200))
+    # a breathy rise and a long tail, with the slight flutter of air past a tongue
+    e = env(n, swell, curve=1.4)
+    flutter = 1.0 + 0.18 * np.sin(2 * np.pi * 23.0 * np.arange(n) / SR)
+    return formants(x, [(4200, 1.0), (6500, 0.6)], 2.5) * e * flutter
+
+
+def rattle(dur, rate=55.0):
+    """a rattlesnake's buzz: dry clicks of the tail's segments, too fast to count"""
+    n = int(SR * dur)
+    x = np.zeros(n)
+    t = 0
+    while t < n:
+        c = noise(0.004, 3000, 9500)
+        c = c * np.exp(-np.linspace(0, 8, len(c)))
+        k = min(len(c), n - t)
+        x[t:t + k] += c[:k] * rng.uniform(0.6, 1.0)
+        t += int(SR / (rate * rng.uniform(0.9, 1.1)))
+    return x * env(n, 0.05, curve=0.6)
+
+
+def snap(f=2400, dur=0.06):
+    """a hard click: mandibles, a pincer, teeth meeting"""
+    n = int(SR * dur)
+    x = noise(dur, f * 0.5, min(f * 2.5, SR / 2 - 200)) * np.exp(-np.linspace(0, 12, n))
+    return x + osc(f * 0.35, dur, "sin") * np.exp(-np.linspace(0, 18, n)) * 0.6
+
+
+def snarl(dur, f0):
+    n = int(SR * dur)
+    x = growl(dur, f0) + noise(dur, 900, 3500) * env(n, 0.02, curve=1.5) * 0.6
+    return x
+
+
+def strike(dur=0.35):
+    """a snake's strike: a sharp hiss cut off by the snap of the jaws"""
+    h = hiss(dur * 0.8, 3000, 9500, 0.05)
+    return np.concatenate([h, snap(1800, dur * 0.2)])
+
+
+def chomp(f0=180):
+    return np.concatenate([snap(1400, 0.05), grunt(0.12, f0) * 0.5])
+
+
+VOICES["snake"] = {"hurt1": lambda: hiss(0.35, 2400, 8000, 0.02), "hurt2": lambda: hiss(0.25, 2800, 9000, 0.02),
+                   "die": lambda: np.concatenate([hiss(0.6, 2200, 7000, 0.05), rattle(0.6, 40) * 0.5]),
+                   "alert": lambda: rattle(1.2, 58) + hiss(1.2, 3000, 9000, 0.3) * 0.35,
+                   "attack": lambda: strike(0.38), "bite": lambda: snap(1600, 0.08)}
+VOICES["scuttler"]["attack"] = lambda: np.concatenate([chitter(0.18, 110, 3600), snap(3000, 0.05), snap(2600, 0.05)])
+VOICES["scuttler"]["bite"] = lambda: np.concatenate([snap(2800, 0.05), snap(2400, 0.06)])
+VOICES["radscorp"]["attack"] = lambda: np.concatenate([chitter(0.2, 60, 1900), snap(1500, 0.07)])
+VOICES["radscorp"]["bite"] = lambda: snap(1300, 0.09) + rasp(0.09, 70) * 0.2
+VOICES["hound"]["attack"] = lambda: snarl(0.35, 120)
+VOICES["hound"]["bite"] = lambda: chomp(220)
+VOICES["stalker"]["attack"] = lambda: np.concatenate([snarl(0.2, 80), screech(0.2, 1000, 1400)])
+VOICES["stalker"]["bite"] = lambda: chomp(140)
+VOICES["boar"]["attack"] = lambda: np.concatenate([grunt(0.14, 110), grunt(0.18, 95)])
+VOICES["boar"]["bite"] = lambda: grunt(0.15, 120) + snap(900, 0.15) * 0.4
+VOICES["tusker"]["attack"] = lambda: roar(0.45, 80)
+VOICES["tusker"]["bite"] = lambda: grunt(0.2, 70) + snap(700, 0.2) * 0.4
+VOICES["ox"]["attack"] = lambda: np.concatenate([noise(0.25, 200, 1400) * env(int(SR * 0.25), 0.02), bellow(0.3, 150, 120, 1.0)])
+VOICES["ox"]["bite"] = lambda: grunt(0.2, 80)
+VOICES["vulture"]["attack"] = lambda: screech(0.3, 1700, 1300)
+VOICES["vulture"]["bite"] = lambda: snap(2000, 0.06) + screech(0.06, 1500, 1500) * 0.3
+
 if __name__ == "__main__":
     out = os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "sfx")
     for kind, vs in VOICES.items():

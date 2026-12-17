@@ -276,7 +276,8 @@ static func layout() -> Array:
 	L.append(R("tower", 566, 128, 0))
 	L.append(R("fence", 566, 104.5, 1, {"len": 12.0}))
 	L.append(R("fence", 566, 135.5, 1, {"len": 12.0}))
-	L.append(R("sign", 559, 117, 1, {"text": "LANTERN ROW\nLIGHTS ON\nHANDS IN POCKETS"}))
+	# (build 66) at the foot of the ridge beside the north tower, not up the cliff where nobody could read it
+	L.append(R("sign", 563.5, 107.0, 1, {"text": "LANTERN ROW\nLIGHTS ON\nHANDS IN POCKETS"}))
 	L.append(R("campfire", 600.0, 120.5, 0, {"s": 0.9}))
 	L.append(R("seat", 598.0, 122.5, 1, {"id": "Rockingchair_01"}))
 	L.append(R("seat", 602.4, 122.4, 3, {"id": "SchoolChair_01"}))
@@ -290,7 +291,7 @@ static func layout() -> Array:
 	L.append(R("chest", 588.8, 103.8, 0, {"id": "lr_store", "tier": "uncommon", "owned": true}))
 	L.append(R("chest", 620.5, 104.6, 0, {"id": "lr_pawn", "tier": "rare", "owned": true}))
 	L.append(R("chest", 606.0, 87.4, 0, {"id": "qh_vault", "tier": "rare", "owned": true}))
-	L.append(R("sign", 540, 118, 1, {"text": "LANTERN ROW  50 M\nSALTREACH  250 M  WEST"}))
+	L.append(R("sign", 564.0, 95.0, 1, {"text": "SALTREACH  250 M  OVER THE RIDGE\nMIND THE SCREE"}))
 	# Starfall: what came down over the eastern ridge, a saucer ploughed into the scrub with a long scar behind it, and
 	# Orrin Pike's camp on the rise where he watched it fall
 	L.append(R("crater", 684, -424, 0, {"rad": 12.5}))
@@ -828,6 +829,10 @@ func _make(d: Dictionary) -> void:
 	add_child(n)
 	n.global_position = Vector3(float(d.x), _ground(d), float(d.z))
 	n.rotation.y = int(d.r) * PI * 0.5
+	# (build 66: "place on base map on hill floating objects") a loose thing on a slope lies along it
+	var tilt := settle_tilt(d)
+	if tilt != Basis.IDENTITY:
+		n.basis = tilt * n.basis
 	n.set_meta("k", String(d.k))
 	_after(n, d)
 	# (build 42, performance: "keep interiors loaded separately") what's built up on a tower's floors, the
@@ -983,6 +988,40 @@ static func floor_at(x: float, z: float, upper = false) -> float:
 	return -INF
 
 # the ground a building stands on: the highest point under its footprint, so no floor is ever buried
+# (build 66) loose things set straight down on the ground: chairs, crates, chests, tables, scrap, wrecks and the
+# like. Each was set level at the height of the ground under its middle, so on a hillside its downhill side stood
+# off the slope (a sofa, a cabinet and a crate stack by a camp on a hill, hanging in the air). Now it lies along the
+# slope under it (to 22 degrees; steeper than that it digs its uphill edge in instead).
+const SETTLE_TILT := ["seat", "chest", "bench", "crates", "table", "scrap", "kit", "generator", "watertank", "sandbags", "rubble",
+	"remains", "log_seat", "campfire", "pump", "barrels", "strongbox", "rack", "cage", "tripod", "furnace", "shards", "post"]
+static func settle_r(d: Dictionary) -> float:
+	var k := String(d.k)
+	if d.has("w") or d.has("d"):
+		return clampf(maxf(float(d.get("w", 1.0)), float(d.get("d", 1.0))) * 0.5, 0.4, 3.0)
+	if k == "kit":
+		return clampf(float(d.get("len", 1.6)) * 0.5, 0.4, 3.0)
+	return {"seat": 0.6, "chest": 0.5, "bench": 0.9, "log_seat": 1.0, "campfire": 0.7, "post": 0.2}.get(k, 0.8)
+
+static func settle_tilt(d: Dictionary) -> Basis:
+	if not String(d.k) in SETTLE_TILT or d.has("y") or d.get("level", false):
+		return Basis.IDENTITY
+	# (a wreck long enough to be settled into the slope already, build 19)
+	if String(d.k) == "kit" and float(d.get("len", 1.0)) > 2.5:
+		return Basis.IDENTITY
+	var r := settle_r(d)
+	var x := float(d.x)
+	var z := float(d.z)
+	var gx := (Game.height(x + r, z) - Game.height(x - r, z)) / (2.0 * r)
+	var gz := (Game.height(x, z + r) - Game.height(x, z - r)) / (2.0 * r)
+	if absf(gx) * r < 0.06 and absf(gz) * r < 0.06:
+		return Basis.IDENTITY
+	var nrm := Vector3(-gx, 1.0, -gz).normalized()
+	var ang := minf(acos(clampf(nrm.y, -1.0, 1.0)), deg_to_rad(22.0))
+	var ax := Vector3.UP.cross(nrm)
+	if ax.length() < 1e-5:
+		return Basis.IDENTITY
+	return Basis(ax.normalized(), ang)
+
 static func _ground(d: Dictionary) -> float:
 	var w := float(d.get("w", 2.0)) * 0.5
 	var dd := float(d.get("d", 2.0)) * 0.5
@@ -1225,45 +1264,9 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		main.town.add_piece("fr_" + str(roundi(float(d.x))), String(d.id), n)
 		return
 	if k == "sign":
-		# a road sign reads the same from both sides; each side's lettering only from its own side (it used to show
-		# mirrored through and past the board), each line sized to fit the board, the first line largest (build 19)
-		var lines := String(d.get("text", "")).split("\n")
-		var sizes: Array = []
-		var total := 0.0
-		for i in lines.size():
-			# (build 34) by the width the line really takes in its hand (the rough script ran off the board)
-			var lh := Signs.fit(lines[i], "marker" if i == 0 else "salt", 0.0075 * 56.0 if i == 0 else 0.0058 * 56.0, 2.1, 1.0)
-			var ps := lh / 64.0
-			sizes.append(ps)
-			total += ps * Signs.font("marker" if i == 0 else "salt").get_ascent(64) * 1.05
-		var fit := minf(1.0, 0.98 / maxf(0.01, total))
-		var bl := RandomNumberGenerator.new()
-		bl.seed = hash(str(d.x) + "blood")
-		if bl.randf() < 0.35:
-			Signs.splatter(n, Vector3(bl.randf_range(-0.6, 0.6), 1.75 + bl.randf_range(-0.2, 0.2), 0.076), bl.randf_range(0.5, 0.9), bl)
-		for side in [0.0, PI]:
-			var y := 1.75 + total * fit * 0.5
-			for i in lines.size():
-				var ps: float = sizes[i] * fit
-				var fnt := Signs.font("marker" if i == 0 else "salt")
-				# (set on its baseline: the rough script's long tails hang below it, the capitals stand above)
-				y -= ps * fnt.get_ascent(64) * 1.05
-				var lb := Label3D.new()
-				lb.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-				lb.text = lines[i]
-				lb.font_size = 64
-				lb.pixel_size = ps
-				# (build 32) painted on by hand
-				lb.font = Signs.font("marker" if i == 0 else "salt")
-				lb.shaded = true
-				lb.rotation.z = sin(float(d.x) * 1.3 + i) * 0.025
-				lb.double_sided = false
-				lb.modulate = Color(0.12, 0.09, 0.07)
-				lb.outline_size = 0
-				lb.position = Basis(Vector3.UP, side) * Vector3(0, y - ps * fnt.get_descent(64), 0.075)
-				lb.rotation.y = side
-				lb.visibility_range_end = 45.0
-				n.add_child(lb)
+		# (build 66) each made by whoever put it up, with what the place is known for on top (RoadSign); they were all
+		# two logs and a plank
+		RoadSign.build(n, d)
 		return
 	if d.has("sign"):
 		_sign_board(n, d)
@@ -1522,7 +1525,7 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 		"water_tower": _water_tower(kit, d)
 		"tower": _watchtower(kit, d)
 		"fence": _fence(kit, d)
-		"sign": _signpost(kit)
+		"sign": pass
 		"palisade": _palisade(kit, d)
 		"tipi": _tipi(kit, d)
 		"longhouse": _longhouse(kit, d)
@@ -2194,11 +2197,6 @@ static func _fence(kit: Kit, d: Dictionary) -> void:
 		var px := -l * 0.5 + i * l / n
 		var g := _lifty(d, Vector3(px, 0, -0.1))
 		kit.box("log", Vector3(px, g + 1.25 - 0.15, -0.1), Vector3(0.12, 2.8, 0.12), 0)
-
-static func _signpost(kit: Kit) -> void:
-	kit.box("log", Vector3(-0.9, 1.2, 0), Vector3(0.12, 2.4, 0.12), 0)
-	kit.box("log", Vector3(0.9, 1.2, 0), Vector3(0.12, 2.4, 0.12), 0)
-	kit.box("plank", Vector3(0, 1.75, 0.04), Vector3(2.4, 1.1, 0.06), 0)
 
 static func _palisade(kit: Kit, d: Dictionary) -> void:
 	var rad := float(d.get("rad", 25.0))

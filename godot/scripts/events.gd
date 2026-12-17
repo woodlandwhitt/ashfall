@@ -79,7 +79,12 @@ func spot() -> Variant:
 		if near_town or Difficulty.near_vault(x, z):
 			continue
 		var h := Game.height(x, z)
-		if absf(Game.height(x + 3, z) - h) > 1.4 or absf(Game.height(x, z + 3) - h) > 1.4:
+		# (build 66) flatter than before (1.4 m over 3 m let a wagon come down on a hillside with one side in the air)
+		var flat := true
+		for o: Vector2 in [Vector2(3, 0), Vector2(-3, 0), Vector2(0, 3), Vector2(0, -3)]:
+			if absf(Game.height(x + o.x, z + o.y) - h) > 0.7:
+				flat = false
+		if not flat:
 			continue
 		var q := PhysicsShapeQueryParameters3D.new()
 		var sh := SphereShape3D.new()
@@ -227,10 +232,22 @@ func _wagon(x: float, z: float, burnt: bool) -> Node3D:
 		wh.position = Vector3(w[0], 0.55, w[1])
 		g.add_child(wh)
 	main.add_child(g)
-	g.global_position = Vector3(x, Game.height(x, z), z)
-	g.rotation.y = randf() * TAU
-	if burnt:
-		g.rotation.z = 0.25
+	# (build 66) stood on its four wheels: tilted to the ground under them along and across, at the height the
+	# wheels meet it, instead of level at the height under its middle with the downhill wheels in the air
+	var yaw := randf() * TAU
+	var b := Basis(Vector3.UP, yaw)
+	var hw: Array = []
+	for w in [[-0.95, 1.0], [0.95, 1.0], [-0.95, -1.0], [0.95, -1.0]]:
+		var wp: Vector3 = Vector3(x, 0, z) + b * Vector3(w[0], 0, w[1])
+		hw.append(Game.height(wp.x, wp.z))
+	var front: float = (hw[0] + hw[1]) * 0.5
+	var back: float = (hw[2] + hw[3]) * 0.5
+	var left: float = (hw[0] + hw[2]) * 0.5
+	var right: float = (hw[1] + hw[3]) * 0.5
+	var pitch := atan2(front - back, 2.0)
+	var roll := atan2(right - left, 1.9)
+	g.global_position = Vector3(x, (front + back) * 0.5 - 0.04, z)
+	g.basis = b * Basis(Vector3.RIGHT, -pitch) * Basis(Vector3.BACK, roll + (0.25 if burnt else 0.0))
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var bx := BoxShape3D.new()
