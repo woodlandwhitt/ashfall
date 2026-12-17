@@ -12768,6 +12768,21 @@ func _b69_test() -> void:
 	# Ruth takes it
 	out.append(_dlg2("ruth", ["A new housing", "Three down"]))
 	out.append("done %s%s" % [str(Game.is_done("housing_cast")), "" if Game.is_done("housing_cast") else " (fail)"])
+	# the scuttler, an animated beetle now, with every clip the creatures' code plays
+	var sc := Fauna.make("scuttler", 3)
+	add_child(sc)
+	var sap := Fauna.anim(sc)
+	var clips: Array = ["Idle", "Walk", "Attack", "Death", "Idle_HitReact1"].filter(func(n): return sap != null and sap.has_animation(n))
+	var chit := false
+	for mi in sc.find_children("*", "MeshInstance3D", true, false):
+		var om = (mi as MeshInstance3D).get_surface_override_material(0)
+		chit = chit or (om is ShaderMaterial and (om as ShaderMaterial).get_shader_parameter("tex") != null)
+	out.append("scuttler animated %s, clips %s, chitin shell %s%s" % [str(Fauna.has("scuttler")), str(clips), str(chit), "" if Fauna.has("scuttler") and clips.size() == 5 and chit else " (fail)"])
+	sc.queue_free()
+	# the Silver Spur and Lakeview Plaza dressed
+	var spur := Frontier.layout().filter(func(d): return float(d.x) > 0.0 and float(d.x) < 27.0 and float(d.z) > 50.0 and float(d.z) < 72.0).size()
+	var plaza := Frontier.layout().filter(func(d): return float(d.x) > -355.0 and float(d.x) < -300.0 and float(d.z) > -55.0 and float(d.z) < -12.0).size()
+	out.append("dressed round the Silver Spur %d, Lakeview Plaza %d%s" % [spur, plaza, "" if spur >= 12 and plaza >= 14 else " (fail)"])
 	for l in out:
 		print("B69TEST ", l)
 	get_tree().quit()

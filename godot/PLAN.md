@@ -1114,3 +1114,20 @@ Keep every existing quest and line, then deepen them:
    to 2614. Still to do: a handle runs through the palm by how the fist is built, and the left hand on a two-handed
    haft is turned across it; each needs the hand re-aimed along the handle. The piston fist is a gauntlet and is left
    out. `--b68test`; `--b36test`/`--b37test` count joint fits as closed; the old `--clipaudit` measures them.
+62. **godot-69 (branch `build-69`):** **Iron and Fire, longer** (`story69.mjs`, `iron_fire.gd`), the third of "the
+   later main quests lengthened": seven stages instead of three. At Cinder Quarry the furnace's blower turns on
+   nothing: its belt is gone, and chalk on the drum says BELT DOWN THE PIT PUMP. The pit pump house (a tin shed over
+   the black sump, the pump and its flywheel) has the belt on a hook and the last shift's clipboard (a reading card, and
+   into notes); Ruth's mould wants a core of foundry sand from the quarry's bin; then fit the belt, fire, pour, and
+   leave the casting banked in the furnace overnight (the last housing split from cooling too fast) before knocking
+   it out. 380 XP (was 220). Ruth's new line voiced with Piper (and one of Adair's that was missing). `--b17test`
+   walks the new steps. **The old map's towns looked over:** the float audit finds nothing hanging there (Dustwell's
+   hits are the Calloway house's upstairs); the Silver Spur and Lakeview Plaza stood bare in the dust and are dressed
+   now (`Frontier._old_towns`: the Spur's sign at the road, sandbags by its door, lamps, a bench, the high rollers'
+   cars, bins and empties; the Plaza's sign, a car park of rusting cars under light poles, barriers, a loading yard
+   with a container). Tin Row's deck is the old map's own geometry (a tin platform with hard square edges, in its
+   chunk models) and is left. **The scuttler** is an animated beetle now: WaySel's Mire Crawler (MIT), its own rig
+   and idle, walk, attack, hurt and death, repainted from swamp-green and mossy to dark, glossy, dusty chitin
+   (`Fauna.CHITIN`). `--b69test`.
+   Carried over: melee handles re-aimed in the hand (and the two-handed haft hand), the Pulse Carbine's and
+   Ridgeback's support palms, a stutter profile on the phone itself.
