@@ -1574,6 +1574,9 @@ func _test_hooks() -> void:
 		await _b65_test()
 	if args.has("b66test"):
 		await _b66_test()
+	if args.has("b69test"):
+		await _b69_test()
+		return
 	if args.has("b68test"):
 		await _b68_test()
 		return
@@ -4032,7 +4035,17 @@ func _b17_test() -> void:
 	var fu = _obj_point("quarry_furnace")
 	out.append("furnace point %s label %s" % [str(fu != null), str(objects.point_label(fu)) if fu else "-"])
 	if fu:
+		# (build 69) Iron and Fire, longer: the furnace looked at, the belt from the pit pump house, foundry sand,
+		# the pour, a night's cooling, then the casting knocked out
 		objects.point_use(fu)
+		for pid in ["ic_pump", "ic_sand"]:
+			var pp = _obj_point(pid)
+			if pp:
+				objects.point_use(pp)
+		objects.point_use(fu)
+		Game.day += 1
+		objects.point_use(fu)
+	out.append("iron and fire: belt %s, poured %s, casting %s" % [str(Game.flags.has("ic_belt")), str(Game.flags.has("ic_poured")), str(Game.has("housing_cast"))])
 	await _tp(0, 212)
 	out.append(_dlg2("calder", ["You want people to leave", "I hear you"]))
 	await _tp(-10, 209)
@@ -12669,3 +12682,94 @@ func _b68_test() -> void:
 	for l in out:
 		print("B68TEST ", l)
 	get_tree().quit()
+
+# build 69: Iron and Fire, longer (story69, iron_fire.gd): the blower without its belt, the pit pump house and its
+# last shift log, the sand bin, the pour, a night's cooling, the casting knocked out and taken to Ruth
+func _b69_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	var site := get_node_or_null("IC_quarry")
+	var belt := get_node_or_null("Prop_ic_belt")
+	out.append("quarry site built %s, the belt on its hook %s; stages %d%s" % [str(site != null), str(belt != null), (Game.qdef("housing_cast").get("stages", []) as Array).size(),
+		"" if site and belt and (Game.qdef("housing_cast").stages as Array).size() == 7 else " (fail)"])
+	Game.G.start("housing_cast")
+	Game.give("scrap_metal", 6)
+	Game.give("fuel_can", 1)
+	for i in 3:
+		Game.check_quests()
+	var s0 := Game.stage("housing_cast")
+	await _tp(161.0, 364.0)
+	await _wait(30)
+	var fu = _obj_point("quarry_furnace")
+	var l0 = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	# (looking at the furnace opens on a card: the chalk on the blower; put it down)
+	if VoxLog.inst and VoxLog.inst.reading():
+		VoxLog.inst.close_reader()
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("housing_cast")
+	var l1 = objects.point_label(fu) if fu else null
+	out.append("the furnace: '%s' then '%s'; stage %d -> %d, chalk seen %s%s" % [str(l0), str(l1), s0, s1, str(Game.flags.has("ic_seen")),
+		"" if s0 == 1 and s1 == 2 and String(l1).contains("belt") else " (fail)"])
+	# the pump house: the belt and the last shift's log
+	await _tp(PUMP_AT.x, PUMP_AT.y)
+	await _wait(20)
+	var pp = _obj_point("ic_pump")
+	var lp = objects.point_label(pp) if pp else null
+	if pp:
+		objects.point_use(pp)
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("Duane")
+	if vl:
+		vl.close_reader()
+	for i in 3:
+		Game.check_quests()
+	await _wait(2)
+	var notes: Dictionary = Game.flags.get("notes", {})
+	out.append("the pump house: '%s'; card %s, belt %s, its prop gone %s, note %s, stage %d%s" % [str(lp), str(card_ok), str(Game.has("drive_belt")),
+		str(get_node_or_null("Prop_ic_belt") == null), str(notes.has("ic_shift")), Game.stage("housing_cast"),
+		"" if card_ok and Game.has("drive_belt") and notes.has("ic_shift") and Game.stage("housing_cast") == 3 else " (fail)"])
+	# the sand, the pour
+	await _tp(161.0, 364.0)
+	await _wait(20)
+	var sp = _obj_point("ic_sand")
+	if sp:
+		objects.point_use(sp)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("housing_cast")
+	var lpour = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	for i in 3:
+		Game.check_quests()
+	var s4 := Game.stage("housing_cast")
+	var lcool = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	var early: bool = not Game.has("housing_cast")
+	out.append("sand %s, stage %d; '%s'; poured %s, stage %d; then '%s', not out the same day %s%s" % [str(Game.has("foundry_sand") or Game.flags.has("ic_poured")), s3, str(lpour),
+		str(Game.flags.has("ic_poured")), s4, str(lcool), str(early), "" if s3 == 4 and Game.flags.has("ic_poured") and s4 == 5 and early and not Game.has("scrap_metal") else " (fail)"])
+	# a night, and it's knocked out
+	Game.day += 1
+	var lout = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	for i in 3:
+		Game.check_quests()
+	var s5 := Game.stage("housing_cast")
+	out.append("next day: '%s'; casting %s, stage %d%s" % [str(lout), str(Game.has("housing_cast")), s5, "" if Game.has("housing_cast") and s5 == 6 else " (fail)"])
+	# Ruth takes it
+	out.append(_dlg2("ruth", ["A new housing", "Three down"]))
+	out.append("done %s%s" % [str(Game.is_done("housing_cast")), "" if Game.is_done("housing_cast") else " (fail)"])
+	for l in out:
+		print("B69TEST ", l)
+	get_tree().quit()
+
+const PUMP_AT := Vector2(172.0, 383.0)
