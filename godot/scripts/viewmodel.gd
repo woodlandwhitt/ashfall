@@ -283,8 +283,13 @@ static var _grip_fix = null
 static func grip_fix() -> Dictionary:
 	if _grip_fix == null:
 		_grip_fix = {}
-		if FileAccess.file_exists("res://data/grip_fix.json"):
-			var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/grip_fix.json"))
+		# (build 66) --gripfile=PATH: measure a trial set of fits (several clip audits side by side, each its own file)
+		var src := "res://data/grip_fix.json"
+		for a in OS.get_cmdline_user_args():
+			if String(a).begins_with("--gripfile="):
+				src = String(a).substr(11)
+		if FileAccess.file_exists(src):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(src))
 			if d is Dictionary:
 				_grip_fix = d
 	return _grip_fix
@@ -477,7 +482,9 @@ func setup_melee(armed: bool, id: String) -> void:
 	var sk_from_vm := vm_from_sk.affine_inverse()
 	melee_kind = id if armed and id != "" and id != "fists" else "fist"
 	var two: bool = id in ["sledge", "bat"] or bool(Game.item(id).get("two", false))
-	var grip_vm := Vector3(0.2, -0.24, -0.38) if not two else Vector3(0.16, -0.3, -0.44)
+	# (build 66) a one-handed blade or club held where the fist shows at the bottom of the view (it was held 6 cm lower,
+	# out of sight, so a knife or a pipe hung there with no hand on it: Ian, "melee ... grip")
+	var grip_vm := Vector3(0.19, -0.185, -0.37) if not two else Vector3(0.16, -0.3, -0.44)
 	if melee_kind == "fist":
 		grip_vm = Vector3(0.15, -0.19, -0.36)
 	for a in OS.get_cmdline_user_args():
@@ -624,7 +631,10 @@ func _melee_mesh(k: String) -> Node3D:
 		# held near the end of the haft: nothing reaching back past the fist into your face (build 22: an axe's handle
 		# ran back under the camera, a hand's width of it filling the bottom of the screen)
 		w.position.y = -0.05 * ms * (0.4 if ms < 1.5 else 0.12)
-		Weathering.apply(w, 0.6, false, true)
+		# (build 66) worn in the weapon's own space: the world's weathering (laid out by where a thing stands) slid
+		# over a blade or haft as you walked, and its chipped spots, meant for a wall seen from metres off, came out as
+		# black blotches across a head held at arm's length
+		MeleeWear.apply(w)
 		root.add_child(w)
 		return root
 	match k:

@@ -8,7 +8,7 @@ extends Node3D
 
 const NEAR := 110.0
 const FAR := 170.0
-const PER_SITE := 26
+const PER_SITE := 38       # (build 66: "more havok sim physics all around") was 26
 static var inst: Havoc
 var main
 var live := {}            # site -> Array of bodies
@@ -47,7 +47,9 @@ func _scatter(site: String, s: Array) -> Array:
 	rng.seed = hash(site + "havoc")
 	var space := get_world_3d().direct_space_state
 	var r: float = minf(float(s[2]) * 0.8, 45.0)
-	var kinds := ["tyre", "tyre", "tyre", "cone", "cone", "cone", "bucket", "can", "can", "crate", "fuelcan", "tyre", "cone"]
+	var kinds := ["tyre", "tyre", "tyre", "cone", "cone", "cone", "bucket", "can", "can", "crate", "fuelcan", "tyre", "cone",
+		# (build 66) oil drums that roll, bottles that smash, cinder blocks, loose boards, hubcaps, paint tins
+		"drum", "drum", "bottle", "bottle", "bottle", "block", "plank", "plank", "hubcap", "paint"]
 	# out in the wilds (a crash site, a tribe's camp, a lookout, a farm) there are no roadworks: no traffic cones,
 	# fewer tyres, and less of it all
 	# (build 47) nothing at all in the Hollowmouth's clearing; and no roadworks at the tanker wreck or the pump house
@@ -55,8 +57,8 @@ func _scatter(site: String, s: Array) -> Array:
 		return out
 	var wild := site in ["starfall", "ashborn", "lookout", "holloway", "havens_door", "glass_camp", "bw_tanker", "bw_pump", "sg_hut", "greenreach"]
 	if wild:
-		kinds = ["can", "can", "bucket", "crate", "crate", "fuelcan", "tyre"]
-	var per := PER_SITE / 2 if wild else PER_SITE
+		kinds = ["can", "can", "bucket", "crate", "crate", "fuelcan", "tyre", "bottle", "bottle", "plank", "drum", "block"]
+	var per := PER_SITE * 3 / 5 if wild else PER_SITE
 	var tries := 0
 	while out.size() < per and tries < PER_SITE * 6:
 		tries += 1
@@ -78,6 +80,10 @@ func _scatter(site: String, s: Array) -> Array:
 			n = rng.randi_range(2, 4)
 		elif kind == "tyre" and rng.randf() < 0.4:
 			n = rng.randi_range(2, 3)
+		elif kind == "bottle":
+			n = rng.randi_range(2, 5)
+		elif kind == "block" and rng.randf() < 0.5:
+			n = 2
 		var yaw := rng.randf() * TAU
 		for i in n:
 			var at := Vector3(x, g, z)
@@ -85,6 +91,16 @@ func _scatter(site: String, s: Array) -> Array:
 			if kind == "cone":
 				at += Vector3(cos(yaw), 0, sin(yaw)) * i * 1.4
 				at.y = Game.height(at.x, at.z)
+			elif kind == "bottle":
+				# a little cluster of empties, one or two lying down
+				at += Vector3(cos(yaw + i * 2.1), 0, sin(yaw + i * 2.1)) * (0.12 + i * 0.07)
+				at.y = Game.height(at.x, at.z)
+				if rng.randf() < 0.3:
+					rot = Vector3(PI * 0.5, yaw + i, 0)
+			elif kind == "drum" and rng.randf() < 0.3:
+				rot = Vector3(PI * 0.5, yaw, 0)        # one on its side, ready to roll
+			elif kind == "block" and i > 0:
+				at.y += 0.2                             # one on the other
 			# (build 34: "I shoot it and it doesn't move": a cone set down against one of the old map's invisible
 			# boxes was wedged there; each one now needs clear room round it, or it isn't put down)
 			_room.size = Vector3(0.9, 0.7, 0.9)
@@ -119,6 +135,12 @@ static func _lift(kind: String, rot: Vector3) -> float:
 		"can": return 0.07
 		"crate": return 0.28
 		"fuelcan": return 0.2
+		"drum": return 0.3 if absf(rot.x) > 0.5 else 0.45
+		"bottle": return 0.04 if absf(rot.x) > 0.5 else 0.13
+		"block": return 0.1
+		"plank": return 0.03
+		"hubcap": return 0.03
+		"paint": return 0.1
 	return 0.2
 
 # ---------------------------------------------------------------- the things themselves
@@ -274,6 +296,111 @@ func make(kind: String, rng: RandomNumberGenerator) -> RigidBody3D:
 			var sh := BoxShape3D.new()
 			sh.size = Vector3(0.3, 0.4, 0.14)
 			cs.shape = sh
+		"drum":
+			# an oil drum, ribbed, rusted, its bung on top: on its side it rolls a long way
+			b.mass = 16.0
+			pm.bounce = 0.2
+			pm.friction = 0.6
+			var col2: Color = [Color(0.2, 0.32, 0.5), Color(0.55, 0.12, 0.08), Color(0.25, 0.35, 0.22), Color(0.4, 0.38, 0.32)][rng.randi() % 4]
+			var dm := CylinderMesh.new()
+			dm.top_radius = 0.29
+			dm.bottom_radius = 0.29
+			dm.height = 0.88
+			dm.radial_segments = 16
+			_mi(b, dm, _mat("drum" + col2.to_html(), col2, 0.55, 0.6))
+			for ry in [-0.29, 0.0, 0.29]:
+				var rib := TorusMesh.new()
+				rib.inner_radius = 0.285
+				rib.outer_radius = 0.305
+				rib.rings = 16
+				rib.ring_segments = 4
+				_mi(b, rib, _mat("drum_rib", Color(0.3, 0.2, 0.12), 0.8, 0.5), Vector3(0, ry, 0))
+			var bung := CylinderMesh.new()
+			bung.top_radius = 0.035
+			bung.bottom_radius = 0.035
+			bung.height = 0.02
+			_mi(b, bung, _mat("wire", Color(0.3, 0.3, 0.3), 0.5, 0.7), Vector3(0.15, 0.445, 0))
+			var sh2 := CylinderShape3D.new()
+			sh2.radius = 0.29
+			sh2.height = 0.88
+			cs.shape = sh2
+		"bottle":
+			# an empty: brown, green or clear glass. A round, or a hard enough knock, smashes it
+			b.mass = 0.35
+			pm.bounce = 0.3
+			var gcol: Color = [Color(0.35, 0.2, 0.08, 0.75), Color(0.18, 0.4, 0.2, 0.7), Color(0.75, 0.82, 0.8, 0.45)][rng.randi() % 3]
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = gcol
+			gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gm.roughness = 0.08
+			gm.metallic = 0.2
+			var bm2 := CylinderMesh.new()
+			bm2.top_radius = 0.035
+			bm2.bottom_radius = 0.035
+			bm2.height = 0.17
+			bm2.radial_segments = 10
+			_mi(b, bm2, gm, Vector3(0, -0.03, 0))
+			var nk := CylinderMesh.new()
+			nk.top_radius = 0.012
+			nk.bottom_radius = 0.033
+			nk.height = 0.09
+			nk.radial_segments = 8
+			_mi(b, nk, gm, Vector3(0, 0.1, 0))
+			b.set_meta("glass", gcol)
+			var sh3 := CylinderShape3D.new()
+			sh3.radius = 0.036
+			sh3.height = 0.26
+			cs.shape = sh3
+		"block":
+			# a cinder block, two holes through it: heavy, it only lurches
+			b.mass = 14.0
+			pm.friction = 0.95
+			var cm := _mat("cinder", Color(0.52, 0.5, 0.47), 0.97)
+			_mi(b, _box(Vector3(0.4, 0.2, 0.2)), cm)
+			for hx in [-0.1, 0.1]:
+				_mi(b, _box(Vector3(0.12, 0.205, 0.1)), _mat("cinder_dk", Color(0.12, 0.12, 0.11), 1.0), Vector3(hx, 0, 0))
+			var sh4 := BoxShape3D.new()
+			sh4.size = Vector3(0.4, 0.2, 0.2)
+			cs.shape = sh4
+		"plank":
+			# a loose board off something, a nail or two still in it: a round flips it end over end
+			b.mass = 2.5
+			pm.friction = 0.7
+			var pl := rng.randf_range(1.0, 1.9)
+			_mi(b, _box(Vector3(pl, 0.03, 0.2)), _mat("plank" + str(rng.randi() % 2), [Color(0.45, 0.33, 0.2), Color(0.32, 0.25, 0.18)][rng.randi() % 2], 0.95))
+			_mi(b, _box(Vector3(0.006, 0.05, 0.006)), _mat("wire", Color(0.3, 0.3, 0.3), 0.5, 0.7), Vector3(pl * 0.42, 0.03, 0.04))
+			var sh5 := BoxShape3D.new()
+			sh5.size = Vector3(pl, 0.035, 0.2)
+			cs.shape = sh5
+		"hubcap":
+			# a chrome hubcap: shot, it spins away like a plate
+			b.mass = 0.8
+			pm.bounce = 0.4
+			var hc := CylinderMesh.new()
+			hc.top_radius = 0.12
+			hc.bottom_radius = 0.19
+			hc.height = 0.05
+			hc.radial_segments = 18
+			_mi(b, hc, _mat("chrome", Color(0.72, 0.72, 0.74), 0.25, 0.9))
+			var sh6 := CylinderShape3D.new()
+			sh6.radius = 0.19
+			sh6.height = 0.05
+			cs.shape = sh6
+		"paint":
+			# a paint tin, its lid hammered on, a run of the colour down its side
+			b.mass = 2.0
+			var pc2: Color = [Color(0.85, 0.85, 0.8), Color(0.75, 0.6, 0.15), Color(0.25, 0.4, 0.6)][rng.randi() % 3]
+			var pt := CylinderMesh.new()
+			pt.top_radius = 0.09
+			pt.bottom_radius = 0.09
+			pt.height = 0.2
+			pt.radial_segments = 12
+			_mi(b, pt, _mat("tin_can", Color(0.55, 0.55, 0.55), 0.4, 0.75))
+			_mi(b, _box(Vector3(0.03, 0.12, 0.01)), _mat("paint" + pc2.to_html(), pc2, 0.6), Vector3(0, 0.04, 0.088))
+			var sh7 := CylinderShape3D.new()
+			sh7.radius = 0.09
+			sh7.height = 0.2
+			cs.shape = sh7
 	b.physics_material_override = pm
 	b.add_child(cs)
 	b.linear_damp = 0.15
@@ -296,8 +423,13 @@ func _clunk(b: RigidBody3D) -> void:
 		return
 	b.set_meta("clunk_t", Time.get_ticks_msec() * 0.001 + 0.25)
 	var k := String(b.get_meta("kind", ""))
-	var snd := "x_metall0" if k in ["can", "bucket", "fuelcan"] else ("x_rock0" if k == "crate" else "p_thud1")
-	Sfx.play_at(snd, b.global_position, clampf(-14.0 + v * 1.5, -14.0, -2.0), randf_range(0.8, 1.15))
+	# (build 66) a bottle thrown hard enough against something smashes
+	if k == "bottle" and v > 5.5:
+		shatter(b)
+		return
+	var snd := "x_metall0" if k in ["can", "bucket", "fuelcan", "drum", "hubcap", "paint"] else ("x_rock0" if k in ["crate", "block"] else ("land_wood1" if k == "plank" else ("o_glass" if k == "bottle" else "p_thud1")))
+	var pitch := 0.55 if k == "drum" else (1.6 if k == "bottle" else 1.0)
+	Sfx.play_at(snd, b.global_position, clampf(-14.0 + v * 1.5, -14.0, -2.0) - (8.0 if k == "bottle" else 0.0), randf_range(0.8, 1.15) * pitch)
 
 # ---------------------------------------------------------------- pushes from the world
 # a bullet: a shove at the point it hit, along the shot
@@ -319,6 +451,12 @@ static func shot(c: Object, at: Vector3, dir: Vector3, force := 1.0) -> bool:
 	var ax := dn.cross(Vector3.UP)
 	if ax.length() > 0.01:
 		b.angular_velocity += ax.normalized() * -sp * 1.6 + Vector3(randf_range(-1, 1), randf_range(-2, 2), randf_range(-1, 1))
+	# (build 66) a bottle goes to pieces at the first round; a hubcap spins off flat
+	if String(b.get_meta("kind", "")) == "bottle":
+		shatter(b)
+		return true
+	if String(b.get_meta("kind", "")) == "hubcap":
+		b.angular_velocity = b.global_transform.basis.y * 25.0 * force
 	# build 31: a crate takes three or four rounds and comes apart
 	if String(b.get_meta("kind", "")) == "crate":
 		b.set_meta("hp", float(b.get_meta("hp", 3.5)) - force)
@@ -404,6 +542,43 @@ static func splinter(b: RigidBody3D, vel: Vector3) -> void:
 	Sfx.play_at("p_thud1", at.origin, -4.0, 1.3)
 	b.queue_free()
 
+# (build 66) a bottle smashed: shards of its glass flung out, a tinkle, gone in a while
+static func shatter(b: RigidBody3D) -> void:
+	if not is_instance_valid(b) or b.has_meta("broken"):
+		return
+	b.set_meta("broken", true)
+	var at := b.global_position
+	var par := b.get_parent()
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = b.get_meta("glass", Color(0.35, 0.2, 0.08, 0.75))
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.roughness = 0.05
+	gm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in 9:
+		var p := RigidBody3D.new()
+		p.mass = 0.03
+		p.collision_layer = 0
+		p.collision_mask = 1
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		var sz := Vector3(randf_range(0.015, 0.05), 0.004, randf_range(0.015, 0.05))
+		bs.size = sz + Vector3(0, 0.006, 0)
+		cs.shape = bs
+		p.add_child(cs)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _box(sz)
+		mi.material_override = gm
+		p.add_child(mi)
+		par.add_child(p)
+		p.global_position = at + Vector3(randf_range(-0.03, 0.03), randf_range(0.0, 0.15), randf_range(-0.03, 0.03))
+		p.linear_velocity = Vector3(randf_range(-2.5, 2.5), randf_range(1.0, 3.5), randf_range(-2.5, 2.5))
+		p.angular_velocity = Vector3(randf_range(-20, 20), randf_range(-20, 20), randf_range(-20, 20))
+		p.get_tree().create_timer(randf_range(8.0, 14.0)).timeout.connect(func():
+			if is_instance_valid(p):
+				p.queue_free())
+	Sfx.play_at("o_glass", at, -3.0, randf_range(1.2, 1.5))
+	b.queue_free()
+
 # a blast: everything in reach thrown outward and up, harder the closer it was
 static func blast(at: Vector3, r: float, force := 1.0) -> void:
 	# (build 31: and the dead lying near it)
@@ -417,6 +592,9 @@ static func blast(at: Vector3, r: float, force := 1.0) -> void:
 		if dd > r * 1.4:
 			continue
 		var k := (1.0 - dd / (r * 1.4)) * force
+		if String(rb.get_meta("kind", "")) == "bottle" and dd < r:
+			shatter(rb)
+			continue
 		if String(rb.get_meta("kind", "")) == "crate" and dd < r * 0.7:
 			splinter(rb, (dv.normalized() + Vector3.UP) * 6.0 * k)
 			continue

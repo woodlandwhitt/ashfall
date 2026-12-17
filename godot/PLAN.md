@@ -1019,7 +1019,7 @@ Keep every existing quest and line, then deepen them:
    Also: `_rough_now` no longer errors on a node freed before its deferred call. `--b62test` (the stairwell open down
    to the stair, the frame, the letters' card and note, taking the photograph, the rings, the well, Tamsin),
    `--whatat=x,y,z,r`.
-58. **godot-65 (branch `base-fixes-65`, for review):** the base game again. **Guns:** found why build 63's grip refine
+58. **godot-65 (branch `base-fixes-65`):** the base game again. **Guns:** found why build 63's grip refine
    made the long guns worse when measured fresh: its writer kept the gun hand's finger curls only when there were
    exactly five of them (the thumb's swing makes seven, so they were dropped) and dropped the hand's `tilt`, so the
    saved fit put the hand back on the animation's grip, deep in the gun. The writer now keeps every key the entry
@@ -1039,3 +1039,50 @@ Keep every existing quest and line, then deepen them:
    dialogue (story52) called `G.checkQuests()`, which didn't exist, and logged an error on each of those choices.
    `--b65test` (the camp and the posts built, the camp's card, book and note, the three posts scrubbed, the stages),
    `--b46test` updated for the two new stages.
+59. **godot-66 (branch `base-fixes-66`, for review):** the base game again. **The four guns that still clipped:**
+   opening their fingers made them worse, so the clipping was the gun hand sitting too far into their wide bodies.
+   `--gripfile=PATH` measures a trial set of fits (several audits side by side, each with its own file). The gun hand
+   now sits 2.4 to 3 cm lower and further out (no further than `--refine --keepgrip` may move it), and the Gamma
+   Blunderbuss's middle, ring and little fingers open: hand points inside the gun, measured fresh, Gamma Blunderbuss
+   203 to 56, Static Pistol 143 to 52, Photon SMG 138 to 17, Microwave 130 to 28; all 54 guns 1672 to 1208. What's
+   left is mostly the support hand and the Static Pistol's trigger finger. **What the Overseer Knew, longer**
+   (`story66.mjs`, `weather_station.gd`), the second of "the later main quests lengthened": five stages instead of
+   three. Ruth sends you up the east ridge to the old weather station (a lattice mast with its anemometer and vane, an
+   instrument screen, a gauge tank, a lean-to of Haven panels and a cairn), where Tobias Adair, the Overseer's father
+   and Cycle 5's first walker, made his last camp 34 years ago. His journal, on a reading card and into notes, says
+   where he buried the Cycle 5 order: dig it up from under the stones at the mast's foot. At the Camp of the Door,
+   Adair can now be confronted with her father's journal and the order (two new talks before the old confrontation);
+   both are handed to her. 750 XP for the truth (was 650), 600 and 250 caps otherwise (was 500). `--b66test` (the station and stones built, Ruth's start,
+   the journal's card and note, the order dug up, Adair's new talks, the ending), `--b39test` updated for the new
+   stages.
+   **Then, from the screenshots and notes sent the same morning:** *Signs and posts:* every roadside sign is now
+   built in 3D by `roadsign.gd` (was a flat label on a stick), each one its own kind for where it stands: enamel
+   pre-war plates on iron posts (Old Meridian, Halcyon, Haven 7, Silo 9, the substation, the staff housing, Relay K,
+   Wayside), painted settlement boards (Cinder Gap, Stillwater, Haven 12, Scrapjaw's welded letters, Greenreach,
+   Gearhead, Tin Chapel), fingerposts with pointed arms for distances (Lookout, Mercy Falls, Kettle Pass, Northgate,
+   the Airfield Cut), hand-painted warnings (the Glass Bowl, the private observatory) and boards hung from a gallows
+   arm on chains (Market Row, South Market, the Spire, Holloway Farm). Each has a 3D emblem of its own (Cinder Gap's
+   raider helmet, Kettle Pass's kettle, Silo 9's trefoil, a lantern, a cog, a telescope, a churn, a dish, a skull
+   for Lookout), lettering sized from each font's own height so lines never overlap, worn edges, nails and rust,
+   and a CLOSED plank across Wayside's posts. The two Lantern Row signs stood up the side of the ridge where nobody
+   could read them; the town's is now at the foot beside the north tower, and the other is a fingerpost for
+   Saltreach over the ridge. `--signshots=DIR[:i,j..]` takes a picture of each sign from where the ground is level
+   with it. *Creatures:* snakes and scuttlers barked because every four-legged creature used the dog's sounds for
+   its lunge and bite; each animal now has its own attack and bite, and the snake its own hiss, rattle, strike,
+   hurt and death (`creaturegen.py`; dogs keep their barks). *Physics:* 38 loose things at each site (was 26) and
+   six new kinds: oil drums (some on their sides), bottles in clusters that break when shot, kicked hard or caught
+   in a blast, stacked breeze blocks, planks, hubcaps that spin when shot, and paint tins. `--havoctest` now counts
+   them by kind, checks none hang in the air, and shoots a bottle and a hubcap. *Floating things:* `--floataudit`
+   also measures tilt and one-sided overhangs on slopes; 27 more props settled (`data/settle.json`), and the
+   caravan's wagon stands on its four wheels. *Melee:* the black spots on blades were unlit wear decals; wear is now
+   painted into the blade (`melee_wear.gd`), and the one-handed grip sits lower in the palm. *Guns:* another
+   `--refine --keepgrip` round on the 16 worst: 8 kept (Arc Rifle and Gamma Blunderbuss support hand clean,
+   Microwave 28 to 3, Welder Rifle 88 to 72, Static Pistol 52 to 42, Heavy Plasma 17 to 7, Plasma Lance 53 to 35,
+   Ridgeback 35 to 28). The pistols' trigger hands (Arc, Pipe, Glow, Derringer, Stinger, Longhorn) still sink a
+   centimetre or two into the grip. *1923:* hats sit on the head (band tilt and height per hat, boater and flat
+   cap); NPCs no longer show bare shoulders when hit (the skin trim reaches the shoulder tops, and arms are
+   trimmed under sleeves); hydrants at the kerb and out of shop doorways; fire escapes have knee braces and a drop
+   ladder that meets the lowest landing; the mounted policeman's hands hold the reins. *Voices:* 92 more lines voiced with
+   Piper (the 1923 shopkeepers' errands and greetings, Tamsin, Adair's new talks, the Haven journal and others);
+   `voice/voices.json` now records every character's voice again. Still unvoiced: lines built at run time (house
+   prices) and narration.

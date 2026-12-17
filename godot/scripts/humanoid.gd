@@ -148,6 +148,7 @@ static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 	for bi in (src as ArrayMesh).get_blend_shape_count():
 		out.add_blend_shape((src as ArrayMesh).get_blend_shape_name(bi))
 	var neck := 1.535 if not female else 1.495
+	var reach := 0.6 if not female else 0.5     # (build 66) just past the elbow; the wrists and hands are kept
 	for si in src.get_surface_count():
 		var arr := src.surface_get_arrays(si)
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -162,7 +163,13 @@ static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 			for k in 3:
 				var p: Vector3 = v[idx[t * 3 + k]]
 				# under the shirt: below the neck and inside the shoulders' reach, but not the front of the collar
-				var under := p.y < neck and absf(p.x) < 0.3 and not (p.z > 0.03 and absf(p.x) < 0.11)
+				# (build 66) out to the elbows: the skin of the shoulders and upper arms, kept before past 0.3 m out, came up
+				# through the tops of the sleeves as torn-looking patches when the arms moved (Ian: "make the npcs ... clothing")
+				var under := p.y < neck and absf(p.x) < reach and not (p.z > 0.03 and absf(p.x) < 0.11)
+				# and the tops of the shoulders either side of the neck, which rise above the collar line and came up
+				# through the shoulder seams as bare patches
+				if not under and absf(p.x) > 0.085 and absf(p.x) < reach and p.y < neck + 0.05:
+					under = true
 				if not under:
 					cut = false
 					break
@@ -184,6 +191,49 @@ static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 			return src
 		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
 	_trimmed[key] = out
+	return out
+
+# (build 66) an outfit's arms carry the whole bare arm under the sleeve; at the shoulder it came through the cloth in
+# any pose but the one it was made in. Its skin is cut away from the shoulder to just past the elbow (sleeves all
+# come that far on every outfit worn), the cloth and the hands untouched.
+static var _arm_trimmed := {}
+static func _arm_trim(src: Mesh) -> Mesh:
+	if src == null or not (src is ArrayMesh):
+		return src
+	if _arm_trimmed.has(src):
+		return _arm_trimmed[src]
+	var out := ArrayMesh.new()
+	for si in src.get_surface_count():
+		var arr := src.surface_get_arrays(si)
+		var mat := src.surface_get_material(si)
+		var skin := mat != null and String(mat.resource_name).begins_with("MI_Regular")
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if skin and not idx.is_empty():
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var keep := PackedInt32Array()
+			for t in idx.size() / 3:
+				var cut := true
+				for k in 3:
+					var p: Vector3 = v[idx[t * 3 + k]]
+					if not (absf(p.x) < 0.5 and p.y > 1.2):
+						cut = false
+						break
+				if not cut:
+					keep.append(idx[t * 3])
+					keep.append(idx[t * 3 + 1])
+					keep.append(idx[t * 3 + 2])
+			if keep.is_empty():
+				continue
+			arr[Mesh.ARRAY_INDEX] = keep
+		for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			arr[c] = null
+		var n0 := out.get_surface_count()
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, src.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		if out.get_surface_count() == n0:
+			_arm_trimmed[src] = src
+			return src
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	_arm_trimmed[src] = out
 	return out
 
 static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true, opts := {}) -> Node3D:
@@ -273,6 +323,9 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 		var owner_outfit := _outfit_of(nm)
 		var cat := _part_of(nm, owner_outfit) if owner_outfit != "" else "Body"
 		var tint: Color = cols.get(cat, cloth)
+		# (build 66) the bare shoulders under a sleeve: cut away, as the head's are (see _arm_trim)
+		if cat == "Arms" and not ghoul:
+			m.mesh = _arm_trim(m.mesh)
 		for s in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(s)
 			if src and String(src.resource_name).begins_with("MI_Regular"):

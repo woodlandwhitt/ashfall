@@ -149,8 +149,8 @@ func _with_tack(src: ArrayMesh, skin: Skin, tack: String) -> ArrayMesh:
 		B[bn] = _bind(skin, names, bn)
 	if tack != "":
 		_bridle(B, tack == "harness")
-	if tack == "saddle":
-		_saddle(B)
+	if tack == "saddle" or tack == "ridden":
+		_saddle(B, tack == "ridden")
 	elif tack == "harness":
 		_harness(B)
 	arr[Mesh.ARRAY_VERTEX] = _v
@@ -265,7 +265,7 @@ func _bridle(B: Dictionary, blinkers: bool) -> void:
 			_tri(ids[0], ids[3], ids[2])
 	_ring(Vector3(0, 3.95, 2.62), Vector3(0, 0.5, 0.9), 0.3, 0.33, 0.025, 0.025, T_DARK, hd, 10, PI, PI)
 
-func _saddle(B: Dictionary) -> void:
+func _saddle(B: Dictionary, ridden := false) -> void:
 	var t2: int = B.Torso2
 	var t1: int = B.Torso
 	# the blanket under it, the saddle's seat, a raised pommel and cantle
@@ -279,8 +279,18 @@ func _saddle(B: Dictionary) -> void:
 		# stirrup leathers and the irons
 		_tube(Vector3(sx * 0.48, 3.4, 0.14), Vector3(sx * 0.66, 2.3, 0.14), 0.035, 0.03, T_DARK, t2, t2, 4)
 		_ring(Vector3(sx * 0.67, 2.2, 0.14), Vector3(0, 0, 1), 0.11, 0.1, 0.03, 0.02, T_BRASS, t2, 8)
-		# reins from the bit to the pommel
-		_tube(Vector3(sx * 0.21, 3.56, 3.3), Vector3(sx * 0.14, 3.6, 0.6), 0.02, 0.02, T_DARK, B.Head, t2, 4)
+		if ridden:
+			# (build 66) ridden: the reins come up off the neck into the rider's hands, held low over the withers a hand
+			# apart (DreamLife's riding pose puts the hands there; Ian: "actually holding reins")
+			var hand := Vector3(sx * 0.17, 4.02, 0.5)
+			var mid := Vector3(sx * 0.19, 3.66, 1.9)
+			_tube(Vector3(sx * 0.21, 3.56, 3.3), mid, 0.02, 0.02, T_DARK, B.Head, B.Neck1, 4)
+			_tube(mid, hand, 0.02, 0.02, T_DARK, B.Neck1, t2, 4)
+			# and the bight of the reins hanging below the hands
+			_tube(Vector3(sx * 0.17, 4.0, 0.5), Vector3(sx * 0.4, 3.55, 0.32), 0.018, 0.018, T_DARK, t2, t2, 4)
+		else:
+			# reins from the bit to the pommel
+			_tube(Vector3(sx * 0.21, 3.56, 3.3), Vector3(sx * 0.14, 3.6, 0.6), 0.02, 0.02, T_DARK, B.Head, t2, 4)
 
 func _harness(B: Dictionary) -> void:
 	var n1: int = B.Neck1

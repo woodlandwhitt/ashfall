@@ -253,6 +253,7 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 	var mat: String = FACADES[rng.randi() % FACADES.size()]
 	var out := float(half)     # the street side: -z for a block's north edge (half -1), +z for its south edge
 	var fz := zf + out * 0.06
+	door_spots.append(Vector2(cx + w * 0.3, zf))
 	# (build 59) the rest of what this building is, drawn in the same order as before so the city doesn't move
 	var aw: String = AWNINGS[rng.randi() % AWNINGS.size()]
 	var signed := rng.randf() < 0.85
@@ -309,15 +310,31 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 				k.box("black", Vector3(ex + bx2, py + 0.48, ez + out * 0.54), Vector3(0.03, 0.95, 0.03), 0)
 			for sx3: float in [-1.28, 1.28]:
 				k.box("black", Vector3(ex + sx3, py + 0.95, ez), Vector3(0.05, 0.05, 1.1), 0)
-			k.box("black", Vector3(ex - 0.6, py - 0.35, zf + out * 0.15), Vector3(0.08, 0.08, 0.9), 0, Basis(Vector3.RIGHT, 0.7 * out))
+			# (build 66) two knee braces under each landing, from a plate on the wall up to the landing's outer edge (there
+			# was one, set the wrong way round, its top end in the wall and its foot hanging in the air)
+			for bxs: float in [-1.0, 1.0]:
+				var w0 := Vector3(ex + bxs, py - 0.95, zf + out * 0.03)
+				var w1 := Vector3(ex + bxs, py - 0.04, zf + out * 1.08)
+				var dv := w1 - w0
+				var bb := Basis(Vector3.RIGHT, -atan2(dv.y, dv.z))
+				k.box("black", (w0 + w1) * 0.5, Vector3(0.06, 0.06, dv.length()), 0, bb)
+				k.box("black", w0 + Vector3(0, 0.05, 0), Vector3(0.16, 0.22, 0.03), 0)
 			if f < floors - 1:
 				# the stair up to the next landing
 				var ang := atan2(4.0, 2.0)
 				k.box("black", Vector3(ex + 0.1, py + 2.0, ez - out * 0.25), Vector3(4.45, 0.05, 0.5), 0, Basis(Vector3.BACK, ang))
 				for side2: float in [-0.25, 0.25]:
 					k.box("black", Vector3(ex + 0.1, py + 2.4, ez - out * 0.25 + side2), Vector3(4.45, 0.04, 0.04), 0, Basis(Vector3.BACK, ang))
-		# the drop ladder, hooked up under the first landing
-		k.box("black", Vector3(ex + 0.9, 3.4, ez + out * 0.3), Vector3(0.45, 1.8, 0.05), 0)
+		# the drop ladder, hung from the first landing's front rail in its two hooks with its foot a man's reach off the
+		# pavement (build 66: it was a flat plate floating half a metre under the landing, Ian: "fire escape fix")
+		var lx := ex + 0.9
+		var lz := ez + out * 0.5
+		var ltop := 4.0 + 0.85
+		for rx: float in [-0.22, 0.22]:
+			k.box("black", Vector3(lx + rx, ltop - 1.1, lz), Vector3(0.04, 2.2, 0.04), 0)
+			k.box("black", Vector3(lx + rx, ltop + 0.12, lz - out * 0.02), Vector3(0.05, 0.26, 0.05), 0)
+		for ri in 8:
+			k.box("black", Vector3(lx, ltop - 2.1 + ri * 0.28, lz), Vector3(0.44, 0.025, 0.025), 0)
 	if floors >= 2 and hv2 > 0.55:
 		var nw2 := maxi(1, int(w / 2.6))
 		for i2 in nw2:
@@ -391,6 +408,8 @@ func _building(k: Frontier.Kit, rng: RandomNumberGenerator, x0: float, x1: float
 # sells, a rug, a hanging lamp, and whatever else that trade needs: hat stands, a soda fountain and its stools, a
 # butcher's block, lunch tables, a teller's grille. All merged into the block's mesh, a few dozen boxes a shop.
 var shop_doors: Array = []
+var door_spots: Array = []
+var hydrants: Array = []         # (build 66) where each hydrant stands (x, z)        # (build 66) every street door (x, front z), to keep hydrants and the like out of them
 func _shop_room(k: Frontier.Kit, sname: String, x0: float, x1: float, zf: float, zb: float, out: float, mat: String) -> Vector2:
 	var w := x1 - x0
 	var cx := (x0 + x1) * 0.5
@@ -844,6 +863,7 @@ func _shop(k: Frontier.Kit, sname: String, x0: float, x1: float, floors: int, ma
 	var cx := (x0 + x1) * 0.5
 	var h := floors * 4.0 + 0.6
 	var dx := cx                 # the door's middle
+	door_spots.append(Vector2(dx, zf))
 	k.box("plank", Vector3(cx, 0.2, (zf + zb) * 0.5), Vector3(w - 0.4, 0.1, SHOP_D - 0.4), 0)
 	# the front: a window either side of the door, a solid band above
 	var dw := 1.4
@@ -977,11 +997,32 @@ func _street_things() -> void:
 					l.add_to_group("dream_lamp")
 					add_child(l)
 					l.position = p + Vector3(0, 3.8, 0)
+	# (build 66) hydrants out at the kerb, where the fire wagons can reach them, and never in front of a door: they used to
+	# stand against the fronts, one of them square in a shop's doorway (Ian: "fire hydrant in front of buildings"). Each
+	# has its bonnet, its nut, two hose outlets with chained caps and a cast flange at the foot.
+	hydrants.clear()
 	for z in STREETS:
-		for x in [3935.0, 3975.0, 4025.0, 4065.0]:
-			var hp := Vector3(x, 0.15, z - HALF + 0.6)
-			k.cyl("red", hp, 0.16, 0.18, 0.7, 10, 2)
-			k.cyl("red", hp + Vector3(0, 0.7, 0), 0.18, 0.05, 0.16, 10, 0)
+		for x0h in [3935.0, 3975.0, 4025.0, 4065.0]:
+			var x: float = x0h
+			for tries in 6:
+				var clash := false
+				for dsp: Vector2 in door_spots:
+					if absf(dsp.y - (z - HALF)) < 1.0 and absf(dsp.x - x) < 1.6:
+						clash = true
+				if not clash:
+					break
+				x += 1.7
+			var hp := Vector3(x, 0.15, z - HALF + 1.55)
+			hydrants.append(Vector2(hp.x, hp.z))
+			k.cyl("red", hp, 0.2, 0.2, 0.06, 12, 0)
+			k.cyl("red", hp + Vector3(0, 0.06, 0), 0.14, 0.15, 0.56, 12, 2)
+			k.cyl("red", hp + Vector3(0, 0.6, 0), 0.17, 0.17, 0.05, 12, 0)
+			k.cyl("red", hp + Vector3(0, 0.65, 0), 0.15, 0.06, 0.15, 12, 0)
+			k.cyl("metal_dk", hp + Vector3(0, 0.79, 0), 0.04, 0.04, 0.06, 5, 0)
+			for sx in [-1.0, 1.0]:
+				k.cyl("red", hp + Vector3(sx * 0.11, 0.42, 0), 0.055, 0.055, 0.12, 8, 0, Basis(Vector3.BACK, -sx * PI / 2))
+				k.cyl("metal_dk", hp + Vector3(sx * 0.23, 0.42, 0), 0.062, 0.062, 0.035, 8, 0, Basis(Vector3.BACK, -sx * PI / 2))
+				k.box("metal_dk", hp + Vector3(sx * 0.2, 0.33, 0.06), Vector3(0.015, 0.14, 0.015), 0)
 	# newsstands, where Tommy's papers turn up (build 57: on the pavements at the plaza's corners and on the wharf,
 	# not out in the crossings and the road)
 	for p2 in [Vector3(3965.6, 0.15, -34.6), Vector3(4034.4, 0.15, 34.6), Vector3(4008.0, 0.25, 131.5), Vector3(4008.0, 0.15, -114.5)]:

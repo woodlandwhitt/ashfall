@@ -45,6 +45,8 @@ All third-party assets are free and need no sign-up.
 - **Sign lettering** (fonts/, build 32), via the Fontsource packages on npm: Permanent Marker by Font Diner and Rock
   Salt by Font Diner (Apache License 2.0), Special Elite by Astigmatic (Apache License 2.0), Stardos Stencil by Vernon
   Adams (SIL Open Font License 1.1).
+- **Creature voices** (sfx/c_*, builds 34 and 66): synthesized for this game (tools/sfx/creaturegen.py), including
+  each animal's own attack and bite sounds and the snake's hiss and rattle.
 - **Quest cues** (sfx/q_new, q_update, q_done, build 32): plucked-string stingers made for this game
   (tools/sfx/questgen.py).
 - **Engine:** Godot Engine 4.5, MIT licence.

@@ -53,10 +53,11 @@ static func add(root: Node3D, kind: String, col: Color) -> MeshInstance3D:
 static var _st: SurfaceTool
 static var _c := Color.WHITE
 
+static var _xf := Transform3D.IDENTITY
 static func _v(p: Vector3, n: Vector3) -> void:
 	_st.set_color(_c)
-	_st.set_normal(n)
-	_st.add_vertex(p)
+	_st.set_normal(_xf.basis * n)
+	_st.add_vertex(_xf * p)
 
 # a ring: an ellipse rx by rz round (0, y, cz), the height going up at the front by tilt (per metre of z)
 static func _ring(y: float, rx: float, rz: float, cz: float, tilt := 0.0, seg := 20) -> Array:
@@ -107,7 +108,14 @@ static func _build(kind: String, fem: bool, col: Color) -> ArrayMesh:
 	var dark := Color(0.07, 0.06, 0.05)
 	var band := col.darkened(0.55)
 	# where the band sits: on the forehead, clear of the brows, round the skull's widest
-	var by := 0.158 if not fem else 0.165
+	# (build 66) Ian: "make the npcs hats fit". Set down onto the head: the band at the widest of the skull, a finger
+	# over the brows at the front and lower at the back over the occiput, as a hat is worn (they sat 2 cm higher and
+	# level, so they looked perched on the crown with the skull's whole top half showing under them)
+	var by := 0.142 if not fem else 0.148
+	_xf = Transform3D(Basis(Vector3.RIGHT, -0.1), Vector3.ZERO)
+	_xf.origin = Vector3(0, by, 0) - _xf.basis * Vector3(0, by, 0)
+	if kind == "cloche":
+		_xf = Transform3D.IDENTITY     # (shaped to the bob already: low at the back, its edge over the brows)
 	var rx := 0.114 if not fem else 0.112
 	var rz := 0.133 if not fem else 0.136
 	var cz := 0.014 if not fem else 0.0
@@ -165,9 +173,9 @@ static func _build(kind: String, fem: bool, col: Color) -> ArrayMesh:
 			_band(_ring(by, rx + 0.006, rz + 0.006, cz, -0.03), b1)
 		"boater":
 			_c = col
-			_stack([_ring(by, rx + 0.006, rz + 0.006, cz), _ring(by + 0.075, rx + 0.004, rz + 0.004, cz)])
+			_stack([_ring(by, rx + 0.006, rz + 0.006, cz), _ring(by + 0.092, rx + 0.004, rz + 0.004, cz)])
 			_c = Color(0.08, 0.08, 0.14)
-			_stack([_ring(by + 0.004, rx + 0.009, rz + 0.009, cz), _ring(by + 0.034, rx + 0.009, rz + 0.009, cz)], false)
+			_stack([_ring(by + 0.004, rx + 0.009, rz + 0.009, cz), _ring(by + 0.036, rx + 0.009, rz + 0.009, cz)], false)
 			_c = col
 			_band(_ring(by, rx + 0.006, rz + 0.006, cz), _ring(by, rx + 0.066, rz + 0.072, cz))
 			_band(_ring(by, rx + 0.066, rz + 0.072, cz), _ring(by - 0.006, rx + 0.068, rz + 0.074, cz))
@@ -177,7 +185,7 @@ static func _build(kind: String, fem: bool, col: Color) -> ArrayMesh:
 			var rings: Array = []
 			for i in 4:
 				var u := i / 3.0
-				var r := _ring(by + u * 0.058, rx * lerpf(1.0, 1.05, u) + 0.006, rz * lerpf(1.0, 1.1, u) + 0.006, cz + u * 0.014, lerpf(-0.05, -0.2, u))
+				var r := _ring(by + u * 0.074, rx * lerpf(1.0, 1.05, u) + 0.006, rz * lerpf(1.0, 1.1, u) + 0.006, cz + u * 0.014, lerpf(-0.05, -0.2, u))
 				rings.append(r)
 			_stack(rings)
 			# the peak, short and stiff, over the brows (not down over the eyes)

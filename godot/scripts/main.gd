@@ -1572,6 +1572,8 @@ func _test_hooks() -> void:
 		await _b62_test()
 	if args.has("b65test"):
 		await _b65_test()
+	if args.has("b66test"):
+		await _b66_test()
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -1923,6 +1925,42 @@ func _test_hooks() -> void:
 		# build 32: --roomshots=DIR: the house from its middle, all the way round, and from each corner
 		if args.has("roomshots"):
 			_room_shots(hv[0], String(args.roomshots))
+	# (build 66) --signshots=DIR[:i,j..]: each roadside sign from five metres in front, one picture each
+	if args.has("signshots"):
+		var sv := String(args.signshots).split(":")
+		var only: Array = []
+		if sv.size() > 1:
+			for x in sv[1].split(","):
+				only.append(int(x))
+		var si := -1
+		for sd in Frontier.layout():
+			if String(sd.k) != "sign":
+				continue
+			si += 1
+			if not only.is_empty() and not si in only:
+				continue
+			var sb := Basis(Vector3.UP, int(sd.get("r", 0)) * PI * 0.5)
+			var sp := Vector3(float(sd.x), 0, float(sd.z))
+			sp.y = Game.height(sp.x, sp.z) + 1.2
+			# stand where the ground is level with the sign, front first, then further out and round the sides
+			var cp := sp
+			var best := 1e9
+			for off: Vector3 in [Vector3(0.8, 0, 4.6), Vector3(0, 0, 7.0), Vector3(2.5, 0, 5.5), Vector3(-2.5, 0, 5.5), Vector3(0, 0, 3.2), Vector3(0.8, 0, -4.6)]:
+				if args.has("signback"):
+					off.z = -off.z
+				var c := sp + sb * off
+				c.y = _sign_ground(c, Game.height(c.x, c.z))
+				var dh: float = absf(c.y - (sp.y - 1.2))
+				if dh < best - 0.3:
+					best = dh
+					cp = c
+			_goto(cp, sp)
+			player.pitch = 0.08
+			await _wait(70)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/sign_%02d.png" % [sv[0], si])
+			print("SIGNSHOT ", si, " ", String(sd.text).split("\n")[0], " cam ", cp, " sign ", sp, " player ", player.global_position)
+		get_tree().quit()
 	if args.has("homescreen"):
 		# --homescreen=cinder[:up|furn|res] opens a house's ledger for a screenshot
 		await _wait(5)
@@ -3202,6 +3240,12 @@ func _wait(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
 
+# (build 66) the real ground under a point, by ray, for the sign pictures (towns sit on flattened pads)
+func _sign_ground(p: Vector3, fallback: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.z), Vector3(p.x, -200, p.z))
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return float(hit.position.y) if hit else fallback
+
 func _goto(p: Vector3, face: Vector3) -> void:
 	player.global_position = p + Vector3.UP * 0.2
 	player.velocity = Vector3.ZERO
@@ -4082,6 +4126,31 @@ func _float_audit() -> void:
 			lo = minf(lo, Game.height(float(d.x) + cos(a) * r, float(d.z) + sin(a) * r))
 		if g - lo > 0.3:
 			print("FLOAT %s %s at %.1f,%.1f hangs %.2f m" % [k, String(d.get("id", "")), float(d.x), float(d.z), g - lo])
+	# (build 66) every loose thing set on the ground: how far its lowest edge stands off the slope, set level as
+	# before, and now lying along it (Frontier.settle_tilt)
+	var n_lvl := 0
+	var n_now := 0
+	for d in Frontier.layout():
+		if not String(d.k) in Frontier.SETTLE_TILT or d.has("y"):
+			continue
+		var r := Frontier.settle_r(d)
+		var g: float = Frontier._ground(d)
+		var b := Frontier.settle_tilt(d)
+		var worst := 0.0
+		var worst_now := 0.0
+		for i in 8:
+			var a := i * TAU / 8.0
+			var off := Vector3(cos(a) * r, 0, sin(a) * r)
+			var gh := Game.height(float(d.x) + off.x, float(d.z) + off.z)
+			worst = maxf(worst, g - gh)
+			var p := b * off
+			worst_now = maxf(worst_now, g + p.y - Game.height(float(d.x) + p.x, float(d.z) + p.z))
+		if worst > 0.25:
+			n_lvl += 1
+		if worst_now > 0.25:
+			n_now += 1
+			print("FLOAT still %s %s at %.1f,%.1f edge off the ground %.2f m (was %.2f)" % [String(d.k), String(d.get("id", "")), float(d.x), float(d.z), worst_now, worst])
+	print("FLOAT loose things with an edge over 25 cm off the slope: set level %d, now %d" % [n_lvl, n_now])
 	print("FLOAT done")
 	get_tree().quit()
 
@@ -6100,6 +6169,13 @@ func _propscan() -> void:
 					gmax = maxf(gmax, gy)
 					gmin = minf(gmin, gy)
 			var gap := ab.position.y - gmax
+			# (build 66: "place on base map on hill floating objects") on a hillside a prop can stand with its uphill
+			# edge on the ground and its downhill side well off it (a sofa and a cabinet by a camp on a hill): it comes
+			# down to the middle of the slope under it, its uphill edge sunk in, the downhill one on the ground
+			var side := false
+			if gap < 0.12 and ab.position.y - gmin > 0.35 and ab.size.x < 5.0 and ab.size.z < 5.0:
+				side = true
+				gap = ab.position.y - (gmin * 0.6 + gmax * 0.4)
 			if gap < 0.12 or gap > 6.0:
 				continue
 			# touching anything else (resting on a table, hung on a wall, part of something bigger)? then it's held
@@ -6118,7 +6194,7 @@ func _propscan() -> void:
 			# (build 37: "interior floating objects": a rug at counter height beside the counter it touched counted as
 			# held by it.) Something thin and flat lies on what's under it or it floats, whatever it touches at its edges
 			var flat := ab.size.y < 0.12 and minf(ab.size.x, ab.size.z) > 0.3
-			if held and not flat:
+			if held and not flat and not side:
 				continue
 			# and nothing under it but air (a sweep of its footprint straight down to the first thing it meets)
 			var sq := PhysicsShapeQueryParameters3D.new()
@@ -6137,7 +6213,7 @@ func _propscan() -> void:
 				continue
 			out.get_or_add(fname, {})["@" + String(n.get_path_to(mi))] = snappedf(drop, 0.01)
 			found += 1
-			print("PROP %s %s at %s size %s floats %.2f" % [fname, mi.name, str(ab.get_center().snapped(Vector3.ONE * 0.1)), str(ab.size.snapped(Vector3.ONE * 0.1)), drop])
+			print("PROP %s %s at %s size %s floats %.2f%s" % [fname, mi.name, str(ab.get_center().snapped(Vector3.ONE * 0.1)), str(ab.size.snapped(Vector3.ONE * 0.1)), drop, " (one side)" if side else ""])
 		n.queue_free()
 		await get_tree().process_frame
 	var f := FileAccess.open("user://propscan.json", FileAccess.WRITE)
@@ -9448,6 +9524,33 @@ func _havoc_test(gun: String, site: String) -> Array:
 			moved += 1
 		out.append("HAVOC %s with %s: moved %.2f (ray met %s)" % [String(b.get_meta("kind", "")), gun, d, str(h.get("collider")) if not h.is_empty() else "-"])
 	out.append("HAVOC moved %d of %d" % [moved, mini(5, found.size())])
+	# (build 66) the new loose things: how many of each kind lie near, how many sit off the ground, and whether a
+	# bottle breaks and a hubcap spins when shot
+	var tally := {}
+	var off := 0
+	var bottle: RigidBody3D = null
+	var cap: RigidBody3D = null
+	for b in get_tree().get_nodes_in_group("havoc"):
+		if not b is RigidBody3D or (b as Node3D).global_position.distance_to(player.global_position) > 400.0:
+			continue
+		var k := String(b.get_meta("kind", ""))
+		tally[k] = int(tally.get(k, 0)) + 1
+		var bp: Vector3 = (b as Node3D).global_position
+		if bp.y - Game.height(bp.x, bp.z) > 1.6 and not shot_ray(bp, bp + Vector3.DOWN * 1.6, 1, [b.get_rid()]):
+			off += 1
+		if k == "bottle" and bottle == null:
+			bottle = b
+		if k == "hubcap" and cap == null:
+			cap = b
+	out.append("HAVOC kinds %s, %d hanging in the air" % [str(tally), off])
+	if bottle:
+		Havoc.shot(bottle, bottle.global_position, Vector3.FORWARD, 1.0)
+		await _wait(5)
+		out.append("HAVOC bottle shot: %s" % ("broke" if not is_instance_valid(bottle) or bottle.is_queued_for_deletion() or not bottle.visible else "still whole"))
+	if cap:
+		Havoc.shot(cap, cap.global_position, Vector3.FORWARD, 1.0)
+		await _wait(3)
+		out.append("HAVOC hubcap shot: spin %.1f" % cap.angular_velocity.length())
 	for l in out:
 		print(l)
 	return out
@@ -9816,12 +9919,13 @@ func _b39_test() -> void:
 	Game.G.complete("haven_seven")
 	Game.G.start("overseer_knew")
 	Game.flags["ok_ruth"] = 1
+	# (build 66) the confrontation now ends the weather station's two stages too (story66)
 	Game.flags["adair_end"] = "truth"
 	Game.check_quests()
 	await _wait(10)
 	chain.append("overseer_knew stage %d" % Game.G.qStage("overseer_knew"))
 	Game.G.complete("overseer_knew")
-	var act_ok: bool = chain[0] == "sealed_orders on" and str(chain[1]) in ["adair out 1", "adair out 1.0"] and chain[2] == "stage 3" and chain[3] == "haven_seven stage 4" and chain[4] == "overseer_knew stage 2" and Game.quests.get("overseer_knew", {}).get("done", false)
+	var act_ok: bool = chain[0] == "sealed_orders on" and str(chain[1]) in ["adair out 1", "adair out 1.0"] and chain[2] == "stage 3" and chain[3] == "haven_seven stage 4" and chain[4] == "overseer_knew stage 4" and Game.quests.get("overseer_knew", {}).get("done", false)
 	out.append("act four: %s%s" % [str(chain), "" if act_ok else " (fail)"])
 	for l in out:
 		print("B39TEST ", l)
@@ -12182,6 +12286,82 @@ func _walk(path: Array) -> String:
 # (build 61) Dustwell Works: claim the plot, build a town's worth of pieces, let the days pass for people to come,
 # check they're live, solid, saved and paid, and that the building mode and the ledger open
 # (build 62) the vault's walls, the Calloway stair, reading cards and notes, the photograph's frame and its quest, glints
+# (build 66) What the Overseer Knew's new stages: Ruth, the weather station (the journal, the lunch tin), Adair's new
+# way into the talk, the end
+func _b66_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	var st := get_node_or_null("OK_station")
+	var heap := get_node_or_null("Prop_ok_order")
+	out.append("station built %s, stones over the tin %s%s" % [str(st != null), str(heap != null), "" if st and heap else " (fail)"])
+	# Ruth's turn starts it, the way Haven Seven ends
+	Game.G.start("haven_seven")
+	Game.G.give("proctor_tape", 1)
+	Game.flags["h7_read"] = 1
+	var d1 := _dlg("ruth", ["I found Haven 7.", "The Authority cuts", "I'll go up the ridge."])
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("overseer_knew")
+	# before the journal, Adair has nothing new to hear
+	var adair_opts: Array = _dlg_opts("adair")
+	var early: bool = adair_opts.filter(func(o): return String(o).begins_with("I found your father") or String(o).begins_with("I've been to Haven 7")).is_empty()
+	out.append("ruth: %s; quest started %s, stage %d; adair has no confrontation yet %s%s" % [d1, str(Game.quests.has("overseer_knew")), s1, str(early), "" if s1 == 1 and early else " (fail)"])
+	# the journal, under the lean-to
+	await _tp(WeatherStation.MAST.x - 2.4 + 1.5, WeatherStation.MAST.y + 2.6 + 1.5)
+	await _wait(30)
+	var tp = _obj_point("ok_tobias")
+	if tp:
+		objects.point_use(tp)
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("lunch tin")
+	if vl:
+		vl.close_reader()
+	for i in 3:
+		Game.check_quests()
+	var s2 := Game.stage("overseer_knew")
+	var notes: Dictionary = Game.flags.get("notes", {})
+	out.append("the lean-to: card %s, journal %s, note %s, stage %d%s" % [str(card_ok), str(Game.has("tobias_journal")), str(notes.has("ok_tobias")), s2,
+		"" if card_ok and Game.has("tobias_journal") and notes.has("ok_tobias") and s2 == 2 else " (fail)"])
+	# the tin, under the mast
+	var op = _obj_point("ok_order")
+	var lbl = objects.point_label(op) if op else null
+	if op:
+		objects.point_use(op)
+	if vl and vl.reading():
+		vl.close_reader()
+	await _wait(3)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("overseer_knew")
+	var h2 = get_node_or_null("Prop_ok_order")
+	var gone: bool = h2 == null or h2.is_queued_for_deletion()
+	out.append("the mast: label %s, order %s, stones gone %s, stage %d%s" % [str(lbl), str(Game.has("cycle5_order")), str(gone), s3, "" if Game.has("cycle5_order") and gone and s3 == 3 else " (fail)"])
+	# Adair: the new way in, then her choice
+	adair_opts = _dlg_opts("adair")
+	var d2 := _dlg("adair", ["I found your father", "He kept a journal", "You've been to Haven 7 now", "Then tell them", "I'll be there."])
+	for i in 3:
+		Game.check_quests()
+	var s4 := Game.stage("overseer_knew")
+	var has_father: bool = not adair_opts.filter(func(o): return String(o).begins_with("I found your father")).is_empty()
+	out.append("adair: %s; offers %s; ending %s; journal and order handed over %s; stage %d%s" % [d2, str(adair_opts), str(Game.flags.get("adair_end", "-")), str(not Game.has("tobias_journal") and not Game.has("cycle5_order")), s4,
+		"" if has_father and String(Game.flags.get("adair_end", "")) == "truth" and not Game.has("tobias_journal") and s4 == 4 else " (fail)"])
+	var d3 := _dlg("ruth", ["It's done. Adair and I talked.", "Look after them"])
+	out.append("ruth: %s; done %s%s" % [d3, str(Game.is_done("overseer_knew")), "" if Game.is_done("overseer_knew") else " (fail)"])
+	for l in out:
+		print("B66TEST ", l)
+	print("B66TEST done")
+
+# the options a conversation opens with
+func _dlg_opts(id: String) -> Array:
+	start_dialog(null, id)
+	var o: Array = dialog_opts.map(func(x): return String(x.t))
+	end_dialog()
+	return o
+
 # (build 65) The Regulator Road's new stages: the Bloodhound's camp (his tally book) and Kess's three chalked waymarkers
 func _b65_test() -> void:
 	var out: Array = []

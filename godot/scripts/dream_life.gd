@@ -1116,11 +1116,13 @@ func _keeper_at(sf: Dictionary) -> Vector3:
 		return Vector3(ctr.x, 0.17, ctr.y - float(sf.out) * 0.75)
 	var door := float(sf.x) + float(sf.w) * 0.3
 	var x := door - 1.0
-	# (the street's hydrants stand a pace out from the fronts too: not on top of one)
-	for hx: float in [3935.0, 3975.0, 4025.0, 4065.0]:
-		if absf(x - hx) < 0.9:
+	# (not on top of one of the street's hydrants, out at the kerb since build 66)
+	var kz := float(sf.zf) + float(sf.out) * 0.6
+	var hs: Array = Dream.inst.hydrants if Dream.inst != null else []
+	for hy: Vector2 in hs:
+		if absf(x - hy.x) < 0.9 and absf(kz - hy.y) < 1.3:
 			x = door + 1.0
-	return Vector3(x, 0.15, float(sf.zf) + float(sf.out) * 0.6)
+	return Vector3(x, 0.15, kz)
 
 # is a point in view (in front of the camera, close enough to matter)
 func _seen(cam: Camera3D, p: Vector3) -> bool:
@@ -1702,6 +1704,50 @@ static func _make_poses(rider: Node3D) -> void:
 				a.track_remove_key(i, 0)
 			a.rotation_track_insert_key(i, 0.0, e[1])
 			a.rotation_track_insert_key(i, a.length, e[1])
+	# (build 66) the hands on the reins: low over the withers, a hand apart and a forearm in front of the belly, elbows
+	# down at the sides (they used to stay on the thighs as on a bench, floating over the saddle with nothing in them)
+	for sd in ["l", "r"]:
+		var ua := skel.find_bone("upperarm_" + sd)
+		var la := skel.find_bone("lowerarm_" + sd)
+		var hb := skel.find_bone("hand_" + sd)
+		if ua < 0 or la < 0 or hb < 0:
+			continue
+		var Gu: Transform3D = G[ua]
+		var Gl: Transform3D = G[la]
+		var Gh: Transform3D = G[hb]
+		var lat := Gu.origin - _sit_pelvis
+		lat -= _model_fwd * lat.dot(_model_fwd)
+		lat.y = 0.0
+		lat = lat.normalized()
+		var T := _sit_pelvis + _model_fwd * 0.3 + up * 0.17 + lat * 0.08
+		var la_len := (Gl.origin - Gu.origin).length()
+		var lb_len := (Gh.origin - Gl.origin).length()
+		var to := T - Gu.origin
+		var dd := clampf(to.length(), 0.05, (la_len + lb_len) * 0.985)
+		var dir := to.normalized()
+		var pole := lat * 0.5 - up - _model_fwd * 0.2
+		var perp := (pole - dir * pole.dot(dir)).normalized()
+		var ca := clampf((la_len * la_len + dd * dd - lb_len * lb_len) / (2.0 * la_len * dd), -1.0, 1.0)
+		var E := Gu.origin + dir * la_len * ca + perp * la_len * sqrt(1.0 - ca * ca)
+		var Tc := Gu.origin + dir * dd
+		var R1 := Quaternion((Gl.origin - Gu.origin).normalized(), (E - Gu.origin).normalized())
+		var nGu := Transform3D(Basis(R1) * Gu.basis, Gu.origin)
+		var Gl2 := nGu * (Gu.affine_inverse() * Gl)
+		var Gh2 := nGu * (Gu.affine_inverse() * Gh)
+		var R2 := Quaternion((Gh2.origin - Gl2.origin).normalized(), (Tc - Gl2.origin).normalized())
+		var nGl := Transform3D(Basis(R2) * Gl2.basis, Gl2.origin)
+		var Gpa: Transform3D = G[skel.get_bone_parent(ua)]
+		var lu := (Gpa.affine_inverse() * nGu).basis.get_rotation_quaternion()
+		var ll := (nGu.affine_inverse() * nGl).basis.get_rotation_quaternion()
+		for e in [["upperarm_" + sd, lu], ["lowerarm_" + sd, ll]]:
+			var i: int = trk.get(e[0], -1)
+			if i < 0:
+				i = a.add_track(Animation.TYPE_ROTATION_3D)
+				a.track_set_path(i, NodePath(prefix + ":" + String(e[0])))
+			while a.track_get_key_count(i) > 0:
+				a.track_remove_key(i, 0)
+			a.rotation_track_insert_key(i, 0.0, e[1])
+			a.rotation_track_insert_key(i, a.length, e[1])
 	_ride_pelvis = _sit_pelvis
 	_pose_lib.add_animation("ride", a)
 
@@ -1727,7 +1773,7 @@ func _horses() -> void:
 	# the mounted policeman: a navy coat, a cap, astride (sitting, as near as we have)
 	var mp := Node3D.new()
 	add_child(mp)
-	var hh := horse(mp, 2, "saddle")
+	var hh := horse(mp, 2, "ridden")
 	var rider := townsfolk({"fem": false, "hat": "cap", "coat": Color(0.1, 0.12, 0.22)}, 4711)
 	# (build 62) astride, in the saddle, riding with the horse's back as it walks
 	add_child(rider)
