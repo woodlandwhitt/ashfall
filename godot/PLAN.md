@@ -1082,4 +1082,7 @@ Keep every existing quest and line, then deepen them:
    centimetre or two into the grip. *1923:* hats sit on the head (band tilt and height per hat, boater and flat
    cap); NPCs no longer show bare shoulders when hit (the skin trim reaches the shoulder tops, and arms are
    trimmed under sleeves); hydrants at the kerb and out of shop doorways; fire escapes have knee braces and a drop
-   ladder that meets the lowest landing; the mounted policeman's hands hold the reins.
+   ladder that meets the lowest landing; the mounted policeman's hands hold the reins. *Voices:* 92 more lines voiced with
+   Piper (the 1923 shopkeepers' errands and greetings, Tamsin, Adair's new talks, the Haven journal and others);
+   `voice/voices.json` now records every character's voice again. Still unvoiced: lines built at run time (house
+   prices) and narration.
