@@ -154,6 +154,7 @@ func note(id = "", h = "", t = "") -> void:
 		return
 	notes[_s(id)] = {"h": _s(h), "t": _s(t), "day": int(Game.day), "n": notes.size()}
 	Game.flags["notes"] = notes
+	Game.last_note_id = _s(id)
 	Game.msg("Added to your notes: " + _s(h))
 
 # (build 46) how far the player is from a spot (x, z), in metres
@@ -170,9 +171,11 @@ func nextCellSpot():
 
 # ---------------------------------------------------------------- screens other systems own
 func openTrade(id = "") -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.queue_trade(_s(id))
 func casino(g = "", m = null) -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.queue_casino(_s(g), 0 if m == null else int(vm.num(m)))
 func event(k = "") -> void:
@@ -183,6 +186,7 @@ func event(k = "") -> void:
 			Game.give(r[0], r[1])
 			Game.msg("Received " + Game.iname(r[0]) + (" x" + str(r[1]) if r[1] > 1 else ""))
 func sleep(cost = 0) -> void:
+	Game.read_flush()
 	Game.caps -= int(vm.num(cost))
 	if Game.time > 0.25:
 		Game.day += 1
@@ -201,10 +205,12 @@ func dismiss(id = "") -> void:
 		Game.main.dismiss(_s(id))
 # build 15: a conversation that ends in a fight (the person turns on you; it isn't murder to defend yourself)
 func fight(id = "") -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.story_fight(_s(id))
 # open a conversation with something that isn't a person (a console, a terminal) from a world point
 func talk(id = "") -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.call_deferred("start_dialog", null, _s(id))
 func heal() -> void:
@@ -383,15 +389,37 @@ func fightOn(id = "") -> void:
 			e.state = "chase"
 # (build 51) through a door into another place, the screen dark between (see Main.passage_to)
 func passTo(id = "", head = "", label = "") -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.call_deferred("passage_to", _s(id), _s(head), _s(label))
+# (build 62) a card to read: the title, the words, and buttons under them ([label, function] each, the function given G)
+# besides PUT IT DOWN; it opens over the game like a note does
+func readCard(title = "", text = "", acts = null) -> void:
+	if VoxLog.inst == null:
+		Game.read_flush()
+		Game.msg(_s(text))
+		return
+	var list: Array = []
+	if acts is Array:
+		for a in acts:
+			if a is Array and a.size() >= 2:
+				list.append([_s(a[0]), a[1]])
+	VoxLog.inst.show_card(_s(title), _s(text), list)
+# (build 62) a thing standing in the world that you've just taken (a frame off a nightstand): gone from where it stood
+func takeProp(id = "") -> void:
+	if Game.main:
+		var n = Game.main.get_node_or_null("Prop_" + _s(id))
+		if n:
+			n.queue_free()
 # (build 51) the Spire's elevator panel: a centred menu of its stops, called from the stop `at` (lift_at's numbers)
 func liftMenu(at = 0) -> void:
+	Game.read_flush()
 	if Game.main and Game.main.hud:
 		Game.flags["lift_at"] = int(at)
 		Game.main.hud.lift_menu.call_deferred("open", int(at))
 # (build 44) the Spire's elevator: a short dark ride to the door of the same name on another level
 func lift(id = "", label = "") -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.call_deferred("lift_to", _s(id), "" if label == null else _s(label))
 # build 38: a go on one of the Pixel Pit's cabinets: a chit in, and now and then a handful back
@@ -415,9 +443,11 @@ func playArcade(cost = 2) -> void:
 
 # (build 52) Halcyon: into the dream through pod thirteen, and out of it again
 func enterDream() -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.call_deferred("enter_dream")
 func wakeUp(how = "") -> void:
+	Game.read_flush()
 	if Game.main:
 		Game.main.call_deferred("wake_up", _s(how))
 # (build 52) the dream's clocks stop and the city turns on you

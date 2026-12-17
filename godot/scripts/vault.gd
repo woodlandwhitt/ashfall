@@ -54,13 +54,14 @@ func _wall_material() -> ShaderMaterial:
 		return wall_mat
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform vec3 paint : source_color = vec3(0.4, 0.45, 0.43);
 uniform float floor_y = -60.0;
 uniform vec3 door_c = vec3(0.0, -1000.0, 0.0);
+uniform vec3 org = vec3(0.0);
 varying vec3 wp;
 varying vec3 wn;
-void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - org; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void fragment(){
 	// the old flat door painted into the exported wall: cut out, so the tunnel behind the wheel shows
@@ -72,7 +73,7 @@ void fragment(){
 	vec2 f = abs(fract(p) - 0.5);
 	// (build 34) seams and rivets fade to their average as they shrink under a pixel (no crawling lines far off)
 	float aw = max(fwidth(p.x), fwidth(p.y));
-	float seam = smoothstep(0.475 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
+	float seam = smoothstep(min(0.475 - aw, 0.49), 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = h(cell);
 	vec3 c = paint * (0.9 + n * 0.12);
 	// a lighter cap rail at shoulder height, grime collecting low down
@@ -81,15 +82,14 @@ void fragment(){
 	c = mix(c, paint * 0.42, seam);
 	float rivet = 1.0 - step(0.022, length(vec2(abs(fract(p.x) - 0.5) - 0.44, abs(fract(p.y) - 0.5) - 0.42) * vec2(1.5, 1.2)));
 	c = mix(c, paint * 0.6, rivet * (1.0 - smoothstep(0.01, 0.03, aw)));
-	ALBEDO = c;
-	METALLIC = 0.25;
+	ALBEDO = c * 0.92;
 	ROUGHNESS = 0.65 + n * 0.15;
-	SPECULAR = 0.3;
 }"""
 	wall_mat = ShaderMaterial.new()
 	wall_mat.shader = sh
 	wall_mat.set_shader_parameter("floor_y", O.y)
-	wall_mat.set_shader_parameter("door_c", O + Vector3(0, 3.05, 90.9))
+	wall_mat.set_shader_parameter("org", Vector3(O.x, 0.0, O.z))
+	wall_mat.set_shader_parameter("door_c", Vector3(0, O.y + 3.05, 90.9))
 	return wall_mat
 
 # the exported concrete shell has the original's flat painted door in its end wall (a black wheel shape that showed
@@ -101,7 +101,7 @@ func _cut_material(src: StandardMaterial3D) -> ShaderMaterial:
 		return cut_mat
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 base : source_color = vec4(1.0);
 uniform vec3 door_c;
@@ -142,26 +142,28 @@ func brighten(n: Node) -> void:
 					continue
 				sm.albedo_color = sm.albedo_color * 1.2
 				sm.metallic = minf(sm.metallic, 0.2)
+				# (build 62) no highlights on the shell's own surfaces, as outside on the ground and the buildings
+				sm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 
 # ---------------------------------------------------------------- ceilings
 func _ceilings() -> void:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform vec3 base : source_color = vec3(0.3, 0.32, 0.33);
+uniform vec3 org = vec3(0.0);
 varying vec3 wp;
-void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - org; }
 void fragment(){
 	vec2 p = wp.xz / vec2(1.2, 2.4);
 	vec2 f = abs(fract(p) - 0.5);
 	float aw = max(fwidth(p.x), fwidth(p.y));
-	float seam = smoothstep(0.47 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
+	float seam = smoothstep(min(0.47 - aw, 0.49), 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = fract((fract(vec3(floor(p).xyx) * 0.1031).x + dot(fract(vec3(floor(p).xyx) * 0.1031), fract(vec3(floor(p).xyx) * 0.1031).yzx + 33.33)) * (fract(vec3(floor(p).xyx) * 0.1031).z + dot(fract(vec3(floor(p).xyx) * 0.1031), fract(vec3(floor(p).xyx) * 0.1031).yzx + 33.33)));
 	vec3 c = base * (0.92 + n * 0.12);
 	c = mix(c, base * 0.45, seam);
 	float rivet = step(length(f - vec2(0.44, 0.44)), 0.025) * (1.0 - smoothstep(0.01, 0.03, aw));
-	ALBEDO = mix(c, base * 0.7, rivet);
-	METALLIC = 0.25;
+	ALBEDO = mix(c, base * 0.7, rivet) * 0.92;
 	ROUGHNESS = 0.6;
 }"""
 	var cm := ShaderMaterial.new()
@@ -169,22 +171,25 @@ void fragment(){
 	# a linoleum tile floor laid over the bare slab (the painted stripes and rugs stay on top)
 	var fsh := Shader.new()
 	fsh.code = """shader_type spatial;
+render_mode specular_disabled;
+uniform vec3 org = vec3(0.0);
 varying vec3 wp;
-void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - org; }
 void fragment(){
 	vec2 p = wp.xz / 1.0;
 	vec2 f = abs(fract(p) - 0.5);
 	float aw = max(fwidth(p.x), fwidth(p.y));
-	float seam = smoothstep(0.475 - aw, 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
+	float seam = smoothstep(min(0.475 - aw, 0.49), 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = fract((fract(vec3(floor(p).xyx) * 0.1137).x + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)) * (fract(vec3(floor(p).xyx) * 0.1137).z + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)));
 	float chk = mod(floor(p.x) + floor(p.y), 2.0);
 	vec3 c = mix(vec3(0.25, 0.26, 0.26), vec3(0.19, 0.21, 0.22), chk) * (0.94 + n * 0.08);
 	ALBEDO = mix(c, vec3(0.2), seam);
 	ROUGHNESS = 0.7;
-	SPECULAR = 0.25;
 }"""
 	var fm := ShaderMaterial.new()
 	fm.shader = fsh
+	fm.set_shader_parameter("org", Vector3(O.x, 0.0, O.z))
+	cm.set_shader_parameter("org", Vector3(O.x, 0.0, O.z))
 	# (build 41: flickering) the overlays stand clear of what they cover by more than the depth buffer can blur
 	box(Vector3(54.0, 0.004, 76.0), P(0, 0.003, 38.0), fm)
 	box(Vector3(24.4, 0.004, 17.6), P(0, 0.003, 83.6), fm)
