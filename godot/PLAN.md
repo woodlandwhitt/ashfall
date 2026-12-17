@@ -1019,7 +1019,7 @@ Keep every existing quest and line, then deepen them:
    Also: `_rough_now` no longer errors on a node freed before its deferred call. `--b62test` (the stairwell open down
    to the stair, the frame, the letters' card and note, taking the photograph, the rings, the well, Tamsin),
    `--whatat=x,y,z,r`.
-58. **godot-65 (branch `base-fixes-65`, for review):** the base game again. **Guns:** found why build 63's grip refine
+58. **godot-65 (branch `base-fixes-65`):** the base game again. **Guns:** found why build 63's grip refine
    made the long guns worse when measured fresh: its writer kept the gun hand's finger curls only when there were
    exactly five of them (the thumb's swing makes seven, so they were dropped) and dropped the hand's `tilt`, so the
    saved fit put the hand back on the animation's grip, deep in the gun. The writer now keeps every key the entry
@@ -1039,3 +1039,19 @@ Keep every existing quest and line, then deepen them:
    dialogue (story52) called `G.checkQuests()`, which didn't exist, and logged an error on each of those choices.
    `--b65test` (the camp and the posts built, the camp's card, book and note, the three posts scrubbed, the stages),
    `--b46test` updated for the two new stages.
+59. **godot-66 (branch `base-fixes-66`, for review):** the base game again. **The four guns that still clipped:**
+   opening their fingers made them worse, so the clipping was the gun hand sitting too far into their wide bodies.
+   `--gripfile=PATH` measures a trial set of fits (several audits side by side, each with its own file). The gun hand
+   now sits 2.4 to 3 cm lower and further out (no further than `--refine --keepgrip` may move it), and the Gamma
+   Blunderbuss's middle, ring and little fingers open: hand points inside the gun, measured fresh, Gamma Blunderbuss
+   203 to 56, Static Pistol 143 to 52, Photon SMG 138 to 17, Microwave 130 to 28; all 54 guns 1672 to 1208. What's
+   left is mostly the support hand and the Static Pistol's trigger finger. **What the Overseer Knew, longer**
+   (`story66.mjs`, `weather_station.gd`), the second of "the later main quests lengthened": five stages instead of
+   three. Ruth sends you up the east ridge to the old weather station (a lattice mast with its anemometer and vane, an
+   instrument screen, a gauge tank, a lean-to of Haven panels and a cairn), where Tobias Adair, the Overseer's father
+   and Cycle 5's first walker, made his last camp 34 years ago. His journal, on a reading card and into notes, says
+   where he buried the Cycle 5 order: dig it up from under the stones at the mast's foot. At the Camp of the Door,
+   Adair can now be confronted with her father's journal and the order (two new talks before the old confrontation);
+   both are handed to her. 750 XP for the truth (was 650), 600 and 250 caps otherwise (was 500). `--b66test` (the station and stones built, Ruth's start,
+   the journal's card and note, the order dug up, Adair's new talks, the ending), `--b39test` updated for the new
+   stages.

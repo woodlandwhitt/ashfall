@@ -99,6 +99,8 @@ func _place() -> void:
 	Calloway.place(main)
 	# (build 65) the Bloodhound's camp and Kess's chalked waymarkers (The Regulator Road, story65)
 	RegRoad.place(main)
+	# (build 66) the weather station on the east ridge (What the Overseer Knew, story66)
+	WeatherStation.place(main)
 
 func _pos(e: Dictionary, have: Dictionary) -> Variant:
 	if e.has("near"):

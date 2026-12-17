@@ -1572,6 +1572,8 @@ func _test_hooks() -> void:
 		await _b62_test()
 	if args.has("b65test"):
 		await _b65_test()
+	if args.has("b66test"):
+		await _b66_test()
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -9816,12 +9818,13 @@ func _b39_test() -> void:
 	Game.G.complete("haven_seven")
 	Game.G.start("overseer_knew")
 	Game.flags["ok_ruth"] = 1
+	# (build 66) the confrontation now ends the weather station's two stages too (story66)
 	Game.flags["adair_end"] = "truth"
 	Game.check_quests()
 	await _wait(10)
 	chain.append("overseer_knew stage %d" % Game.G.qStage("overseer_knew"))
 	Game.G.complete("overseer_knew")
-	var act_ok: bool = chain[0] == "sealed_orders on" and str(chain[1]) in ["adair out 1", "adair out 1.0"] and chain[2] == "stage 3" and chain[3] == "haven_seven stage 4" and chain[4] == "overseer_knew stage 2" and Game.quests.get("overseer_knew", {}).get("done", false)
+	var act_ok: bool = chain[0] == "sealed_orders on" and str(chain[1]) in ["adair out 1", "adair out 1.0"] and chain[2] == "stage 3" and chain[3] == "haven_seven stage 4" and chain[4] == "overseer_knew stage 4" and Game.quests.get("overseer_knew", {}).get("done", false)
 	out.append("act four: %s%s" % [str(chain), "" if act_ok else " (fail)"])
 	for l in out:
 		print("B39TEST ", l)
@@ -12182,6 +12185,82 @@ func _walk(path: Array) -> String:
 # (build 61) Dustwell Works: claim the plot, build a town's worth of pieces, let the days pass for people to come,
 # check they're live, solid, saved and paid, and that the building mode and the ledger open
 # (build 62) the vault's walls, the Calloway stair, reading cards and notes, the photograph's frame and its quest, glints
+# (build 66) What the Overseer Knew's new stages: Ruth, the weather station (the journal, the lunch tin), Adair's new
+# way into the talk, the end
+func _b66_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	var st := get_node_or_null("OK_station")
+	var heap := get_node_or_null("Prop_ok_order")
+	out.append("station built %s, stones over the tin %s%s" % [str(st != null), str(heap != null), "" if st and heap else " (fail)"])
+	# Ruth's turn starts it, the way Haven Seven ends
+	Game.G.start("haven_seven")
+	Game.G.give("proctor_tape", 1)
+	Game.flags["h7_read"] = 1
+	var d1 := _dlg("ruth", ["I found Haven 7.", "The Authority cuts", "I'll go up the ridge."])
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("overseer_knew")
+	# before the journal, Adair has nothing new to hear
+	var adair_opts: Array = _dlg_opts("adair")
+	var early: bool = adair_opts.filter(func(o): return String(o).begins_with("I found your father") or String(o).begins_with("I've been to Haven 7")).is_empty()
+	out.append("ruth: %s; quest started %s, stage %d; adair has no confrontation yet %s%s" % [d1, str(Game.quests.has("overseer_knew")), s1, str(early), "" if s1 == 1 and early else " (fail)"])
+	# the journal, under the lean-to
+	await _tp(WeatherStation.MAST.x - 2.4 + 1.5, WeatherStation.MAST.y + 2.6 + 1.5)
+	await _wait(30)
+	var tp = _obj_point("ok_tobias")
+	if tp:
+		objects.point_use(tp)
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("lunch tin")
+	if vl:
+		vl.close_reader()
+	for i in 3:
+		Game.check_quests()
+	var s2 := Game.stage("overseer_knew")
+	var notes: Dictionary = Game.flags.get("notes", {})
+	out.append("the lean-to: card %s, journal %s, note %s, stage %d%s" % [str(card_ok), str(Game.has("tobias_journal")), str(notes.has("ok_tobias")), s2,
+		"" if card_ok and Game.has("tobias_journal") and notes.has("ok_tobias") and s2 == 2 else " (fail)"])
+	# the tin, under the mast
+	var op = _obj_point("ok_order")
+	var lbl = objects.point_label(op) if op else null
+	if op:
+		objects.point_use(op)
+	if vl and vl.reading():
+		vl.close_reader()
+	await _wait(3)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("overseer_knew")
+	var h2 = get_node_or_null("Prop_ok_order")
+	var gone: bool = h2 == null or h2.is_queued_for_deletion()
+	out.append("the mast: label %s, order %s, stones gone %s, stage %d%s" % [str(lbl), str(Game.has("cycle5_order")), str(gone), s3, "" if Game.has("cycle5_order") and gone and s3 == 3 else " (fail)"])
+	# Adair: the new way in, then her choice
+	adair_opts = _dlg_opts("adair")
+	var d2 := _dlg("adair", ["I found your father", "He kept a journal", "You've been to Haven 7 now", "Then tell them", "I'll be there."])
+	for i in 3:
+		Game.check_quests()
+	var s4 := Game.stage("overseer_knew")
+	var has_father: bool = not adair_opts.filter(func(o): return String(o).begins_with("I found your father")).is_empty()
+	out.append("adair: %s; offers %s; ending %s; journal and order handed over %s; stage %d%s" % [d2, str(adair_opts), str(Game.flags.get("adair_end", "-")), str(not Game.has("tobias_journal") and not Game.has("cycle5_order")), s4,
+		"" if has_father and String(Game.flags.get("adair_end", "")) == "truth" and not Game.has("tobias_journal") and s4 == 4 else " (fail)"])
+	var d3 := _dlg("ruth", ["It's done. Adair and I talked.", "Look after them"])
+	out.append("ruth: %s; done %s%s" % [d3, str(Game.is_done("overseer_knew")), "" if Game.is_done("overseer_knew") else " (fail)"])
+	for l in out:
+		print("B66TEST ", l)
+	print("B66TEST done")
+
+# the options a conversation opens with
+func _dlg_opts(id: String) -> Array:
+	start_dialog(null, id)
+	var o: Array = dialog_opts.map(func(x): return String(x.t))
+	end_dialog()
+	return o
+
 # (build 65) The Regulator Road's new stages: the Bloodhound's camp (his tally book) and Kess's three chalked waymarkers
 func _b65_test() -> void:
 	var out: Array = []

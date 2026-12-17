@@ -283,8 +283,13 @@ static var _grip_fix = null
 static func grip_fix() -> Dictionary:
 	if _grip_fix == null:
 		_grip_fix = {}
-		if FileAccess.file_exists("res://data/grip_fix.json"):
-			var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/grip_fix.json"))
+		# (build 66) --gripfile=PATH: measure a trial set of fits (several clip audits side by side, each its own file)
+		var src := "res://data/grip_fix.json"
+		for a in OS.get_cmdline_user_args():
+			if String(a).begins_with("--gripfile="):
+				src = String(a).substr(11)
+		if FileAccess.file_exists(src):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(src))
 			if d is Dictionary:
 				_grip_fix = d
 	return _grip_fix
