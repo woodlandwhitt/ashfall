@@ -122,8 +122,8 @@ func solve_hand(sd: String, l: Vector3, r: Vector3, jl: Array, jr: Array, long: 
 		if sd == "l":
 			return await ev(p, r, jj, other)
 		return await ev(l, p, other, jj)
-	# (--lwrap: the support hand searched for its wrap too, all four fingers round the handguard)
-	if sd == "l" and OS.get_cmdline_user_args().has("--lwrap"):
+	# (--lwrap, --lsupport: the support hand searched for its wrap too, all four fingers round the handguard)
+	if sd == "l" and (OS.get_cmdline_user_args().has("--lwrap") or OS.get_cmdline_user_args().has("--lsupport")):
 		wrap_fingers = [0, 1, 2, 3]
 		var res: Dictionary = await fit(call, sd, pos, G, true, false, true)
 		wrap_fingers = [1, 2, 3]
@@ -217,7 +217,8 @@ func _wrap_score(call: Callable, pos: Vector3, sd: String, base: Array) -> float
 		elif touched[fi]:
 			sc += w
 		else:
-			sc += w - 3.0
+			# (closing on air: for a support hand, which must rest on the gun, a worse thing than any touch)
+			sc += w - (5.0 if sd == "l" and OS.get_cmdline_user_args().has("--lsupport") else 3.0)
 	return sc
 
 # hill-climb the hand's place on that score: 1 cm steps, then 5 mm, then 2.5 mm (at most 4 cm from where it was)
@@ -236,9 +237,14 @@ func _wrap_search(call: Callable, pos: Vector3, sd: String, use_hi := true) -> V
 	var s0 := bs
 	var seeds: Array = [Vector3(0, -0.02, 0), Vector3(0, -0.04, 0), Vector3(0.01, -0.02, 0.015), Vector3(0.01, -0.03, -0.01)]
 	# (a support hand searched for its wrap: from well below too, where a handguard's underside is)
+	if sd == "l" and OS.get_cmdline_user_args().has("--lsupport"):
+		seeds = [Vector3(0, 0.01, 0), Vector3(0, 0.02, 0) - Vector3(0, pos.y, 0), Vector3(0.015, 0.01, 0), Vector3(-0.015, 0.01, 0),
+			Vector3(0, -0.015, 0), Vector3(0, 0.01, 0.03), Vector3(0, 0.01, -0.03)]
 	if sd == "l" and OS.get_cmdline_user_args().has("--lwrap"):
 		seeds += [Vector3(0, -0.07, 0), Vector3(0, -0.1, 0), Vector3(0.02, -0.1, 0), Vector3(-0.02, -0.12, 0), Vector3(0, -0.12, -0.03)]
 	for seed in seeds:
+		if sd == "l" and OS.get_cmdline_user_args().has("--lsupport") and (pos + seed).y > 0.02:
+			continue
 		var s: float = await _wrap_score(call, pos + seed, sd, J) + hi.call(pos + seed)
 		if s > bs:
 			bs = s
@@ -258,6 +264,10 @@ func _wrap_search(call: Callable, pos: Vector3, sd: String, use_hi := true) -> V
 			var improved := false
 			for d in [Vector3.DOWN, Vector3.UP, Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 				var p: Vector3 = best + d * step
+				# (build 71, --lsupport) a support hand comes up to the underside of the handguard, never more than
+				# 2 cm over where the gun's fit put it: further up it closed over the top of the gun
+				if sd == "l" and OS.get_cmdline_user_args().has("--lsupport") and p.y > 0.02:
+					continue
 				if p.distance_to(pos) > (0.15 if sd == "l" and OS.get_cmdline_user_args().has("--lwrap") else 0.08):
 					continue
 				var s: float = await _wrap_score(call, p, sd, J) + hi.call(p)
@@ -466,6 +476,19 @@ func run(path: String, only := "") -> Dictionary:
 		var jl: Array = fx.get("jl", from_curls(fx.get("fl", dfl), "l"))
 		var jr: Array = fx.get("jr", from_curls(fx.get("fr", []), "r"))
 		var m0: Dictionary = await ev(l, r, jl, jr)
+		# (--ldebug) how far the support hand is from the gun: raised 1 cm at a time (and moved right, toward the gun's
+		# axis), where its palm or fingers first meet it
+		if OS.get_cmdline_user_args().has("--ldebug"):
+			var found := ""
+			for dx in [0.0, 0.02, 0.04]:
+				for k in 16:
+					var pp := l + Vector3(dx, 0.01 * k, 0)
+					var t: Dictionary = await ev(pp, r, jl, jr)
+					if int(t.l) > 0:
+						found += " right %.2f: up %.2f (%d points)" % [dx, 0.01 * k, int(t.l)]
+						break
+			print("GRIPLDBG %s l %s:%s" % [wid, str(l), found])
+			continue
 		var e: Dictionary = fx.duplicate(true)
 		var note := ""
 		var t_0 := Time.get_ticks_msec()
@@ -527,7 +550,15 @@ func run(path: String, only := "") -> Dictionary:
 			var hl: Dictionary = await solve_hand("l", l, r, jl, jr, vm.l_long)
 			upward_ok = true
 			var ml: Dictionary = await ev(l, r, jl, jr)
-			if int(hl.n) < int(ml.l) or int(hl.n) == 0:
+			# (--lsupport: a support hand whose fingers rest on the gun is kept over one closed on air, if it's no more than
+			# a few points into it)
+			var tl := 0
+			for fi in 4:
+				if hl.has("touch") and int(hl.touch[fi]) > 0:
+					tl += 1
+			if OS.get_cmdline_user_args().has("--lsupport"):
+				print("GRIPSUPPORT %s fingers on the gun %d, points %d (was %d)" % [wid, tl, hl.n, ml.l])
+			if int(hl.n) < int(ml.l) or int(hl.n) == 0 and not OS.get_cmdline_user_args().has("--lsupport") or (OS.get_cmdline_user_args().has("--lsupport") and tl >= 2 and int(hl.n) <= 8):
 				l = hl.pos
 				jl = hl.j
 			note = "touch r %s l %s%s%s; palm left r %d l %d; %d tries, %.0f s" % [str(hr.touch), str(hl.touch), " seated r " + str(hr.seated) if hr.has("seated") else "", " seated l " + str(hl.seated) if hl.has("seated") else "", hr.palm_left, hl.palm_left, evals, (Time.get_ticks_msec() - t_0) / 1000.0]

@@ -1150,3 +1150,15 @@ Keep every existing quest and line, then deepen them:
    (`--onlyl --nolup`): all three now grip the handguard (1, 7 and 12 points against it). The pistols' gun hands,
    which from the eye can look as if they sit beside the grip, are round it (checked from the side: the index along
    the frame). The other long guns' support hands are under or beside their handguards.
+65. **godot-71 (branch `support-palms`):** Ian: "do the guns look like they'd actually be held by a human being?" They
+   didn't. Every weapon photographed from the eye and from the side: on nearly every long gun the support hand was a
+   fist under or beside the handguard, its fingers closed on air (the fitting's own log: no support finger touched
+   the gun on 35 of 40). The clipping measure couldn't see it (a hand that touches nothing has nothing in the gun).
+   The support hand's palm faced down (`viewmodel.gd`'s `sgn` was -1): the back of the hand lay against the
+   handguard and the fingers curled away from it. Turned palm up, and every long gun's support hand refitted
+   (`--onlyl --nolup --lsupport`: placed for where all four fingers close round the handguard and touch it, closing
+   on air scored worse than any touch, never more than 2 cm up): every one now rests on its gun, palm up under the
+   handguard (the Frontier BR's and Ridgeback's round its side), most with two to four fingers on it, and closed this
+   way they go into it nowhere (they went 15 to 223 points into it palm down). Guns as drawn: 44 of 54 clean, 38
+   points. Melee looked over too (both hands round the haft on two-handed weapons, the handle across a closed fist
+   on one-handed): unchanged, 86 points, thumb roots against handles.
