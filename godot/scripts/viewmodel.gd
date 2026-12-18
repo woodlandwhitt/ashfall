@@ -204,8 +204,10 @@ func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -
 	skel.add_child(fcl)
 	fcl.setup(skel, "l", 1.0 if long else 0.85)
 	if long:
-		# palm up against the underside of the handguard, fingers wrapping round its far side
-		var sgn := -1.0
+		# palm up against the underside of the handguard, fingers wrapping round its far side. (build 71: it was -1,
+		# which turned the palm down, so the back of the hand lay against the handguard and the fingers closed on the air
+		# under it: a fist hanging below the gun on nearly every long gun)
+		var sgn := 1.0
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--lpalm="):
 				sgn = float(a.trim_prefix("--lpalm="))
