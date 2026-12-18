@@ -12658,6 +12658,9 @@ func _b68_test() -> void:
 				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
 			if w / 3.0 >= 1.5:
 				wrapped += 1
+	# (build 70) no support hand lifted off its handguard (moved up more than 3 cm, it closed on air over the gun)
+	var lifted: Array = guns.filter(func(k): return Viewmodel._v3((gfx.get(k, {}) as Dictionary).get("l")).y > 0.03)
+	out.append("support hands lifted off the gun: %s%s" % [str(lifted), "" if lifted.is_empty() else " (fail)"])
 	out.append("guns fitted joint by joint: %d of %d; gun hand round the grip (middle, ring, little 1.5 rad or more): %d%s" % [joints, guns.size(), wrapped,
 		"" if joints == guns.size() and wrapped >= guns.size() - 6 else " (fail)"])
 	# the viewmodel holds a gun the way it was fitted

@@ -1142,3 +1142,11 @@ Keep every existing quest and line, then deepen them:
    Melee hand points in the weapon, measured as drawn: 3119 (build 67) to 2614 (68) to 86; 6 of 14 clean (the lead
    pipe, cleaver, shovel, and the 1923 cane, hatpin and razor); what's left is thumb roots against a handle and the
    heel of the hand on the machete and knife. `--b68test` holds melee to 250 points.
+64. **godot-70 (branch `gun-holds`):** Ian: "ensure all guns look like they're being held properly". Every gun
+   photographed as you see it and from the side. Three rifles' support hands had been lifted off the gun by build
+   68's fit (it moved a hand clear of the handguard by the least move, and on these the least move was up, 3 to 8
+   cm): the Ridgeback's was a fist in the air over the fore-end, the Lever Rifle's and Frontier BR's closed over the
+   top of the receiver. Refitted from the handguard with a support hand allowed at most a centimetre and a half up
+   (`--onlyl --nolup`): all three now grip the handguard (1, 7 and 12 points against it). The pistols' gun hands,
+   which from the eye can look as if they sit beside the grip, are round it (checked from the side: the index along
+   the frame). The other long guns' support hands are under or beside their handguards.
