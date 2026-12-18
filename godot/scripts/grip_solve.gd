@@ -34,6 +34,7 @@ var wrap_fingers: Array = [1, 2, 3]
 # (build 70) a thumb in the handle swings out of it (a gun's grip: it lies along the frame) or stays tucked over the
 # fingers (a melee hammer grip: swung clear it stood straight out sideways)
 var thumb_escape := true
+var upward_ok := true
 
 func _init(main: Node) -> void:
 	m = main
@@ -285,11 +286,19 @@ func _place(call: Callable, pos: Vector3, open_: Array, crit: Callable, maxr: fl
 					dirs.append(Vector3(x, y, z).normalized())
 	var lo := 0.0
 	var bd := Vector3.ZERO
+	# (build 70, --nolup) a support hand never moves up to get clear: moved up it came off the top of the handguard
+	# and closed on air over the gun
+	var lift_cap := 99.0
+	if OS.get_cmdline_user_args().has("--nolup") and not upward_ok:
+		lift_cap = 0.015
 	for rad in [0.004, 0.008, 0.013, 0.019, 0.026, 0.034, 0.042, 0.05]:
 		if rad > maxr + 1e-4:
 			break
 		var hit := false
 		for d in dirs:
+			# (no more than a centimetre and a half up)
+			if d.y * rad > lift_cap:
+				continue
 			var t: Dictionary = await call.call(pos + d * rad, open_)
 			var pc: int = crit.call(t.by)
 			if pc < bp:
@@ -509,11 +518,14 @@ func run(path: String, only := "") -> Dictionary:
 		elif write:
 			# the gun hand first (the support hand finds its place round it); a hand that comes out no better keeps its
 			# old fit (as joints: the same pose)
-			var hr: Dictionary = await solve_hand("r", l, r, jl, jr, vm.l_long)
+			# (--onlyl: the support hand alone, the gun hand as it was)
+			var hr: Dictionary = {"n": 999, "touch": [], "palm_left": 0, "pos": r, "j": jr} if OS.get_cmdline_user_args().has("--onlyl") else await solve_hand("r", l, r, jl, jr, vm.l_long)
 			if int(hr.n) < int(m0.r) or (int(hr.n) == 0):
 				r = hr.pos
 				jr = hr.j
+			upward_ok = false
 			var hl: Dictionary = await solve_hand("l", l, r, jl, jr, vm.l_long)
+			upward_ok = true
 			var ml: Dictionary = await ev(l, r, jl, jr)
 			if int(hl.n) < int(ml.l) or int(hl.n) == 0:
 				l = hl.pos
