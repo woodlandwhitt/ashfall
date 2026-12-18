@@ -304,7 +304,8 @@ func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	ap.play("Pistol_Aim_Neutral")
 	ap.seek(0.0, true)
 	var id := String(gf.get("id", Game.weapon))
-	hold = holds().get(String(gf.get("glb", "")), {})
+	hold_glb = String(gf.get("glb", ""))
+	hold = holds().get(hold_glb, {})
 	l_long = not gf.get("pistol", false)
 	fit_b = fit
 	idle_anim = "Pistol_Aim_Neutral"
@@ -673,6 +674,156 @@ func _find_parts() -> void:
 				mag_node = n as Node3D
 				mag_rest = mag_node.transform
 				break
+	if mag_bone < 0 and mag_node == null:
+		_split_mag()
+
+# (build 72) a magazine that is only a part of the gun's one mesh (most of the low-poly kits'): the mesh's connected
+# pieces nearest the points holds.json "mp" gives (the gun's fitted frame, tools/hold/mags.py) cut out into a mesh of
+# their own, so the reload takes out the gun's own magazine and puts it back instead of bringing a second one up
+# beside it. Which triangles are the magazine's is worked out once per model.
+static var _mag_cut := {}
+var hold_glb := ""
+func _split_mag() -> void:
+	var mp: Array = hold.get("mp", [])
+	if mp.is_empty():
+		return
+	# the mesh (of the model's own, not a mod's) with the triangle nearest the first point
+	var best_d := INF
+	var mi: MeshInstance3D
+	for n in gun.find_children("*", "MeshInstance3D", true, false):
+		var m := n as MeshInstance3D
+		if m.mesh == null or not (m.mesh is ArrayMesh):
+			continue
+		var xf := _in_mount(m)
+		for s in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(s)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var nt := ix.size() / 3 if ix.size() > 0 else v.size() / 3
+			var p0 := Vector3(float(mp[0][0]), float(mp[0][1]), float(mp[0][2]))
+			for t in nt:
+				var i0 := ix[t * 3] if ix.size() > 0 else t * 3
+				var i1 := ix[t * 3 + 1] if ix.size() > 0 else t * 3 + 1
+				var i2 := ix[t * 3 + 2] if ix.size() > 0 else t * 3 + 2
+				var d := (xf * ((v[i0] + v[i1] + v[i2]) / 3.0)).distance_squared_to(p0)
+				if d < best_d:
+					best_d = d
+					mi = m
+	if mi == null or best_d > 0.0001:
+		return
+	var key := hold_glb + ":" + str(mi.mesh.get_rid())
+	var cut: Array = _mag_cut.get(key, [])
+	if cut.is_empty():
+		cut = _mag_find(mi, mp)
+		_mag_cut[key] = cut
+	if cut.is_empty():
+		return
+	# the gun's mesh without the magazine (every surface kept, so its paint stays on the same surfaces), and the
+	# magazine's own, painted as the gun is
+	var src: ArrayMesh = mi.mesh
+	var rest := ArrayMesh.new()
+	var mag := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var a := src.surface_get_arrays(s)
+		var keep: PackedInt32Array = cut[s][0]
+		var take: PackedInt32Array = cut[s][1]
+		var ar := a.duplicate()
+		ar[Mesh.ARRAY_INDEX] = keep if keep.size() > 0 else PackedInt32Array([0, 0, 0])
+		rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ar)
+		rest.surface_set_material(s, src.surface_get_material(s))
+		if take.size() > 0:
+			var am := a.duplicate()
+			am[Mesh.ARRAY_INDEX] = take
+			mag.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, am)
+			mag.surface_set_material(mag.get_surface_count() - 1, mi.get_active_material(s))
+	if mag.get_surface_count() == 0:
+		return
+	mi.mesh = rest
+	var mn := MeshInstance3D.new()
+	mn.name = "magazine"
+	mn.mesh = mag
+	mn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.get_parent().add_child(mn)
+	mn.transform = mi.transform
+	mag_node = mn
+	mag_rest = mn.transform
+
+# per surface [the triangles kept, the magazine's] as index lists: the triangles joined (by shared corners, welded by
+# place) to those nearest each point
+func _mag_find(mi: MeshInstance3D, mp: Array) -> Array:
+	var xf := _in_mount(mi)
+	var mesh: ArrayMesh = mi.mesh
+	var weld := {}
+	var parent: Array[int] = []
+	var tris := []      # per surface: [corner ids (welded), indices]
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if ix.is_empty():
+			ix.resize(v.size())
+			for i in v.size():
+				ix[i] = i
+		var vid := PackedInt32Array()
+		vid.resize(v.size())
+		for i in v.size():
+			var k := Vector3i(roundi(v[i].x * 100000.0), roundi(v[i].y * 100000.0), roundi(v[i].z * 100000.0))
+			if not weld.has(k):
+				weld[k] = parent.size()
+				parent.append(parent.size())
+			vid[i] = int(weld[k])
+		tris.append([vid, ix, v])
+	for st in tris:
+		var vid: PackedInt32Array = st[0]
+		var ix: PackedInt32Array = st[1]
+		for t in ix.size() / 3:
+			var r0 := _uf(parent, vid[ix[t * 3]])
+			for c in [1, 2]:
+				var r1 := _uf(parent, vid[ix[t * 3 + c]])
+				if r1 != r0:
+					parent[r1] = r0
+	# the pieces: the one each point lies nearest
+	var pick := {}
+	for q in mp:
+		var p := Vector3(float(q[0]), float(q[1]), float(q[2]))
+		var bd := INF
+		var br := -1
+		for st in tris:
+			var vid: PackedInt32Array = st[0]
+			var ix: PackedInt32Array = st[1]
+			var v: PackedVector3Array = st[2]
+			for t in ix.size() / 3:
+				var d := (xf * ((v[ix[t * 3]] + v[ix[t * 3 + 1]] + v[ix[t * 3 + 2]]) / 3.0)).distance_squared_to(p)
+				if d < bd:
+					bd = d
+					br = _uf(parent, vid[ix[t * 3]])
+		if br >= 0 and bd < 0.0001:
+			pick[br] = true
+	if pick.is_empty():
+		return []
+	var out := []
+	for st in tris:
+		var vid: PackedInt32Array = st[0]
+		var ix: PackedInt32Array = st[1]
+		var keep := PackedInt32Array()
+		var take := PackedInt32Array()
+		for t in ix.size() / 3:
+			if pick.has(_uf(parent, vid[ix[t * 3]])):
+				take.append_array([ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]])
+			else:
+				keep.append_array([ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]])
+		out.append([keep, take])
+	return out
+
+static func _uf(parent: Array[int], x: int) -> int:
+	var r := x
+	while parent[r] != r:
+		r = parent[r]
+	while parent[x] != r:
+		var nx := parent[x]
+		parent[x] = r
+		x = nx
+	return r
 
 # a node's (or the gun's) transform in the mount's space
 func _in_mount(n: Node) -> Transform3D:
@@ -742,6 +893,10 @@ func reload(dur: float) -> void:
 	rl_prop.visible = false
 	rl_way = _rl_path()
 	rl_grab = Vector3.INF
+	for wp in rl_way:
+		if int(wp[5]) == 1:
+			rl_grab = (wp[1] as Transform3D) * PALM_L
+			break
 	rl_tw = create_tween()
 	rl_tw.tween_method(_rl, 0.0, 1.0, dur)
 	rl_tw.tween_callback(_rl_end)
@@ -993,7 +1148,10 @@ func _rl_hand(t: float) -> void:
 		rl_open = _open_set()
 	var t_back := 0.78 if rl_kind == "shells" else 0.86
 	var t_home := 0.89 if rl_kind == "shells" else 1.0
-	var t_mid := (t_back + t_home) * 0.5 + 0.01
+	# (build 72) closing on the hold in step with the palm's last move back onto it from "away" (the waypoint at 0.84
+	# or 0.93), the leave run backwards as tools/hold/leave.py checked it; closing a little after it, the fingers were
+	# still half open with the palm 2 cm off and caught the drum shotgun's fore-end)
+	var t_mid := 0.84 if rl_kind == "shells" else 0.93
 	var j0: Array
 	var j1: Array
 	var b := 0.0
@@ -1061,15 +1219,10 @@ func _rl(t: float) -> void:
 	_rl_hand(t)
 	var palm_m: Vector3 = ik_tgt.transform * PALM_L
 	# the gun's own magazine: in the gun, in the hand (carried as the palm moves from where it took hold), or gone
-	var ms := int(a[5]) if k < 0.5 or int(b[5]) == int(a[5]) else int(b[5])
-	if int(a[5]) == 0 and int(b[5]) == 1:
-		ms = 0
-		if k > 0.98:
-			rl_grab = palm_m
-	if int(a[5]) == 1 and int(b[5]) == 0:
-		ms = 0
-	if ms == 1 and rl_grab == Vector3.INF:
-		rl_grab = palm_m
+	# (build 72: held from where the palm is at the waypoint that takes hold of it, rl_grab, set with the way; it had
+	# been caught from the palm in the first frame after, a frame's travel late, which at a phone's frame rate left
+	# the magazine centimetres from the hand)
+	var ms := int(a[5]) if int(b[5]) == int(a[5]) else 0
 	if mag_node or mag_bone >= 0:
 		if ms == 1:
 			_mag_move(palm_m - rl_grab, true)

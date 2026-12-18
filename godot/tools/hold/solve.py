@@ -5,7 +5,7 @@
 # a hand pose is the hand bone's transform in the gun's fitted frame (metres, muzzle -Z, top +Y): 12 numbers, the
 # basis columns then the origin, as Godot's Transform3D.
 #   python3 solve.py EXPORT_DIR OUT.json [model,model...]
-import sys, json, time, numpy as np
+import sys, os, json, time, numpy as np
 from rig import Rig, rot
 from hand import Hand
 from field import Field, load_gun
@@ -42,6 +42,12 @@ class Gun:
         xs = self.P[near, 0] if near.sum() > 10 else self.P[:, 0]
         self.xc = 0.5 * (np.percentile(xs, 2) + np.percentile(xs, 98))
         self.fields = {}
+        # the trigger: where trigger.py found it in the gun's middle slice, else as marked
+        try:
+            tj = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'triggers.json')))
+        except Exception:
+            tj = {}
+        self.trig = np.array(tj[glb]) if glb in tj else self.pt(*self.m['t'], self.m.get('gx'))
 
     def pt(self, u, y, x=None):
         return np.array([self.xc if x is None else x, y / 100.0, -u / 100.0])
@@ -467,7 +473,7 @@ def solve(D, glb, rig, hr, hl, verbose=True):
     m = gun.m
     g = m['g']
     gx = m.get('gx')
-    top = gun.pt(g[0], g[1], gx); bot = gun.pt(g[2], g[3], gx); trig = gun.pt(*m['t'], gx)
+    top = gun.pt(g[0], g[1], gx); bot = gun.pt(g[2], g[3], gx); trig = gun.trig
     c = (top + bot) / 2
     Fr = gun.field('r', c + np.array([0, -0.02, 0.0]), np.array([0.13, 0.15, 0.15]))
     t0 = time.time()

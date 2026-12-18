@@ -1190,3 +1190,18 @@ Keep every existing quest and line, then deepen them:
    way on some blaster models read hands beside them as inside), and is read on drawn frames (read on physics frames
    it measured arms in the animation's pose). `--holdshots` photographs every gun at the phone's screen size from the
    eye and from outside; `--b72test` checks every gun at rest and all through a reload.
+   A second pass before it shipped (Ian: "Continue", after the remaster's own list of what was still wrong): (1)
+   index fingers short of the trigger: the trigger marks had been read off side profiles, where the near side of the
+   gun hides the guard, and were up to 4 cm off (behind the blade, inside the grip). `tools/hold/trigger.py` finds
+   each trigger in the gun's own middle slice (the front face of the blade inside the guard nearest the mark, else
+   the back of the guard's opening; on the blaster kit, whose openings are lower than a finger is thick, the opening's
+   mouth on the right side), and `regrip.py` placed the gun hand again on the 17 guns where that brought the finger
+   at least 3 mm nearer: index pad to trigger (measured to the triggers found) was over 15 mm on 28 of the 52 models
+   (up to 4.6 cm, half of them over 15.6 mm), now on 5 (the worst 22 mm, a blaster; half under 6.6 mm). (2) A second magazine in a reload: on the eight guns whose magazine shows but is
+   only a part of the model's one mesh, `mags.py` records its pieces and `Viewmodel._split_mag()` cuts them out into
+   a mesh of their own at equip, so the reload takes out the gun's own magazine and puts it back. The hand had been
+   taking hold of a magazine from wherever the palm was in the first frame after the grab (a frame's travel late, at
+   a phone's frame rate centimetres off): it's now held from the grab's own waypoint. (3) Tried and left out: turning
+   long guns in 7 degrees so the stock swings out of view showed more of a blocky stock's side, not less. Not fixed:
+   the drum shotgun's support hand, wrapped round its fore-end, can't leave or come back without its fingers 5 mm
+   into it for a moment (no direction clears it); the 15 FPS on the phone.

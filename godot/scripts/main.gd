@@ -12782,6 +12782,38 @@ func _b72_test() -> void:
 		vm2._rl_end()
 		back = vm2.mag_skel.get_bone_pose_position(vm2.mag_bone).distance_to(p0)
 	out.append("the battle rifle's magazine out in the hand %.0f mm, back in after %.1f mm%s" % [moved * 1000.0, back * 1000.0, "" if moved > 0.05 and back < 0.001 else " (fail)"])
+	# (build 72) a magazine that is only a part of its gun's one mesh, cut out at equip (holds.json "mp"): the gun's
+	# own comes out in the hand and goes back in, and no second one is brought up beside it
+	var cut_ok := 0
+	var cut_n := 0
+	var cut_bad: Array = []
+	for k in guns:
+		var glb := String((preload("res://scripts/player.gd").model_for(k)[2] as Dictionary).get("glb", ""))
+		if not (H.get(glb, {}) as Dictionary).has("mp"):
+			continue
+		cut_n += 1
+		Game.give(k, 1)
+		Game.weapon = k
+		player.weapon_changed()
+		await _wait(4)
+		var vm3: Viewmodel = player.vm
+		if vm3.mag_node == null:
+			cut_bad.append("%s not cut" % k)
+			continue
+		vm3.reload(1.0)
+		if vm3.rl_tw:
+			vm3.rl_tw.kill()
+		vm3._rl(0.45)
+		var out_d: float = vm3.mag_node.position.length() * vm3.mag_node.get_parent().global_basis.get_scale().x
+		var prop: bool = vm3.rl_prop != null and vm3.rl_prop.visible
+		vm3._rl(1.0)
+		vm3._rl_end()
+		var home: float = (vm3.mag_node.transform.origin - vm3.mag_rest.origin).length()
+		if out_d > 0.08 and home < 0.0005 and not prop:
+			cut_ok += 1
+		else:
+			cut_bad.append("%s out %.0f mm, back %.1f mm, second shown %s" % [k, out_d * 1000.0, home * 1000.0, str(prop)])
+	out.append("magazines cut out of a one-mesh gun, taken out in the hand and put back with no second one: %d of %d%s" % [cut_ok, cut_n, "" if cut_ok == cut_n and cut_n >= 8 else " (fail: %s)" % str(cut_bad)])
 	for l in out:
 		print("B72TEST ", l)
 	get_tree().quit()

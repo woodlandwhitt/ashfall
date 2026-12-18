@@ -23,7 +23,7 @@ if __name__ == '__main__':
     for glb in only:
         h = hd[glb]
         g = Gun(D, glb); m = g.m
-        T = g.pt(*m['t'], m.get('gx'))
+        T = g.trig
         R = np.stack([h['r'][0:3], h['r'][3:6], h['r'][6:9]], 1)
         pose = Pose(hr, R, np.array(h['r'][9:12]), list(h['jr']))
         top = g.pt(m['g'][0], m['g'][1], m.get('gx'))

@@ -47,6 +47,11 @@ if __name__ == '__main__':
         X = R[:, 0]; Y = R[:, 1]
         dirs = [-X, nrm(-X + np.array([0, -1.0, 0])), np.array([0, -1.0, 0]), nrm(np.array([-1.0, -1.0, 0])),
                 np.array([-1.0, 0, 0]), -Y, nrm(-X - Y), nrm(-Y + np.array([0, -1.0, 0]))]
+        # (then, if none of those is clear, every way round: build 72, for the minigun's handle)
+        n = 48
+        for k in range(n):
+            zz = 1 - 2 * (k + 0.5) / n; rr = np.sqrt(1 - zz * zz); ph = k * 2.39996
+            dirs.append(np.array([rr * np.cos(ph), zz, rr * np.sin(ph)]))
         sets = open_sets(h['jl'])
         # (the first way that stays clear, in order of preference; else the one that goes in least)
         best = None
