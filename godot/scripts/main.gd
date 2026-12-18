@@ -1580,6 +1580,9 @@ func _test_hooks() -> void:
 	if args.has("b68test"):
 		await _b68_test()
 		return
+	if args.has("b72test"):
+		await _b72_test()
+		return
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -2414,6 +2417,17 @@ func _test_hooks() -> void:
 		await _wait(30)
 		await clip_audit(String(args.clipaudit), String(args.get("only", "")))
 		get_tree().quit()
+	# (build 72) --holdexport=DIR: the guns' shapes and the arms' rig for tools/hold/solve.py
+	if args.has("holdexport"):
+		await _wait(10)
+		await HoldTool.export_all(String(args.holdexport))
+		get_tree().quit()
+		return
+	if args.has("holdshots"):
+		await _wait(20)
+		await HoldTool.shots(String(args.holdshots), String(args.get("only", "")))
+		get_tree().quit()
+		return
 	# build 27: --gunaudit=DIR: every weapon in turn, in your hands, from your eye and from the left; one picture each
 	if args.has("gunaudit"):
 		var ids: Array = []
@@ -4365,7 +4379,7 @@ func _b27_test() -> void:
 		player.weapon_changed()
 		worst = maxi(worst, Time.get_ticks_msec() - ta)
 		await _wait(2)
-	out.append("long guns held: %d, support hand fits worked out %d; slowest equip %d ms; all %d ms" % [long_ids.size(), Viewmodel._fits.size(), worst, Time.get_ticks_msec() - t0])
+	out.append("long guns held: %d, holds worked out %d; slowest equip %d ms; all %d ms" % [long_ids.size(), Viewmodel.holds().size(), worst, Time.get_ticks_msec() - t0])
 	for l in out:
 		print("B27TEST ", l)
 	get_tree().quit()
@@ -4717,7 +4731,7 @@ func _b23_test() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var v: float = player.view_fov(75.0)
 	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(v * 0.5)) * vs.x / vs.y))
-	out.append("view %.0fx%.0f: 75 tall asked, %.1f tall given, %.0f across (at most 100: %s); arms scaled %.2f" % [vs.x, vs.y, v, across, str(across <= 100.5), player.gun.scale.x])
+	out.append("view %.0fx%.0f: 75 tall asked, %.1f tall given, %.0f across (at most 100: %s); arms squeezed %.2f" % [vs.x, vs.y, v, across, str(across <= 100.5), player.vm_view.scale.x])
 	# a shot at the ground: a flash at the muzzle, a case thrown, a hole and dust where it hit
 	await _tp(-40.0, 150.0)
 	Game.give("pipe_pistol", 1)
@@ -12644,46 +12658,132 @@ func _b68_test() -> void:
 		hud.screens.close()
 	get_tree().paused = false
 	Game.paused = false
-	var gfx := Viewmodel.grip_fix()
-	var guns := _clip_guns()
-	var joints := 0
-	var wrapped := 0
-	for k in guns:
-		var e: Dictionary = gfx.get(k, {})
-		if e.has("jl") and e.has("jr"):
-			joints += 1
-			var jr: Array = e.jr
-			var w := 0.0
-			for f in [1, 2, 3]:
-				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
-			if w / 3.0 >= 1.5:
-				wrapped += 1
-	# (build 70) no support hand lifted off its handguard (moved up more than 3 cm, it closed on air over the gun)
-	var lifted: Array = guns.filter(func(k): return Viewmodel._v3((gfx.get(k, {}) as Dictionary).get("l")).y > 0.03)
-	out.append("support hands lifted off the gun: %s%s" % [str(lifted), "" if lifted.is_empty() else " (fail)"])
-	out.append("guns fitted joint by joint: %d of %d; gun hand round the grip (middle, ring, little 1.5 rad or more): %d%s" % [joints, guns.size(), wrapped,
-		"" if joints == guns.size() and wrapped >= guns.size() - 6 else " (fail)"])
-	# the viewmodel holds a gun the way it was fitted
-	Game.give("arc_pistol", 1)
-	Game.weapon = "arc_pistol"
-	player.weapon_changed()
-	await _wait(6)
-	var rc: FingerCurl = player.vm.r_curl
-	var want: Array = (gfx.get("arc_pistol", {}) as Dictionary).get("jr", [])
-	var got := -1.0
-	if rc:
-		for e in rc.bones:
-			if player.vm.skel.get_bone_name(e[0]) == "middle_02_r":
-				got = float(e[1])
-	out.append("the arc pistol's middle finger %.2f as fitted %.2f%s" % [got, float(want[4]) if want.size() > 4 else -9.0, "" if want.size() > 4 and absf(got - float(want[4])) < 0.01 else " (fail)"])
-	# every gun measured fresh: hands in the gun (points of the arm more than 2.5 mm inside it)
+	# (build 72: guns are held as data/holds.json says, checked by _b72_test; build 68's gun fits are gone)
 	var gs := GripSolve.new(self)
-	var r: Dictionary = await gs.run("-")
-	out.append("guns with both hands clear: %d of %d, points in %d (1087 before build 68)%s" % [r.clean, r.of, r.points, "" if r.clean >= 44 and r.points <= 60 else " (fail)"])
 	var rm: Dictionary = await gs.run_melee("-")
 	out.append("melee weapons with both hands clear: %d of %d, points in %d (3119 before)%s" % [rm.clean, rm.of, rm.points, "" if rm.points <= 250 and rm.clean >= 3 else " (fail)"])
 	for l in out:
 		print("B68TEST ", l)
+	get_tree().quit()
+
+# build 72: guns held as their own shapes say (data/holds.json, tools/hold): every gun has both hands and every finger
+# worked out; at rest and all through a reload nothing of either arm is in the gun; both palms are on the screen at
+# any field of view (the arms drawn through a view of their own); a magazine that's a part of the gun comes out in
+# the hand and goes back in
+func _b72_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(30)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	var H := Viewmodel.holds()
+	var guns := _clip_guns()
+	var missing: Array = []
+	for k in guns:
+		var glb := String((preload("res://scripts/player.gd").model_for(k)[2] as Dictionary).get("glb", ""))
+		var h: Dictionary = H.get(glb, {})
+		if not (h.has("r") and h.has("l") and h.has("jr") and h.has("jl") and h.has("at") and h.has("m")):
+			missing.append(k)
+	out.append("guns with both hands, every finger and a place in view worked out: %d of %d%s" % [guns.size() - missing.size(), guns.size(), "" if missing.is_empty() else " (fail: %s)" % str(missing)])
+	# the arms' own view: squeezed by the ratio of the world's view to VM_FOV
+	await _wait(3)
+	var want_k := tan(deg_to_rad(player.cam.fov * 0.5)) / tan(deg_to_rad(Viewmodel.VM_FOV * 0.5))
+	out.append("arms squeezed %.3f for a %.1f-degree view (want %.3f)%s" % [player.vm_view.scale.x, player.cam.fov, want_k, "" if absf(player.vm_view.scale.x - want_k) < 0.01 and player.vm_view.scale.z == 1.0 else " (fail)"])
+	var ca := ClipAudit.new()
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var clear := 0
+	var pts := 0
+	var rl_pts := 0
+	var rl_clear := 0
+	var off: Array = []
+	var bad: Array = []
+	var only := Viewmodel._arg("only", "")
+	var each := [] if only == "" else Array(only.split(","))
+	for k in guns:
+		if not each.is_empty() and not each.has(k):
+			continue
+		Game.give(k, 1)
+		Game.weapon = k
+		player.weapon_changed()
+		await _wait(8)
+		var vm: Viewmodel = player.vm
+		var sk: Skeleton3D = vm.skel
+		ClipAudit.watch(sk)
+		ca.build_gun(self, vm.gun)
+		# (process frames: the pose is caught as the skeleton finishes it, once a drawn frame)
+		for f in 3:
+			await get_tree().process_frame
+		var m0: Dictionary = ca.measure(sk)
+		var n0 := int(m0.r) + int(m0.l)
+		if OS.get_cmdline_user_args().has("--b72dbg") and n0 > 6:
+			print("B72DBG %s at rest %s" % [k, str(m0.get("by", {}))])
+		if OS.get_cmdline_user_args().has("--b72dbg"):
+			var hb := sk.find_bone("hand_r")
+			print("B72DBG %s poses %d hand off %.4f by %s" % [k, ClipAudit.poses.size(), (sk.global_transform * (ClipAudit.poses[hb] as Transform3D).origin).distance_to(vm.r_tgt.global_position) if ClipAudit.poses.size() > hb else -1.0, str(m0.get("by", {}))])
+		pts += n0
+		if n0 <= 6:
+			clear += 1
+		else:
+			bad.append("%s %d" % [k, n0])
+		for p in [vm.r_tgt.global_transform * Viewmodel.PALM_R, vm.ik_tgt.global_transform * Viewmodel.PALM_L]:
+			var sp: Vector2 = player.cam.unproject_position(p) / vs
+			if sp.x < 0.0 or sp.x > 1.0 or sp.y < 0.0 or sp.y > 0.97 or player.cam.is_position_behind(p):
+				off.append(k)
+		# a reload, held still at each step and measured
+		vm.reload(1.0)
+		if vm.rl_tw:
+			vm.rl_tw.kill()
+		var worst := 0
+		var wdbg := ""
+		for si in 21:
+			vm._rl(float(si) / 20.0)
+			for f in 2:
+				await get_tree().process_frame
+			var mm: Dictionary = ca.measure(sk)
+			if int(mm.r) + int(mm.l) > worst:
+				wdbg = "t %.2f %s" % [float(si) / 20.0, str(mm.get("by", {}))]
+			worst = maxi(worst, int(mm.r) + int(mm.l))
+		if OS.get_cmdline_user_args().has("--b72dbg") and worst > 12:
+			print("B72DBG %s reload %d at %s" % [k, worst, wdbg])
+		vm._rl_end()
+		rl_pts += worst
+		if worst <= 12:
+			rl_clear += 1
+		else:
+			bad.append("%s reload %d" % [k, worst])
+	var n := guns.size() if each.is_empty() else each.size()
+	out.append("guns with both hands clear of the gun at rest (6 points or fewer 2.5 mm in): %d of %d, points in %d%s" % [clear, n, pts, "" if clear >= n - 2 else " (fail)"])
+	out.append("guns clear all through a reload (12 or fewer at the worst moment): %d of %d, worst points summed %d%s" % [rl_clear, n, rl_pts, "" if rl_clear >= n - 3 else " (fail)"])
+	out.append("palms off the screen: %s%s" % [str(off), "" if off.is_empty() else " (fail)"])
+	if not bad.is_empty():
+		out.append("worst: %s" % str(bad))
+	# the battle rifle's own magazine comes out in the hand and goes back
+	Game.give("frontier_br", 1)
+	Game.weapon = "frontier_br"
+	player.weapon_changed()
+	await _wait(6)
+	var vm2: Viewmodel = player.vm
+	var moved := -1.0
+	var back := -1.0
+	if vm2.mag_bone >= 0:
+		vm2.reload(1.0)
+		if vm2.rl_tw:
+			vm2.rl_tw.kill()
+		for si in 9:
+			vm2._rl(float(si) * 0.05)
+		var p0: Vector3 = vm2.mag_skel.get_bone_rest(vm2.mag_bone).origin
+		moved = vm2.mag_skel.get_bone_pose_position(vm2.mag_bone).distance_to(p0) * vm2.mag_skel.global_basis.get_scale().x
+		vm2._rl(1.0)
+		vm2._rl_end()
+		back = vm2.mag_skel.get_bone_pose_position(vm2.mag_bone).distance_to(p0)
+	out.append("the battle rifle's magazine out in the hand %.0f mm, back in after %.1f mm%s" % [moved * 1000.0, back * 1000.0, "" if moved > 0.05 and back < 0.001 else " (fail)"])
+	for l in out:
+		print("B72TEST ", l)
 	get_tree().quit()
 
 # build 69: Iron and Fire, longer (story69, iron_fire.gd): the blower without its belt, the pit pump house and its

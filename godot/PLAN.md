@@ -1162,3 +1162,31 @@ Keep every existing quest and line, then deepen them:
    way they go into it nowhere (they went 15 to 223 points into it palm down). Guns as drawn: 44 of 54 clean, 38
    points. Melee looked over too (both hands round the haft on two-handed weapons, the handle across a closed fist
    on one-handed): unchanged, 86 points, thumb roots against handles.
+
+66. **godot-72 (branch `grips-remaster`):** Ian, with five phone screenshots: "This somehow made it worse ... Some
+   guns have no arms shown ... when reloading, the hand placement shifts and it clips the gun. Remaster how guns are
+   held." He was right, and build 71's claim (entry 65) was wrong. What went wrong: (1) the arms were laid out for a
+   view 67 degrees tall (the 16:9 pictures every check was made from) and "grown about the eye" for other views, which
+   changes nothing on screen; a phone's wide screen, held to 100 degrees across, is only 52-58 degrees tall, so the
+   gun hand and often the whole arm fell off the bottom of it. (2) Both hands were set at one fixed angle for every
+   gun and nudged about per gun; build 71 turned the support palm up and counted "fingers touching the gun", which a
+   flat hand with straight fingers pressed along the side of a handguard passes. (3) Neither the phone's screen, the
+   reload, nor hand-against-hand was ever looked at, and the clip measure can't see a hand that isn't holding
+   anything. The remaster: every gun's hold is worked out from its own shape (`tools/hold`, `data/holds.json`): the
+   grip's back, trigger, fore-end and magazine marked on each of the 52 models' side profiles; the gun hand placed the
+   way a hand takes a pistol grip (across the palm on a slant, web high on its back, at the trigger's height), the
+   index finger bent onto the trigger, the other fingers wrapped from a fist opened just until clear; the support
+   hand palm up under the handguard with its fingers round the far side, or round a foregrip, or (handguns) round the
+   gun hand; everything tested against a millimetre field of the gun with the hand skinned exactly as the game skins
+   it, nothing of either hand in the gun or the other hand. The arms are drawn through a view of their own (62
+   degrees tall, `Viewmodel.VM_FOV`: squeezed across and up, not in depth, by the ratio to the world's view), so the
+   same layout shows on any screen; each gun sits where all of it in front of the eye is below the crosshair and both
+   palms are in view (`frame.py`). Both hand targets ride the gun's mount, so recoil and reloads carry them. The reload
+   is rebuilt: the gun canted toward the support hand and brought up into view, the gun hand never leaving the grip,
+   the support hand opening and backing off the gun before it moves and closing only when it's back, going under the
+   magazine to the belt and back; where the magazine is a part of the model (the Quaternius guns' bone, the blaster
+   kit's node) that magazine comes out in the hand and goes back in; the pump shotgun's pump rides back with the hand.
+   The clip measure (`ClipAudit`) now confirms each point it finds in the gun by winding number (faces wound the other
+   way on some blaster models read hands beside them as inside), and is read on drawn frames (read on physics frames
+   it measured arms in the animation's pose). `--holdshots` photographs every gun at the phone's screen size from the
+   eye and from outside; `--b72test` checks every gun at rest and all through a reload.
