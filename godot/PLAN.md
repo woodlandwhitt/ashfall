@@ -1256,3 +1256,26 @@ Keep every existing quest and line, then deepen them:
    tail on the ground, the name 0.4 m over the head), bow and glasses on, 31 of 31 lines voiced, the quest start to
    finish through both conversations and the three errands, Shelby refusing to go first, Ian's spectacles, the stone
    and the jar after, and a shot snake hissing instead of fighting. `--flags=a,b` sets story flags for a look.
+68. **godot-73 (branch `guns-b68`, "build 74" in the code):** Ian: "Revert guns back to build 68. They look awful.
+   Keep only the clipping improvements. Look how they are now. It's not acceptable." Side by side at the phone's
+   screen size, build 72 held every gun up and across the middle of the view, turned to show its side, both arms
+   big in the picture, through an arms' view squeezed across and up but not in depth; build 68 held them low and to
+   the right, pointing into the scene, the hands small at the bottom. The guns are build 68's again: viewmodel.gd,
+   player.gd, grip_solve.gd and the gun fits in grip_fix.json as build 69 shipped them (build 68's, with the
+   Ridgeback's and Pulse Carbine's support hands refitted, its melee changes kept); tools/hold, HoldTool and
+   holds.json are gone, and so are builds 70-72's gun holds. Kept, as clipping improvements: build 72's melee fits
+   (10 of 14 clean, 13 points, as in build 72), clip_audit.gd's winding-number check, and the snakes. New: build 68's
+   reload ran the support hand straight through every gun (0 of 54 reloads clear, 13302 points at the guns' worst
+   moments summed, --b74test), and brought the hand back to its place before its fit, where it stayed in the gun
+   until you changed weapons. The same reload (the gun tips over, the hand strips the magazine, stows it, brings a
+   fresh one, seats it, works the action, goes back) now opens the hand before it leaves (or leaves closed, on
+   handguns), drops away first, goes straight down before passing under a long magazine, takes and seats the
+   magazine from below the gun's own underside with every joint of the hand clear of it (read from the gun's faces
+   at full tip, the hand's joints at rest: the hand keeps its turn to the camera while the gun tips under it), works
+   the action from the gun's left side, and comes back from below and the left. Each gun's way round it was fitted
+   in the game (--rltune: how far the gun tips, the gaps under and beside, the way off and on, whether the hand
+   opens on or off the gun, a pump's rack; tools/rlmerge.py into grip_fix's "rl"). After: at rest 47 of 54 clear,
+   16 points (46 and 20 before); a reload 28 of 54 clear and 202 points summed at the worst moments, 20 of the rest
+   at 1 or 2 points (3 mm). Left: the Frontier Battle Rifle (61), Lever Rifle (46), Ridgeback (30), Service Rifle
+   (19) and Scatter Gun (11) as the support hand leaves or comes back; the rocket tube's shoulder (out of view, 8);
+   the 15 FPS.

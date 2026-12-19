@@ -1584,11 +1584,14 @@ func _test_hooks() -> void:
 	if args.has("b68test"):
 		await _b68_test()
 		return
-	if args.has("b72test"):
-		await _b72_test()
-		return
 	if args.has("b73test"):
 		await _b73_test()
+		return
+	if args.has("b74test"):
+		await _b74_test()
+		return
+	if args.has("rltune"):
+		await _rl_tune()
 		return
 	if args.has("b57test"):
 		await _b57_test()
@@ -2424,48 +2427,6 @@ func _test_hooks() -> void:
 		await _wait(30)
 		await clip_audit(String(args.clipaudit), String(args.get("only", "")))
 		get_tree().quit()
-	# (build 72) --holdexport=DIR: the guns' shapes and the arms' rig for tools/hold/solve.py
-	if args.has("holdexport"):
-		await _wait(10)
-		await HoldTool.export_all(String(args.holdexport))
-		get_tree().quit()
-		return
-	if args.has("holdshots"):
-		await _wait(20)
-		_tool_ready()
-		await _wait(4)
-		await HoldTool.shots(String(args.holdshots), String(args.get("only", "")))
-		get_tree().quit()
-		return
-	# --holdaudit: every gun's arms in it at rest and through a finely stepped reload, by bone; --poles= tries elbows
-	if args.has("holdfix"):
-		await _wait(20)
-		_tool_ready()
-		await _wait(4)
-		await HoldTool.fix(String(args.get("only", "")))
-		get_tree().quit()
-		return
-	if args.has("meleefix"):
-		await _wait(20)
-		_tool_ready()
-		await _wait(4)
-		await HoldTool.meleefix(String(args.get("only", "")))
-		get_tree().quit()
-		return
-	if args.has("holdpath"):
-		await _wait(20)
-		_tool_ready()
-		await _wait(4)
-		await HoldTool.paths(String(args.get("only", "")))
-		get_tree().quit()
-		return
-	if args.has("holdaudit"):
-		await _wait(20)
-		_tool_ready()
-		await _wait(4)
-		await HoldTool.audit(String(args.get("only", "")))
-		get_tree().quit()
-		return
 	# build 27: --gunaudit=DIR: every weapon in turn, in your hands, from your eye and from the left; one picture each
 	if args.has("gunaudit"):
 		var ids: Array = []
@@ -4417,7 +4378,7 @@ func _b27_test() -> void:
 		player.weapon_changed()
 		worst = maxi(worst, Time.get_ticks_msec() - ta)
 		await _wait(2)
-	out.append("long guns held: %d, holds worked out %d; slowest equip %d ms; all %d ms" % [long_ids.size(), Viewmodel.holds().size(), worst, Time.get_ticks_msec() - t0])
+	out.append("long guns held: %d, support hand fits worked out %d; slowest equip %d ms; all %d ms" % [long_ids.size(), Viewmodel._fits.size(), worst, Time.get_ticks_msec() - t0])
 	for l in out:
 		print("B27TEST ", l)
 	get_tree().quit()
@@ -4769,7 +4730,7 @@ func _b23_test() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var v: float = player.view_fov(75.0)
 	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(v * 0.5)) * vs.x / vs.y))
-	out.append("view %.0fx%.0f: 75 tall asked, %.1f tall given, %.0f across (at most 100: %s); arms squeezed %.2f" % [vs.x, vs.y, v, across, str(across <= 100.5), player.vm_view.scale.x])
+	out.append("view %.0fx%.0f: 75 tall asked, %.1f tall given, %.0f across (at most 100: %s); arms scaled %.2f" % [vs.x, vs.y, v, across, str(across <= 100.5), player.gun.scale.x])
 	# a shot at the ground: a flash at the muzzle, a case thrown, a hole and dust where it hit
 	await _tp(-40.0, 150.0)
 	Game.give("pipe_pistol", 1)
@@ -12696,37 +12657,150 @@ func _b68_test() -> void:
 		hud.screens.close()
 	get_tree().paused = false
 	Game.paused = false
-	# (build 72: guns are held as data/holds.json says, checked by _b72_test; build 68's gun fits are gone)
+	var gfx := Viewmodel.grip_fix()
+	var guns := _clip_guns()
+	var joints := 0
+	var wrapped := 0
+	for k in guns:
+		var e: Dictionary = gfx.get(k, {})
+		if e.has("jl") and e.has("jr"):
+			joints += 1
+			var jr: Array = e.jr
+			var w := 0.0
+			for f in [1, 2, 3]:
+				w += float(jr[f * 3]) + float(jr[f * 3 + 1]) + float(jr[f * 3 + 2])
+			if w / 3.0 >= 1.5:
+				wrapped += 1
+	out.append("guns fitted joint by joint: %d of %d; gun hand round the grip (middle, ring, little 1.5 rad or more): %d%s" % [joints, guns.size(), wrapped,
+		"" if joints == guns.size() and wrapped >= guns.size() - 6 else " (fail)"])
+	# the viewmodel holds a gun the way it was fitted
+	Game.give("arc_pistol", 1)
+	Game.weapon = "arc_pistol"
+	player.weapon_changed()
+	await _wait(6)
+	var rc: FingerCurl = player.vm.r_curl
+	var want: Array = (gfx.get("arc_pistol", {}) as Dictionary).get("jr", [])
+	var got := -1.0
+	if rc:
+		for e in rc.bones:
+			if player.vm.skel.get_bone_name(e[0]) == "middle_02_r":
+				got = float(e[1])
+	out.append("the arc pistol's middle finger %.2f as fitted %.2f%s" % [got, float(want[4]) if want.size() > 4 else -9.0, "" if want.size() > 4 and absf(got - float(want[4])) < 0.01 else " (fail)"])
+	# every gun measured fresh: hands in the gun (points of the arm more than 2.5 mm inside it)
 	var gs := GripSolve.new(self)
+	var r: Dictionary = await gs.run("-")
+	out.append("guns with both hands clear: %d of %d, points in %d (1087 before build 68)%s" % [r.clean, r.of, r.points, "" if r.clean >= 44 and r.points <= 60 else " (fail)"])
 	var rm: Dictionary = await gs.run_melee("-")
 	out.append("melee weapons with both hands clear: %d of %d, points in %d (3119 before)%s" % [rm.clean, rm.of, rm.points, "" if rm.points <= 250 and rm.clean >= 3 else " (fail)"])
 	for l in out:
 		print("B68TEST ", l)
 	get_tree().quit()
 
-# build 72: guns held as their own shapes say (data/holds.json, tools/hold): every gun has both hands and every finger
-# worked out; at rest and all through a reload nothing of either arm is in the gun; both palms are on the screen at
-# any field of view (the arms drawn through a view of their own); a magazine that's a part of the gun comes out in
-# the hand and goes back in
-# (build 72) the game as the tests have it before the hold tools measure: no screen open and not paused (paused,
-# the physics space kept the first gun's shape where the rays look, and a later gun's hands came out clear of it)
-func _tool_ready() -> void:
+# build 69: Iron and Fire, longer (story69, iron_fire.gd): the blower without its belt, the pit pump house and its
+# last shift log, the sand bin, the pour, a night's cooling, the casting knocked out and taken to Ruth
+func _b69_test() -> void:
+	var out: Array = []
 	Game.booted = true
+	Game.flags["leftVault"] = 1
 	Game.dev["god"] = true
 	Game.dev["peace"] = true
-	if hud.screens.is_open():
-		hud.screens.close()
-	get_tree().paused = false
-	Game.paused = false
+	await _wait(40)
+	var site := get_node_or_null("IC_quarry")
+	var belt := get_node_or_null("Prop_ic_belt")
+	out.append("quarry site built %s, the belt on its hook %s; stages %d%s" % [str(site != null), str(belt != null), (Game.qdef("housing_cast").get("stages", []) as Array).size(),
+		"" if site and belt and (Game.qdef("housing_cast").stages as Array).size() == 7 else " (fail)"])
+	Game.G.start("housing_cast")
+	Game.give("scrap_metal", 6)
+	Game.give("fuel_can", 1)
+	for i in 3:
+		Game.check_quests()
+	var s0 := Game.stage("housing_cast")
+	await _tp(161.0, 364.0)
+	await _wait(30)
+	var fu = _obj_point("quarry_furnace")
+	var l0 = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	# (looking at the furnace opens on a card: the chalk on the blower; put it down)
+	if VoxLog.inst and VoxLog.inst.reading():
+		VoxLog.inst.close_reader()
+	for i in 3:
+		Game.check_quests()
+	var s1 := Game.stage("housing_cast")
+	var l1 = objects.point_label(fu) if fu else null
+	out.append("the furnace: '%s' then '%s'; stage %d -> %d, chalk seen %s%s" % [str(l0), str(l1), s0, s1, str(Game.flags.has("ic_seen")),
+		"" if s0 == 1 and s1 == 2 and String(l1).contains("belt") else " (fail)"])
+	# the pump house: the belt and the last shift's log
+	await _tp(PUMP_AT.x, PUMP_AT.y)
+	await _wait(20)
+	var pp = _obj_point("ic_pump")
+	var lp = objects.point_label(pp) if pp else null
+	if pp:
+		objects.point_use(pp)
+	var vl: VoxLog = VoxLog.inst
+	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("Duane")
+	if vl:
+		vl.close_reader()
+	for i in 3:
+		Game.check_quests()
+	await _wait(2)
+	var notes: Dictionary = Game.flags.get("notes", {})
+	out.append("the pump house: '%s'; card %s, belt %s, its prop gone %s, note %s, stage %d%s" % [str(lp), str(card_ok), str(Game.has("drive_belt")),
+		str(get_node_or_null("Prop_ic_belt") == null), str(notes.has("ic_shift")), Game.stage("housing_cast"),
+		"" if card_ok and Game.has("drive_belt") and notes.has("ic_shift") and Game.stage("housing_cast") == 3 else " (fail)"])
+	# the sand, the pour
+	await _tp(161.0, 364.0)
+	await _wait(20)
+	var sp = _obj_point("ic_sand")
+	if sp:
+		objects.point_use(sp)
+	for i in 3:
+		Game.check_quests()
+	var s3 := Game.stage("housing_cast")
+	var lpour = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	for i in 3:
+		Game.check_quests()
+	var s4 := Game.stage("housing_cast")
+	var lcool = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	var early: bool = not Game.has("housing_cast")
+	out.append("sand %s, stage %d; '%s'; poured %s, stage %d; then '%s', not out the same day %s%s" % [str(Game.has("foundry_sand") or Game.flags.has("ic_poured")), s3, str(lpour),
+		str(Game.flags.has("ic_poured")), s4, str(lcool), str(early), "" if s3 == 4 and Game.flags.has("ic_poured") and s4 == 5 and early and not Game.has("scrap_metal") else " (fail)"])
+	# a night, and it's knocked out
+	Game.day += 1
+	var lout = objects.point_label(fu) if fu else null
+	if fu:
+		objects.point_use(fu)
+	for i in 3:
+		Game.check_quests()
+	var s5 := Game.stage("housing_cast")
+	out.append("next day: '%s'; casting %s, stage %d%s" % [str(lout), str(Game.has("housing_cast")), s5, "" if Game.has("housing_cast") and s5 == 6 else " (fail)"])
+	# Ruth takes it
+	out.append(_dlg2("ruth", ["A new housing", "Three down"]))
+	out.append("done %s%s" % [str(Game.is_done("housing_cast")), "" if Game.is_done("housing_cast") else " (fail)"])
+	# the scuttler, an animated beetle now, with every clip the creatures' code plays
+	var sc := Fauna.make("scuttler", 3)
+	add_child(sc)
+	var sap := Fauna.anim(sc)
+	var clips: Array = ["Idle", "Walk", "Attack", "Death", "Idle_HitReact1"].filter(func(n): return sap != null and sap.has_animation(n))
+	var chit := false
+	for mi in sc.find_children("*", "MeshInstance3D", true, false):
+		var om = (mi as MeshInstance3D).get_surface_override_material(0)
+		chit = chit or (om is ShaderMaterial and (om as ShaderMaterial).get_shader_parameter("tex") != null)
+	out.append("scuttler animated %s, clips %s, chitin shell %s%s" % [str(Fauna.has("scuttler")), str(clips), str(chit), "" if Fauna.has("scuttler") and clips.size() == 5 and chit else " (fail)"])
+	sc.queue_free()
+	# the Silver Spur and Lakeview Plaza dressed
+	var spur := Frontier.layout().filter(func(d): return float(d.x) > 0.0 and float(d.x) < 27.0 and float(d.z) > 50.0 and float(d.z) < 72.0).size()
+	var plaza := Frontier.layout().filter(func(d): return float(d.x) > -355.0 and float(d.x) < -300.0 and float(d.z) > -55.0 and float(d.z) < -12.0).size()
+	out.append("dressed round the Silver Spur %d, Lakeview Plaza %d%s" % [spur, plaza, "" if spur >= 12 and plaza >= 14 else " (fail)"])
+	for l in out:
+		print("B69TEST ", l)
+	get_tree().quit()
 
-# (the points of a measure that are a hand's, not an arm's)
-static func _hand_pts(m: Dictionary) -> int:
-	var n := 0
-	var by: Dictionary = m.get("by", {})
-	for b in by:
-		if not (String(b).begins_with("lowerarm") or String(b).begins_with("upperarm")):
-			n += int(by[b])
-	return n
+const PUMP_AT := Vector2(172.0, 383.0)
 
 # (build 73) Sssweethearts: the den and the snakes in it (their bodies, names, bow and glasses, voices), the quest from
 # Ian's ask to Shelby's gift, the errands' props, and a snake that's shot hissing instead of fighting
@@ -12887,7 +12961,10 @@ func _b73_strs(o, acc: Array) -> void:
 		for v in o:
 			_b73_strs(v, acc)
 
-func _b72_test() -> void:
+# (build 74) the guns put back as build 68 drew them (Ian: "Revert guns back to build 68. They look awful. Keep only
+# the clipping improvements"): every gun's hands in it at rest, and all through a reload held still at 41 steps,
+# measured as the game draws them (points of a hand more than 2.5 mm inside the gun, by bone)
+func _b74_test() -> void:
 	var out: Array = []
 	Game.booted = true
 	Game.flags["leftVault"] = 1
@@ -12898,33 +12975,20 @@ func _b72_test() -> void:
 		hud.screens.close()
 	get_tree().paused = false
 	Game.paused = false
-	var H := Viewmodel.holds()
-	var guns := _clip_guns()
-	var missing: Array = []
-	for k in guns:
-		var glb := String((preload("res://scripts/player.gd").model_for(k)[2] as Dictionary).get("glb", ""))
-		var h: Dictionary = H.get(glb, {})
-		if not (h.has("r") and h.has("l") and h.has("jr") and h.has("jl") and h.has("at") and h.has("m")):
-			missing.append(k)
-	out.append("guns with both hands, every finger and a place in view worked out: %d of %d%s" % [guns.size() - missing.size(), guns.size(), "" if missing.is_empty() else " (fail: %s)" % str(missing)])
-	# the arms' own view: squeezed by the ratio of the world's view to VM_FOV
-	await _wait(3)
-	var want_k := tan(deg_to_rad(player.cam.fov * 0.5)) / tan(deg_to_rad(Viewmodel.VM_FOV * 0.5))
-	out.append("arms squeezed %.3f for a %.1f-degree view (want %.3f)%s" % [player.vm_view.scale.x, player.cam.fov, want_k, "" if absf(player.vm_view.scale.x - want_k) < 0.01 and player.vm_view.scale.z == 1.0 else " (fail)"])
 	var ca := ClipAudit.new()
-	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var guns := _clip_guns()
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--only="):
+			only = String(a).substr(7)
+	if only != "":
+		guns = Array(only.split(","))
 	var clear := 0
+	var rl_clear := 0
 	var pts := 0
 	var rl_pts := 0
-	var rl_clear := 0
-	var rl_over := 0
-	var off: Array = []
 	var bad: Array = []
-	var only := Viewmodel._arg("only", "")
-	var each := [] if only == "" else Array(only.split(","))
 	for k in guns:
-		if not each.is_empty() and not each.has(k):
-			continue
 		Game.give(k, 1)
 		Game.weapon = k
 		player.weapon_changed()
@@ -12933,28 +12997,15 @@ func _b72_test() -> void:
 		var sk: Skeleton3D = vm.skel
 		ClipAudit.watch(sk)
 		ca.build_gun(self, vm.gun)
-		# (process frames: the pose is caught as the skeleton finishes it, once a drawn frame)
 		for f in 3:
 			await get_tree().process_frame
 		var m0: Dictionary = ca.measure(sk)
 		var n0 := int(m0.r) + int(m0.l)
-		if OS.get_cmdline_user_args().has("--b72dbg") and n0 > 6:
-			print("B72DBG %s at rest %s" % [k, str(m0.get("by", {}))])
-		if OS.get_cmdline_user_args().has("--b72dbg"):
-			var hb := sk.find_bone("hand_r")
-			print("B72DBG %s poses %d hand off %.4f by %s" % [k, ClipAudit.poses.size(), (sk.global_transform * (ClipAudit.poses[hb] as Transform3D).origin).distance_to(vm.r_tgt.global_position) if ClipAudit.poses.size() > hb else -1.0, str(m0.get("by", {}))])
 		pts += n0
-		# (build 72, third pass: nothing of either hand in, and at most a stock's butt against the arm, 2 points)
-		var hand0 := _hand_pts(m0)
-		if hand0 == 0 and n0 - hand0 <= 2:
+		if n0 == 0:
 			clear += 1
 		else:
-			bad.append("%s %s" % [k, str(m0.get("by", {}))])
-		for p in [vm.r_tgt.global_transform * Viewmodel.PALM_R, vm.ik_tgt.global_transform * Viewmodel.PALM_L]:
-			var sp: Vector2 = player.cam.unproject_position(p) / vs
-			if sp.x < 0.0 or sp.x > 1.0 or sp.y < 0.0 or sp.y > 0.97 or player.cam.is_position_behind(p):
-				off.append(k)
-		# a reload, held still at each step and measured
+			bad.append("%s rest %d %s" % [k, n0, str(m0.get("by", {}))])
 		vm.reload(1.0)
 		if vm.rl_tw:
 			vm.rl_tw.kill()
@@ -12965,7 +13016,16 @@ func _b72_test() -> void:
 			for f in 2:
 				await get_tree().process_frame
 			var mm: Dictionary = ca.measure(sk)
-			var nh := _hand_pts(mm) + maxi(0, int(mm.r) + int(mm.l) - _hand_pts(mm) - 2)
+			var nh := int(mm.r) + int(mm.l)
+			if OS.get_cmdline_user_args().has("--b74steps"):
+				# (and how far the support hand's turn is from its target's, against how it was at rest)
+				var hb := sk.global_transform.basis * sk.get_bone_global_pose(sk.find_bone("hand_l")).basis
+				var rel: Basis = (vm.ik_tgt.global_transform.basis.orthonormalized().inverse() * hb.orthonormalized())
+				if si == 0:
+					vm.set_meta("rel0", rel)
+				var dang := rad_to_deg((rel * (vm.get_meta("rel0") as Basis).inverse()).get_rotation_quaternion().get_angle())
+				var hpos := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l")).origin
+				print("B74STEP %s t %.3f %d turn-off %.0f deg reach-off %.3f %s" % [k, float(si) / 40.0, nh, dang, hpos.distance_to(vm.ik_tgt.global_position), str(mm.get("by", {}))])
 			if nh > worst:
 				wdbg = "t %.3f %s" % [float(si) / 40.0, str(mm.get("by", {}))]
 			worst = maxi(worst, nh)
@@ -12975,172 +13035,178 @@ func _b72_test() -> void:
 			rl_clear += 1
 		else:
 			bad.append("%s reload %d at %s" % [k, worst, wdbg])
-		if worst > 10:
-			rl_over += 1
-	var n := guns.size() if each.is_empty() else each.size()
-	out.append("guns with both hands clear of the gun at rest (nothing of a hand 2.5 mm in; at most 2 points of an arm against a stock's butt): %d of %d, points in %d%s" % [clear, n, pts, "" if clear == n else " (fail)"])
-	out.append("guns with both hands clear all through a reload (40 steps): %d of %d, worst points summed %d; any with more than 10 points of a hand in at a moment: %d%s" % [rl_clear, n, rl_pts, rl_over, "" if rl_clear >= n - 1 and rl_over == 0 else " (fail)"])
-	out.append("palms off the screen: %s%s" % [str(off), "" if off.is_empty() else " (fail)"])
-	if not bad.is_empty():
-		out.append("worst: %s" % str(bad))
-	# the battle rifle's own magazine comes out in the hand and goes back
-	Game.give("frontier_br", 1)
-	Game.weapon = "frontier_br"
-	player.weapon_changed()
-	await _wait(6)
-	var vm2: Viewmodel = player.vm
-	var moved := -1.0
-	var back := -1.0
-	if vm2.mag_bone >= 0:
-		vm2.reload(1.0)
-		if vm2.rl_tw:
-			vm2.rl_tw.kill()
-		for si in 9:
-			vm2._rl(float(si) * 0.05)
-		var p0: Vector3 = vm2.mag_skel.get_bone_rest(vm2.mag_bone).origin
-		moved = vm2.mag_skel.get_bone_pose_position(vm2.mag_bone).distance_to(p0) * vm2.mag_skel.global_basis.get_scale().x
-		vm2._rl(1.0)
-		vm2._rl_end()
-		back = vm2.mag_skel.get_bone_pose_position(vm2.mag_bone).distance_to(p0)
-	out.append("the battle rifle's magazine out in the hand %.0f mm, back in after %.1f mm%s" % [moved * 1000.0, back * 1000.0, "" if moved > 0.05 and back < 0.001 else " (fail)"])
-	# (build 72) a magazine that is only a part of its gun's one mesh, cut out at equip (holds.json "mp"): the gun's
-	# own comes out in the hand and goes back in, and no second one is brought up beside it
-	var cut_ok := 0
-	var cut_n := 0
-	var cut_bad: Array = []
-	for k in guns:
-		var glb := String((preload("res://scripts/player.gd").model_for(k)[2] as Dictionary).get("glb", ""))
-		if not (H.get(glb, {}) as Dictionary).has("mp"):
-			continue
-		cut_n += 1
-		Game.give(k, 1)
-		Game.weapon = k
-		player.weapon_changed()
-		await _wait(4)
-		var vm3: Viewmodel = player.vm
-		if vm3.mag_node == null:
-			cut_bad.append("%s not cut" % k)
-			continue
-		vm3.reload(1.0)
-		if vm3.rl_tw:
-			vm3.rl_tw.kill()
-		vm3._rl(0.45)
-		var out_d: float = vm3.mag_node.position.length() * vm3.mag_node.get_parent().global_basis.get_scale().x
-		var prop: bool = vm3.rl_prop != null and vm3.rl_prop.visible
-		vm3._rl(1.0)
-		vm3._rl_end()
-		var home: float = (vm3.mag_node.transform.origin - vm3.mag_rest.origin).length()
-		if out_d > 0.08 and home < 0.0005 and not prop:
-			cut_ok += 1
-		else:
-			cut_bad.append("%s out %.0f mm, back %.1f mm, second shown %s" % [k, out_d * 1000.0, home * 1000.0, str(prop)])
-	out.append("magazines cut out of a one-mesh gun, taken out in the hand and put back with no second one: %d of %d%s" % [cut_ok, cut_n, "" if cut_ok == cut_n and cut_n >= 8 else " (fail: %s)" % str(cut_bad)])
+		print("B74GUN %s rest %d reload %d (shape %d ms)" % [k, n0, worst, vm.rl_shape_ms])
+	out.append("guns with both hands clear at rest: %d of %d, points in %d" % [clear, guns.size(), pts])
+	out.append("guns with both hands clear all through a reload: %d of %d, worst points summed %d" % [rl_clear, guns.size(), rl_pts])
+	out.append("arms drawn as build 68 drew them (grown about the eye, no squeeze): %s" % str(player.get("vm_view") == null))
+	out.append("worst: %s" % str(bad))
 	for l in out:
-		print("B72TEST ", l)
+		print("B74TEST ", l)
 	get_tree().quit()
 
-# build 69: Iron and Fire, longer (story69, iron_fire.gd): the blower without its belt, the pit pump house and its
-# last shift log, the sand bin, the pour, a night's cooling, the casting knocked out and taken to Ruth
-func _b69_test() -> void:
-	var out: Array = []
+# (build 74) --rltune [--only=a,b | --part=k/n]: each gun's reload fitted round it, a part at a time, in the game:
+# how far the gun tips (the gun hand stays out of it), the gap under the magazine, the gap beside the action, the
+# way the support hand leaves and comes back; the first that leaves the hands out of the gun in that part of the
+# reload, else the least. RLTUNE lines, for tools/rlmerge.py (grip_fix's "rl")
+func _rl_measure(ca: ClipAudit, vm: Viewmodel, par: Array, steps: Array, side: String) -> int:
+	vm.rl_par = par
+	vm.reload(1.0)
+	if vm.rl_tw:
+		vm.rl_tw.kill()
+	# (the reload's places are worked out from the hand at rest, on its first step, as in the game)
+	vm._rl(0.0)
+	for f in 2:
+		await get_tree().process_frame
+	var n := 0
+	for t in steps:
+		vm._rl(float(t))
+		for f in 2:
+			await get_tree().process_frame
+		var mm: Dictionary = ca.measure(vm.skel)
+		n += (int(mm.l) if side != "r" else 0) + (int(mm.r) if side != "l" else 0)
+	vm._rl_end()
+	for f in 2:
+		await get_tree().process_frame
+	return n
+
+func _rl_tune() -> void:
 	Game.booted = true
 	Game.flags["leftVault"] = 1
 	Game.dev["god"] = true
 	Game.dev["peace"] = true
-	await _wait(40)
-	var site := get_node_or_null("IC_quarry")
-	var belt := get_node_or_null("Prop_ic_belt")
-	out.append("quarry site built %s, the belt on its hook %s; stages %d%s" % [str(site != null), str(belt != null), (Game.qdef("housing_cast").get("stages", []) as Array).size(),
-		"" if site and belt and (Game.qdef("housing_cast").stages as Array).size() == 7 else " (fail)"])
-	Game.G.start("housing_cast")
-	Game.give("scrap_metal", 6)
-	Game.give("fuel_can", 1)
-	for i in 3:
-		Game.check_quests()
-	var s0 := Game.stage("housing_cast")
-	await _tp(161.0, 364.0)
 	await _wait(30)
-	var fu = _obj_point("quarry_furnace")
-	var l0 = objects.point_label(fu) if fu else null
-	if fu:
-		objects.point_use(fu)
-	# (looking at the furnace opens on a card: the chalk on the blower; put it down)
-	if VoxLog.inst and VoxLog.inst.reading():
-		VoxLog.inst.close_reader()
-	for i in 3:
-		Game.check_quests()
-	var s1 := Game.stage("housing_cast")
-	var l1 = objects.point_label(fu) if fu else null
-	out.append("the furnace: '%s' then '%s'; stage %d -> %d, chalk seen %s%s" % [str(l0), str(l1), s0, s1, str(Game.flags.has("ic_seen")),
-		"" if s0 == 1 and s1 == 2 and String(l1).contains("belt") else " (fail)"])
-	# the pump house: the belt and the last shift's log
-	await _tp(PUMP_AT.x, PUMP_AT.y)
-	await _wait(20)
-	var pp = _obj_point("ic_pump")
-	var lp = objects.point_label(pp) if pp else null
-	if pp:
-		objects.point_use(pp)
-	var vl: VoxLog = VoxLog.inst
-	var card_ok: bool = vl != null and vl.reading() and String(vl.reader_text.text).contains("Duane")
-	if vl:
-		vl.close_reader()
-	for i in 3:
-		Game.check_quests()
-	await _wait(2)
-	var notes: Dictionary = Game.flags.get("notes", {})
-	out.append("the pump house: '%s'; card %s, belt %s, its prop gone %s, note %s, stage %d%s" % [str(lp), str(card_ok), str(Game.has("drive_belt")),
-		str(get_node_or_null("Prop_ic_belt") == null), str(notes.has("ic_shift")), Game.stage("housing_cast"),
-		"" if card_ok and Game.has("drive_belt") and notes.has("ic_shift") and Game.stage("housing_cast") == 3 else " (fail)"])
-	# the sand, the pour
-	await _tp(161.0, 364.0)
-	await _wait(20)
-	var sp = _obj_point("ic_sand")
-	if sp:
-		objects.point_use(sp)
-	for i in 3:
-		Game.check_quests()
-	var s3 := Game.stage("housing_cast")
-	var lpour = objects.point_label(fu) if fu else null
-	if fu:
-		objects.point_use(fu)
-	for i in 3:
-		Game.check_quests()
-	var s4 := Game.stage("housing_cast")
-	var lcool = objects.point_label(fu) if fu else null
-	if fu:
-		objects.point_use(fu)
-	var early: bool = not Game.has("housing_cast")
-	out.append("sand %s, stage %d; '%s'; poured %s, stage %d; then '%s', not out the same day %s%s" % [str(Game.has("foundry_sand") or Game.flags.has("ic_poured")), s3, str(lpour),
-		str(Game.flags.has("ic_poured")), s4, str(lcool), str(early), "" if s3 == 4 and Game.flags.has("ic_poured") and s4 == 5 and early and not Game.has("scrap_metal") else " (fail)"])
-	# a night, and it's knocked out
-	Game.day += 1
-	var lout = objects.point_label(fu) if fu else null
-	if fu:
-		objects.point_use(fu)
-	for i in 3:
-		Game.check_quests()
-	var s5 := Game.stage("housing_cast")
-	out.append("next day: '%s'; casting %s, stage %d%s" % [str(lout), str(Game.has("housing_cast")), s5, "" if Game.has("housing_cast") and s5 == 6 else " (fail)"])
-	# Ruth takes it
-	out.append(_dlg2("ruth", ["A new housing", "Three down"]))
-	out.append("done %s%s" % [str(Game.is_done("housing_cast")), "" if Game.is_done("housing_cast") else " (fail)"])
-	# the scuttler, an animated beetle now, with every clip the creatures' code plays
-	var sc := Fauna.make("scuttler", 3)
-	add_child(sc)
-	var sap := Fauna.anim(sc)
-	var clips: Array = ["Idle", "Walk", "Attack", "Death", "Idle_HitReact1"].filter(func(n): return sap != null and sap.has_animation(n))
-	var chit := false
-	for mi in sc.find_children("*", "MeshInstance3D", true, false):
-		var om = (mi as MeshInstance3D).get_surface_override_material(0)
-		chit = chit or (om is ShaderMaterial and (om as ShaderMaterial).get_shader_parameter("tex") != null)
-	out.append("scuttler animated %s, clips %s, chitin shell %s%s" % [str(Fauna.has("scuttler")), str(clips), str(chit), "" if Fauna.has("scuttler") and clips.size() == 5 and chit else " (fail)"])
-	sc.queue_free()
-	# the Silver Spur and Lakeview Plaza dressed
-	var spur := Frontier.layout().filter(func(d): return float(d.x) > 0.0 and float(d.x) < 27.0 and float(d.z) > 50.0 and float(d.z) < 72.0).size()
-	var plaza := Frontier.layout().filter(func(d): return float(d.x) > -355.0 and float(d.x) < -300.0 and float(d.z) > -55.0 and float(d.z) < -12.0).size()
-	out.append("dressed round the Silver Spur %d, Lakeview Plaza %d%s" % [spur, plaza, "" if spur >= 12 and plaza >= 14 else " (fail)"])
-	for l in out:
-		print("B69TEST ", l)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	var ca := ClipAudit.new()
+	var guns := _clip_guns()
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--only="):
+			guns = Array(String(a).substr(7).split(","))
+		if String(a).begins_with("--part="):
+			var kk := int(String(a).substr(7).get_slice("/", 0))
+			var nn := int(String(a).substr(7).get_slice("/", 1))
+			var part: Array = []
+			for i in guns.size():
+				if i % nn == kk:
+					part.append(guns[i])
+			guns = part
+	var R_STEPS := [0.3, 0.5, 0.8]
+	var U_STEPS := [0.2, 0.24, 0.27, 0.46, 0.52, 0.56, 0.6, 0.64, 0.68]
+	var S_STEPS := [0.72, 0.76, 0.8, 0.84, 0.875]
+	var A_STEPS := [0.06, 0.1, 0.14, 0.18, 0.89, 0.92, 0.95, 0.975]
+	var AWAYS := [[-0.03, -0.09, 0.06], [-0.07, -0.12, 0.09], [0.0, -0.15, 0.05], [-0.1, -0.06, 0.1], [-0.05, -0.2, 0.1], [-0.13, -0.13, 0.13],
+		[0.02, -0.1, 0.12], [-0.04, -0.12, -0.06], [0.0, -0.16, -0.1], [-0.08, -0.1, -0.04], [0.04, -0.14, 0.0], [-0.16, -0.05, 0.0],
+		[0.0, -0.22, 0.0], [-0.12, -0.18, 0.04], [0.05, -0.2, 0.08], [-0.2, -0.1, 0.08]]
+	# (the second round: the parts of the reload the first round's few steps missed, on the guns it left in)
+	if OS.get_cmdline_user_args().has("--rlfine"):
+		U_STEPS = [0.2, 0.22, 0.24, 0.26, 0.28, 0.44, 0.48, 0.52, 0.56, 0.6, 0.62, 0.64, 0.66, 0.68]
+		S_STEPS = [0.69, 0.71, 0.73, 0.75, 0.77, 0.79, 0.81, 0.83, 0.85, 0.87]
+		A_STEPS = [0.03, 0.05, 0.07, 0.09, 0.11, 0.13, 0.15, 0.17, 0.19, 0.21, 0.87, 0.89, 0.91, 0.93, 0.95, 0.97, 0.99]
+		R_STEPS = [0.1, 0.2, 0.3, 0.5, 0.7, 0.85, 0.9]
+	for k in guns:
+		Game.give(k, 1)
+		Game.weapon = k
+		player.weapon_changed()
+		await _wait(8)
+		var vm: Viewmodel = player.vm
+		ClipAudit.watch(vm.skel)
+		ca.build_gun(self, vm.gun)
+		for f in 3:
+			await get_tree().process_frame
+		var par: Array = Viewmodel.RL_DEF.duplicate()
+		var notes: Array = []
+		# the tip: as far as leaves the gun hand out
+		var best := [INF, 1.0]
+		for tp in [1.0, 0.6, 0.3, 0.0]:
+			par[5] = tp
+			var n: int = await _rl_measure(ca, vm, par, R_STEPS, "r")
+			if n < best[0]:
+				best = [n, tp]
+			if n == 0:
+				break
+		par[5] = best[1]
+		notes.append("tip %.1f (%d)" % [best[1], best[0]])
+		# the gap under the magazine
+		best = [INF, 0.03]
+		for gp in [0.03, 0.06, 0.1, 0.15]:
+			par[3] = gp
+			var n: int = await _rl_measure(ca, vm, par, U_STEPS, "l")
+			if n < best[0]:
+				best = [n, gp]
+			if n == 0:
+				break
+		par[3] = best[1]
+		notes.append("under %.2f (%d)" % [best[1], best[0]])
+		# the gap beside the action (a pump gun: how far its hand slides back to rack it)
+		if vm.rl_kind == "shells":
+			best = [INF, 0.05]
+			var RK := [0.86, 0.88, 0.9, 0.92, 0.94, 0.96, 0.98]
+			for rk in [0.05, 0.03, 0.015, 0.0]:
+				par[7] = rk
+				var n: int = await _rl_measure(ca, vm, par, RK, "l")
+				if n < best[0]:
+					best = [n, rk]
+				if n == 0:
+					break
+			par[7] = best[1]
+			notes.append("rack %.3f (%d)" % [best[1], best[0]])
+		else:
+			best = [INF, 0.03]
+			for sd in [0.03, 0.06, 0.1, 0.15]:
+				par[4] = sd
+				var n: int = await _rl_measure(ca, vm, par, S_STEPS, "l")
+				if n < best[0]:
+					best = [n, sd]
+				if n == 0:
+					break
+			par[4] = best[1]
+			notes.append("beside %.2f (%d)" % [best[1], best[0]])
+		# the way off and back on
+		var bw := [INF, AWAYS[0]]
+		for aw in AWAYS:
+			par[0] = aw[0]
+			par[1] = aw[1]
+			par[2] = aw[2]
+			var n: int = await _rl_measure(ca, vm, par, A_STEPS, "")
+			if n < bw[0]:
+				bw = [n, aw]
+			if n == 0:
+				break
+		# (still in: the hand leaving and coming back closed, opening away from the gun)
+		if bw[0] > 0:
+			par[6] = 1.0
+			var bw1 := [INF, AWAYS[0]]
+			for aw in AWAYS:
+				par[0] = aw[0]
+				par[1] = aw[1]
+				par[2] = aw[2]
+				var n: int = await _rl_measure(ca, vm, par, A_STEPS, "")
+				if n < bw1[0]:
+					bw1 = [n, aw]
+				if n == 0:
+					break
+			if bw1[0] < bw[0]:
+				bw = bw1
+			else:
+				par[6] = 0.0
+		par[0] = bw[1][0]
+		par[1] = bw[1][1]
+		par[2] = bw[1][2]
+		notes.append("away %s%s (%d)" % [str(bw[1]), " held" if par[6] > 0.5 else "", bw[0]])
+		# the whole reload with what was chosen, against the defaults
+		var steps: Array = []
+		for si in 41:
+			steps.append(float(si) / 40.0)
+		var n_all: int = await _rl_measure(ca, vm, par, steps, "")
+		print("RLTUNE %s %s all %d; %s" % [k, JSON.stringify(par.map(func(v): return snappedf(float(v), 0.001))), n_all, ", ".join(notes)])
+		if n_all > 0 and OS.get_cmdline_user_args().has("--rlwhere"):
+			var where: Array = []
+			for t in steps:
+				var n1: int = await _rl_measure(ca, vm, par, [t], "")
+				if n1 > 0:
+					where.append("%.3f:%d" % [t, n1])
+			print("RLWHERE %s %s" % [k, " ".join(where)])
+	print("RLTUNE done")
 	get_tree().quit()
-
-const PUMP_AT := Vector2(172.0, 383.0)
