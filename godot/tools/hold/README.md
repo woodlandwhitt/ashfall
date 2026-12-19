@@ -54,3 +54,21 @@ IK's, which these tools don't model) moves the skin round the wrist and the thum
   the side of the grip or off the gun hand.
 
 Order after the second pass: `cup.py`, then `--holdfix` and `--holdpath` in the game, `fixmerge.py`, `retrigger.py`.
+
+A last pass went over every hold for fingers that were clear of the gun but looked wrong, from close-up renders of
+both hands from the side, from below and from about where the eye is:
+
+- `finish.py DIR holds.json [models]`: each finger more than 3 mm off everything (the gun hand's index excepted, it's
+  on its trigger) closed onto the gun or the other hand, or, with nothing to touch, curled into the palm; each thumb
+  laid on (a 13 x 13 grid of its two swings). Kept only where it goes in no deeper and comes at least 1 mm closer.
+- `finish2.py DIR holds.json [models]`: support thumbs standing straight up a handguard's side leaned forward
+  toward the muzzle (as far as the hand's placement lets them, still touching), and on SMGs and machine pistols held
+  by the side the support index that pointed up past the top of the gun swung down to lie level along it. Hooked
+  fingers (bent at the middle joints, straight at the knuckle) were left alone: on a handguard they wrap its far
+  side, and knuckle-led curls pushed the fingertips up past its top.
+
+Order after the third pass: `finish.py`, `finish2.py`, then `--b72test` in the game, and every finger it finds in a
+gun put back as it was (only the joints of that finger: holds.json's `jr`/`jl` 12-16 for a thumb, 3k..3k+2 for the
+others). In the game a thumb these tools find clear can still go in: 8 gun-hand thumbs laid on by `finish.py`
+at rest (the skin round the thumb's root moves with the forearm), and 12 of `finish2.py`'s 14 leaned support thumbs,
+most in the reload's last step, as the hand closes back on the hold.

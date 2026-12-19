@@ -1220,3 +1220,18 @@ Keep every existing quest and line, then deepen them:
    hammer's handle pressed into the palm inside the fist on four of fourteen (unseen from the eye). (While doing
    this: the hold tools had been measuring with the game paused, where the rays met the last gun's shape; they
    unpause first now. Their measures still read lower than --b72test's on one gun, which is the one to go by.)
+   A last pass (Ian: "Make sure there is no awkward finger placement, retaining the zero clipping"): close-up renders
+   of both hands on every gun, from the side, from below and from about the eye, then two tools. tools/hold/finish.py
+   laid on each finger that floated more than 3 mm off everything (gun-hand thumbs in the air beside the grip, up to
+   23 mm off; support fingers off the blasters' fore-ends, a ring 31 mm off the drum shotgun's) or, with nothing to
+   touch, curled it into the palm. tools/hold/finish2.py swung the support index on the three guns held by the side
+   (Grease Gun, Rattler, Stinger), which pointed up past the top of the gun into the air, down to lie level along it,
+   and leaned the support thumbs that stood straight up a handguard's side forward toward the muzzle. --b72test then
+   found a hand in 24 guns (14 at rest) that the tools had seen clear: 8 gun-hand thumbs at rest (the thumb's root
+   again), two support thumbs and two ring fingers from finish.py, and 12 of finish2.py's 14 leaned thumbs, mostly in
+   the reload's last step as the hand closes back on the hold (up to 92 points); each of those fingers went back to
+   what it was, and the rest (78 fingers on 45 guns) stayed. Tried and
+   dropped: re-curling hooked support fingers knuckle first (on a handguard the hook is what wraps its far side; the
+   new curl pushed the fingertips up past its top). After: at rest 54 of 54 clear (the two stock butts' points), a
+   reload 53 of 54 as before (the Plasma Carbine's step). Left: the support thumb still stands up the side on most
+   long guns (leaning it is what went in); the four melee handles in the palm; the 15 FPS.
