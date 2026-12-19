@@ -23,6 +23,8 @@ var tris := PackedVector3Array()
 var tnorm := PackedVector3Array()
 var grid := {}
 var dbg_rays := false
+# (build 72) a point counts as in the gun deeper than this (HoldTool.fix looks at 1 mm)
+var min_d := 0.0025
 var gun_ref: Node3D
 
 # the gun's triangles, in world space, as a collision shape of their own on a layer nothing else uses
@@ -287,17 +289,22 @@ func measure(skel: Skeleton3D) -> Dictionary:
 			if not box.has_point(p):
 				continue
 			var d := depth(p) * gs      # (back to metres)
-			if d > 0.0025 and absf(gwn(p)) < 0.5:
+			if d > min_d and absf(gwn(p)) < 0.5:
 				d = 0.0
 			if dump != "":
 				dl.append([s, names[i], p.x, p.y, p.z, d])
-			if d > 0.0025:
+			if d > min_d:
 				by[names[i]] = int(by.get(names[i], 0)) + 1
 				res[s] = int(res[s]) + 1
+				res["s" + s] = float(res.get("s" + s, 0.0)) + d
 				res["d" + s] = maxf(float(res["d" + s]), d)
 	res["by"] = by
 	if dump != "" and not dl.is_empty():
 		var f := FileAccess.open(dump, FileAccess.WRITE)
-		f.store_string(JSON.stringify({"pts": dl, "xf": [gun_ref.global_transform.basis.x, gun_ref.global_transform.basis.y, gun_ref.global_transform.basis.z]}))
+		var lt: Transform3D = gun_ref.transform
+		var cam3 := gun_ref.get_viewport().get_camera_3d()
+		var cl: Vector3 = g_inv * cam3.global_position if cam3 else Vector3.ZERO
+		f.store_string(JSON.stringify({"pts": dl, "xf": [gun_ref.global_transform.basis.x, gun_ref.global_transform.basis.y, gun_ref.global_transform.basis.z],
+			"cam": [cl.x, cl.y, cl.z], "local": [[lt.basis.x.x, lt.basis.x.y, lt.basis.x.z], [lt.basis.y.x, lt.basis.y.y, lt.basis.y.z], [lt.basis.z.x, lt.basis.z.y, lt.basis.z.z], [lt.origin.x, lt.origin.y, lt.origin.z]]}))
 		f.close()
 	return res

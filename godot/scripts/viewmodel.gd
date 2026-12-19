@@ -187,8 +187,11 @@ func _hands() -> void:
 		ikr.pole = sk_from_vm * pr
 		ikl.pole = sk_from_vm * Vector3(-0.45, -1.0, 0.1)
 	else:
-		ikr.pole = sk_from_vm * Vector3(0.35, -1.0, 0.2)
+		ikr.pole = sk_from_vm * (Vector3(float(hold.pole_r[0]), float(hold.pole_r[1]), float(hold.pole_r[2])) if hold.has("pole_r") else Vector3(0.35, -1.0, 0.2))
 		ikl.pole = sk_from_vm * Vector3(-0.35, -1.0, 0.2)
+	# (a support arm's own elbow, where its forearm went into the gun: tools HoldTool.fix)
+	if hold.has("pole_l"):
+		ikl.pole = sk_from_vm * Vector3(float(hold.pole_l[0]), float(hold.pole_l[1]), float(hold.pole_l[2]))
 	r_curl = FingerCurl.new()
 	skel.add_child(r_curl)
 	r_curl.setup_joints(skel, "r", hold.get("jr", [0.6, 0.8, 0.6, 1.2, 1.4, 1.0, 1.2, 1.4, 1.0, 1.2, 1.4, 1.0, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0]))
@@ -921,16 +924,24 @@ func _rl_path() -> Array:
 	# (the palm backs off the gun the way that's clear as the hand opens, and closes on it only as it gets back)
 	var lv: Array = hold.get("leave", [])
 	var away := Transform3D(rest.basis, rest.origin + (Vector3(float(lv[0]), float(lv[1]), float(lv[2])) * 0.06 if lv.size() >= 3 else -rest.basis.x * 0.035))
-	var off := _palm_at(pr + Vector3(-0.05, -0.12, 0.0), rest.basis)
-	var down := _palm_at(Vector3(pr.x - 0.05, low, pr.z), b_up)
-	if s_kind == "over":
-		# (a hand over a top handle leaves up and out to the side, not down through the gun)
-		off = _palm_at(pr + Vector3(-0.18, 0.06, 0.0), rest.basis)
-		down = _palm_at(Vector3(pr.x - 0.17, low, pr.z), b_up)
+	# (per gun, where the way down from the gun went through its magazine or fore-end: holds.json "rl_off", the
+	# palm's first move off [x, y, z], and "rl_ddx", how far left it goes down; HoldTool.paths tries them in the game)
+	var o3: Array = hold.get("rl_off", [-0.18, 0.06, 0.0] if s_kind == "over" else [-0.05, -0.12, 0.0])
+	var ddx := float(hold.get("rl_ddx", -0.17 if s_kind == "over" else -0.05))
+	# (a hand over a top handle leaves up and out to the side, not down through the gun)
+	var off := _palm_at(pr + Vector3(float(o3[0]), float(o3[1]), float(o3[2])), rest.basis)
+	var down := _palm_at(Vector3(pr.x + ddx, low, pr.z), b_up)
 	var belt := _palm_at(q + Vector3(-0.2, -0.34, 0.12), b_up)
 	var own := (mag_node != null or mag_bone >= 0) and rl_kind in ["mag", "cell", "drum"]
+	# (how the hand comes off its hold, holds.json "leave"[4]: 0 opening as it backs off, 1 opening where it is and
+	# then backing off, 2 backing off as it holds and then opening; and back on the same way round)
+	var lm := int(lv[4]) if lv.size() >= 5 else 0
 	var w: Array = []
 	w.append([0.0, rest, 1.0, false, 0.0, 0])
+	if lm == 1:
+		w.append([0.03, rest, 1.0, false, 0.0, 0])
+	elif lm == 2:
+		w.append([0.04, away, 1.0, false, 0.0, 0])
 	w.append([0.06, away, 1.0, false, 0.0, 0])
 	w.append([0.11, off, 0.45, false, 0.0, 0])
 	w.append([0.16, down, 0.45, false, 0.0, 0])
@@ -949,9 +960,14 @@ func _rl_path() -> Array:
 			w.append([0.76, down, 0.45, false, 0.0, 0])
 			w.append([0.8, off, 0.45, false, 0.0, 0])
 			w.append([0.84, away, 1.0, false, 0.0, 0])
+			if lm == 2:
+				w.append([0.86, away, 1.0, false, 0.0, 0])
+			elif lm == 1:
+				w.append([0.865, rest, 1.0, false, 0.0, 0])
 			w.append([0.89, rest, 1.0, false, 0.0, 0])
-			# and pumped: back along the fore-end and forward again (a pump that's a part of its own goes with it)
-			w.append([0.94, Transform3D(rest.basis, rest.origin + Vector3(0, 0, 0.045)), 1.0, false, 0.0, 0])
+			# and pumped: back along the fore-end and forward again (a pump that's a part of its own goes with it); a
+			# lever gun's fore-end isn't a pump (build 72: the hand slid back along it into the receiver)
+			w.append([0.94, Transform3D(rest.basis, rest.origin + (Vector3(0, 0, 0.045) if s_kind == "pump" else Vector3.ZERO)), 1.0, false, 0.0, 0])
 			w.append([1.0, rest, 1.0, false, 0.0, 0])
 			return w
 		_:
@@ -985,9 +1001,18 @@ func _rl_path() -> Array:
 	w.append([0.72, _palm_at(seat + (Vector3(0, 0.006, 0) if not side else Vector3.ZERO), b_q), hc, false, 1.0, 0])
 	w.append([0.75, _palm_at(seat, b_q), 0.4, false, 0.0, 0])
 	w.append([0.8, near_q, 0.4, false, 0.0, 0])
+	# (from the gun's side, out further to the left before going down: holds.json "rl_out", where the way down cut
+	# through a launcher's tube or a sawn-off's barrels)
+	var rl_out := float(hold.get("rl_out", 0.0))
+	if side and rl_out > 0.0:
+		w.append([0.815, Transform3D(near_q.basis, near_q.origin + Vector3(-rl_out, -0.02, 0.0)), 0.4, false, 0.0, 0])
 	w.append([0.83, down, 0.45, false, 0.0, 0])
 	w.append([0.88, off, 0.45, false, 0.0, 0])
 	w.append([0.93, away, 1.0, false, 0.0, 0])
+	if lm == 2:
+		w.append([0.95, away, 1.0, false, 0.0, 0])
+	elif lm == 1:
+		w.append([0.97, rest, 1.0, false, 0.0, 0])
 	w.append([1.0, rest, 1.0, false, 0.0, 0])
 	return w
 
@@ -1152,6 +1177,20 @@ func _rl_hand(t: float) -> void:
 	# or 0.93), the leave run backwards as tools/hold/leave.py checked it; closing a little after it, the fingers were
 	# still half open with the palm 2 cm off and caught the drum shotgun's fore-end)
 	var t_mid := 0.84 if rl_kind == "shells" else 0.93
+	var lv: Array = hold.get("leave", [])
+	var lm := int(lv[4]) if lv.size() >= 5 else 0
+	var t_open := 0.06
+	var t_open0 := 0.0
+	if lm == 1:
+		t_open = 0.03
+	elif lm == 2:
+		t_open0 = 0.04
+	var t_close0 := t_mid
+	var t_close1 := t_home
+	if lm == 1:
+		t_close0 = t_home - 0.025
+	elif lm == 2:
+		t_close1 = t_mid + 0.02
 	var j0: Array
 	var j1: Array
 	var b := 0.0
@@ -1161,7 +1200,7 @@ func _rl_hand(t: float) -> void:
 	elif t < 0.06:
 		j0 = jl
 		j1 = rl_open
-		b = smoothstep(0.0, 0.06, t)
+		b = smoothstep(t_open0, t_open, t)
 	elif t < 0.14:
 		j0 = rl_open
 		j1 = RL_HAND
@@ -1176,7 +1215,7 @@ func _rl_hand(t: float) -> void:
 	else:
 		j0 = rl_open
 		j1 = jl
-		b = smoothstep(t_mid, t_home, t)
+		b = smoothstep(t_close0, t_close1, t)
 	var key := b + (0.0 if j0 == jl else 1.0) + (0.0 if j1 == jl else 2.0) + (4.0 if j1 == RL_HAND else 0.0)
 	if absf(key - rl_blend) < 0.005:
 		return
@@ -1192,7 +1231,8 @@ func _rl(t: float) -> void:
 		return
 	# the gun canted toward the support hand, raised and brought in toward the middle of the view so the hands' work
 	# shows, turned about the gun hand's palm (which never leaves the grip); then back
-	var tip := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.84, 1.0, t))
+	# (holds.json "rl_tip": less of a turn where the gun hand's wrist went into the gun as it turned)
+	var tip := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.84, 1.0, t)) * float(hold.get("rl_tip", 1.0))
 	var piv: Vector3 = rl_m0 * (r_tgt.transform * PALM_R) if r_tgt else rl_m0.origin
 	var ax_f: Vector3 = (rl_m0.basis * Vector3(0, 0, -1)).normalized()
 	# (canted clockwise as you see it, top to the right: the left side and the magazine well turn up toward the eye and

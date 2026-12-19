@@ -1205,3 +1205,18 @@ Keep every existing quest and line, then deepen them:
    long guns in 7 degrees so the stock swings out of view showed more of a blocky stock's side, not less. Not fixed:
    the drum shotgun's support hand, wrapped round its fore-end, can't leave or come back without its fingers 5 mm
    into it for a moment (no direction clears it); the 15 FPS on the phone.
+   A third pass (Ian: "Make sure all weapons have proper hand placement on the grips, triggers, barrels, etc with no
+   clipping"): measured in the game itself, 22 guns still had some of an arm in them, at rest or in a reload, that
+   tools/hold couldn't see: the skin round the wrist and the thumb's root moves with the forearm, whose pose is the
+   IK's (the gun hand's thumb root 7 mm into the Marksman's stock, forearms through the butts of five long guns, a
+   support pinky 17 mm into the Service Rifle's magazine on the way down). HoldTool gained --holdaudit, --holdfix (each
+   arm's elbow pole, then a pattern search on the hand's place, turn and fingers, in the game), --holdpath (the
+   reload's way off and back per gun, and whether the hand opens before, while or after it backs off) and
+   --meleefix; tools/hold/cup.py gave the twelve handguns a thumbs-forward support hand (the first ones lay flat
+   on the grip's side or off the gun hand). A lever rifle's fore-end isn't pumped any more. --b72test is strict
+   now: nothing of a hand 2.5 mm in at rest, an arm only against a stock's butt (2 points), and a reload stepped 40
+   times. Left: the Plasma Carbine's support fingers touch its fore-end for one step of the reload's 40 as they let
+   go; the butts of the Long Silence and Marksman Carbine against the arm (one point each); a melee knife's or
+   hammer's handle pressed into the palm inside the fist on four of fourteen (unseen from the eye). (While doing
+   this: the hold tools had been measuring with the game paused, where the rays met the last gun's shape; they
+   unpause first now. Their measures still read lower than --b72test's on one gun, which is the one to go by.)

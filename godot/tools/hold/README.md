@@ -37,3 +37,20 @@ A second pass before build 72 shipped added three steps:
 
 Order: `trigger.py`, `solve.py`, `merge.py`, `regrip.py` (merged in), `retrigger.py`, `mags.py`, `frame.py`,
 `leave.py`.
+
+A third pass (still before build 72 shipped) checked every arm in the game itself, where the forearm's pose (the
+IK's, which these tools don't model) moves the skin round the wrist and the thumb's root, and fixed it there:
+
+- `--holdaudit [--only=ids] [--auditsteps=N] [--poles=x,y,z;...]` (HoldTool.audit): each gun's arms at rest and all
+  through a finely stepped reload, which bones are in the gun and how deep; with `--poles` each elbow pole tried.
+- `--holdfix --only=ids` (HoldTool.fix): for each arm with anything over 1 mm in at rest, first its elbow pole (long
+  guns), then a pattern search on the hand's place (millimetres), turn (degrees) and each finger's closing, kept near
+  where it was and the index near its trigger. HOLDFIX lines.
+- `--holdpath --only=ids` (HoldTool.paths): for each gun whose reload goes into it, the support hand's way off and
+  back ("rl_off", "rl_ddx", "rl_out") and its way off the hold ("leave") tried from sets. HOLDPATH lines.
+- `fixmerge.py holds.json LOG...` folds HOLDFIX and HOLDPATH lines into holds.json (only what leaves less in the gun).
+- `cup.py DIR holds.json [models]`: the handguns' support hand, thumbs forward (palm on the grip's left side, fingers
+  round the front of the gun hand's, thumb along the frame), replacing the first solver's hand, which lay flat on
+  the side of the grip or off the gun hand.
+
+Order after the second pass: `cup.py`, then `--holdfix` and `--holdpath` in the game, `fixmerge.py`, `retrigger.py`.

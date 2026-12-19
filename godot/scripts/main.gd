@@ -2425,7 +2425,38 @@ func _test_hooks() -> void:
 		return
 	if args.has("holdshots"):
 		await _wait(20)
+		_tool_ready()
+		await _wait(4)
 		await HoldTool.shots(String(args.holdshots), String(args.get("only", "")))
+		get_tree().quit()
+		return
+	# --holdaudit: every gun's arms in it at rest and through a finely stepped reload, by bone; --poles= tries elbows
+	if args.has("holdfix"):
+		await _wait(20)
+		_tool_ready()
+		await _wait(4)
+		await HoldTool.fix(String(args.get("only", "")))
+		get_tree().quit()
+		return
+	if args.has("meleefix"):
+		await _wait(20)
+		_tool_ready()
+		await _wait(4)
+		await HoldTool.meleefix(String(args.get("only", "")))
+		get_tree().quit()
+		return
+	if args.has("holdpath"):
+		await _wait(20)
+		_tool_ready()
+		await _wait(4)
+		await HoldTool.paths(String(args.get("only", "")))
+		get_tree().quit()
+		return
+	if args.has("holdaudit"):
+		await _wait(20)
+		_tool_ready()
+		await _wait(4)
+		await HoldTool.audit(String(args.get("only", "")))
 		get_tree().quit()
 		return
 	# build 27: --gunaudit=DIR: every weapon in turn, in your hands, from your eye and from the left; one picture each
@@ -12670,6 +12701,26 @@ func _b68_test() -> void:
 # worked out; at rest and all through a reload nothing of either arm is in the gun; both palms are on the screen at
 # any field of view (the arms drawn through a view of their own); a magazine that's a part of the gun comes out in
 # the hand and goes back in
+# (build 72) the game as the tests have it before the hold tools measure: no screen open and not paused (paused,
+# the physics space kept the first gun's shape where the rays look, and a later gun's hands came out clear of it)
+func _tool_ready() -> void:
+	Game.booted = true
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+
+# (the points of a measure that are a hand's, not an arm's)
+static func _hand_pts(m: Dictionary) -> int:
+	var n := 0
+	var by: Dictionary = m.get("by", {})
+	for b in by:
+		if not (String(b).begins_with("lowerarm") or String(b).begins_with("upperarm")):
+			n += int(by[b])
+	return n
+
 func _b72_test() -> void:
 	var out: Array = []
 	Game.booted = true
@@ -12700,6 +12751,7 @@ func _b72_test() -> void:
 	var pts := 0
 	var rl_pts := 0
 	var rl_clear := 0
+	var rl_over := 0
 	var off: Array = []
 	var bad: Array = []
 	var only := Viewmodel._arg("only", "")
@@ -12726,10 +12778,12 @@ func _b72_test() -> void:
 			var hb := sk.find_bone("hand_r")
 			print("B72DBG %s poses %d hand off %.4f by %s" % [k, ClipAudit.poses.size(), (sk.global_transform * (ClipAudit.poses[hb] as Transform3D).origin).distance_to(vm.r_tgt.global_position) if ClipAudit.poses.size() > hb else -1.0, str(m0.get("by", {}))])
 		pts += n0
-		if n0 <= 6:
+		# (build 72, third pass: nothing of either hand in, and at most a stock's butt against the arm, 2 points)
+		var hand0 := _hand_pts(m0)
+		if hand0 == 0 and n0 - hand0 <= 2:
 			clear += 1
 		else:
-			bad.append("%s %d" % [k, n0])
+			bad.append("%s %s" % [k, str(m0.get("by", {}))])
 		for p in [vm.r_tgt.global_transform * Viewmodel.PALM_R, vm.ik_tgt.global_transform * Viewmodel.PALM_L]:
 			var sp: Vector2 = player.cam.unproject_position(p) / vs
 			if sp.x < 0.0 or sp.x > 1.0 or sp.y < 0.0 or sp.y > 0.97 or player.cam.is_position_behind(p):
@@ -12740,25 +12794,26 @@ func _b72_test() -> void:
 			vm.rl_tw.kill()
 		var worst := 0
 		var wdbg := ""
-		for si in 21:
-			vm._rl(float(si) / 20.0)
+		for si in 41:
+			vm._rl(float(si) / 40.0)
 			for f in 2:
 				await get_tree().process_frame
 			var mm: Dictionary = ca.measure(sk)
-			if int(mm.r) + int(mm.l) > worst:
-				wdbg = "t %.2f %s" % [float(si) / 20.0, str(mm.get("by", {}))]
-			worst = maxi(worst, int(mm.r) + int(mm.l))
-		if OS.get_cmdline_user_args().has("--b72dbg") and worst > 12:
-			print("B72DBG %s reload %d at %s" % [k, worst, wdbg])
+			var nh := _hand_pts(mm) + maxi(0, int(mm.r) + int(mm.l) - _hand_pts(mm) - 2)
+			if nh > worst:
+				wdbg = "t %.3f %s" % [float(si) / 40.0, str(mm.get("by", {}))]
+			worst = maxi(worst, nh)
 		vm._rl_end()
 		rl_pts += worst
-		if worst <= 12:
+		if worst == 0:
 			rl_clear += 1
 		else:
-			bad.append("%s reload %d" % [k, worst])
+			bad.append("%s reload %d at %s" % [k, worst, wdbg])
+		if worst > 10:
+			rl_over += 1
 	var n := guns.size() if each.is_empty() else each.size()
-	out.append("guns with both hands clear of the gun at rest (6 points or fewer 2.5 mm in): %d of %d, points in %d%s" % [clear, n, pts, "" if clear >= n - 2 else " (fail)"])
-	out.append("guns clear all through a reload (12 or fewer at the worst moment): %d of %d, worst points summed %d%s" % [rl_clear, n, rl_pts, "" if rl_clear >= n - 3 else " (fail)"])
+	out.append("guns with both hands clear of the gun at rest (nothing of a hand 2.5 mm in; at most 2 points of an arm against a stock's butt): %d of %d, points in %d%s" % [clear, n, pts, "" if clear == n else " (fail)"])
+	out.append("guns with both hands clear all through a reload (40 steps): %d of %d, worst points summed %d; any with more than 10 points of a hand in at a moment: %d%s" % [rl_clear, n, rl_pts, rl_over, "" if rl_clear >= n - 1 and rl_over == 0 else " (fail)"])
 	out.append("palms off the screen: %s%s" % [str(off), "" if off.is_empty() else " (fail)"])
 	if not bad.is_empty():
 		out.append("worst: %s" % str(bad))
