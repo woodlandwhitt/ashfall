@@ -12,3 +12,7 @@
 At run time `main.speak(text, who)` looks for `voice/<who>/<key>.ogg` (`main.voice_key`: md5 of the line's
 letters and digits, lower case, with the player's name put back as `{name}`) and otherwise uses the device's
 text-to-speech.
+
+Build 73: `python3 snakevox.py GODOT_DIR MODEL_DIR` voices Shelby and Ian (Sssweethearts) with Kokoro like
+`kgen.py`, from their lines with the written hiss taken out, then draws out every s, sh and z it hears into a hiss
+made from that sound's own spectrum. Same file names; `--force` re-voices.

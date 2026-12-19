@@ -1370,6 +1370,10 @@ func _test_hooks() -> void:
 		Game.pending_pos = [float(v[0]), Game.height(float(v[0]), float(v[1])), float(v[1]), float(v[2]) if v.size() > 2 else 0.0]
 		restart_keep()
 		return
+	# (build 73) --flags=a,b: story flags set, for a look at what they change (the snakes' den after their quest)
+	if args.has("flags"):
+		for f in String(args.flags).split(","):
+			Game.flags[f] = 1
 	# build 35: --safe: nothing hurts you and nothing picks a fight (for looking round)
 	if args.has("safe"):
 		Game.dev["god"] = true
@@ -1582,6 +1586,9 @@ func _test_hooks() -> void:
 		return
 	if args.has("b72test"):
 		await _b72_test()
+		return
+	if args.has("b73test"):
+		await _b73_test()
 		return
 	if args.has("b57test"):
 		await _b57_test()
@@ -12720,6 +12727,165 @@ static func _hand_pts(m: Dictionary) -> int:
 		if not (String(b).begins_with("lowerarm") or String(b).begins_with("upperarm")):
 			n += int(by[b])
 	return n
+
+# (build 73) Sssweethearts: the den and the snakes in it (their bodies, names, bow and glasses, voices), the quest from
+# Ian's ask to Shelby's gift, the errands' props, and a snake that's shot hissing instead of fighting
+func _b73_pick(text: String) -> bool:
+	for i in dialog_opts.size():
+		if String(dialog_opts[i].t).begins_with(text):
+			choose(i)
+			await _wait(2)
+			return true
+	print("B73DBG no option '%s' in %s" % [text, str(dialog_opts.map(func(o): return String(o.t)))])
+	return false
+
+func _b73_test() -> void:
+	var out: Array = []
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	var den := get_node_or_null("SN_den/Den")
+	var props := ["sn_mint", "sn_stone", "sn_specs"].filter(func(k): return get_node_or_null("Prop_" + k) != null)
+	out.append("the den built %s, the errands' props %s%s" % [str(den != null), str(props), "" if den and props.size() == 3 else " (fail)"])
+	await _tp(51.0, 235.0)
+	await _wait(30)
+	var sh = null
+	var ian = null
+	for n in npcs:
+		if is_instance_valid(n) and String(n.id) == "sn_shelby":
+			sh = n
+		if is_instance_valid(n) and String(n.id) == "sn_ian":
+			ian = n
+	if sh == null or ian == null:
+		out.append("Shelby %s, Ian %s at the den (fail)" % [str(sh != null), str(ian != null)])
+		for l in out:
+			print("B73TEST ", l)
+		get_tree().quit()
+		return
+	var body_ok := true
+	var bits: Array = []
+	for n in [sh, ian]:
+		var sf := n.model as SnakeFolk
+		if sf == null:
+			body_ok = false
+			continue
+		var hp: Vector3 = sf.sk.global_transform * sf.sk.get_bone_global_pose(0).origin
+		var tail: Vector3 = sf.sk.global_transform * sf.sk.get_bone_global_pose(SnakeBody.BONES - 1).origin
+		var ground := Game.height(n.global_position.x, n.global_position.z)
+		var tag: Label3D = n.tag
+		bits.append("%s: head %.2f m up, tail %.2f, tag '%s' %.2f over the head" % [String(n.display_name), hp.y - ground, tail.y - ground,
+			tag.text if tag else "-", (tag.global_position.y - hp.y) if tag else -1.0])
+		if hp.y - ground < 0.7 or hp.y - ground > 1.5 or tail.y - ground > 0.25 or tag == null or tag.text != String(n.display_name) or tag.global_position.y < hp.y + 0.2:
+			body_ok = false
+	var bow: bool = sh.model.find_child("Bow", true, false) != null
+	var sg: Node3D = sh.model.find_child("Glasses", true, false)
+	var ig: Node3D = ian.model.find_child("Glasses", true, false)
+	out.append("%s; Shelby's bow %s, glasses %s; Ian's glasses hidden %s%s" % ["; ".join(bits), str(bow), str(sg != null and sg.is_visible_in_tree()),
+		str(ig != null and not ig.visible), "" if body_ok and bow and sg and sg.is_visible_in_tree() and ig and not ig.visible else " (fail)"])
+	# every line they say is voiced, with its hiss
+	var lines := 0
+	var voiced := 0
+	var missing: Array = []
+	for who in ["sn_shelby", "sn_ian"]:
+		var acc: Array = []
+		for nk in Game.DIALOGUE[who].nodes:
+			_b73_strs(Game.STORY.dialogue[who].nodes[nk].get("say"), acc)
+		for t in acc:
+			lines += 1
+			if ResourceLoader.exists(voice_path(String(t), who)):
+				voiced += 1
+			else:
+				missing.append(who + ": " + String(t).substr(0, 30))
+	out.append("their lines voiced: %d of %d%s" % [voiced, lines, "" if voiced == lines and lines >= 30 else " (fail: %s)" % str(missing)])
+	# Ian asks
+	start_dialog(ian, "sn_ian")
+	await _wait(2)
+	var say0 := Game.dlg_say("sn_ian", dialog_node)
+	var spoke: bool = voice_player != null and voice_player.stream != null and voice_player.playing
+	await _b73_pick("Is something on your mind?")
+	await _b73_pick("What do you want to give her?")
+	await _b73_pick("I'll get them.")
+	end_dialog()
+	Game.check_quests()
+	out.append("Ian: '%s...' (voice playing %s, head turned to you %.2f); quest started %s, stage %d%s" % [say0.substr(0, 40), str(spoke), (ian.model as SnakeFolk).yaw_off,
+		str(Game.G.questActive("sn_sweethearts")), Game.stage("sn_sweethearts"), "" if spoke and Game.G.questActive("sn_sweethearts") and Game.stage("sn_sweethearts") == 0 else " (fail)"])
+	start_dialog(sh, "sn_shelby")
+	await _wait(2)
+	await _b73_pick("You wanted a word?")
+	await _b73_pick("What can I do?")
+	await _b73_pick("I'll bring them.")
+	end_dialog()
+	for i in 3:
+		Game.check_quests()
+	out.append("Shelby's secret: asked %s, stage %d%s" % [str(Game.flags.has("sn_shelby_ask")), Game.stage("sn_sweethearts"), "" if Game.stage("sn_sweethearts") == 1 else " (fail)"])
+	# the three errands
+	var got: Array = []
+	for e in [["sn_mint", SnakeDen.MINT, "sn_mint"], ["sn_stone", SnakeDen.STONE, "sn_stone"], ["sn_specs", SnakeDen.CHAIR, "sn_specs"]]:
+		await _tp(e[1].x + 1.5, e[1].y + 1.5)
+		await _wait(10)
+		var pt = _obj_point(e[0])
+		var lab = objects.point_label(pt) if pt else null
+		if pt:
+			objects.point_use(pt)
+		for i in 3:
+			Game.check_quests()
+		await _wait(2)
+		got.append("%s '%s' %s, prop gone %s, stage %d" % [e[0], str(lab), str(Game.has(e[2])), str(get_node_or_null("Prop_" + e[0]) == null), Game.stage("sn_sweethearts")])
+	out.append("errands: %s%s" % ["; ".join(got), "" if Game.has("sn_mint") and Game.has("sn_stone") and Game.has("sn_specs") and Game.stage("sn_sweethearts") == 4 else " (fail)"])
+	# the gifts: Shelby won't go first
+	await _tp(51.0, 235.0)
+	await _wait(20)
+	start_dialog(sh, "sn_shelby")
+	await _wait(2)
+	var early := await _b73_pick("I've got the spectacles.")
+	var early_node := dialog_node
+	end_dialog()
+	start_dialog(ian, "sn_ian")
+	await _wait(2)
+	await _b73_pick("I've got the mint and the stone.")
+	await _b73_pick("[Leave the mint")
+	end_dialog()
+	start_dialog(sh, "sn_shelby")
+	await _wait(2)
+	await _b73_pick("I've got the spectacles. And Ian")
+	await _b73_pick("[Watch]")
+	end_dialog()
+	for i in 3:
+		Game.check_quests()
+	await _wait(70)
+	var after: Node3D = get_node_or_null("SN_den/Den/After")
+	out.append("Shelby first: '%s'; Ian's gifts %s; done %s, charm %s, Ian's spectacles on %s, the stone and mint at the den %s, Ian's next word '%s'%s" % [
+		early_node, str(Game.flags.has("sn_ian_got")), str(Game.G.questDone("sn_sweethearts")), str(Game.has("sn_charm")), str(ig.visible),
+		str(after != null and after.visible), Game.dlg_entry("sn_ian"),
+		"" if early and early_node == "not_yet" and Game.G.questDone("sn_sweethearts") and Game.has("sn_charm") and ig.visible and after and after.visible and Game.dlg_entry("sn_ian") == "thanks" else " (fail)"])
+	# shot at: a hiss, not a fight
+	ian.hit(12.0, ian.global_position, Vector3.FORWARD)
+	await _wait(5)
+	var hostiles := 0
+	for e in enemies:
+		if is_instance_valid(e) and String(e.get("id") if "id" in e else "").begins_with("npc_sn_"):
+			hostiles += 1
+	out.append("Ian shot: still here %s, hostile %s, turned into a fighter %d, Shelby holds it against you %s%s" % [str(is_instance_valid(ian) and ian.visible), str(ian.hostile), hostiles,
+		str(int(Game.flags.get("sn_hurt", 0)) > 0), "" if is_instance_valid(ian) and not ian.hostile and hostiles == 0 and int(Game.flags.get("sn_hurt", 0)) > 0 else " (fail)"])
+	for l in out:
+		print("B73TEST ", l)
+	get_tree().quit()
+
+func _b73_strs(o, acc: Array) -> void:
+	if o is String:
+		if String(o).length() > 8:
+			acc.append(o)
+	elif o is Dictionary:
+		if o.get("type") == "Literal" and o.get("value") is String and String(o.value).length() > 8 and " " in String(o.value):
+			acc.append(o.value)
+		for v in o.values():
+			if not (v is String):
+				_b73_strs(v, acc)
+	elif o is Array:
+		for v in o:
+			_b73_strs(v, acc)
 
 func _b72_test() -> void:
 	var out: Array = []

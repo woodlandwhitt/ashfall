@@ -1235,3 +1235,24 @@ Keep every existing quest and line, then deepen them:
    new curl pushed the fingertips up past its top). After: at rest 54 of 54 clear (the two stock butts' points), a
    reload 53 of 54 as before (the Plasma Carbine's step). Left: the support thumb still stands up the side on most
    long guns (leaning it is what went in); the four melee handles in the palm; the 15 FPS.
+67. **godot-73 (branch `snake-den`):** Ian: "Create a quest with two snakes one with white diamonds and one with
+   black with name tags floating above. The one snake has a mint green bow with glasses and is female. Her name is
+   Shelby and the other name is Ian, they are romantic partners and voiced like a snake and have a den and a quest."
+   **Sssweethearts** (`story73.mjs`). Shelby (slate with white diamonds, a mint-green bow, tortoiseshell glasses, a
+   reader) and Ian (sand with black diamonds, squints at everything) keep a den 55 m east of Haven 12's door: an earth
+   mound ringed with boulders, a burrow mouth to the vault road, a woven mat, a painted sign (THE DEN / Ian + Shelby /
+   please wipe your belly), her books, a lantern, and a heart beating over the two of them (`snake_den.gd`). Their
+   bodies (`snake_folk.gd`) are the ash viper's tube and bones (`snake_body.gd`, which now takes a coat of its own) at
+   twice the size with a bigger head, held up to talk: the tail coiled on the ground, the neck risen in an S, the head
+   level; they breathe, sway, turn their heads to you (to each other when you're not near), nod along to their own
+   voices and flick their tongues. Their names float over their heads. Shot at, a snake hisses and Shelby holds it
+   against you; neither fights or calls the town. Their anniversary is tomorrow: Ian asks you for wild mint from the
+   seep in the gully east of the den and the warm flat basking stone on the ridge to the north-east; Shelby, out of
+   his hearing, for the wire spectacles on a lawn chair's armrest under the dead tree north of the vault, because Ian
+   has been apologising to a cactus. Give Ian his first, then Shelby gives Ian his: he wears them from then on, the
+   stone sits before their door, the mint stands in a jar by her books, and you keep a braided snakeskin charm. Their
+   31 lines are voiced (`tools/voice/snakevox.py`): Kokoro, a voice of each's own, and every s, sh and z drawn out
+   into a hiss made from its own sound. `--b73test`: den and props built, both bodies posed (head 0.85-0.94 m up, the
+   tail on the ground, the name 0.4 m over the head), bow and glasses on, 31 of 31 lines voiced, the quest start to
+   finish through both conversations and the three errands, Shelby refusing to go first, Ian's spectacles, the stone
+   and the jar after, and a shot snake hissing instead of fighting. `--flags=a,b` sets story flags for a look.

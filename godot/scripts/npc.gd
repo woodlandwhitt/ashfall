@@ -95,7 +95,18 @@ func setup(d: Dictionary) -> void:
 	look = d.get("look", {})
 	if OS.get_cmdline_user_args().has("--lookdbg"):
 		print("LOOKDBG ", id, " ", look)
-	if id == "biscuit" and ResourceLoader.exists("res://chars/dog/dog.gltf"):
+	if String(look.get("kind", "")) == "snake":
+		# (build 73) Shelby and Ian, who talk: a snake's body held up to talk, and their names over their heads
+		var sf := SnakeFolk.make(look, id)
+		sf.npc = self
+		model = sf
+		cap.radius = 0.5
+		cap.height = 1.2
+		cs.position.y = 0.6
+		snake = true
+		tag = _name_tag(display_name, Color(String(look.get("tag", "#f2ead8"))), float(look.get("size", 2.1)) * 0.5 + 0.55)
+		sf.tag = tag
+	elif id == "biscuit" and ResourceLoader.exists("res://chars/dog/dog.gltf"):
 		# build 17: a real dog, rigged and animated (the low-poly fox of the glTF samples, recoated as a scruffy
 		# tan mutt), in place of the old block model
 		model = Node3D.new()
@@ -754,9 +765,39 @@ func _hated_check() -> void:
 # shot, stabbed or blown up: the town turns on you (main.provoke)
 var hostile := false
 var look: Dictionary = {}
+# (build 73) a talking snake (SnakeFolk), and the name floating over it
+var snake := false
+var tag: Label3D = null
+var _hiss_t := -9.0
+
+func _name_tag(text: String, col: Color, y: float) -> Label3D:
+	var l := Label3D.new()
+	l.name = "NameTag"
+	l.text = text
+	l.font_size = 64
+	l.pixel_size = 0.0032
+	l.outline_size = 14
+	l.outline_modulate = Color(0.06, 0.05, 0.04, 0.85)
+	l.modulate = col
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.double_sided = true
+	l.no_depth_test = false
+	l.position = Vector3(0, y, 0)
+	l.visibility_range_end = 32.0
+	add_child(l)
+	return l
 
 func hit(dmg: float, _at: Vector3, dir: Vector3) -> void:
 	if follow or hostile or Game.main == null:
+		return
+	# (build 73) a snake who talks doesn't fight back or call the town on you: it hisses, and holds it against you
+	if snake:
+		if t - _hiss_t > 2.0:
+			_hiss_t = t
+			var ln: String = ["Hssss! Ssstop that!", "Ow! What isss wrong with you?", "Hsss! We have done nothing to you!"][randi() % 3]
+			Game.msg(display_name + ": \"" + ln + "\"")
+			Sfx.play_at("c_snake_alert", global_position + Vector3.UP * 0.6, -4.0)
+		Game.flags["sn_hurt"] = int(Game.flags.get("sn_hurt", 0)) + 1
 		return
 	Game.main.provoke(self, dmg, dir)
 

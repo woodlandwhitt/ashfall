@@ -103,6 +103,8 @@ func _place() -> void:
 	WeatherStation.place(main)
 	# (build 69) the quarry's blower, sand bin and pit pump house (Iron and Fire, story69)
 	IronFire.place(main)
+	# (build 73) Shelby and Ian's den, and the seep, the ridge and the chair their quest sends you to (story73)
+	SnakeDen.place(main)
 
 func _pos(e: Dictionary, have: Dictionary) -> Variant:
 	if e.has("near"):
