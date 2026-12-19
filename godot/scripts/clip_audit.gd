@@ -23,6 +23,8 @@ var tris := PackedVector3Array()
 var tnorm := PackedVector3Array()
 var grid := {}
 var dbg_rays := false
+# (build 72) a point counts as in the gun deeper than this (HoldTool.fix looks at 1 mm)
+var min_d := 0.0025
 var gun_ref: Node3D
 
 # the gun's triangles, in world space, as a collision shape of their own on a layer nothing else uses
@@ -144,6 +146,23 @@ func _face_normal(hp: Vector3) -> Vector3:
 		nb = n
 	return nb
 
+# (build 72) the generalized winding number of the gun round a point (its own space): about 1 inside a closed part,
+# 0 outside, whichever way the faces are wound. The rays' test (depth) is checked against it: on some of the blaster
+# kit's models faces wound the other way made points outside read as in
+func gwn(p: Vector3) -> float:
+	var w := 0.0
+	for t in tris.size() / 3:
+		var a := tris[t * 3] - p
+		var b := tris[t * 3 + 1] - p
+		var c := tris[t * 3 + 2] - p
+		var la := a.length()
+		var lb := b.length()
+		var lc := c.length()
+		var det := a.dot(b.cross(c))
+		var den := la * lb * lc + a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb
+		w += 2.0 * atan2(det, den)
+	return w / (4.0 * PI)
+
 # the final pose (after the IK and the finger curl), caught as the skeleton finishes it: read later, the modifiers'
 # work is gone and only the animation is left
 static var poses: Array = []
@@ -231,6 +250,12 @@ func measure(skel: Skeleton3D) -> Dictionary:
 			a[i] = g_inv * a[i]
 		pts[s] = a
 	var res := {"l": 0, "r": 0, "dl": 0.0, "dr": 0.0}
+	# (build 72) --clipdump=PATH: the arms' points in the gun's own space and which are counted in, for a look offline
+	var dump := ""
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--clipdump="):
+			dump = String(a).substr(11)
+	var dl: Array = []
 	var box := gun_box.grow(0.01 / maxf(gs, 0.0001))
 	if OS.get_cmdline_user_args().has("--clipdbg"):
 		var nb := {"l": 0, "r": 0}
@@ -264,9 +289,22 @@ func measure(skel: Skeleton3D) -> Dictionary:
 			if not box.has_point(p):
 				continue
 			var d := depth(p) * gs      # (back to metres)
-			if d > 0.0025:
+			if d > min_d and absf(gwn(p)) < 0.5:
+				d = 0.0
+			if dump != "":
+				dl.append([s, names[i], p.x, p.y, p.z, d])
+			if d > min_d:
 				by[names[i]] = int(by.get(names[i], 0)) + 1
 				res[s] = int(res[s]) + 1
+				res["s" + s] = float(res.get("s" + s, 0.0)) + d
 				res["d" + s] = maxf(float(res["d" + s]), d)
 	res["by"] = by
+	if dump != "" and not dl.is_empty():
+		var f := FileAccess.open(dump, FileAccess.WRITE)
+		var lt: Transform3D = gun_ref.transform
+		var cam3 := gun_ref.get_viewport().get_camera_3d()
+		var cl: Vector3 = g_inv * cam3.global_position if cam3 else Vector3.ZERO
+		f.store_string(JSON.stringify({"pts": dl, "xf": [gun_ref.global_transform.basis.x, gun_ref.global_transform.basis.y, gun_ref.global_transform.basis.z],
+			"cam": [cl.x, cl.y, cl.z], "local": [[lt.basis.x.x, lt.basis.x.y, lt.basis.x.z], [lt.basis.y.x, lt.basis.y.y, lt.basis.y.z], [lt.basis.z.x, lt.basis.z.y, lt.basis.z.z], [lt.origin.x, lt.origin.y, lt.origin.z]]}))
+		f.close()
 	return res

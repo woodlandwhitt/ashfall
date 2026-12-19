@@ -10,6 +10,8 @@ const BONES := 16
 const LENGTH := 1.55
 const R := 0.056
 @export var seed := 0
+# (build 73) a coat of its own, [back, diamonds, belly] (Shelby's and Ian's); empty: one of the four ash-viper browns
+var palette: Array = []
 var sk: Skeleton3D
 var tongue: Node3D
 var phase := 0.0
@@ -35,9 +37,9 @@ func _ready() -> void:
 	sk.reset_bone_poses()
 	var mi := MeshInstance3D.new()
 	mi.name = "Body"
-	var key := absi(seed) % 4
+	var key = absi(seed) % 4 if palette.is_empty() else str(palette)
 	if not _meshes.has(key):
-		_meshes[key] = _build(key)
+		_meshes[key] = _build(key if palette.is_empty() else 0, palette)
 	mi.mesh = _meshes[key][0]
 	mi.skin = _meshes[key][1]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -63,11 +65,11 @@ func _ready() -> void:
 	tongue.scale = Vector3(1, 1, 0.01)
 
 # the tube: rings along the body, each vertex weighted between the two bones it lies between
-static func _build(variant: int) -> Array:
+static func _build(variant: int, pal: Array = []) -> Array:
 	var backs := [Color(0.42, 0.33, 0.2), Color(0.36, 0.3, 0.2), Color(0.5, 0.38, 0.24), Color(0.33, 0.29, 0.2)]
-	var back: Color = backs[variant]
-	var dia := Color(back.r * 0.38, back.g * 0.36, back.b * 0.34)
-	var belly := Color(0.66, 0.58, 0.44)
+	var back: Color = backs[variant] if pal.is_empty() else pal[0]
+	var dia: Color = Color(back.r * 0.38, back.g * 0.36, back.b * 0.34) if pal.is_empty() else pal[1]
+	var belly: Color = Color(0.66, 0.58, 0.44) if pal.is_empty() else pal[2]
 	var seg := LENGTH / float(BONES)
 	var rings := 72
 	var sides := 14
@@ -120,7 +122,7 @@ static func _build(variant: int) -> Array:
 				c = c.darkened(0.3)
 			if d < head_len and absf(d - 0.045) < 0.012 and absf(lat - 0.33) < 0.07:
 				c = Color(0.08, 0.06, 0.03)
-			if d > total - 0.1:
+			if d > total - 0.1 and pal.is_empty():
 				c = Color(0.62, 0.55, 0.42).lerp(c, 0.3)
 			cols.append(c)
 			if d < head_len:

@@ -13,6 +13,8 @@ var yaw := 0.0
 var pitch := 0.0
 var cam: Camera3D
 var gun: Node3D
+var vm_view: Node3D
+var vm_squeeze := true      # (off for a look at the arms from outside: --holdshots)
 var flash: OmniLight3D
 var vm: Viewmodel
 var fxc: Dictionary = {"speed": 1.0, "spread": 1.0, "ap": 1.0, "fov": 1.0, "warp": 0.0}
@@ -49,9 +51,13 @@ func _ready() -> void:
 	cam.far = 900.0
 	add_child(cam)
 	cam.current = true
-	# the player's own arms holding the equipped weapon (Quaternius CC0 body and animations), swaying with movement
+	# the player's own arms holding the equipped weapon (Quaternius CC0 body and animations), swaying with movement,
+	# drawn through a view of their own (vm_view: build 72)
+	vm_view = Node3D.new()
+	vm_view.name = "ArmsView"
+	cam.add_child(vm_view)
 	gun = Node3D.new()
-	cam.add_child(gun)
+	vm_view.add_child(gun)
 	flash = OmniLight3D.new()
 	flash.set_meta("keep", true)
 	flash.light_color = Color(1.0, 0.75, 0.4)
@@ -471,13 +477,17 @@ func _process(d: float) -> void:
 		tuck_want = 0.0 if near == INF else clampf((reach - near) / (reach * 0.5), 0.0, 1.0)
 	tuck_k = move_toward(tuck_k, tuck_want, d * 5.0)
 	target += Vector3(-0.02, -0.06, 0.22) * tuck_k
-	# the arms and gun are drawn as if through the field of view the setting asks for, whatever the world's view is
-	# narrowed to: grown about the eye by the ratio of the two, they cover the same part of the screen as before
-	var vk := tan(deg_to_rad(Quality.fov * 0.5)) / maxf(0.05, tan(deg_to_rad(cam.fov * 0.5)))
-	gun.position = gun.position.lerp(target * vk, 1.0 - exp(-20.0 * d))
+	# (build 72) the arms and gun are drawn as if through a view Viewmodel.VM_FOV tall, whatever the world's view is
+	# narrowed or opened to: squeezed across and up (not in depth) by the ratio of the two, they cover the same part of
+	# the screen on any screen (a phone held to 100 degrees across is only 52-58 tall) and at any field of view. Grown
+	# about the eye as before (builds 23-71), they drew exactly as unscaled: a uniform scale about the eye changes
+	# nothing on screen, and the gun hand fell off the bottom of a phone's.
+	var vk := tan(deg_to_rad(cam.fov * 0.5)) / tan(deg_to_rad(Viewmodel.VM_FOV * 0.5))
+	vm_view.scale = Vector3(vk, vk, 1.0) if vm_squeeze else Vector3.ONE
+	gun.position = gun.position.lerp(target, 1.0 - exp(-20.0 * d))
 	gun.rotation.x = recoil * 0.06 - 1.0 * holster_k - 0.75 * tuck_k
 	gun.rotation.y = 0.35 * tuck_k
-	gun.scale = Vector3.ONE * vk
+	gun.scale = Vector3.ONE
 	if flash.light_energy > 0.0:
 		flash.light_energy = maxf(0.0, flash.light_energy - d * 60.0)
 		flash_q.visible = flash.light_energy > 0.5

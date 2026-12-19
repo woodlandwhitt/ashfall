@@ -1162,3 +1162,97 @@ Keep every existing quest and line, then deepen them:
    way they go into it nowhere (they went 15 to 223 points into it palm down). Guns as drawn: 44 of 54 clean, 38
    points. Melee looked over too (both hands round the haft on two-handed weapons, the handle across a closed fist
    on one-handed): unchanged, 86 points, thumb roots against handles.
+
+66. **godot-72 (branch `grips-remaster`):** Ian, with five phone screenshots: "This somehow made it worse ... Some
+   guns have no arms shown ... when reloading, the hand placement shifts and it clips the gun. Remaster how guns are
+   held." He was right, and build 71's claim (entry 65) was wrong. What went wrong: (1) the arms were laid out for a
+   view 67 degrees tall (the 16:9 pictures every check was made from) and "grown about the eye" for other views, which
+   changes nothing on screen; a phone's wide screen, held to 100 degrees across, is only 52-58 degrees tall, so the
+   gun hand and often the whole arm fell off the bottom of it. (2) Both hands were set at one fixed angle for every
+   gun and nudged about per gun; build 71 turned the support palm up and counted "fingers touching the gun", which a
+   flat hand with straight fingers pressed along the side of a handguard passes. (3) Neither the phone's screen, the
+   reload, nor hand-against-hand was ever looked at, and the clip measure can't see a hand that isn't holding
+   anything. The remaster: every gun's hold is worked out from its own shape (`tools/hold`, `data/holds.json`): the
+   grip's back, trigger, fore-end and magazine marked on each of the 52 models' side profiles; the gun hand placed the
+   way a hand takes a pistol grip (across the palm on a slant, web high on its back, at the trigger's height), the
+   index finger bent onto the trigger, the other fingers wrapped from a fist opened just until clear; the support
+   hand palm up under the handguard with its fingers round the far side, or round a foregrip, or (handguns) round the
+   gun hand; everything tested against a millimetre field of the gun with the hand skinned exactly as the game skins
+   it, nothing of either hand in the gun or the other hand. The arms are drawn through a view of their own (62
+   degrees tall, `Viewmodel.VM_FOV`: squeezed across and up, not in depth, by the ratio to the world's view), so the
+   same layout shows on any screen; each gun sits where all of it in front of the eye is below the crosshair and both
+   palms are in view (`frame.py`). Both hand targets ride the gun's mount, so recoil and reloads carry them. The reload
+   is rebuilt: the gun canted toward the support hand and brought up into view, the gun hand never leaving the grip,
+   the support hand opening and backing off the gun before it moves and closing only when it's back, going under the
+   magazine to the belt and back; where the magazine is a part of the model (the Quaternius guns' bone, the blaster
+   kit's node) that magazine comes out in the hand and goes back in; the pump shotgun's pump rides back with the hand.
+   The clip measure (`ClipAudit`) now confirms each point it finds in the gun by winding number (faces wound the other
+   way on some blaster models read hands beside them as inside), and is read on drawn frames (read on physics frames
+   it measured arms in the animation's pose). `--holdshots` photographs every gun at the phone's screen size from the
+   eye and from outside; `--b72test` checks every gun at rest and all through a reload.
+   A second pass before it shipped (Ian: "Continue", after the remaster's own list of what was still wrong): (1)
+   index fingers short of the trigger: the trigger marks had been read off side profiles, where the near side of the
+   gun hides the guard, and were up to 4 cm off (behind the blade, inside the grip). `tools/hold/trigger.py` finds
+   each trigger in the gun's own middle slice (the front face of the blade inside the guard nearest the mark, else
+   the back of the guard's opening; on the blaster kit, whose openings are lower than a finger is thick, the opening's
+   mouth on the right side), and `regrip.py` placed the gun hand again on the 17 guns where that brought the finger
+   at least 3 mm nearer: index pad to trigger (measured to the triggers found) was over 15 mm on 28 of the 52 models
+   (up to 4.6 cm, half of them over 15.6 mm), now on 5 (the worst 22 mm, a blaster; half under 6.6 mm). (2) A second magazine in a reload: on the eight guns whose magazine shows but is
+   only a part of the model's one mesh, `mags.py` records its pieces and `Viewmodel._split_mag()` cuts them out into
+   a mesh of their own at equip, so the reload takes out the gun's own magazine and puts it back. The hand had been
+   taking hold of a magazine from wherever the palm was in the first frame after the grab (a frame's travel late, at
+   a phone's frame rate centimetres off): it's now held from the grab's own waypoint. (3) Tried and left out: turning
+   long guns in 7 degrees so the stock swings out of view showed more of a blocky stock's side, not less. Not fixed:
+   the drum shotgun's support hand, wrapped round its fore-end, can't leave or come back without its fingers 5 mm
+   into it for a moment (no direction clears it); the 15 FPS on the phone.
+   A third pass (Ian: "Make sure all weapons have proper hand placement on the grips, triggers, barrels, etc with no
+   clipping"): measured in the game itself, 22 guns still had some of an arm in them, at rest or in a reload, that
+   tools/hold couldn't see: the skin round the wrist and the thumb's root moves with the forearm, whose pose is the
+   IK's (the gun hand's thumb root 7 mm into the Marksman's stock, forearms through the butts of five long guns, a
+   support pinky 17 mm into the Service Rifle's magazine on the way down). HoldTool gained --holdaudit, --holdfix (each
+   arm's elbow pole, then a pattern search on the hand's place, turn and fingers, in the game), --holdpath (the
+   reload's way off and back per gun, and whether the hand opens before, while or after it backs off) and
+   --meleefix; tools/hold/cup.py gave the twelve handguns a thumbs-forward support hand (the first ones lay flat
+   on the grip's side or off the gun hand). A lever rifle's fore-end isn't pumped any more. --b72test is strict
+   now: nothing of a hand 2.5 mm in at rest, an arm only against a stock's butt (2 points), and a reload stepped 40
+   times. Left: the Plasma Carbine's support fingers touch its fore-end for one step of the reload's 40 as they let
+   go; the butts of the Long Silence and Marksman Carbine against the arm (one point each); a melee knife's or
+   hammer's handle pressed into the palm inside the fist on four of fourteen (unseen from the eye). (While doing
+   this: the hold tools had been measuring with the game paused, where the rays met the last gun's shape; they
+   unpause first now. Their measures still read lower than --b72test's on one gun, which is the one to go by.)
+   A last pass (Ian: "Make sure there is no awkward finger placement, retaining the zero clipping"): close-up renders
+   of both hands on every gun, from the side, from below and from about the eye, then two tools. tools/hold/finish.py
+   laid on each finger that floated more than 3 mm off everything (gun-hand thumbs in the air beside the grip, up to
+   23 mm off; support fingers off the blasters' fore-ends, a ring 31 mm off the drum shotgun's) or, with nothing to
+   touch, curled it into the palm. tools/hold/finish2.py swung the support index on the three guns held by the side
+   (Grease Gun, Rattler, Stinger), which pointed up past the top of the gun into the air, down to lie level along it,
+   and leaned the support thumbs that stood straight up a handguard's side forward toward the muzzle. --b72test then
+   found a hand in 24 guns (14 at rest) that the tools had seen clear: 8 gun-hand thumbs at rest (the thumb's root
+   again), two support thumbs and two ring fingers from finish.py, and 12 of finish2.py's 14 leaned thumbs, mostly in
+   the reload's last step as the hand closes back on the hold (up to 92 points); each of those fingers went back to
+   what it was, and the rest (78 fingers on 45 guns) stayed. Tried and
+   dropped: re-curling hooked support fingers knuckle first (on a handguard the hook is what wraps its far side; the
+   new curl pushed the fingertips up past its top). After: at rest 54 of 54 clear (the two stock butts' points), a
+   reload 53 of 54 as before (the Plasma Carbine's step). Left: the support thumb still stands up the side on most
+   long guns (leaning it is what went in); the four melee handles in the palm; the 15 FPS.
+67. **godot-73 (branch `snake-den`):** Ian: "Create a quest with two snakes one with white diamonds and one with
+   black with name tags floating above. The one snake has a mint green bow with glasses and is female. Her name is
+   Shelby and the other name is Ian, they are romantic partners and voiced like a snake and have a den and a quest."
+   **Sssweethearts** (`story73.mjs`). Shelby (slate with white diamonds, a mint-green bow, tortoiseshell glasses, a
+   reader) and Ian (sand with black diamonds, squints at everything) keep a den 55 m east of Haven 12's door: an earth
+   mound ringed with boulders, a burrow mouth to the vault road, a woven mat, a painted sign (THE DEN / Ian + Shelby /
+   please wipe your belly), her books, a lantern, and a heart beating over the two of them (`snake_den.gd`). Their
+   bodies (`snake_folk.gd`) are the ash viper's tube and bones (`snake_body.gd`, which now takes a coat of its own) at
+   twice the size with a bigger head, held up to talk: the tail coiled on the ground, the neck risen in an S, the head
+   level; they breathe, sway, turn their heads to you (to each other when you're not near), nod along to their own
+   voices and flick their tongues. Their names float over their heads. Shot at, a snake hisses and Shelby holds it
+   against you; neither fights or calls the town. Their anniversary is tomorrow: Ian asks you for wild mint from the
+   seep in the gully east of the den and the warm flat basking stone on the ridge to the north-east; Shelby, out of
+   his hearing, for the wire spectacles on a lawn chair's armrest under the dead tree north of the vault, because Ian
+   has been apologising to a cactus. Give Ian his first, then Shelby gives Ian his: he wears them from then on, the
+   stone sits before their door, the mint stands in a jar by her books, and you keep a braided snakeskin charm. Their
+   31 lines are voiced (`tools/voice/snakevox.py`): Kokoro, a voice of each's own, and every s, sh and z drawn out
+   into a hiss made from its own sound. `--b73test`: den and props built, both bodies posed (head 0.85-0.94 m up, the
+   tail on the ground, the name 0.4 m over the head), bow and glasses on, 31 of 31 lines voiced, the quest start to
+   finish through both conversations and the three errands, Shelby refusing to go first, Ian's spectacles, the stone
+   and the jar after, and a shot snake hissing instead of fighting. `--flags=a,b` sets story flags for a look.
