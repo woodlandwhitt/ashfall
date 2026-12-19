@@ -939,8 +939,10 @@ func _lv(v: Vector3) -> Vector3:
 # "rl": [away x, y, z, gap under, gap beside, tip, held, rack] (camera space, metres: the gaps between the gun and
 # the nearest joint of the hand; tip scales how far the gun tips over; held 1: the hand leaves and comes back
 # closed, and opens and closes away from the gun, for a hand that opening on the gun would put into it, a handgun's
-# cupping one; rack: how far a pump gun's fore-end hand slides back to rack it).
-const RL_DEF := [-0.03, -0.09, 0.06, 0.03, 0.03, 1.0, 0.0, 0.05]
+# cupping one; rack: how far a pump gun's fore-end hand slides back to rack it; open: how far the hand opens to
+# leave (1 stays closed); drop: how far under the magazine's seat it travels; lift: how far the hand first comes
+# straight off what its palm rests on, before it goes, and last goes straight on to it when it comes back).
+const RL_DEF := [-0.03, -0.09, 0.06, 0.03, 0.03, 1.0, 0.0, 0.05, 0.35, 0.09, 0.0]
 var rl_par: Array = RL_DEF
 
 const RL_CELL := 0.015
@@ -1106,30 +1108,43 @@ func _rl(t: float) -> void:
 		# the action: the charging handle on a rifle, the slide's rear on a pistol, worked from the gun's left side
 		var ac := (grip_c.lerp(g_full, 0.12) if l_long else grip_c) + Vector3(0.0, 0.06 if l_long else 0.07, 0.0 if l_long else 0.05)
 		ac.x = _rl_leftof(ac, hp) - side
-		_rl_keys = {"ins": ic, "act": ac, "g": g_full}
+		# (the way out of the palm, at rest: a left palm faces its bone's +X)
+		var hb: Basis = skel.get_bone_global_pose(skel.find_bone("hand_l")).basis
+		var pn: Vector3 = (Ki * (hb * Vector3.RIGHT)).normalized()
+		_rl_keys = {"ins": ic, "act": ac, "g": g_full, "pn": pn}
 	var ins_c: Vector3 = _rl_keys.ins
-	var below_c := ins_c + (Vector3(-0.05, 0.0, 0.03) if rl_kind == "wheel" else Vector3(0.0, -0.09, 0.02))
+	var drop := float(P[9]) if P.size() > 9 else 0.09
+	var below_c := ins_c + (Vector3(-0.05, 0.0, 0.03) if rl_kind == "wheel" else Vector3(0.0, -drop, 0.02))
 	var act_c: Vector3 = _rl_keys.act
 	var pull_c := act_c + Vector3(0.0, 0.0, 0.06)
-	var away := gc + Vector3(float(P[0]), float(P[1]), float(P[2]))
+	# (a lift of 0 keeps the leave's and the return's first timing, the one most guns were fitted with)
+	var lifts := P.size() > 10 and float(P[10]) > 0.0
+	var lift_c: Vector3 = gc - (_rl_keys.pn as Vector3) * (float(P[10]) if lifts else 0.0)
+	var away := lift_c + Vector3(float(P[0]), float(P[1]), float(P[2]))
 	var stow_c := gc + Vector3(-0.18, -0.42, 0.12)
 	# the way back: in from below and the left of the hand's place, most of the way it left by
-	var back_c := gc + Vector3(float(P[0]), float(P[1]), float(P[2])) * 0.75
+	var back_c := lift_c + Vector3(float(P[0]), float(P[1]), float(P[2])) * 0.75
 	var at_c := gc
 	var prop_on := false
 	var curl := 1.0
 	# the fingers open before the hand leaves and close only once it's back
-	var open := 0.35
+	var open := float(P[8]) if P.size() > 8 else 0.35
 	if rl_kind == "shells":
 		# shell after shell from the belt into the port, then a pump
 		var span := 0.7 / float(rl_n)
 		if t < 0.14 and held:
-			at_c = gc.lerp(away, smoothstep(0.0, 0.1, t))
+			if not lifts:
+				at_c = gc.lerp(away, smoothstep(0.0, 0.1, t))
+			else:
+				at_c = gc.lerp(lift_c, smoothstep(0.0, 0.04, t)) if t < 0.04 else lift_c.lerp(away, smoothstep(0.04, 0.1, t))
 			curl = lerpf(1.0, open, smoothstep(0.1, 0.14, t))
 		elif t < 0.04:
 			curl = lerpf(1.0, open, t / 0.04)
 		elif t < 0.12:
-			at_c = gc.lerp(away, smoothstep(0.04, 0.12, t))
+			if not lifts:
+				at_c = gc.lerp(away, smoothstep(0.04, 0.12, t))
+			else:
+				at_c = gc.lerp(lift_c, smoothstep(0.04, 0.07, t)) if t < 0.07 else lift_c.lerp(away, smoothstep(0.07, 0.12, t))
 			curl = open
 		elif t < 0.14:
 			at_c = away
@@ -1158,7 +1173,10 @@ func _rl(t: float) -> void:
 				at_c = _rl_bow(stow_c, back_c, k2 / 0.45)
 				curl = open if not held else lerpf(open, 1.0, smoothstep(0.3, 0.45, k2))
 			elif k2 < 0.6:
-				at_c = back_c.lerp(gc, smoothstep(0.45, 0.6, k2))
+				if not lifts:
+					at_c = back_c.lerp(gc, smoothstep(0.45, 0.6, k2))
+				else:
+					at_c = back_c.lerp(lift_c, smoothstep(0.45, 0.53, k2)) if k2 < 0.53 else lift_c.lerp(gc, smoothstep(0.53, 0.6, k2))
 				curl = 1.0 if held else lerpf(open, 1.0, smoothstep(0.5, 0.6, k2))
 			elif k2 < 0.8:
 				at_c = gc.lerp(rack, smoothstep(0.6, 0.7, k2)) if k2 < 0.7 else rack.lerp(gc, smoothstep(0.7, 0.8, k2))
@@ -1169,12 +1187,18 @@ func _rl(t: float) -> void:
 		# .3-.42 a fresh one from the belt; .42-.6 up under the well; .6-.68 seat it; .68-.86 the action from the
 		# left; .86-1 back to its place from below and the left, closing on the handguard at the end
 		if t < 0.14 and held:
-			at_c = gc.lerp(away, smoothstep(0.0, 0.1, t))
+			if not lifts:
+				at_c = gc.lerp(away, smoothstep(0.0, 0.1, t))
+			else:
+				at_c = gc.lerp(lift_c, smoothstep(0.0, 0.04, t)) if t < 0.04 else lift_c.lerp(away, smoothstep(0.04, 0.1, t))
 			curl = lerpf(1.0, open, smoothstep(0.1, 0.14, t))
 		elif t < 0.04:
 			curl = lerpf(1.0, open, t / 0.04)
 		elif t < 0.14:
-			at_c = gc.lerp(away, smoothstep(0.04, 0.14, t))
+			if not lifts:
+				at_c = gc.lerp(away, smoothstep(0.04, 0.14, t))
+			else:
+				at_c = gc.lerp(lift_c, smoothstep(0.04, 0.08, t)) if t < 0.08 else lift_c.lerp(away, smoothstep(0.08, 0.14, t))
 			curl = open
 		elif t < 0.22:
 			# (straight down first, to the depth under the magazine, then back under it: a long magazine hangs
@@ -1235,10 +1259,16 @@ func _rl(t: float) -> void:
 				at_c = _rl_bow(from, back_c, k4 / 0.6, Vector3(-0.03, -0.02, 0.0))
 				curl = open if not held else lerpf(open, 1.0, smoothstep(0.35, 0.6, k4))
 			elif held:
-				at_c = back_c.lerp(gc, smoothstep(0.6, 0.95, k4))
+				if not lifts:
+					at_c = back_c.lerp(gc, smoothstep(0.6, 0.95, k4))
+				else:
+					at_c = back_c.lerp(lift_c, smoothstep(0.6, 0.8, k4)) if k4 < 0.8 else lift_c.lerp(gc, smoothstep(0.8, 0.95, k4))
 				curl = 1.0
 			else:
-				at_c = back_c.lerp(gc, smoothstep(0.6, 0.85, k4))
+				if not lifts:
+					at_c = back_c.lerp(gc, smoothstep(0.6, 0.85, k4))
+				else:
+					at_c = back_c.lerp(lift_c, smoothstep(0.6, 0.75, k4)) if k4 < 0.75 else lift_c.lerp(gc, smoothstep(0.75, 0.85, k4))
 				curl = lerpf(open, 1.0, smoothstep(0.85, 1.0, k4))
 	ik_tgt.position = par_now.affine_inverse() * (K * at_c)
 	if l_curl:

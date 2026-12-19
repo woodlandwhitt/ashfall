@@ -1274,8 +1274,12 @@ Keep every existing quest and line, then deepen them:
    at full tip, the hand's joints at rest: the hand keeps its turn to the camera while the gun tips under it), works
    the action from the gun's left side, and comes back from below and the left. Each gun's way round it was fitted
    in the game (--rltune: how far the gun tips, the gaps under and beside, the way off and on, whether the hand
-   opens on or off the gun, a pump's rack; tools/rlmerge.py into grip_fix's "rl"). After: at rest 47 of 54 clear,
-   16 points (46 and 20 before); a reload 28 of 54 clear and 202 points summed at the worst moments, 20 of the rest
-   at 1 or 2 points (3 mm). Left: the Frontier Battle Rifle (61), Lever Rifle (46), Ridgeback (30), Service Rifle
-   (19) and Scatter Gun (11) as the support hand leaves or comes back; the rocket tube's shoulder (out of view, 8);
-   the 15 FPS.
+   opens on or off the gun, a pump's rack; tools/rlmerge.py into grip_fix's "rl"). Then the five still worst (Ian:
+   "Work on those guns first"), with --rlfix (the steps where the hand is in, found by playing the reload through,
+   each number tried there only), two more numbers (how far the hand opens to leave; how far below the magazine's
+   seat it travels) and a lift (straight off what the palm rests on before it goes, and straight on at the end):
+   the Service Rifle 19 to 0, the Scatter Gun 11 to 0, the Lever Rifle 46 to 4 (2 of them its palm at rest), the
+   Ridgeback 30 to 3, the Frontier Battle Rifle 61 to 13. After: at rest 47 of 54 clear, 16 points (46 and 20
+   before); a reload 30 of 54 clear, 50 of 54 at 2 points or fewer (3 mm), 55 points summed at the guns' worst
+   moments (13302 before). Left: the Frontier Battle Rifle's index finger for a moment as the hand drops off its
+   fore-end; the rocket tube's shoulder (out of view, 8); the 15 FPS.

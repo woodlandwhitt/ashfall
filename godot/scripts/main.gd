@@ -1593,6 +1593,9 @@ func _test_hooks() -> void:
 	if args.has("rltune"):
 		await _rl_tune()
 		return
+	if args.has("rlfix"):
+		await _rl_fix()
+		return
 	if args.has("b57test"):
 		await _b57_test()
 	if args.has("b59test"):
@@ -13208,5 +13211,101 @@ func _rl_tune() -> void:
 				if n1 > 0:
 					where.append("%.3f:%d" % [t, n1])
 			print("RLWHERE %s %s" % [k, " ".join(where)])
+	print("RLTUNE done")
+	get_tree().quit()
+
+# (build 74) --rlfix --only=a,b: a gun whose reload still has a hand in it, taken from its fitted "rl": the steps
+# where it's in found by playing the reload through, then each of its numbers tried in turn at those steps only
+# (twice round), keeping what leaves fewest points there, then the whole reload checked again. RLTUNE lines.
+func _rl_fix() -> void:
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(30)
+	if hud.screens.is_open():
+		hud.screens.close()
+	get_tree().paused = false
+	Game.paused = false
+	var ca := ClipAudit.new()
+	var guns: Array = []
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--only="):
+			guns = Array(String(a).substr(7).split(","))
+	var AWAYS := [[-0.03, -0.09, 0.06], [-0.07, -0.12, 0.09], [0.0, -0.15, 0.05], [-0.1, -0.06, 0.1], [-0.05, -0.2, 0.1], [-0.13, -0.13, 0.13],
+		[0.02, -0.1, 0.12], [-0.04, -0.12, -0.06], [0.0, -0.16, -0.1], [-0.08, -0.1, -0.04], [0.04, -0.14, 0.0], [-0.16, -0.05, 0.0],
+		[0.0, -0.22, 0.0], [-0.12, -0.18, 0.04], [0.05, -0.2, 0.08], [-0.2, -0.1, 0.08], [0.06, -0.06, 0.04], [-0.06, -0.02, 0.12], [0.0, -0.08, -0.14]]
+	var all_steps: Array = []
+	for si in 41:
+		all_steps.append(float(si) / 40.0)
+	for k in guns:
+		Game.give(k, 1)
+		Game.weapon = k
+		player.weapon_changed()
+		await _wait(8)
+		var vm: Viewmodel = player.vm
+		ClipAudit.watch(vm.skel)
+		ca.build_gun(self, vm.gun)
+		for f in 3:
+			await get_tree().process_frame
+		var par: Array = Viewmodel.RL_DEF.duplicate()
+		for i in vm.rl_par.size():
+			par[i] = float(vm.rl_par[i])
+		# where it's in, the reload played through
+		var bad: Array = []
+		vm.rl_par = par
+		vm.reload(1.0)
+		if vm.rl_tw:
+			vm.rl_tw.kill()
+		for t in all_steps:
+			vm._rl(float(t))
+			for f in 2:
+				await get_tree().process_frame
+			var mm: Dictionary = ca.measure(vm.skel)
+			if int(mm.l) + int(mm.r) > 0 and float(t) > 0.0 and float(t) < 1.0:
+				bad.append(t)
+		vm._rl_end()
+		for f in 2:
+			await get_tree().process_frame
+		if bad.is_empty():
+			print("RLTUNE %s %s all 0; nothing in it" % [k, JSON.stringify(par)])
+			continue
+		# (the steps just before each, played through, so the hand gets there the way it does in the game)
+		var steps: Array = []
+		for t in bad:
+			for d in [0.05, 0.025, 0.0]:
+				var u := snappedf(float(t) - d, 0.0001)
+				if u > 0.0 and not steps.has(u):
+					steps.append(u)
+		steps.sort()
+		var cur: int = await _rl_measure(ca, vm, par, steps, "")
+		var start := cur
+		var dims := [[10, [0.0, 0.02, 0.04, 0.06, 0.09]], [8, [0.35, 0.6, 0.8, 1.0]], [6, [0.0, 1.0]], [3, [0.03, 0.06, 0.1, 0.15, 0.2]], [9, [0.09, 0.14, 0.2, 0.28]],
+			[4, [0.03, 0.06, 0.1, 0.15]], [5, [1.0, 0.6, 0.3, 0.0]], [7, [0.05, 0.03, 0.015, 0.0]]]
+		for round in 2:
+			for aw in AWAYS:
+				if cur == 0:
+					break
+				var tr: Array = par.duplicate()
+				tr[0] = aw[0]
+				tr[1] = aw[1]
+				tr[2] = aw[2]
+				var n: int = await _rl_measure(ca, vm, tr, steps, "")
+				if n < cur:
+					cur = n
+					par = tr
+			for dm in dims:
+				for v in dm[1]:
+					if cur == 0:
+						break
+					var tr: Array = par.duplicate()
+					tr[dm[0]] = v
+					var n: int = await _rl_measure(ca, vm, tr, steps, "")
+					if n < cur:
+						cur = n
+						par = tr
+		var n_all: int = await _rl_measure(ca, vm, par, all_steps, "")
+		# (the lift first, on its own, where the rest of the numbers are left as fitted)
+		print("RLTUNE %s %s all %d; fix: at %s, %d -> %d" % [k, JSON.stringify(par.map(func(v): return snappedf(float(v), 0.001))), n_all, str(bad), start, cur])
 	print("RLTUNE done")
 	get_tree().quit()
