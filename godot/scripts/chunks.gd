@@ -63,6 +63,37 @@ func setup(mat: Material, mask: Image, grass: Mesh) -> void:
 	if LoadScreen.quiet():
 		build_coarse(Vector3.ZERO, 1000000)
 
+# (build 92) --visbake: every area's chunk pieces' triangles, written beside their chunk files
+static func vis_bake() -> void:
+	var tot := 0
+	var tris := 0
+	for dir_path in ["res://data/", "res://data/vault/", "res://data/cells/"]:
+		var da := DirAccess.open(dir_path + "world")
+		if da == null:
+			continue
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir_path + "vis"))
+		for f in da.get_files():
+			f = f.trim_suffix(".import").trim_suffix(".remap")
+			if not (f.ends_with(".glb") and f.begins_with("c_")):
+				continue
+			var ps := load(dir_path + "world/" + f) as PackedScene
+			if ps == null:
+				continue
+			var glb := ps.instantiate()
+			var d := {}
+			for mi in glb.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				if (m.name.begins_with("b_") or m.name.begins_with("s_")) and _shootable(m):
+					var fc := m.mesh.get_faces()
+					d[String(glb.get_path_to(m))] = [m.get_aabb(), fc]
+					tris += fc.size() / 3
+			glb.free()
+			var out := FileAccess.open_compressed(ProjectSettings.globalize_path(dir_path + "vis/" + f.get_basename() + ".vis"), FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+			out.store_var(d)
+			out.close()
+			tot += 1
+	print("VISBAKE %d chunk files, %d triangles" % [tot, tris])
+
 var coarse_todo: Array = []
 var coarse_total := 0
 # build the coarse ground for up to a few milliseconds' worth of chunks, the ones nearest p first
@@ -425,11 +456,68 @@ static func vis_shape(m: MeshInstance3D) -> void:
 		ch.vis_q.append([m, ""])
 
 # one slice of a piece's shape; true when the piece is done
+# (build 92, stutter) a piece's triangles, read off the drawn mesh, cost a wait on the graphics chip every time: the
+# mesh lives on the GPU and reading it back holds the frame until the GPU has caught up (one read was 167 ms on the
+# test machine), and every piece of every chunk did it as you walked. The world's pieces now have their triangles
+# baked beside their chunk files (--visbake writes them; data/vis, data/vault/vis, data/cells/vis), looked up by
+# where the piece sits in its chunk and checked against its bounds; only a piece changed since (a door cut out
+# of it) still reads its mesh.
+static var vis_cache := {}
+static var vis_order: Array = []
+static func _vis_file(base: String) -> Dictionary:
+	if vis_cache.has(base):
+		return vis_cache[base]
+	var d := {}
+	var path: String = Game.dir() + "vis/" + base + ".vis"
+	if not OS.get_cmdline_user_args().has("--novisbake") and FileAccess.file_exists(path):
+		var fa := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+		if fa:
+			var v = fa.get_var()
+			if v is Dictionary:
+				d = v
+	vis_cache[base] = d
+	vis_order.append(base)
+	while vis_order.size() > 24:
+		vis_cache.erase(vis_order.pop_front())
+	return d
+
+var vis_baked_n := 0
+var vis_read_n := 0
+# where a piece sits in its chunk, noted as it's queued; its triangles are looked up when its turn comes, by then
+# the old map's boxes have been cut out of it (a piece cut since has a mesh of its own and is read as before)
+func _vis_baked(m: MeshInstance3D, root: Node3D, k: String) -> void:
+	if m.mesh == null or m.mesh.resource_path == "" or not root.has_meta("glb"):
+		return
+	var glb: Node = root.get_meta("glb")
+	if not is_instance_valid(glb) or not glb.is_ancestor_of(m):
+		return
+	m.set_meta("vis_key", [String(files.get(k, "")).get_file().get_basename(), String(glb.get_path_to(m))])
+
+static func _vis_lookup(m: MeshInstance3D) -> bool:
+	var vk = m.get_meta("vis_key", null)
+	m.remove_meta("vis_key")
+	if not vk is Array or m.mesh.resource_path == "" or m.get_meta("door_cut", false):
+		return false
+	var e = _vis_file(String(vk[0])).get(String(vk[1]))
+	if e is Array and (e[0] as AABB).is_equal_approx(m.get_aabb()):
+		m.set_meta("vis_faces", e[1])
+		m.set_meta("vis_at", 0)
+		if Game.main and Game.main.chunks:
+			Game.main.chunks.vis_baked_n += 1
+		return true
+	return false
+
 static func _vis_step(m: MeshInstance3D) -> bool:
 	if m.mesh == null or not m.is_inside_tree():
 		return true
-	if not m.has_meta("vis_faces"):
+	if not m.has_meta("vis_faces") and m.has_meta("vis_key") and _vis_lookup(m):
+		pass
+	elif not m.has_meta("vis_faces"):
+		if Game.main and Game.main.chunks:
+			Game.main.chunks.vis_read_n += 1
+		var rt0 := Time.get_ticks_usec()
 		m.set_meta("vis_faces", m.mesh.get_faces())
+		Prof.add("vis_read", Time.get_ticks_usec() - rt0)
 		m.set_meta("vis_at", 0)
 		return false
 	var f: PackedVector3Array = m.get_meta("vis_faces")
@@ -493,7 +581,9 @@ func _build(k: String, ps: PackedScene) -> void:
 	Prof.add("cb_ground_grass", Time.get_ticks_usec() - bt0)
 	bt0 = Time.get_ticks_usec()
 	if ps:
-		root.add_child(ps.instantiate())
+		var glb := ps.instantiate()
+		root.add_child(glb)
+		root.set_meta("glb", glb)
 		if on_built.is_valid():
 			on_built.call(root)
 	Prof.add("cb_inst", Time.get_ticks_usec() - bt0)
@@ -515,6 +605,7 @@ func _build(k: String, ps: PackedScene) -> void:
 	if ps:
 		for mi in root.find_children("*", "MeshInstance3D", true, false):
 			if (mi.name.begins_with("b_") or mi.name.begins_with("s_")) and _shootable(mi as MeshInstance3D):
+				_vis_baked(mi as MeshInstance3D, root, k)
 				vis_q.append([mi, k])
 				vis_left[k] = int(vis_left.get(k, 0)) + 1
 		if int(vis_left.get(k, 0)) == 0 and on_vis.is_valid():
