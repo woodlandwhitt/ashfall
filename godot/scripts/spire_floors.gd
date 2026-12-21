@@ -22,6 +22,13 @@ static func open_runs() -> Array:
 		out.append_array([FLOORS[k][0], FLOORS[k][1]])
 	return out
 
+# (build 75) where each of these floors starts (the tower dresses its other stops itself)
+static func bottoms() -> Array:
+	var out := []
+	for k in FLOORS:
+		out.append(float(FLOORS[k][0]))
+	return out
+
 # the inside height of a floor (its slab to the ceiling's underside)
 static func inner(fl: int) -> float:
 	return float(FLOORS[fl][1]) - float(FLOORS[fl][0]) - 0.36
@@ -61,7 +68,10 @@ static func _dado(kit, m: String, cap: String, h: float) -> void:
 # the Highrisers' crown, stencilled: a band and five tines, each topped with a diamond, `s` across, on the wall
 # facing `n` (yaw: what turns +z to the wall's normal)
 static func _crown(kit, m: String, c: Vector3, s: float, yaw: float) -> void:
-	var b := Basis(Vector3.UP, yaw)
+	_crown_b(kit, m, c, s, Basis(Vector3.UP, yaw))
+
+# the same crown turned any way (laid flat in a floor, say)
+static func _crown_b(kit, m: String, c: Vector3, s: float, b: Basis) -> void:
 	var bx := func(off: Vector3, sz: Vector3, tilt: float) -> void:
 		kit.box(m, c + b * off, sz, 0, b * Basis(Vector3.BACK, tilt))
 	bx.call(Vector3(0, 0, 0), Vector3(s, s * 0.16, 0.01), 0.0)
@@ -118,6 +128,103 @@ static func _dress(kit, fl: int, H: float) -> void:
 	# the rent notice's paper, pasted by the call button
 	kit.box("cream", Vector3(9.295, 1.5, 4.95), Vector3(0.01, 0.44, 0.5), 0)
 	kit.box("ochre", Vector3(9.293, 1.71, 4.95), Vector3(0.01, 0.02, 0.5), 0)
+
+# ---------------------------------------------------------------- (build 75) the lobby: where the Highrisers take
+# the rent. In the tower's own frame (x -12 to 12, z -10 to 10, the street door in the +z wall, the lift's shaft in the
+# +x +z corner, the ceiling at `g`): a stone floor with a red border and the crown laid in it, the rent window over the
+# old desk with its banners, the tenants' pigeonholes, benches to wait on, and the directory by the lift (its words
+# are tower_labels')
+static func lobby(kit, hw: float, hd: float, g: float) -> void:
+	var x0 := -hw + 0.2
+	var x1 := hw - 2.7
+	var z0 := -hd + 0.2
+	var z1 := hd - 0.2
+	kit.box("stone", Vector3((x0 + x1) * 0.5, 0.135, 0), Vector3(x1 - x0, 0.03, z1 - z0), 0)
+	kit.box("stone", Vector3((x1 + hw - 0.2) * 0.5, 0.135, (z0 + hd - 5.5) * 0.5), Vector3(hw - 0.2 - x1, 0.03, hd - 5.5 - z0), 0)
+	# the border, a metre in from the walls, and the crown in the middle, brass in the stone
+	var bx0 := x0 + 1.0
+	var bx1 := x1 - 0.6
+	var bz0 := z0 + 1.0
+	var bz1 := z1 - 1.0
+	for zz in [bz0, bz1]:
+		kit.box("maroon", Vector3((bx0 + bx1) * 0.5, 0.152, zz), Vector3(bx1 - bx0, 0.006, 0.35), 0)
+	for xx in [bx0, bx1]:
+		kit.box("maroon", Vector3(xx, 0.152, (bz0 + bz1) * 0.5), Vector3(0.35, 0.006, bz1 - bz0), 0)
+	kit.cyl("maroon", Vector3(0.0, 0.148, 0.5), 2.1, 2.1, 0.006, 28, 0)
+	_crown_b(kit, "brass", Vector3(0.0, 0.156, 1.1), 2.4, Basis(Vector3.RIGHT, -PI * 0.5))
+	# the rent window: a wire screen on the old desk, a slot, a bell, the token jar, and the board over it
+	for k in 13:
+		kit.pole("metal", Vector3(-3.0 + k * 0.5, 1.12, -hd + 3.42), Vector3(-3.0 + k * 0.5, 2.5, -hd + 3.42), 0.008)
+	for k in 5:
+		kit.pole("metal", Vector3(-3.0, 1.3 + k * 0.3, -hd + 3.42), Vector3(3.0, 1.3 + k * 0.3, -hd + 3.42), 0.008)
+	kit.box("metal_dk", Vector3(0, 2.52, -hd + 3.42), Vector3(6.1, 0.06, 0.06), 0)
+	kit.box("plank", Vector3(0, 1.13, -hd + 3.0), Vector3(6.2, 0.04, 0.95), 0)
+	kit.cyl("brass", Vector3(1.2, 1.15, -hd + 3.2), 0.07, 0.08, 0.08, 10, 0)
+	kit.cyl("glass_green", Vector3(-1.3, 1.15, -hd + 2.9), 0.12, 0.12, 0.26, 12, 0)
+	kit.cyl("brass", Vector3(-1.3, 1.17, -hd + 2.9), 0.1, 0.1, 0.1, 12, 0)
+	kit.box("plank_dk", Vector3(0, 2.72, -hd + 0.2), Vector3(3.8, 0.95, 0.05), 0)
+	kit.box("plank", Vector3(0, 2.72, -hd + 0.24), Vector3(3.6, 0.82, 0.04), 0)
+	_crown(kit, "brass", Vector3(0, 3.3, -hd + 0.22), 0.5, 0.0)
+	# her banners either side, the crown on each
+	for sx in [-3.2, 3.2]:
+		kit.box("cloth_red", Vector3(sx, 2.45, -hd + 0.22), Vector3(1.1, 2.4, 0.02), 0)
+		kit.box("brass", Vector3(sx, 3.62, -hd + 0.22), Vector3(1.2, 0.05, 0.05), 0)
+		_crown(kit, "brass", Vector3(sx, 2.75, -hd + 0.24), 0.62, 0.0)
+	# the tenants' pigeonholes on the west wall, north of the old red panel: eight by four, some with post in
+	kit.box("plank_dk", Vector3(-hw + 0.38, 1.6, -hd + 4.0), Vector3(0.4, 1.5, 3.3), 1)
+	for r in 4:
+		for c in 8:
+			var cz := -hd + 2.55 + c * 0.41
+			var cy := 1.05 + r * 0.36
+			kit.box("dark", Vector3(-hw + 0.59, cy, cz), Vector3(0.01, 0.28, 0.33), 0)
+			if (r * 3 + c * 5) % 4 == 0:
+				kit.box("paint_white", Vector3(-hw + 0.6, cy - 0.06, cz), Vector3(0.06, 0.14, 0.22), 0, Basis(Vector3.FORWARD, 0.15))
+	# benches to wait on, along the east wall south of the lift
+	for bz in [-6.2, -2.6]:
+		kit.box("plank", Vector3(hw - 0.75, 0.46, bz), Vector3(0.55, 0.06, 2.4), 0)
+		kit.box("plank_dk", Vector3(hw - 0.5, 0.75, bz), Vector3(0.06, 0.5, 2.4), 0)
+		for e in [-1.0, 1.0]:
+			kit.box("metal_dk", Vector3(hw - 0.75, 0.22, bz + e * 1.0), Vector3(0.5, 0.44, 0.06), 0)
+		kit.solid_box(AABB(Vector3(hw - 1.05, 0.12, bz - 1.2), Vector3(0.6, 0.6, 2.4)))
+	# the directory, on the east wall by the lift
+	kit.box("plank_dk", Vector3(hw - 0.21, 1.75, 2.4), Vector3(0.05, 2.05, 1.6), 0)
+	kit.box("black", Vector3(hw - 0.24, 1.75, 2.4), Vector3(0.04, 1.85, 1.42), 0)
+	_crown(kit, "brass", Vector3(hw - 0.22, 2.92, 2.4), 0.5, -PI * 0.5)
+
+# the tower's own lettering (`n` is its node, in the tower's frame): each lift stop's number on the shaft (two, three,
+# eight and twelve letter their own), the rent board and the directory in the lobby
+static func tower_labels(n: Node3D, d: Dictionary) -> void:
+	var hw := float(d.get("w", 24)) * 0.5
+	var hd := float(d.get("d", 20)) * 0.5
+	var red := Color(0.55, 0.16, 0.13)
+	var stops := [["L", 0.12], ["4", Frontier.SPIRE_HALL_Y0 + 0.16], ["7", Frontier.SPIRE_SEV_Y0 + 0.16], ["10", Frontier.SPIRE_HALL2_Y0 + 0.16], ["R", float(d.get("h", 44.2)) + 0.3]]
+	for st in stops:
+		var l := _mk_label(String(st[0]), Vector3(hw - 2.715, float(st[1]) + 1.75, hd - 2.38), -PI * 0.5, 0.0075, red)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		n.add_child(l)
+	var gold := Color(0.93, 0.83, 0.55)
+	var rb := _mk_label("RENT  ·  TOKENS", Vector3(0, 2.86, -hd + 0.27), 0.0, 0.0026, gold)
+	n.add_child(rb)
+	n.add_child(_mk_label("ONE TOKEN A ROOM A MONTH  ·  PAID HERE, PAID FIRST", Vector3(0, 2.54, -hd + 0.27), 0.0, 0.0012, Color(0.85, 0.8, 0.7)))
+	var dir := "THE SPIRE\n\nR    ROOF GARDEN\n12   THE CISTERN\n10   HER GRACE\n8    THE GROW\n7    ——————\n4    THE HALL · THE GUILD\n3    THE FLOP\n2    THE WASH\nL    LOBBY · RENT"
+	var dl := _mk_label(dir, Vector3(hw - 0.265, 1.72, 1.8), -PI * 0.5, 0.0008, Color(0.92, 0.9, 0.82))
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	n.add_child(dl)
+
+static func _mk_label(txt: String, at: Vector3, yaw: float, px: float, c: Color) -> Label3D:
+	var l := Label3D.new()
+	l.text = txt
+	l.position = at
+	l.rotation.y = yaw
+	l.pixel_size = px
+	l.font_size = 96
+	l.outline_size = 0
+	l.modulate = c
+	l.shaded = true
+	l.double_sided = false
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
 
 # ---------------------------------------------------------------- two: the Wash
 static func _wash(kit, H: float) -> void:
