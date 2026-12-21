@@ -352,6 +352,8 @@ func _build_dialogue() -> void:
 	root.add_child(dlg)
 
 func show_dialogue(who: String, text: String, opts: Array, cb: Callable) -> void:
+	if not is_inside_tree():
+		return
 	dlg.visible = true
 	dlg_name.text = who
 	dlg_text.text = text

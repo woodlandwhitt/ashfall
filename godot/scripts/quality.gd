@@ -61,6 +61,8 @@ static func current(l: int) -> Dictionary:
 static func label(l: int) -> String:
 	return NAMES[l] + (" (custom)" if not custom.is_empty() else "")
 
+const DREAM_SHADOW := 45.0
+
 static func apply(main: Node, l: int) -> void:
 	var q := current(l)
 	var vp := main.get_viewport()
@@ -74,6 +76,8 @@ static func apply(main: Node, l: int) -> void:
 	sun.shadow_enabled = sh > 0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if sh == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = [0.0, 40.0, 70.0, 90.0][sh]
+	if Game.area == "dream":
+		sun.directional_shadow_max_distance = minf(sun.directional_shadow_max_distance, DREAM_SHADOW)
 	RenderingServer.directional_shadow_atlas_set_size(4096 if sh == 3 else 2048, true)
 	# (build 51) never in the vault (see main.gd)
 	main.env.glow_enabled = bool(q.glow) and Game.area != "vault"

@@ -1345,3 +1345,15 @@ Keep every existing quest and line, then deepen them:
    1923's streets 4 to 9% fewer draw calls. New looks for later: `--perf` names where the "other" draws come from,
    `--perfmm` the heaviest meshes, `--pickray=x,y` what's under a pixel. Left: the GLES3 'material is null' errors
    (only in the desktop test renderer); 1923's sky fragments are meant to be there.
+73. **Build 78 (godot-78): 1923's shadows and blocks.** Duet, from build 77, on Ian's "Continue" and then his ask to
+   keep going to build 90 (performance, guns, mouths, interface, story, loot), merging as it goes. **1923's
+   shadows:** the city set the sun's shadows to 70 m whatever the graphics setting said (Medium asks 40 m), and they
+   were over a third of every frame there (340k of 920k triangles, 218 of 656 draws; `--perfsplit` hides each branch
+   of the scene in turn and reports what it cost). Now the setting's own reach, no further than 45 m in 1923
+   (`Quality.DREAM_SHADOW`), and the edge rows past the avenues cast none. **1923's blocks cut up:** a block was one
+   mesh per material, drawn whole into the view and the shadows when any corner was near. `Frontier.split_cells`
+   cuts a kit's heavy meshes (1,500 triangles and up) into 48 m squares (`Kit.cell`, set for 1923's kits): 20% fewer
+   triangles drawn in the test views for 19% more draws, 0.4 s more loading on a desktop. **Errors on the way to and
+   from 1923:** in the moment between loading the other area's data and the scene starting over, the people's
+   refresh read the new area's list with the old area's numbers, and the lift menu and talk box could be opened out
+   of the tree; guarded.

@@ -75,7 +75,10 @@ static func environment(env: Environment, sun: DirectionalLight3D) -> void:
 	sun.rotation = Vector3(deg_to_rad(-48.0), deg_to_rad(-150.0), 0)
 	sun.light_color = Color(1.0, 0.9, 0.74)
 	sun.light_energy = 1.15
-	sun.directional_shadow_max_distance = 70.0
+	# (build 78, performance) the sun's shadows were a third of every frame here: 70 m of them, whatever the graphics
+	# setting asked for. Now the setting's own reach, no further than 45 m (the streets are canyons; past that the
+	# buildings' own shade covers it)
+	sun.directional_shadow_max_distance = minf(sun.directional_shadow_max_distance, Quality.DREAM_SHADOW)
 
 # the clocks stop: the sky goes the colour of a bruise and the street lamps come on in the middle of the afternoon
 func dusk() -> void:
@@ -103,6 +106,7 @@ func dusk() -> void:
 func setup(m) -> void:
 	main = m
 	inst = self
+	var t0 := Time.get_ticks_msec()
 	_ground()
 	_blocks()
 	_station()
@@ -125,6 +129,7 @@ func setup(m) -> void:
 	var thoughts := DreamThoughts.new()
 	add_child(thoughts)
 	thoughts.setup(self)
+	print("DREAM setup ", Time.get_ticks_msec() - t0, " ms, cutting blocks ", Frontier.split_us / 1000, " ms")
 	if Game.flags.get("dream_stuck", false) and not Game.flags.get("dream_escaped", false):
 		set_stuck.call_deferred()
 
@@ -153,6 +158,8 @@ func _flora_commit() -> void:
 static func kit() -> Frontier.Kit:
 	var k := Frontier.Kit.new()
 	k.wear = 0.12
+	# (build 78) the city's big pieces cut into 48 m squares (Frontier.split_cells)
+	k.cell = 48.0
 	return k
 
 func _commit(k: Frontier.Kit, nm: String) -> Node3D:
@@ -1329,7 +1336,10 @@ func _edge_rows() -> void:
 	_edge_run(k, rng, true, -126.0, 1.0, 4050.0, 4164.0, 30.0)
 	_edge_run(k, rng, true, 126.0, -1.0, 3836.0, 3898.0, 24.0)
 	_edge_run(k, rng, true, 126.0, -1.0, 4102.0, 4164.0, 24.0)
-	_commit(k, "EdgeRows")
+	var er := _commit(k, "EdgeRows")
+	# (build 78) the rows out past the avenues throw their shade on streets nobody walks: no sun shadows from them
+	for g in er.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # a run of buildings with their fronts on the line f (z = f if along_x, else x = f), facing out (+1 or -1 along the
 # other axis), from a0 to a1 along the line
