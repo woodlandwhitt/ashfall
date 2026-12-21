@@ -1420,3 +1420,10 @@ Keep every existing quest and line, then deepen them:
    come near rather than when you first search, so a body with nothing on it shows none), gone once you've emptied
    it. **Reload ring:** while a magazine goes in, a ring round the crosshair fills over the reload's own time
    (`player.reload_total`, drawn by `cross_ticks.gd` in place of the ticks). `--b86test`.
+82. **Build 87 (godot-87): your companions say something when a job's done.** Duet, on Ian's run to build 90
+   ("story improvements"). Companions approved of finished quests in silence. Now, a couple of seconds after the
+   banner, one of them speaks up, in their own voice (`npc.QUEST_SAY`, `quest_remark`): Jory dry and loyal, Sable
+   sardonic, Renn plain, Mara warm, Brother Amon gentle; one set of lines for side quests and another for the main
+   story's turns, and their own words when the quest was about them (Jory's lead wagon, Sable's ledger, Renn's old
+   colours, Mara's brother, Amon's last rites; that one speaks if they're with you). Biscuit keeps her counsel.
+   `--b87test`.
