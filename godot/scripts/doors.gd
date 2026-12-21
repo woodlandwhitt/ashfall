@@ -278,23 +278,70 @@ static func cut(root: Node) -> void:
 			m.visible = false
 			inst.cut_tris += 1
 			continue
-		var removed := cut_mesh(m, boxes, true)
-		if removed > 0:
-			inst.cut_tris += removed
+		cut_mesh_later(m, boxes, true, func(removed: int):
+			if inst:
+				inst.cut_tris += removed)
 
 # build 34: the triangles of one mesh that lie wholly inside any of the boxes (world space) taken out of it; the floor
 # under a box stays when keep_floor. How many went.
 static func cut_mesh(m: MeshInstance3D, boxes: Array, keep_floor := false) -> int:
-	var xf := m.global_transform
+	var job := _cut_job(m, boxes, keep_floor)
+	job["res"] = _cut_keeps(job.surfs, job.xf, boxes, keep_floor)
+	return _cut_apply(job)
+
+# (build 95, stutter) the same, with the triangle-by-triangle work done on a worker thread: a chunk coming in with a
+# doorway or an old box in it spent 10 to 16 ms of its frame here. The mesh is read now; what to keep is worked out
+# on a worker; the cut mesh goes in a frame or two later (Chunks polls cut_poll). done(removed) is called then.
+static var cut_jobs: Array = []
+static var CUT_ASYNC := not OS.get_cmdline_user_args().has("--cutsync")
+static func cut_mesh_later(m: MeshInstance3D, boxes: Array, keep_floor: bool, done: Callable) -> void:
+	if not CUT_ASYNC:
+		done.call(cut_mesh(m, boxes, keep_floor))
+		return
+	var job := _cut_job(m, boxes, keep_floor)
+	job["done"] = done
+	var surfs: Array = job.surfs
+	var xf: Transform3D = job.xf
+	var out := {}
+	job["out"] = out
+	job["tid"] = WorkerThreadPool.add_task(func(): out["res"] = _cut_keeps(surfs, xf, boxes, keep_floor), false, "cut")
+	cut_jobs.append(job)
+
+# the finished jobs put in, a few at a time; all of them when asked (a test, or the scene going)
+static func cut_poll(all := false) -> void:
+	var i := 0
+	var n := 0
+	while i < cut_jobs.size():
+		var job: Dictionary = cut_jobs[i]
+		if all or WorkerThreadPool.is_task_completed(job.tid):
+			WorkerThreadPool.wait_for_task_completion(job.tid)
+			cut_jobs.remove_at(i)
+			job["res"] = (job.out as Dictionary).get("res", [])
+			var removed := _cut_apply(job)
+			if (job.done as Callable).is_valid():
+				(job.done as Callable).call(removed)
+			n += 1
+			if n >= 4 and not all:
+				return
+		else:
+			i += 1
+
+static func _cut_job(m: MeshInstance3D, boxes: Array, keep_floor: bool) -> Dictionary:
 	var src := m.mesh as ArrayMesh
-	var out := ArrayMesh.new()
-	var removed := 0
+	var surfs: Array = []
 	for si in src.get_surface_count():
-		var arr := src.surface_get_arrays(si)
-		if src.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
-			out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
-			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+		surfs.append([src.surface_get_primitive_type(si), src.surface_get_arrays(si), src.surface_get_material(si)])
+	return {"m": m, "src": src, "surfs": surfs, "xf": m.global_transform}
+
+# per surface: the indices to keep (null where a surface isn't triangles), and how many triangles went in all
+static func _cut_keeps(surfs: Array, xf: Transform3D, boxes: Array, keep_floor: bool) -> Array:
+	var keeps: Array = []
+	var removed := 0
+	for sf in surfs:
+		if int(sf[0]) != Mesh.PRIMITIVE_TRIANGLES:
+			keeps.append(null)
 			continue
+		var arr: Array = sf[1]
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var idx := PackedInt32Array()
 		if arr[Mesh.ARRAY_INDEX] != null:
@@ -338,18 +385,35 @@ static func cut_mesh(m: MeshInstance3D, boxes: Array, keep_floor := false) -> in
 				keep.append(i0)
 				keep.append(i1)
 				keep.append(i2)
+		keeps.append(keep)
+	return [keeps, removed]
+
+static func _cut_apply(job: Dictionary) -> int:
+	var res: Array = job.get("res", [])
+	if res.is_empty():
+		return 0
+	var removed: int = res[1]
+	var m: MeshInstance3D = job.m
+	# (gone meanwhile, or given another mesh since: nothing to put in)
+	if removed == 0 or not is_instance_valid(m) or m.mesh != job.src:
+		return 0
+	var out := ArrayMesh.new()
+	var keeps: Array = res[0]
+	for si in (job.surfs as Array).size():
+		var sf: Array = job.surfs[si]
+		var arr: Array = sf[1]
+		if keeps[si] == null:
+			out.add_surface_from_arrays(int(sf[0]), arr)
+			out.surface_set_material(out.get_surface_count() - 1, sf[2])
+			continue
+		var keep: PackedInt32Array = keeps[si]
 		arr[Mesh.ARRAY_INDEX] = keep
 		if keep.size() > 0:
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
-	if removed > 0:
-		# surface overrides follow the surfaces they were set on; materials live on the mesh here
-		for s in m.get_surface_override_material_count():
-			if s >= out.get_surface_count():
-				break
-		m.mesh = out
-		if m.has_node("Vis"):
-			Chunks.vis_shape(m)
+			out.surface_set_material(out.get_surface_count() - 1, sf[2])
+	m.mesh = out
+	if m.has_node("Vis"):
+		Chunks.vis_shape(m)
 	return removed
 
 # ---------------------------------------------------------------- the door itself

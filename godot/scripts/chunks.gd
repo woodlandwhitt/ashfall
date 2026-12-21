@@ -377,6 +377,8 @@ func load_now(p: Vector3, near_only := false) -> void:
 	if Game.main:
 		Game.main.people_sync = true
 	_load_now(p, near_only)
+	# (and the doorways and old boxes cut out of what it built, before anyone stands in them)
+	Doors.cut_poll(true)
 	if Game.main:
 		Game.main.people_sync = false
 
@@ -664,15 +666,23 @@ func _build(k: String, ps: PackedScene) -> void:
 	Prof.add("cb_flora", Time.get_ticks_usec() - bt0)
 	bt0 = Time.get_ticks_usec()
 	add_child(root)
+	var st0 := Time.get_ticks_usec()
 	if ps and Game.area == "world" and (Game.region.has("cut") or Game.region.has("cuts")):
 		_settle_cut(root)
+	Prof.add("cs_cut", Time.get_ticks_usec() - st0)
+	st0 = Time.get_ticks_usec()
 	if ps and Game.area == "world":
 		_settle_slabs(root, String(files.get(k, "")).get_file().get_basename())
+		Prof.add("cs_slabs", Time.get_ticks_usec() - st0)
+		st0 = Time.get_ticks_usec()
 		DeadTree.plant(root, String(files.get(k, "")).get_file().get_basename())
+		Prof.add("cs_deadtree", Time.get_ticks_usec() - st0)
+		st0 = Time.get_ticks_usec()
 	loaded[k] = root
 	coarse[k].visible = false
 	# build 26: a doorway's old slab is cut out of the room; its door swings in its place
 	Doors.cut(root)
+	Prof.add("cs_doors", Time.get_ticks_usec() - st0)
 	if ps:
 		for mi in root.find_children("*", "MeshInstance3D", true, false):
 			if (mi.name.begins_with("b_") or mi.name.begins_with("s_")) and _shootable(mi as MeshInstance3D):
@@ -687,6 +697,7 @@ func _build(k: String, ps: PackedScene) -> void:
 	bt0 = Time.get_ticks_usec()
 	if Game.area == "world":
 		Game._world_erase()
+		Prof.add("ce_world_erase", Time.get_ticks_usec() - bt0)
 	elif Game.area == "vault":
 		Game._vault_doorways()
 	elif Game.area == "cells":
@@ -705,7 +716,7 @@ func _build(k: String, ps: PackedScene) -> void:
 			var mab: AABB = m.global_transform * m.get_aabb()
 			var near: Array = boxes.filter(func(b): return mab.intersects(b))
 			if not near.is_empty():
-				erased += Doors.cut_mesh(m, near, true)
+				Doors.cut_mesh_later(m, near, true, func(removed: int): erased += removed)
 	Prof.add("cb_erase", Time.get_ticks_usec() - bt0)
 	bt0 = Time.get_ticks_usec()
 	_tune(root)
@@ -919,6 +930,9 @@ func _unload(k: String) -> void:
 
 func _process(d: float) -> void:
 	var pc0 := Time.get_ticks_usec()
+	if not Doors.cut_jobs.is_empty():
+		Doors.cut_poll()
+		Prof.add("cut_poll", Time.get_ticks_usec() - pc0)
 	if not coarse_todo.is_empty():
 		var behind := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
 		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 5)
@@ -1014,6 +1028,11 @@ func _exit_tree() -> void:
 	pending.clear()
 	for k in _prep_task.keys():
 		_drop_prep(k)
+	if OS.get_cmdline_user_args().has("--exitlog"):
+		print("EXITLOG chunks: prep tasks done, cut jobs ", Doors.cut_jobs.size())
+	Doors.cut_poll(true)
+	if OS.get_cmdline_user_args().has("--exitlog"):
+		print("EXITLOG chunks: done")
 
 # (build 53: "floating truck") a vehicle sat on the slope: the ground under its four corners fixes a plane; it's turned
 # about the middle of its underside to lie in that plane, and let down until its lowest corner is sunk by `sink`
