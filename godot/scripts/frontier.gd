@@ -1246,6 +1246,9 @@ func _after(n: Node3D, d: Dictionary) -> void:
 		var hd := PassDoor.make(2.3, 2.4, "steel")
 		hd.position = Vector3(10.5, 0.02, -2.0 + 1.6)
 		n.add_child(hd)
+	# (build 75) the Spire's own lettering: its floor numbers by the lift, the lobby's directory and rent window
+	if k == "highrise" and bool(d.get("lift", false)):
+		SpireFloors.tower_labels(n, d)
 	if k == "spirefloor":
 		var sfl := SpireFloors.new()
 		sfl.name = "SpireFloor"
@@ -1733,40 +1736,49 @@ static func _window_frames(kit: Kit, a: Vector3, b: Vector3, out: Vector3, wins:
 	var len := a.distance_to(b)
 	var u := (b - a) / len
 	var mid := (a + b) * 0.5
-	var t_in := -out * 0.2
 	for o in wins:
 		var cw: float = float(o[1])
 		var sill: float = float(o[2])
 		var top: float = float(o[3])
-		if sill < 0.1 or top - sill > 4.0:
-			continue        # a door, or a two-storey opening: left as it was
+		if sill < 0.1:
+			continue        # a door
 		var c: Vector3 = mid + u * float(o[0])
-		var cy := y0 + (sill + top) * 0.5
-		var hh := top - sill
-		var along := func(l: float) -> Vector3:
-			return Vector3(absf(u.x) * l, 0, absf(u.z) * l)
-		var deep := Vector3(absf(out.x), 0, absf(out.z))
-		# the sill, proud of the wall inside
-		kit.box("concrete_dk", c + t_in + Vector3(0, y0 + sill - 0.04, 0), along.call(cw + 0.2) + deep * 0.24 + Vector3(0, 0.08, 0), 0)
-		# the frame: jambs, head, a mullion up the middle and a transom two-thirds up
-		var fr := c + out * 0.06
-		for s in [-1.0, 1.0]:
-			kit.box("metal_dk", fr + u * (cw * 0.5 - 0.03) * s + Vector3(0, cy, 0), along.call(0.06) + deep * 0.08 + Vector3(0, hh, 0), 0)
-		kit.box("metal_dk", fr + Vector3(0, y0 + top - 0.03, 0), along.call(cw) + deep * 0.08 + Vector3(0, 0.06, 0), 0)
-		kit.box("metal_dk", fr + Vector3(0, cy, 0), along.call(0.04) + deep * 0.06 + Vector3(0, hh, 0), 0)
-		var ty := y0 + sill + hh * 0.68
-		kit.box("metal_dk", fr + Vector3(0, ty, 0), along.call(cw) + deep * 0.06 + Vector3(0, 0.04, 0), 0)
-		var roll := rng.randf()
-		if roll < 0.22:
-			# boarded to the transom, the planks a little skew
-			var n := int((ty - y0 - sill) / 0.24)
-			for k in n:
-				var py := y0 + sill + 0.12 + k * 0.24
-				kit.box("plank" if k % 2 else "plank_dk", c + out * 0.0 + Vector3(0, py, 0), along.call(cw + 0.25) + deep * 0.03 + Vector3(0, 0.2, 0), 0,
-					Basis(out, rng.randf_range(-0.06, 0.06)))
-		elif roll < 0.36:
-			# a tarp over the lower panes
-			kit.box("canvas" if rng.randf() < 0.6 else "canvas_green", c + out * 0.09 + Vector3(0, (y0 + sill + ty) * 0.5, 0), along.call(cw * 0.96) + deep * 0.02 + Vector3(0, ty - y0 - sill, 0), 0)
+		if top - sill > 4.0:
+			# (build 75) a two-storey opening is two windows, one a storey, either side of the band of wall put back
+			# between them (2.6 to 4.4 m): each its own sill and frame
+			_window_pane(kit, c, u, out, cw, y0, sill, 2.6, rng)
+			_window_pane(kit, c, u, out, cw, y0, 4.4, top, rng)
+		else:
+			_window_pane(kit, c, u, out, cw, y0, sill, top, rng)
+
+static func _window_pane(kit: Kit, c: Vector3, u: Vector3, out: Vector3, cw: float, y0: float, sill: float, top: float, rng: RandomNumberGenerator) -> void:
+	var t_in := -out * 0.2
+	var cy := y0 + (sill + top) * 0.5
+	var hh := top - sill
+	var along := func(l: float) -> Vector3:
+		return Vector3(absf(u.x) * l, 0, absf(u.z) * l)
+	var deep := Vector3(absf(out.x), 0, absf(out.z))
+	# the sill, proud of the wall inside
+	kit.box("concrete_dk", c + t_in + Vector3(0, y0 + sill - 0.04, 0), along.call(cw + 0.2) + deep * 0.24 + Vector3(0, 0.08, 0), 0)
+	# the frame: jambs, head, a mullion up the middle and a transom two-thirds up
+	var fr := c + out * 0.06
+	for sg in [-1.0, 1.0]:
+		kit.box("metal_dk", fr + u * (cw * 0.5 - 0.03) * sg + Vector3(0, cy, 0), along.call(0.06) + deep * 0.08 + Vector3(0, hh, 0), 0)
+	kit.box("metal_dk", fr + Vector3(0, y0 + top - 0.03, 0), along.call(cw) + deep * 0.08 + Vector3(0, 0.06, 0), 0)
+	kit.box("metal_dk", fr + Vector3(0, cy, 0), along.call(0.04) + deep * 0.06 + Vector3(0, hh, 0), 0)
+	var ty := y0 + sill + hh * 0.68
+	kit.box("metal_dk", fr + Vector3(0, ty, 0), along.call(cw) + deep * 0.06 + Vector3(0, 0.04, 0), 0)
+	var roll := rng.randf()
+	if roll < 0.22:
+		# boarded to the transom, the planks a little skew
+		var n := int((ty - y0 - sill) / 0.24)
+		for k in n:
+			var py := y0 + sill + 0.12 + k * 0.24
+			kit.box("plank" if k % 2 else "plank_dk", c + Vector3(0, py, 0), along.call(cw + 0.25) + deep * 0.03 + Vector3(0, 0.2, 0), 0,
+				Basis(out, rng.randf_range(-0.06, 0.06)))
+	elif roll < 0.36:
+		# a tarp over the lower panes
+		kit.box("canvas" if rng.randf() < 0.6 else "canvas_green", c + out * 0.09 + Vector3(0, (y0 + sill + ty) * 0.5, 0), along.call(cw * 0.96) + deep * 0.02 + Vector3(0, ty - y0 - sill, 0), 0)
 
 static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 	var w := float(d.get("w", 6))
@@ -2804,6 +2816,8 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 		# (build 44) the stair flights that went up through the ceilings are gone: the elevator does the climbing
 		if bool(d.get("lift", false)):
 			_lift_door(kit, hw, hd, y0, y1 - y0)
+			if not SpireFloors.bottoms().has(y0):
+				SpireFloors._crown(kit, "maroon", Vector3(hw - 2.71, y0 + 0.16 + 2.55, hd - 2.38), 0.6, -PI * 0.5)
 	if openy.size() >= 2:
 		top = H
 	else:
@@ -2841,12 +2855,14 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 	# open floor, and in a little head-house on the roof
 	if bool(d.get("lift", false)):
 		_lift_door(kit, hw, hd, 0.12, g - 0.12)
+		SpireFloors._crown(kit, "maroon", Vector3(hw - 2.71, 0.12 + 2.55, hd - 2.38), 0.6, -PI * 0.5)
 		var rt := top + 0.3
 		kit.box("concrete_dk", Vector3(hw - 1.3, rt + 1.5, hd - 1.8), Vector3(2.8, 3.0, 0.2), 1)
 		kit.box("concrete_dk", Vector3(hw - 1.3, rt + 1.5, hd - 5.4), Vector3(2.8, 3.0, 0.2), 1)
 		kit.box("concrete_dk", Vector3(hw - 0.15, rt + 1.5, hd - 3.6), Vector3(0.2, 3.0, 3.8), 1)
 		kit.box("concrete_dk", Vector3(hw - 1.3, rt + 3.05, hd - 3.6), Vector3(3.0, 0.2, 4.0), 0)
 		_lift_door(kit, hw, hd, rt, 3.0, true)
+		SpireFloors._crown(kit, "maroon", Vector3(hw - 2.71, rt + 2.6, hd - 2.38), 0.45, -PI * 0.5)
 	# the lobby inside: a ceiling, a desk, columns
 	kit.box("concrete_dk", Vector3(0, g - 0.1, 0), Vector3(w - 0.6, 0.2, dd - 0.6), 0)
 	for p in [Vector2(-hw * 0.5, -hd * 0.4), Vector2(hw * 0.5, -hd * 0.4), Vector2(-hw * 0.5, hd * 0.4), Vector2(hw * 0.5, hd * 0.4)]:
@@ -2854,6 +2870,8 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 	if lobby:
 		kit.box("plank_dk", Vector3(0, 0.55, -hd + 3.0), Vector3(6.0, 1.1, 0.8), 1)
 		kit.box("tin_red", Vector3(-hw + 0.25, 2.2, 0), Vector3(0.05, 2.0, 6.0), 0)
+		if bool(d.get("lift", false)):
+			SpireFloors.lobby(kit, hw, hd, g)
 
 # the lift's doors on one level: a shaft in the tower's front +x corner, steel doors facing into the room, a call
 # panel and a floor dial over the door. The shaft's sides only where it's in a room (on the roof the head-house is

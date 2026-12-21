@@ -1308,3 +1308,14 @@ Keep every existing quest and line, then deepen them:
    any way, the numbered points on their own entries, each floor's words on its board. `--spiretour=DIR` (`--stops`,
    `--spots=lx:lz:yaw:pitch;...`, `--nomenu`): pictures at each stop and the panel opened. Not changed: the 1923
    station photo (a karma hit for attacking the Conductor): it wasn't clear what was wrong in it.
+70. **godot-75 (branch `fixes-75`):** Ian: "Continue", after build 74. **The rest of the Spire** brought up to the
+   floors build 74 did. The lobby (`SpireFloors.lobby`), where the Highrisers take the rent: a stone floor with a
+   red border and the crown laid in brass in a red disc in the middle; the old desk made the rent window (a wire
+   screen, a bell, the token jar) under a board, RENT · TOKENS, ONE TOKEN A ROOM A MONTH · PAID HERE, PAID FIRST, with
+   the crown over it and her banners either side; the tenants' pigeonholes on the west wall, eight by four, post in
+   some; two benches by the lift; and the tower's directory by the lift (R ROOF GARDEN, 12 THE CISTERN, 10 HER
+   GRACE, 8 THE GROW, 7 taped out, 4 THE HALL · THE GUILD, 3 THE FLOP, 2 THE WASH, L LOBBY · RENT). Every lift stop
+   now has its number stencilled on the shaft and the crown over it (build 74 did two, three, eight and twelve; now
+   L, 4, 7, 10 and R too, `SpireFloors.tower_labels`). The halls' two-storey window openings are two framed windows
+   each, either side of the band of wall between the storeys (`_window_pane`). `--b74spire` also counts the tower's
+   lettering (8, the directory among them).

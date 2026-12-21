@@ -3234,6 +3234,16 @@ func _test_hooks() -> void:
 			if hi <= 2.6 and lo >= 1.0:
 				fit += 1
 		print("B74SPIRE floor boards whose words sit on the board: %d of %d%s" % [fit, nf, "" if fit == nf and nf == 4 else " (fail)"])
+		# (build 75) the tower's own lettering: a number at each of its five other stops, the lobby's rent board and directory
+		var tl := 0
+		var dirok := false
+		for n in get_tree().root.find_children("FR_highrise", "", true, false):
+			for l in n.get_children():
+				if l is Label3D:
+					tl += 1
+					if String(l.text).begins_with("THE SPIRE"):
+						dirok = true
+		print("B75SPIRE the tower's lettering: %d labels, directory %s%s" % [tl, str(dirok), "" if tl >= 8 and dirok else " (fail)"])
 		get_tree().quit()
 		return
 	# (build 74) --spiretour=DIR: each of the Spire's lift stops, four looks round from the lift door and the lift's
