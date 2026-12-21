@@ -657,9 +657,44 @@ func open_loot(name: String, items: Array, done: Callable, check := Callable(), 
 	loot_check = check
 	loot_store = store
 	loot_putting = false
+	# (build 81) the best first: chits, then by what each is worth
+	if not store or not owned:
+		loot_items.sort_custom(func(a, b): return _loot_rank(a) > _loot_rank(b))
 	_open("loot")
 	Sfx.play("k_cloth1", -6.0)
 	_render_loot()
+
+static func _loot_rank(e: Array) -> float:
+	if String(e[0]) == "caps":
+		return 1e9
+	return float(Game.item(String(e[0])).get("v", 1)) * maxf(1.0, float(e[1]) if String(Game.item(String(e[0])).get("t", "")) != "ammo" else 1.0)
+
+const LOOT_GOLD := Color(1.0, 0.82, 0.4)
+# (build 81) what a find is, at a glance: its weight and worth, and for rounds, which of your guns they're for
+static func _loot_note(id: String, n: int) -> String:
+	if id == "caps":
+		return ""
+	var it := Game.item(id)
+	var bits: Array = []
+	var w := float(it.get("w", 0.0)) * n
+	if w > 0.0:
+		bits.append(("%.1f lb" % w).replace(".0 lb", " lb"))
+	var v := int(it.get("v", 0)) * n
+	if v > 0:
+		bits.append("%d ch" % v)
+	if String(it.get("t", "")) == "ammo":
+		for k in Game.inv:
+			var wi := Game.item(String(k))
+			if String(wi.get("t", "")) == "weapon" and Game.count(String(k)) > 0 and String(wi.get("ammo", "")) != "" and id in Ammo.variants(String(wi.ammo)):
+				bits.append("for your " + Game.iname(k))
+				break
+	return "  ·  ".join(bits)
+
+static func _loot_rare(id: String) -> bool:
+	if id == "caps":
+		return false
+	var it := Game.item(id)
+	return String(it.get("t", "")) in ["weapon", "armor"] or int(it.get("v", 0)) >= 100
 
 func _take(i: int) -> void:
 	var it: Array = loot_items[i]
@@ -693,6 +728,9 @@ func _take_all() -> void:
 	Game.stats_changed.emit()
 	Game.check_quests()
 	close()
+	# (build 81) and a word if that's left you carrying more than you're built for
+	if Game.carry_now() > Game.carry_max():
+		Game.msg("You're carrying %.0f lbs, more than your %.0f." % [Game.carry_now(), Game.carry_max()])
 
 # putting your own things in: anything you carry that isn't equipped or a quest item
 func _put(id: String, n: int) -> void:
@@ -773,8 +811,11 @@ func _render_loot() -> void:
 		var h := HBoxContainer.new()
 		list.add_child(h)
 		var nm := (str(it[1]) + " chits") if String(it[0]) == "caps" else Game.iname(it[0]) + ("  x" + str(it[1]) if int(it[1]) > 1 else "")
-		var l := _label(h, nm, 20, STEAL_RED if loot_owned else GREEN)
+		var l := _label(h, nm, 20, STEAL_RED if loot_owned else (LOOT_GOLD if _loot_rare(String(it[0])) else GREEN))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var note := _loot_note(String(it[0]), int(it[1]))
+		if note != "":
+			_label(h, note, 16, DIM)
 		var tb := _button(h, "STEAL" if loot_owned else "TAKE", _take.bind(i), 110)
 		if loot_owned:
 			tb.add_theme_color_override("font_color", STEAL_RED)

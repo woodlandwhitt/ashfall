@@ -1904,6 +1904,11 @@ func _test_hooks() -> void:
 		await _cell_test(int(args.celltest) if String(args.celltest) != "" else 1)
 	if args.has("perf"):
 		await _perf_report()
+	# (build 81) --b81test: what boxes give, and how the loot list reads
+	if args.has("b81test"):
+		await _b81_test(String(args.get("shotdir", "")))
+		get_tree().quit()
+		return
 	# (build 80) --b80test: held fire spreads the shots and the crosshair, which settle after; the ammo count's colours
 	if args.has("b80test"):
 		await _b80_test(String(args.get("shotdir", "")))
@@ -3403,6 +3408,53 @@ func _test_hooks() -> void:
 		get_tree().quit()
 	elif args.has("selftest"):
 		get_tree().quit()
+
+func _b81_test(dir: String) -> void:
+	Game.booted = true
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(30)
+	if hud.screens.is_open():
+		hud.screens.close()
+	# with a 9mm pistol in the pack: what share of the ammo found fits it
+	Game.give("pipe_pistol", 1)
+	var fit := 0
+	var ammo := 0
+	for i in 400:
+		var out := [["shells", 10], ["ammo_rifle", 8], ["ammo_44", 6]]
+		out = objects.fit_ammo(out)
+		for e in out:
+			ammo += 1
+			if String(e[0]) in Ammo.variants(String(Game.item("pipe_pistol").get("ammo", ""))):
+				fit += 1
+	# a locked rare box at level 10 against an open common one at level 1: finds and their worth
+	var worth := func(o: Dictionary, lv: int) -> Array:
+		Game.level = lv
+		var tot := 0
+		var cnt := 0
+		for k in 60:
+			var id := "b81_%d_%d" % [lv, k]
+			o.id = id
+			Game.opened.erase(id)
+			Game.opened.erase("u_" + id)
+			Game.opened["u_" + id] = true
+			objects._chest(o)
+			hud.screens.close()
+			for e in Game.opened[id]:
+				cnt += 1
+				tot += int(e[1]) if String(e[0]) == "caps" else int(Game.item(String(e[0])).get("v", 0)) * (1 if String(Game.item(String(e[0])).get("t", "")) == "ammo" else int(e[1]))
+		return [cnt / 60.0, tot / 60.0]
+	var a: Array = worth.call({"x": 0, "z": 0, "tier": "common"}, 1)
+	var b: Array = worth.call({"x": 0, "z": 0, "tier": "common", "lock": 1}, 12)
+	Game.level = 1
+	hud.screens.open_loot("Test Box", [["ammo_9", 12], ["scrap_metal", 2], ["caps", 30], ["hunting_rifle", 1], ["jerky", 1]], func(_e): pass)
+	await _wait(10)
+	var first: String = String(hud.screens.loot_items[0][0])
+	if dir != "":
+		get_viewport().get_texture().get_image().save_png(dir + "/b81_loot.png")
+	hud.screens.close()
+	var ok: bool = float(fit) / ammo > 0.55 and b[0] > a[0] and b[1] > a[1] * 1.3 and first == "caps"
+	print("B81TEST ammo found that fits your gun %d of %d; open common box at level 1: %.1f finds worth %.0f; locked one at level 12: %.1f finds worth %.0f; the list starts with %s%s" % [fit, ammo, a[0], a[1], b[0], b[1], first, "" if ok else " (fail)"])
 
 func _b80_test(dir: String) -> void:
 	Game.booted = true
