@@ -7355,11 +7355,46 @@ const NEWS := [
 	["f:silo_buried", "Silo 9 is gone. Folded into the ground like a tent with the pole pulled out. The Glass Bowl's floor is a mess of concrete and dust, and the Children say the Sleeper went back to sleep for good."],
 	["q:ash_wind", "Stillwater rode out the ash. Grey snow for a day, and the lake kept clean behind its sluice. Nell Okafor says the drinks are on the harbour. One drink. Each."],
 	["f:kess_raid", "Kess's Gantry boys hit the camp at Haven's door and came off worse. Sheriff Voss sends regards. Kess sends nothing, which is his way of saying ouch."],
+	# (build 82: "story improvements") the rest of the valley's doings, so whatever you've done gets talked about
+	["q:blight_roots", "Greenreach says the middle glasshouse is green again. Sister Juniper won't say what was eating the roots. She just says it isn't any more."],
+	["q:bread_and_bullets", "The Tin Chapel's ovens are going again. Sister Agnes got her flour back from the overpass crowd, and she says whoever brought it eats free for a month. She means it. Bring a bowl."],
+	["q:burning_man", "The fire tower on the ridge has gone quiet, and the Ashborn hunters stayed home. Elder Saba says somebody looked before anybody shot. Imagine that."],
+	["q:calloway_well", "Down in Dustwell, somebody called down the old well and somebody whistled back. Old Tamsin's been smiling at the bucket all week. I don't ask. I just report."],
+	["q:drowned_road", "Mara Lind's brother Teo is home from the north shore. He's thinner, he's quieter, and he doesn't want to talk about the Drowners. Neither do I."],
+	["q:grave_matter", "Abe Corran's been brought in from the gully and buried proper. Ezra Mott says a man's roof can be sold now that the man's under one. Undertaker logic."],
+	["q:grid", "Folks, look east. Dustwell's got the lights on. Real lights, off real wire, from the Meridian core. Sheriff Voss stood under a bulb for an hour like it was rain."],
+	["q:halloran_wagon", "Pike's got his ledger back from the dry creek road. The Halloran wagon won't be rolling again, but Cinder Gap knows who owes what, which is the important thing in Cinder Gap."],
+	["q:haven_seven", "Word from the hills south-west of Tin Row: there was a Haven 7. Was. The Camp of the Door has heard what became of it, and the camp has gone very quiet."],
+	["q:holloway_ground", "The fields west of Northgate are still at last. Ada Holloway's people are resting easy behind the barn. If you're passing, tip your hat."],
+	["q:hollowmouth", "The old wood south-west of Greenreach stopped whispering. The trappers say the oak is just an oak now. They're still not going in."],
+	["q:housewarming", "Somebody's made a home out here. Bunks, a bed, a pot on the stove. In this valley that's the bravest thing I've heard all week."],
+	["q:housing_cast", "Ruth's got her casting, poured and cooled slow the way she wanted. If you heard a furnace roaring at Cinder Quarry, that's why. If you heard cheering, that was also why."],
+	["q:jory_wagon", "Finch's lead wagon has been found on the western road, two years late. Jory's been walking taller since. What was in the strongbox depends who you ask."],
+	["q:keys", "Somebody's walking round with a working keycard for the Meridian core. If that's you, good luck. If that's not you, lock your door."],
+	["q:last_call", "Juno's little brother is home from the drive-in. The Reel Kings are down one projectionist. Families, hold onto your younger ones. They will run off. They come back."],
+	["q:last_rites", "Eleven names were read over the Glass Bowl's hollow last night. Brother Amon thanks whoever stood with him. Light a lantern if you knew any of them."],
+	["q:lefty_stash", "Somebody's been digging under the Dry Overpass. Third pier from the east. If you were Lefty Delgado, you'd be very cross. But you're not, because Lefty's long gone."],
+	["q:lockwood_deed", "The Lockwood Place at Stillwater has its deed back from the boathouse. Deacon Hale is selling. Lake views, some leaks, one previous owner, drowned."],
+	["q:mercy_ledger", "Doc Sorrel's three fevers broke. Antibiotics, the real kind, out of the Mercy General pharmacy. Somebody went up that plateau so three people didn't die. Thank them."],
+	["q:mercy_road", "The caravans are running the Mercy Falls road again. Mayor Brandt says the hospital is cleared. What he isn't saying is how. I'll keep asking."],
+	["q:off_the_ledge", "Kestrel Moon is down off the broken tower, one way or the other, and the Climbers' Guild has lit a candle in the Spire's hall. Climb careful, folks."],
+	["q:old_colours", "Mags Coyle's crew has pulled out of the wash below the Gulch, and somebody in Saltreach is very nervous about some wagon routes. Renn's still breathing. That's the headline."],
+	["q:ones_who_come", "The glowing ground out where the Visitor came down has been searched. Orrin Pike says they're still coming. Orrin Pike also says the moon's a bell."],
+	["q:overseer_knew", "Haven 12 knows now. Every Overseer was told, and every Overseer obeyed. Overseer Adair's had a visitor at the Camp of the Door. That's all I'll say on the air."],
+	["q:regroad", "The regulator's out of Meridian and gone where it was going. Kess's chalk marks are scrubbed off the waymarkers. Whoever carried it: the whole valley was watching."],
+	["q:roof_over_head", "Row House Nine on Lantern Row has its roof back on. Orla Penn says the new owner paid in scrap and tape, which is the only honest money left."],
+	["q:rust_choir", "Scrapjaw's cutting torch is home. The singing in the wash south of town has stopped. Magda Kettering says her runners can go back out. Her runners would like a word."],
+	["q:sable_ledger", "Kess's ledger of who in Dustwell sold her water has left Gantry Yard. Where it went is anybody's guess. If you sold Kess water, now's a good time to look sorry."],
+	["q:sealed_orders", "The recycler didn't fail. Somebody told it to. Ruth's got the message drum from Relay Station K, and the vault folk are reading it. I've never heard a camp so quiet."],
+	["q:seventh", "The Spire's lift still skips the seventh floor, but somebody didn't. Wren Halloway has a Meridian Atomics water survey on her desk and a very long face."],
+	["q:squatters_rights", "The Tinsmith's Shack at Cinder Gap is scuttler-free and for sale. Mags Tinley says it smells of vinegar now. That's how you know it's clean."],
+	["q:walts_crate", "Walt's crate is out of the old pump house east of Dustwell. The clinic has medicine on the shelf for the first time since the raiders. Old Tamsin cried. Happy crying."],
+	["q:sn_sweethearts", "Happy anniversary to Shelby and Ian, out at the den east of Haven 12. Seven years on one rock. I'm told he can read the calendar now. Somebody got him glasses."],
 ]
 
-func radio_news() -> Array:
+func radio_news(list: Array = NEWS) -> Array:
 	var out: Array = []
-	for n in NEWS:
+	for n in list:
 		var key: String = n[0]
 		var ok := Game.is_done(key.substr(2)) if key.begins_with("q:") else bool(Game.flags.get(key.substr(2), false))
 		if ok:
@@ -7435,6 +7470,20 @@ const WMRD := ["Good afternoon, Meridian! This is WMRD, the Voice of the Harbor,
 	"Is anyone listening? This is WMRD. The clocks on the plaza say a quarter to twelve. They have said so for some time.",
 	"And now, a waltz, for all the sweethearts in Meridian, and for anyone who has lost theirs.",
 	"WMRD signs off at midnight. We have never yet reached midnight. Here is another tune."]
+# (build 82) the 1923 station's own news: the city talks about what you've done there too
+const WMRD_NEWS := [
+	["q:d23_ink_run", "The Meridian Herald goes to press on time this evening, its ink delivered by a public-spirited citizen. Ezra Bright thanks you, whoever you are."],
+	["q:d23_pie_run", "Congratulations to the honeymooners in 4B at the Hotel Royale. Their Saturday pie arrived warm, as it always does. As it always will."],
+	["q:d23_portrait_run", "Otto Pell of Pell and Daughter has hung a new portrait in his window. A man and a girl. Pass by, if you have a moment."],
+	["q:d23_roses_run", "Miss Rosa Vance sings tonight at the Blue Heron, and she is wearing a red rose. Twelve of them, we hear. The card says N."],
+	["q:d23_tonic_run", "Lemuel Rhodes, piano tuner, is reported in fine fettle after his tonic. Every piano in the city is a little closer to true."],
+	["q:d23_watch_run", "The conductor of the Harbor Line has his railway watch again. It says a quarter to twelve. So does everything."],
+	["q:d23_wire_run", "Sam Okoye of the Exchange got his wire. WMRD hopes it was good news. Telegrams so rarely are."],
+	["q:extra_extra", "The Meridian Herald has printed a correction. We at WMRD never make mistakes, but we admire those who admit theirs."],
+	["q:heron_gin", "Officer Kelly reports a quiet night on the wharf. The Blue Heron reports a very lively one. These facts are unrelated."],
+	["q:ironworker", "Sam Okoye says the top of the Exchange is no place to stand and think. He should know. Somebody went up and looked, and came down knowing something."],
+	["q:music_box_q", "A little girl in a yellow dress has her music box back. It plays a tune nobody in this city can quite remember. Neither can we."],
+]
 var station := 0
 var radio_music: AudioStreamPlayer
 var radio_voice: AudioStreamPlayer
@@ -7535,8 +7584,8 @@ func _radio_next(talk: bool) -> void:
 					if not paras.is_empty():
 						lines.append(String(paras[-1]))
 		# the news (build 17): what you've done gets talked about, and the newest gets talked about most
-		if st.id == "mfr":
-			var news := radio_news()
+		if st.id == "mfr" or st.id == "wmrd":
+			var news := radio_news(WMRD_NEWS if st.id == "wmrd" else NEWS)
 			if not news.is_empty() and randf() < 0.6:
 				lines = news.slice(0, 3)
 		var line: String = lines[randi() % lines.size()]
