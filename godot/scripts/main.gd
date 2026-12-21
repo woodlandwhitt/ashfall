@@ -2077,6 +2077,56 @@ func _test_hooks() -> void:
 		print("B91TEST ground tiles: %d checked (%d at seams), %d off, worst %.3f m; walked over a seam to x %+.1f, %.2f m above the ground%s" % [n, seams, bad, worst, px - sx, py - gy, "" if ok else " (fail)"])
 		get_tree().quit()
 		return
+	# (build 92) --b92test: the chunk pieces' shapes come from the baked triangles, the same ones the meshes hold
+	if args.has("b92test"):
+		Game.booted = true
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(10)
+		await _tp(-95.0, 108.0)
+		var tw0 := Time.get_ticks_msec()
+		while not chunks.vis_q.is_empty() and Time.get_ticks_msec() - tw0 < 120000:
+			await get_tree().process_frame
+		# every piece's shape holds the triangles its mesh holds now (baked or read, a cut piece its cut triangles)
+		var same := 0
+		var diff := 0
+		for k in chunks.loaded:
+			for mi in (chunks.loaded[k] as Node).find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				var sb := m.get_node_or_null("Vis")
+				if sb == null:
+					continue
+				var fc := m.mesh.get_faces()
+				var want := 0
+				var i := 0
+				while i + 2 < fc.size():
+					if (fc[i + 1] - fc[i]).cross(fc[i + 2] - fc[i]).length_squared() > 1e-6:
+						want += 1
+					i += 3
+				var have := 0
+				for cs in sb.get_children():
+					have += ((cs as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces().size() / 3
+				if have == want:
+					same += 1
+				else:
+					diff += 1
+					print("B92 diff ", k, " ", m.name, " shape ", have, " mesh ", want, " res '", m.mesh.resource_path.get_file(), "'")
+		# a shot at a wall in town still strikes the wall's own surface
+		var sp := get_world_3d().direct_space_state
+		var hits := 0
+		for a in 24:
+			var o := Vector3(-95.0, Game.height(-95.0, 108.0) + 1.5, 108.0)
+			var dv := Vector3(cos(a * TAU / 24.0), 0, sin(a * TAU / 24.0))
+			var r := sp.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + dv * 60.0, Chunks.VIS_LAYER))
+			if not r.is_empty():
+				hits += 1
+		print("B92TEST pieces from the bake %d, read off the mesh %d; shapes holding their mesh's triangles %d of %d; shots meet a drawn surface %d of 24%s" % [chunks.vis_baked_n, chunks.vis_read_n, same, same + diff, hits, "" if diff == 0 and same > 10 and chunks.vis_baked_n > chunks.vis_read_n * 4 and hits > 4 else " (fail)"])
+		get_tree().quit()
+		return
+	if args.has("visbake"):
+		Chunks.vis_bake()
+		get_tree().quit()
+		return
 	# (build 90) --b90test: the FPS counter's switch; running drops the aim
 	if args.has("b90test"):
 		Game.booted = true
@@ -9992,6 +10042,10 @@ func _room_shots(id: String, dir: String) -> void:
 	print("ROOMSHOTS ", i)
 	get_tree().quit()
 
+var pc_last := 0
+static func _pipelines() -> int:
+	return int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION))
+
 func _hitch(spec: String) -> void:
 	var v := spec.split(",")
 	var a := Vector2(float(v[0]), float(v[1]))
@@ -10016,6 +10070,7 @@ func _hitch(spec: String) -> void:
 	var frames: Array = []
 	var dir := (b - a).normalized()
 	player.yaw = atan2(-dir.x, -dir.y)
+	pc_last = _pipelines()
 	while t * spd < L:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
@@ -10025,6 +10080,11 @@ func _hitch(spec: String) -> void:
 		pr["[process]"] = int(Performance.get_monitor(Performance.TIME_PROCESS) * 1e6)
 		pr["[physics]"] = int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
 		pr["[nav]"] = int(Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1e6)
+		# (build 92) shader pipelines compiled in this frame (Vulkan only): a count, shown as if it were microseconds x1000
+		var pc := _pipelines()
+		if pc > pc_last:
+			pr["[pipelines n]"] = (pc - pc_last) * 1000
+		pc_last = pc
 		frames.append([dt, t, pr])
 		t += 1.0 / 30.0
 		var p := a + dir * t * spd

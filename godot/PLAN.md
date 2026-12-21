@@ -1452,3 +1452,12 @@ Keep every existing quest and line, then deepen them:
    setting up, `--loadreal` times the real loading path (screen, chunks a few at a time) under a test, `--onehf`
    puts the single heightfield back for comparison. `--b91test`: 2955 points (2000 at seams) meet the height map,
    none off, and walking over a seam stays on the ground.
+
+87. Build 92 (stutter): what a shot strikes was built from each drawn piece's own triangles, read back off the mesh
+   as each chunk streamed in. The mesh lives on the GPU, so each read held the frame until the GPU caught up (one was
+   167 ms on the test machine's Vulkan). The world's, Haven 12's and the cells' pieces now have their triangles baked
+   beside their chunk files (`--visbake` writes data/vis, data/vault/vis, data/cells/vis; 3.5M triangles, 18 MB),
+   looked up when the piece's turn comes and checked against its bounds; a piece cut since (a doorway, an old box)
+   still reads its own. Settlements' boards and tin keep their triangles from the arrays they're made from, and
+   their split into 48 m cells works on those arrays too, so nothing in a settlement is read back either.
+   `--b92test`: 241 of 252 pieces from the bake, 11 cut ones read, every shape holding its mesh's triangles.

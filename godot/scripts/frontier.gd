@@ -6852,29 +6852,35 @@ void fragment(){
 # channels, are left whole.
 const SPLIT_MIN_TRIS := 1500
 static var split_us := 0
-static func split_cells(mesh: ArrayMesh, cell: float) -> Array:
+# (build 92) works on a surface's arrays (a SurfaceTool's, before they go to the GPU) and gives back arrays: reading
+# a finished mesh's arrays back off the GPU held the frame for each of a settlement's materials
+static func split_cells(a: Array, cell: float) -> Array:
 	var t0 := Time.get_ticks_usec()
-	var r := _split_cells(mesh, cell)
+	var r := _split_cells(a, cell)
 	split_us += Time.get_ticks_usec() - t0
 	return r
 
-static func _split_cells(mesh: ArrayMesh, cell: float) -> Array:
-	if mesh == null or mesh.get_surface_count() != 1:
-		return [mesh]
-	var ab := mesh.get_aabb()
-	if ab.size.x < cell * 1.5 and ab.size.z < cell * 1.5:
-		return [mesh]
-	var a := mesh.surface_get_arrays(0)
+static func _split_cells(a: Array, cell: float) -> Array:
 	for slot in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
 		if a[slot] != null:
-			return [mesh]
+			return [a]
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 	var indexed := idx.size() > 0
 	var tn := (idx.size() if indexed else v.size()) / 3
 	# a light one (the brass trim, a few signs) costs more as more draws than it saves: left whole
 	if tn < SPLIT_MIN_TRIS:
-		return [mesh]
+		return [a]
+	# one that fits in a cell and a half stays whole
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in v:
+		lo.x = minf(lo.x, p.x)
+		lo.y = minf(lo.y, p.z)
+		hi.x = maxf(hi.x, p.x)
+		hi.y = maxf(hi.y, p.z)
+	if hi.x - lo.x < cell * 1.5 and hi.y - lo.y < cell * 1.5:
+		return [a]
 	var groups := {}
 	for t in tn:
 		var i0: int = idx[t * 3] if indexed else t * 3
@@ -6890,7 +6896,7 @@ static func _split_cells(mesh: ArrayMesh, cell: float) -> Array:
 		g.append(i1)
 		g.append(i2)
 	if groups.size() < 2:
-		return [mesh]
+		return [a]
 	var out: Array = []
 	for key in groups:
 		var ids: Array = groups[key]
@@ -6935,10 +6941,20 @@ static func _split_cells(mesh: ArrayMesh, cell: float) -> Array:
 				for j in n:
 					d[j] = src[ids[j]]
 				na[uvs] = d
-		var pm := ArrayMesh.new()
-		pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, na)
-		out.append(pm)
+		out.append(na)
 	return out
+
+# a surface's triangles as a face list (what a mesh's get_faces gives), from its arrays
+static func faces_of(a: Array) -> PackedVector3Array:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	if a[Mesh.ARRAY_INDEX] == null or (a[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+		return v.slice(0, v.size() - v.size() % 3)
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var f := PackedVector3Array()
+	f.resize(idx.size() - idx.size() % 3)
+	for i in f.size():
+		f[i] = v[idx[i]]
+	return f
 
 class Kit:
 	var st: Dictionary = {}
@@ -7276,17 +7292,19 @@ class Kit:
 			big = minf(420.0, float(Game.main.chunks.big_range) + 60.0)
 		var parts: Array = []
 		for m in st:
-			var whole: ArrayMesh = (st[m] as SurfaceTool).commit()
+			var whole: Array = (st[m] as SurfaceTool).commit_to_arrays()
 			if cell > 0.0:
-				for pm in Frontier.split_cells(whole, cell):
-					parts.append([m, pm])
+				for pa in Frontier.split_cells(whole, cell):
+					parts.append([m, pa])
 			else:
 				parts.append([m, whole])
 		for pe in parts:
 			var m: String = pe[0]
 			var mi := MeshInstance3D.new()
 			mi.name = "M_" + m
-			mi.mesh = pe[1]
+			var pm := ArrayMesh.new()
+			pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pe[1])
+			mi.mesh = pm
 			mi.material_override = Frontier._mat_w(m, wear)
 			# (build 42) how far each part is drawn goes by its size: a building's walls as far as the land, its
 			# trim and fittings less, its small bright bits only close by (and those cast no sun shadows)
@@ -7298,6 +7316,9 @@ class Kit:
 			root.add_child(mi)
 			# (build 34) what a round strikes and the third-person camera stops at: the boards as built
 			if Game.main and Game.main.get("chunks") and not ("glow" in m or "neon" in m or "flame" in m or "glass" in m):
+				# (build 92) its triangles from the arrays it was made from, not read back off the GPU
+				mi.set_meta("vis_faces", Frontier.faces_of(pe[1]))
+				mi.set_meta("vis_at", 0)
 				Game.main.chunks.kit_q.append(mi)
 		if cols.is_empty():
 			return
