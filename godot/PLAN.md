@@ -1384,3 +1384,11 @@ Keep every existing quest and line, then deepen them:
    rounds you can already use are left as found. **The list:** chits first, then by worth; weapons, armour and
    anything worth 100 or more in gold; each row says its weight and worth, and rounds say which of your guns they're
    for ("for your Pipe Pistol"). TAKE ALL says so if it's left you carrying more than your limit. `--b81test`.
+77. **Build 82 (godot-82): the valley talks about everything you do.** Duet, on Ian's run to build 90 ("story
+   improvements"). Meridian Free Radio's news (build 17) covered 25 of the story's 69 quests; the rest went
+   unremarked however big (lighting the valley, Haven Seven, What the Overseer Knew, the Regulator Road). Now 34 more
+   lines, written from each quest's own story and kept to what the valley could know, worded so they hold whichever
+   way you settled it (the regulator "gone where it was going", the ledger "left Gantry Yard"). And 1923's WMRD has
+   its own news for the city's quests (the seven errands, Extra! Extra!, the gin, the ironworker, the music box):
+   `WMRD_NEWS`, `radio_news(list)`. Left out on purpose: The Drop (a thieves' secret), and the dream's own two (The
+   Man at the Piano, The Long Night).
