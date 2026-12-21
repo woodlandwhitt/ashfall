@@ -1442,3 +1442,5 @@ Keep every existing quest and line, then deepen them:
    a phone from here (a software Vulkan device now runs `--rendering-driver vulkan` for checks on the phone's own
    renderer). The havoc test's "0 of 3" was the test run with no gun: `--havoctest=service_rifle` moves 2 of 3.
    `--perf` also counts the "other" draws by distance. `--b89test`.
+
+85. Build 90: the FPS counter can be switched off in Settings (on by default); ammo on bodies leans toward your own guns like chest loot; breaking into a run drops aim. `--b90test`.

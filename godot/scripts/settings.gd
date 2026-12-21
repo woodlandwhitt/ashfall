@@ -2,7 +2,7 @@
 # camera keep their own entries in the same file (quality.gd, third_person.gd).
 class_name Settings
 
-static var flags := {"dev": false, "forge": false}
+static var flags := {"dev": false, "forge": false, "fps": true}   # (build 90) the clock and FPS counter
 
 static func load_all() -> void:
 	var cf := ConfigFile.new()
