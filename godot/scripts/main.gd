@@ -3284,6 +3284,10 @@ func _test_hooks() -> void:
 					await get_tree().process_frame
 				get_viewport().get_texture().get_image().save_png("%s/%s_%d.png" % [d, pid, k])
 				print("PROMPT ", pid, " ", k, " '", hud.prompt_l.text, "' y ", snappedf(player.global_position.y, 0.01))
+			if args.has("tperf"):
+				player.yaw = PI * 0.5 * float(args.get("tperf", "0") if String(args.tperf) != "" else "0")
+				print("PERF at ", pid)
+				await _perf_report()
 			if not args.has("nomenu"):
 				var at := 0
 				for s in LiftMenu.STOPS:
@@ -7444,6 +7448,55 @@ func passage_to(pid: String, head: String, label: String) -> void:
 	await hud.lift_card(false, label, head)
 	lifting = false
 
+# (build 76, performance) people inside the Spire are drawn only where you could see them: when you're up on one of
+# its floors, those on your own floor (the slabs hide the rest; a floor's twenty-odd shopkeepers, guards and tenants
+# above and below were all drawn, 90 to 120 surfaces and some 200k triangles from floor three); from the street or
+# the lobby, those up the tower only when you're near enough and within a floor or two, as the floors themselves are
+var _sc_t := 0.0
+var _sc_g := INF
+var _sc_list_t := 0.0
+var _sc_props: Array = []
+func _spire_cull(dt: float) -> void:
+	_sc_t -= dt
+	if _sc_t > 0.0 or Game.area != "world":
+		return
+	_sc_t = 0.3
+	if _sc_g == INF:
+		_sc_g = Frontier.spire_ground()
+	var c := Frontier.SPIRE_C
+	var pp: Vector3 = player.global_position
+	var p_in: bool = absf(pp.x - c.x) < 11.8 and absf(pp.z - c.y) < 9.8 and pp.y > _sc_g + 2.5
+	for list in [npcs, enemies]:
+		for ch in list:
+			if not is_instance_valid(ch) or ch.get("model") == null or not is_instance_valid(ch.model):
+				continue
+			var at: Vector3 = ch.global_position
+			var on := true
+			if absf(at.x - c.x) < 11.8 and absf(at.z - c.y) < 9.8:
+				var dy := absf(at.y - pp.y)
+				if p_in:
+					on = dy < 3.0
+				elif at.y > _sc_g + 2.5:
+					on = dy < 8.5 and Vector2(at.x - pp.x, at.z - pp.z).length() < 45.0
+			if ch.model.visible != on:
+				ch.model.visible = on
+	# and the loose things (drums, bottles, planks) on the tower's floors, by the same rule
+	_sc_list_t -= 0.3
+	if _sc_list_t <= 0.0:
+		_sc_list_t = 5.0
+		_sc_props = get_tree().get_nodes_in_group("havoc").filter(func(h): return is_instance_valid(h) and absf(h.global_position.x - c.x) < 11.8 and absf(h.global_position.z - c.y) < 9.8)
+	for h in _sc_props:
+		if not is_instance_valid(h):
+			continue
+		var hy: float = h.global_position.y
+		var on2 := true
+		if p_in:
+			on2 = absf(hy - pp.y) < 3.0
+		elif hy > _sc_g + 2.5:
+			on2 = absf(hy - pp.y) < 8.5 and Vector2(h.global_position.x - pp.x, h.global_position.z - pp.z).length() < 45.0
+		if h.visible != on2:
+			h.visible = on2
+
 func lift_to(pid: String, label: String) -> void:
 	if lifting:
 		return
@@ -7553,6 +7606,7 @@ func _process(d: float) -> void:
 	for i in (_people_q.size() if lsv else 1):
 		_people_tick()
 	_spur_ambience(d)
+	_spire_cull(d)
 	_forgive_tick(d)
 	var pt0 := Time.get_ticks_usec()
 	_bake_nav()

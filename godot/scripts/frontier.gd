@@ -2837,12 +2837,28 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 			kit.box("metal", Vector3(-hw + 1.5, top + 4.0 + k * 1.8, hd - 1.5), Vector3(1.4 - k * 0.3, 0.05, 0.05), 0)
 		kit.box("plank", Vector3(0, top + 0.5, -hd + 0.8), Vector3(1.2, 0.08, 0.6), 0)
 	kit.box("concrete_dk", Vector3(0, top + 0.15, 0), Vector3(w + 0.3, 0.3, dd + 0.3), 2 if openy.size() >= 2 else 0)
-	for i in int(w / 2.0):
-		var x := -hw + 1.0 + i * 2.0
+	if bool(d.get("roof_garden", false)):
+		# (build 76) a roof that's lived on has a parapet all round, waist high, capped, with a rail: it had the
+		# ruined towers' broken stubs of wall, up to 2.8 m of the outside paint and its black windows, on two sides
+		var pt := top + 0.3
 		for zs in [-1.0, 1.0]:
-			var hh := rng.randf_range(0.0, 2.8) if rng.randf() < 0.7 else 0.0
-			if hh > 0.3:
-				kit.box("facade", Vector3(x, top + 0.3 + hh * 0.5, zs * (hd - 0.2)), Vector3(2.0, hh, 0.4), 0)
+			kit.box("concrete", Vector3(0, pt + 0.5, zs * (hd - 0.2)), Vector3(w, 1.0, 0.3), 1)
+			kit.box("concrete_dk", Vector3(0, pt + 1.04, zs * (hd - 0.2)), Vector3(w + 0.1, 0.08, 0.42), 0)
+			kit.pole("metal", Vector3(-hw + 0.2, pt + 1.45, zs * (hd - 0.2)), Vector3(hw - 0.2, pt + 1.45, zs * (hd - 0.2)), 0.025)
+		for xs in [-1.0, 1.0]:
+			kit.box("concrete", Vector3(xs * (hw - 0.2), pt + 0.5, 0), Vector3(0.3, 1.0, dd - 0.7), 1)
+			kit.box("concrete_dk", Vector3(xs * (hw - 0.2), pt + 1.04, 0), Vector3(0.42, 0.08, dd - 0.6), 0)
+			kit.pole("metal", Vector3(xs * (hw - 0.2), pt + 1.45, -hd + 0.2), Vector3(xs * (hw - 0.2), pt + 1.45, hd - 0.2), 0.025)
+		for i in int(w / 3.0) + 1:
+			for zs in [-1.0, 1.0]:
+				kit.pole("metal", Vector3(-hw + 0.2 + i * (w - 0.4) / int(w / 3.0), pt + 1.08, zs * (hd - 0.2)), Vector3(-hw + 0.2 + i * (w - 0.4) / int(w / 3.0), pt + 1.45, zs * (hd - 0.2)), 0.02)
+	else:
+		for i in int(w / 2.0):
+			var x := -hw + 1.0 + i * 2.0
+			for zs in [-1.0, 1.0]:
+				var hh := rng.randf_range(0.0, 2.8) if rng.randf() < 0.7 else 0.0
+				if hh > 0.3:
+					kit.box("facade", Vector3(x, top + 0.3 + hh * 0.5, zs * (hd - 0.2)), Vector3(2.0, hh, 0.4), 0)
 	if bool(d.get("broken", false)):
 		# what came down lies at the foot of the tower
 		kit.heap.clear()
