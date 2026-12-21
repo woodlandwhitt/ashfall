@@ -29,11 +29,95 @@ static func inner(fl: int) -> float:
 static func shape(kit, d: Dictionary) -> void:
 	var fl := int(d.get("f", 2))
 	var H := inner(fl)
+	_dress(kit, fl, H)
 	match fl:
 		2: _wash(kit, H)
 		3: _flop(kit, H)
 		8: _grow(kit, H)
 		12: _cistern(kit, H)
+
+# ---------------------------------------------------------------- (build 74) every floor: what it's walked on, the
+# walls to the dado, the Highrisers' crown and the floor's number by the lift, and the board its rules hang on
+# (Ian: "make the spire floor look way better and more lore appropriate"). The room: x -11.8 to 11.8, z -9.8 to 9.8,
+# the lift's shaft in the +x +z corner (x 9.4 on, z 4.6 to 8.2).
+const ROOM_X := 11.8
+const ROOM_Z := 9.8
+
+static func _floor_cover(kit, m: String, y: float, th: float) -> void:
+	kit.box(m, Vector3((-ROOM_X + 9.3) * 0.5, y, 0), Vector3(ROOM_X + 9.3, th, ROOM_Z * 2.0), 0)
+	kit.box(m, Vector3((9.3 + ROOM_X) * 0.5, y, (-ROOM_Z + 4.5) * 0.5), Vector3(ROOM_X - 9.3, th, ROOM_Z + 4.5), 0)
+	kit.box(m, Vector3((9.3 + ROOM_X) * 0.5, y, (8.3 + ROOM_Z) * 0.5), Vector3(ROOM_X - 9.3, th, ROOM_Z - 8.3), 0)
+
+# a band round the walls from the floor to `h`, its cap on top (the shaft's corner left out)
+static func _dado(kit, m: String, cap: String, h: float) -> void:
+	for zs in [-1.0, 1.0]:
+		kit.box(m, Vector3(-1.0, h * 0.5, zs * (ROOM_Z - 0.02)), Vector3(ROOM_X * 2.0 - 2.4, h, 0.04), 0)
+		kit.box(cap, Vector3(-1.0, h + 0.02, zs * (ROOM_Z - 0.04)), Vector3(ROOM_X * 2.0 - 2.4, 0.05, 0.08), 0)
+	for xs in [-1.0, 1.0]:
+		var z1 := ROOM_Z if xs < 0 else 4.5
+		kit.box(m, Vector3(xs * (ROOM_X - 0.02), h * 0.5, (-ROOM_Z + z1) * 0.5), Vector3(0.04, h, ROOM_Z + z1), 0)
+		kit.box(cap, Vector3(xs * (ROOM_X - 0.04), h + 0.02, (-ROOM_Z + z1) * 0.5), Vector3(0.08, 0.05, ROOM_Z + z1), 0)
+
+# the Highrisers' crown, stencilled: a band and five tines, each topped with a diamond, `s` across, on the wall
+# facing `n` (yaw: what turns +z to the wall's normal)
+static func _crown(kit, m: String, c: Vector3, s: float, yaw: float) -> void:
+	var b := Basis(Vector3.UP, yaw)
+	var bx := func(off: Vector3, sz: Vector3, tilt: float) -> void:
+		kit.box(m, c + b * off, sz, 0, b * Basis(Vector3.BACK, tilt))
+	bx.call(Vector3(0, 0, 0), Vector3(s, s * 0.16, 0.01), 0.0)
+	for k in 5:
+		var x := (k - 2) * s * 0.22
+		var th := s * (0.34 if k == 2 else (0.27 if k % 2 == 1 else 0.2))
+		bx.call(Vector3(x, s * 0.08 + th * 0.5, 0), Vector3(s * 0.07, th, 0.01), 0.0)
+		bx.call(Vector3(x, s * 0.08 + th + s * 0.04, 0), Vector3(s * 0.08, s * 0.08, 0.01), PI * 0.25)
+
+static func _dress(kit, fl: int, H: float) -> void:
+	match fl:
+		2:
+			# the Wash: white tile underfoot, grouted, a drain in the middle the slop runs to; tile up the walls
+			_floor_cover(kit, "lab_tile", 0.012, 0.024)
+			for i in 47:
+				kit.box("concrete", Vector3(-ROOM_X + 0.25 + i * 0.5, 0.026, 0), Vector3(0.012, 0.003, ROOM_Z * 2.0), 0)
+			for j in 39:
+				kit.box("concrete", Vector3(-1.2, 0.026, -ROOM_Z + 0.25 + j * 0.5), Vector3(ROOM_X * 2.0 - 2.4, 0.003, 0.012), 0)
+			kit.cyl("metal_dk", Vector3(-2.0, 0.02, -1.6), 0.28, 0.28, 0.02, 12, 0)
+			_dado(kit, "paint_white", "lab_tile", 1.25)
+		3:
+			# the Flop: boards, scrubbed at the doors and black down the aisles, rag rugs by the bunks
+			_floor_cover(kit, "plank", 0.015, 0.03)
+			for k in 7:
+				kit.box("canvas_red" if k % 3 == 0 else ("army" if k % 3 == 1 else "canvas"), Vector3(-10.0 + (k % 5) * 2.7, 0.034, -6.9 + (k / 5) * 3.6), Vector3(1.4, 0.008, 0.7), 0)
+			_dado(kit, "plank_v", "plank_dk", 0.95)
+		8:
+			# the Grow: the concrete trodden with soil, duckboards down the aisles between the racks
+			_floor_cover(kit, "concrete_dk", 0.008, 0.016)
+			for k in 9:
+				kit.box("soil", Vector3(-9.0 + k * 2.3, 0.018, -4.5 + sin(k * 2.1) * 4.0), Vector3(1.6 + fmod(k * 0.7, 1.1), 0.004, 1.1 + fmod(k * 0.43, 0.8)), 0, Basis(Vector3.UP, k * 0.8))
+			for r in 4:
+				var az := -6.65 + r * 3.1
+				for k in 22:
+					kit.box("plank_dk", Vector3(-10.6 + k * 0.62, 0.05, az), Vector3(0.12, 0.04, 0.9), 0)
+				for e in [-0.38, 0.38]:
+					kit.box("plank", Vector3(-4.1, 0.025, az + e), Vector3(13.2, 0.03, 0.08), 0)
+		12:
+			# the Cistern: wet concrete, iron drain grates, the walls painted waterworks blue to the dado
+			_floor_cover(kit, "concrete_dk", 0.008, 0.016)
+			for g in [Vector3(-4.0, 0, 0.2), Vector3(3.0, 0, 3.0), Vector3(-9.0, 0, -0.8)]:
+				kit.box("metal_dk", g + Vector3(0, 0.02, 0), Vector3(0.9, 0.012, 0.5), 0)
+				for k in 6:
+					kit.box("black", g + Vector3(-0.35 + k * 0.14, 0.027, 0), Vector3(0.05, 0.004, 0.42), 0)
+			_dado(kit, "steel_blue", "metal_dk", 1.1)
+	# the rules board by the lift (lettered by the node): wood, a frame, the crown painted over it
+	kit.box("plank_dk", Vector3(1.0, 1.8, 9.76), Vector3(3.5, 1.75, 0.05), 0)
+	kit.box("plank", Vector3(1.0, 1.8, 9.72), Vector3(3.3, 1.6, 0.04), 0)
+	for s in [-1.0, 1.0]:
+		kit.box("metal_dk", Vector3(1.0 + s * 1.5, 1.8, 9.69), Vector3(0.05, 1.5, 0.02), 0)
+	_crown(kit, "maroon", Vector3(1.0, 2.86, 9.79), 0.9, PI)
+	# the floor's number, stencilled big on the shaft beside the doors, and the crown over it
+	_crown(kit, "maroon", Vector3(9.29, 2.55, 7.62), 0.6, -PI * 0.5)
+	# the rent notice's paper, pasted by the call button
+	kit.box("cream", Vector3(9.295, 1.5, 4.95), Vector3(0.01, 0.44, 0.5), 0)
+	kit.box("ochre", Vector3(9.293, 1.71, 4.95), Vector3(0.01, 0.02, 0.5), 0)
 
 # ---------------------------------------------------------------- two: the Wash
 static func _wash(kit, H: float) -> void:
@@ -95,7 +179,6 @@ static func _wash(kit, H: float) -> void:
 	# by the lift: the token box and the rules
 	kit.box("plank_dk", Vector3(5.2, 0.55, 8.4), Vector3(1.4, 1.1, 0.6), 1)
 	kit.box("brass", Vector3(5.2, 1.16, 8.4), Vector3(0.3, 0.12, 0.3), 0)
-	kit.box("plank", Vector3(1.0, 1.7, 9.55), Vector3(3.2, 1.4, 0.06), 0)
 
 # ---------------------------------------------------------------- three: the Flop
 static func _flop(kit, H: float) -> void:
@@ -154,7 +237,6 @@ static func _flop(kit, H: float) -> void:
 		kit.box("metal", Vector3(-3.4 + k * 0.5, 1.7, 9.5), Vector3(0.03, 0.03, 0.12), 0)
 		if k % 2 == 0:
 			kit.box("army_dk" if k else "hide", Vector3(-3.4 + k * 0.5, 1.3, 9.42), Vector3(0.4, 0.8, 0.06), 0)
-	kit.box("plank", Vector3(1.0, 1.75, 9.55), Vector3(3.2, 1.2, 0.06), 0)
 
 # ---------------------------------------------------------------- eight: the Grow
 static func _grow(kit, H: float) -> void:
@@ -192,7 +274,6 @@ static func _grow(kit, H: float) -> void:
 		kit.box("soil", Vector3(-9.8 + sin(k) * 0.4, 0.2 + k * 0.05, 5.4 + cos(k) * 0.4), Vector3(1.6 - k * 0.25, 0.45, 1.4 - k * 0.2), 1 if k == 0 else 0, Basis(Vector3.UP, k * 0.7))
 	for k in 4:
 		kit.box("canvas", Vector3(-6.6 + k * 0.65, 0.3, 8.8), Vector3(0.55, 0.6, 0.4), 1, Basis(Vector3.UP, sin(k) * 0.3))
-	kit.box("plank", Vector3(1.0, 1.75, 9.55), Vector3(3.2, 1.2, 0.06), 0)
 
 # ---------------------------------------------------------------- twelve: the Cistern
 static func _cistern(kit, H: float) -> void:
@@ -232,9 +313,10 @@ static func _cistern(kit, H: float) -> void:
 		kit.cyl("metal", lp, 0.16, 0.13, 0.3, 10, 0)
 		kit.box("glass", lp + Vector3(0.3, 0.012, 0.2), Vector3(0.9, 0.004, 0.6), 0, Basis(Vector3.UP, k))
 	# the readings board, chalk on black (its figures are this node's)
-	kit.box("dark", Vector3(3.6, 1.6, -9.5), Vector3(2.6, 1.5, 0.06), 0)
-	kit.box("plank", Vector3(3.6, 0.82, -9.44), Vector3(2.6, 0.04, 0.1), 0)
-	kit.box("plank", Vector3(1.0, 1.75, 9.55), Vector3(3.2, 1.2, 0.06), 0)
+	kit.box("plank_dk", Vector3(3.6, 1.62, -9.53), Vector3(2.0, 1.86, 0.04), 0)
+	kit.box("black", Vector3(3.6, 1.62, -9.5), Vector3(1.84, 1.7, 0.04), 0)
+	kit.box("plank", Vector3(3.6, 0.74, -9.44), Vector3(2.0, 0.04, 0.12), 0)
+	kit.box("cloth_white", Vector3(3.2, 0.77, -9.42), Vector3(0.1, 0.03, 0.03), 0)
 
 # ---------------------------------------------------------------- the node: lettering, and the grow's light
 func _ready() -> void:
@@ -244,11 +326,30 @@ func _ready() -> void:
 		3: "BEDS BY THE NIGHT · 3 CAPS\nNO BOOTS IN BED\nNO GUNS UNDER THE PILLOW\nCHECKOUT AT THE BELL",
 		8: "PROPERTY OF HER GRACE\nTOUCH NOTHING\nTHE LIGHTS STAY ON",
 		12: "THE TOWER'S WATER\nNO SWIMMING\n(THIS MEANS YOU, PELL)"}
-	_label(nm, Vector3(1.0, 2.15, 9.5), PI, 0.0042, Color(0.9, 0.8, 0.55))
-	_label("FLOOR " + String(words[f]), Vector3(1.0, 1.85, 9.5), PI, 0.0022, Color(0.75, 0.7, 0.6))
-	_label(String(rules[f]), Vector3(1.0, 1.45, 9.5), PI, 0.0018, Color(0.85, 0.8, 0.7))
+	# (build 74) the board's lines laid out top to bottom, each its own size, so none runs over another (they were
+	# three blocks centred on the board at fixed heights, the rules' four lines over the floor's name)
+	var lines := [[nm, 0.003, 0.0, Color(0.93, 0.83, 0.55)], ["FLOOR " + String(words[f]), 0.0017, 0.04, Color(0.8, 0.74, 0.62)]]
+	var first := true
+	for ln in String(rules[f]).split("\n"):
+		lines.append([ln, 0.0013, 0.1 if first else 0.0, Color(0.9, 0.86, 0.76)])
+		first = false
+	lines.append(["— BY ORDER OF HER GRACE —", 0.0011, 0.07, Color(0.62, 0.22, 0.18)])
+	# the whole block's height, shrunk to fit the board's 1.4 m of face if need be, and centred on it
+	var tall := 0.0
+	for l in lines:
+		tall += 96.0 * float(l[1]) * 1.25 + float(l[2])
+	var k := minf(1.0, 1.4 / tall)
+	var y := 1.8 + tall * k * 0.5
+	for l in lines:
+		y = _line(String(l[0]), y - float(l[2]) * k, float(l[1]) * k, l[3])
+	# the floor's number on the shaft by the lift, stencilled in the crown's red
+	var num := _label(str(f), Vector3(9.285, 1.85, 7.62), -PI * 0.5, 0.0075, Color(0.55, 0.16, 0.13))
+	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# and the rent notice pasted beside the call button (every floor pays)
+	_label("RENT IS DUE\nON THE FIRST\n\nONE TOKEN A ROOM\nTHE DUCHESS\nDOES NOT WAIT", Vector3(9.285, 1.5, 4.95), -PI * 0.5, 0.0004, Color(0.15, 0.12, 0.1))
 	if f == 12:
-		_label("DEPTH\n  N 2.1  ·  S 1.9\nDRAWN  412 GAL\nPLUME (B)  ↑\n  wk 1  0.3\n  wk 2  0.4\n  wk 3  0.7\n  wk 4  ???\nTELL HER", Vector3(3.6, 1.62, -9.46), 0.0, 0.0024, Color(0.92, 0.92, 0.88))
+		# the pump-man's chalk, sized to the board (it ran a third again past its top and bottom)
+		_label("DEPTH\nN 2.1  ·  S 1.9\nDRAWN  412 GAL\nPLUME (B)  ↑\nwk 1  0.3\nwk 2  0.4\nwk 3  0.7\nwk 4  ???\nTELL HER", Vector3(3.6, 1.62, -9.47), 0.0, 0.00125, Color(0.92, 0.92, 0.88))
 	if f == 8:
 		# the grow tubes: violet, over every tray, and three lamps to throw their colour (the light budget keeps the
 		# nearest few)
@@ -278,7 +379,7 @@ func _ready() -> void:
 			l.position = p
 			add_child(l)
 
-func _label(txt: String, at: Vector3, yaw: float, px: float, c: Color) -> void:
+func _label(txt: String, at: Vector3, yaw: float, px: float, c: Color) -> Label3D:
 	var l := Label3D.new()
 	l.text = txt
 	l.position = at
@@ -290,4 +391,11 @@ func _label(txt: String, at: Vector3, yaw: float, px: float, c: Color) -> void:
 	l.shaded = true
 	l.double_sided = false
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP if at.z > 0 and absf(yaw - PI) < 0.01 else VERTICAL_ALIGNMENT_CENTER
 	add_child(l)
+	return l
+
+# one line of the rules board, its top at `top`; gives back where the next line's top goes
+func _line(txt: String, top: float, px: float, c: Color) -> float:
+	_label(txt, Vector3(1.0, top, 9.695), PI, px, c)
+	return top - 96.0 * px * 1.25

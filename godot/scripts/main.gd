@@ -3185,6 +3185,108 @@ func _test_hooks() -> void:
 		get_viewport().get_texture().get_image().save_png(String(args.deathprobe))
 		get_tree().quit()
 		return
+	# (build 74) --b74spire: the lift can be called from all nine of its stops (each has a prompt, found standing on
+	# its spot whichever way you face), the numbered points use their own entries, and each floor's board fits
+	if args.has("b74spire"):
+		await _wait(60)
+		var ok := 0
+		var bad: Array = []
+		for s in LiftMenu.STOPS:
+			var pid: String = s[0]
+			Game.G.moveTo(pid)
+			chunks.load_now(player.global_position)
+			for i in 20:
+				await get_tree().physics_frame
+			Game.G.moveTo(pid)
+			var seen := 0
+			for k in 4:
+				Game.G.moveTo(pid)
+				player.yaw = k * PI * 0.5
+				for i in 3:
+					await get_tree().process_frame
+				var bl := String(_best_target().get("label", ""))
+				# (facing someone standing there, you talk to them instead: that's as it should be)
+				if bl == "Call the elevator" or bl.begins_with("Talk: "):
+					seen += 1
+				else:
+					print("B74SPIRE   ", pid, " facing ", k, ": '", bl, "' at ", player.global_position, " pt ", Game.G.pointAt(pid))
+			if seen == 4:
+				ok += 1
+			else:
+				bad.append("%s %d/4" % [pid, seen])
+		print("B74SPIRE lift called from %d of %d stops%s" % [ok, LiftMenu.STOPS.size(), "" if bad.is_empty() else " (fail: " + ", ".join(bad) + ")"])
+		var own := 0
+		for id in ["spire_up2", "spire_down2", "hl_pod13", "spire_lift_12"]:
+			if objects._qp({"id": id}) == Game.L.get("points", {}).get(id, null):
+				own += 1
+		print("B74SPIRE numbered points on their own entries: %d of 4%s" % [own, "" if own == 4 else " (fail)"])
+		var fit := 0
+		var nf := 0
+		for n in find_children("SpireFloor", "", true, false):
+			nf += 1
+			var lo := INF
+			var hi := -INF
+			for l in n.get_children():
+				if l is Label3D and absf(float(l.position.z) - 9.695) < 0.01:
+					var h: float = 96.0 * float(l.pixel_size) * 1.25
+					hi = maxf(hi, float(l.position.y))
+					lo = minf(lo, float(l.position.y) - h)
+			if hi <= 2.6 and lo >= 1.0:
+				fit += 1
+		print("B74SPIRE floor boards whose words sit on the board: %d of %d%s" % [fit, nf, "" if fit == nf and nf == 4 else " (fail)"])
+		get_tree().quit()
+		return
+	# (build 74) --spiretour=DIR: each of the Spire's lift stops, four looks round from the lift door and the lift's
+	# panel opened, saved as pictures in DIR
+	if args.has("spiretour"):
+		await _wait(60)
+		var d := String(args.spiretour)
+		var stops: Array = String(args.get("stops", "spire_lift_l,spire_lift_2,spire_lift_3,spire_lift_a,spire_lift_s,spire_lift_8,spire_lift_b,spire_lift_12,spire_lift_r")).split(",")
+		for pid in stops:
+			Game.G.moveTo(pid)
+			chunks.load_now(player.global_position)
+			for i in 30:
+				await get_tree().physics_frame
+			Game.G.moveTo(pid)
+			# --spots=lx:lz:yaw:pitch;...: pictures from spots on the floor in the tower's own frame instead of the four looks
+			if args.has("spots"):
+				var sy: float = player.global_position.y
+				var si := 0
+				for sp in String(args.spots).split(";"):
+					var v := sp.split(":")
+					var wa := Frontier.spire_at(float(v[0]), float(v[1]))
+					player.global_position = Vector3(wa.x, sy, wa.y)
+					player.yaw = float(v[2])
+					player.pitch = float(v[3]) if v.size() > 3 else 0.0
+					for i in 25:
+						await get_tree().process_frame
+					get_viewport().get_texture().get_image().save_png("%s/%s_spot%d.png" % [d, pid, si])
+					si += 1
+				continue
+			var back := float(args.get("back", "0"))
+			for k in 4:
+				player.yaw = k * PI * 0.5
+				player.pitch = float(args.get("tpitch", "0"))
+				if back > 0.0:
+					Game.G.moveTo(pid)
+					player.global_position += Vector3(sin(player.yaw), 0, cos(player.yaw)) * back
+				for i in 20:
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/%s_%d.png" % [d, pid, k])
+				print("PROMPT ", pid, " ", k, " '", hud.prompt_l.text, "' y ", snappedf(player.global_position.y, 0.01))
+			if not args.has("nomenu"):
+				var at := 0
+				for s in LiftMenu.STOPS:
+					if s[0] == pid:
+						at = int(s[3])
+				Game.G.liftMenu(at)
+				for i in 10:
+					await get_tree().process_frame
+				get_viewport().get_texture().get_image().save_png("%s/%s_menu.png" % [d, pid])
+				print("TOUR ", pid, " fps ", Engine.get_frames_per_second(), " menu ", hud.lift_menu.panel.get_global_rect(), " vp ", get_viewport().get_visible_rect().size)
+				hud.lift_menu.close()
+		get_tree().quit()
+		return
 	if args.has("shot"):
 		var fire_at := int(args.get("fireat", "-1"))
 		for i in int(args.get("frames", "40")):
@@ -7349,6 +7451,9 @@ func lift_to(pid: String, label: String) -> void:
 	# face out of the doors, into the room
 	var c := Frontier.spire_at(0.0, 0.0)
 	player.rotation.y = atan2(float(pt.x) - c.x, float(pt.z) - c.y)
+	# (build 74) and the look too: the player turns by `yaw`, which put the rotation straight back
+	player.yaw = player.rotation.y
+	player.pitch = 0.0
 	chunks.load_now(player.global_position)
 	for i in 30:
 		await get_tree().physics_frame
