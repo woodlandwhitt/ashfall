@@ -365,6 +365,54 @@ static func levels() -> Vector3:
 	_lv = Vector3(op, wd, rd)
 	return _lv
 
+# (build 79: "mouth movement") the lips read the voice as it plays, but most lines have no recording: the phone's own
+# voice reads them (which never passes through the game's sound, so nothing was heard to move the lips), or, with
+# that off, they're only shown. Their mouths stayed shut. Now a line with no recording moves the speaker's mouth to
+# its words, letter by letter at a speaking pace: open on the vowels, wide on e and i, round on o, u and w, shut on
+# m, b and p and between words.
+static var _said := {}      # the speaker's instance id -> [text, start ms, seconds]
+static func say_text(spk: Node, text: String, secs := -1.0) -> void:
+	if spk == null or not is_instance_valid(spk):
+		return
+	var t := text.strip_edges()
+	if t.is_empty():
+		return
+	_said[spk.get_instance_id()] = [t, Time.get_ticks_msec(), secs if secs > 0.0 else maxf(0.6, t.length() / 13.0)]
+
+static func stop_text(spk: Node = null) -> void:
+	if spk == null:
+		_said.clear()
+	elif is_instance_valid(spk):
+		_said.erase(spk.get_instance_id())
+
+# (open, wide, round) for the words being said by spk now, or null when nothing is
+static func text_levels(spk: Node):
+	if spk == null:
+		return null
+	var e = _said.get(spk.get_instance_id())
+	if e == null:
+		return null
+	var text: String = e[0]
+	var el := (Time.get_ticks_msec() - int(e[1])) / 1000.0
+	if el > float(e[2]):
+		_said.erase(spk.get_instance_id())
+		return null
+	var i := clampi(int(el / float(e[2]) * text.length()), 0, text.length() - 1)
+	var ch := text[i].to_lower()
+	var jig := 0.85 + 0.15 * sin(el * 23.0 + float(i))
+	if ch in "aeiouy":
+		var op := (0.72 if ch in "ao" else 0.55) * jig
+		return Vector3(op, 0.6 if ch in "ei" else (0.35 if ch == "y" else 0.0), 0.65 if ch in "ou" else 0.0)
+	if ch in "mbp":
+		return Vector3.ZERO
+	if ch == "w":
+		return Vector3(0.22, 0.0, 0.7)
+	if ch in "fv":
+		return Vector3(0.12, 0.3, 0.0)
+	if ch in "szcjtdlnrkgqhx":
+		return Vector3(0.28 * jig, 0.25, 0.0)
+	return Vector3.ZERO
+
 # ---------------------------------------------------------------- one person's face
 var who: Node3D          # the NPC
 var skel: Skeleton3D
@@ -497,6 +545,10 @@ func _process(d: float) -> void:
 	var tgt := Vector3.ZERO
 	if speaking() or force.x >= 0.0:
 		tgt = levels()
+	else:
+		var tl = text_levels(who)
+		if tl != null:
+			tgt = tl
 	var k_open := 1.0 - exp(-(28.0 if tgt.x > w_jaw else 14.0) * d)
 	w_jaw = lerpf(w_jaw, tgt.x, k_open)
 	w_wide = lerpf(w_wide, tgt.y, 1.0 - exp(-12.0 * d))

@@ -1357,3 +1357,11 @@ Keep every existing quest and line, then deepen them:
    from 1923:** in the moment between loading the other area's data and the scene starting over, the people's
    refresh read the new area's list with the old area's numbers, and the lift menu and talk box could be opened out
    of the tree; guarded.
+74. **Build 79 (godot-79): mouths that move to the words.** Duet, on Ian's run to build 90 ("mouth movement"). The
+   lips read the voice as it plays (build 31's spectrum on the Voice bus), but most lines have no recording: the
+   phone's own text-to-speech reads them, which never passes through the game's sound, or with that off they're only
+   shown, and the speaker's mouth stayed shut. Now a line with no recording moves the speaker's mouth to its words
+   (`Face.say_text`, `Face.text_levels`): letter by letter at a speaking pace, open on the vowels (wider on a and o),
+   stretched on e and i, rounded on o, u and w, shut on m, b and p and between words; in conversations with you and
+   in the townsfolk's chatter among themselves. `--b79test`: a Cinder Gap face opened to 0.71, 14 opens and closes in
+   90 frames, shut once the line was done.
