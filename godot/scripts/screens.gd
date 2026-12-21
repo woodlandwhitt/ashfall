@@ -664,6 +664,16 @@ func open_loot(name: String, items: Array, done: Callable, check := Callable(), 
 	Sfx.play("k_cloth1", -6.0)
 	_render_loot()
 
+# (build 83) what TAKE ALL picked up, in a line, so the box closing doesn't leave you wondering
+static func _took_note(took: Array) -> void:
+	if took.is_empty():
+		return
+	var parts: Array = []
+	for e in took.slice(0, 4):
+		parts.append((str(e[1]) + " chits") if String(e[0]) == "caps" else (Game.iname(e[0]) + (" x" + str(e[1]) if int(e[1]) > 1 else "")))
+	var more := took.size() - 4
+	Game.msg("Took " + ", ".join(parts) + (" and %d more" % more if more > 0 else "") + ".")
+
 static func _loot_rank(e: Array) -> float:
 	if String(e[0]) == "caps":
 		return 1e9
@@ -716,14 +726,18 @@ func _take(i: int) -> void:
 		_render_loot()
 
 func _take_all() -> void:
+	var took: Array = []
 	while not loot_items.is_empty():
 		if loot_check.is_valid() and not loot_check.call(loot_items[loot_items.size() - 1]):
+			_took_note(took)
 			return
 		var it: Array = loot_items.pop_back()
+		took.push_front(it)
 		if String(it[0]) == "caps":
 			Game.caps += int(it[1])
 		else:
 			Game.give(String(it[0]), int(it[1]))
+	_took_note(took)
 	Sfx.play("k_cloth1", -4.0)
 	Game.stats_changed.emit()
 	Game.check_quests()

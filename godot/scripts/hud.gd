@@ -865,6 +865,7 @@ func _notification(what: int) -> void:
 		elif not Game.paused:
 			toggle_pause()
 
+var _pulse_t := 0.0
 func _process(d: float) -> void:
 	_msg_tick(d)
 	_target_tick(d)
@@ -872,6 +873,13 @@ func _process(d: float) -> void:
 	hurt_rect.color.a = maxf(0.0, hurt_rect.color.a - d * 0.8)
 	ap_bar.max_value = Game.ap_max
 	ap_bar.value = Game.ap
+	# (build 83) under a quarter of your health, the bar beats like a pulse, faster the lower it goes
+	var hf := Game.hp / maxf(1.0, Game.hp_max)
+	if hf < 0.25 and Game.hp > 0.0:
+		_pulse_t += d * lerpf(5.0, 9.0, 1.0 - hf / 0.25)
+		hp_bar.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.6, 0.55, 0.5), 0.5 + 0.5 * sin(_pulse_t))
+	elif hp_bar.modulate != Color.WHITE:
+		hp_bar.modulate = Color.WHITE
 	clock_t -= d
 	if clock_t <= 0.0:
 		clock_t = 1.0
