@@ -1376,3 +1376,11 @@ Keep every existing quest and line, then deepen them:
    with the spread; gone with a blade, bare hands or the gun put away), **the ammo count** (amber with a quarter of the
    magazine left, red empty, NO AMMO when there's none to load). `--b80test`: an SMG's spread 0.055 at rest, 0.105
    after ten quick shots, 0.055 again a second later; the count white, amber, red.
+76. **Build 81 (godot-81): loot worth opening, and a loot list you can read.** Duet, on Ian's run to build 90
+   ("loot improvements"). **Boxes:** a locked box gives one find more, and that one from the tier above; from level 4
+   each roll has a chance (2.5% a level, up to a third by 16) of coming from the tier above. An open common box at
+   level 1 averages 2.4 finds worth 32 chits; a locked one at level 12, 3.2 finds worth 117. **Rounds that fit:** ammo
+   found in a box is, two times in three, for one of the guns you carry (`WorldObjects.fit_ammo`), count for count;
+   rounds you can already use are left as found. **The list:** chits first, then by worth; weapons, armour and
+   anything worth 100 or more in gold; each row says its weight and worth, and rounds say which of your guns they're
+   for ("for your Pipe Pistol"). TAKE ALL says so if it's left you carrying more than your limit. `--b81test`.

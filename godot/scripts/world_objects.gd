@@ -54,6 +54,32 @@ func _add(k: String, o: Dictionary) -> void:
 		grid[key] = []
 	grid[key].append(o)
 
+# (build 81) ammo found as loot: two times in three it's for a gun you carry (one you don't own yet stays as found).
+# Counts carry over, so a box of 12 shells for someone with a 9mm pistol is 12 rounds of 9mm.
+static func fit_ammo(items: Array) -> Array:
+	var mine: Array = []
+	for k in Game.inv:
+		var it := Game.item(String(k))
+		if String(it.get("t", "")) == "weapon" and String(it.get("ammo", "")) != "" and Game.count(String(k)) > 0:
+			var a := String(it.ammo)
+			if not a in mine and Game.DB.items.has(a):
+				mine.append(a)
+	if mine.is_empty():
+		return items
+	for e in items:
+		var id := String(e[0])
+		if id == "caps" or String(Game.item(id).get("t", "")) != "ammo" or id in mine:
+			continue
+		var fits := false
+		for m in mine:
+			if id in Ammo.variants(String(m)):
+				fits = true
+		if fits:
+			continue
+		if randf() < 0.67:
+			e[0] = mine[randi() % mine.size()]
+	return items
+
 # ---------------------------------------------------------------- pickups shown while their chunk is loaded
 func spawn_chunk(key: String) -> void:
 	for o in grid.get(key, []):
@@ -418,12 +444,24 @@ func _chest(o: Dictionary) -> void:
 		for f in o.get("fixed", []):
 			out.append([String(f[0]), int(f[1])])
 		var n := 0 if o.get("plain", false) else (1 if o.has("fixed") else 2 + (1 if randf() < 0.4 else 0))
-		var table: Array = Game.DB.loot.get(String(o.get("tier", "common")), [])
+		var tier := String(o.get("tier", "common"))
+		# (build 81: "loot improvements") a lock is worth picking: one more find, and that one from the next tier up
+		var lk := int(o.get("lock", -1)) if o.get("lock") != null else -1
+		if lk >= 0 and not o.get("plain", false):
+			n += 1
 		for i in n:
+			var tt := tier
+			# and further out in the game the finds get better: from level 4 a chance each roll comes from the tier
+			# above, rising to a third by level 16 (a locked box's extra find always does)
+			if (lk >= 0 and i == n - 1) or randf() < clampf((Game.level - 3) * 0.025, 0.0, 0.33):
+				tt = {"common": "uncommon", "uncommon": "rare"}.get(tier, tier)
+			var table: Array = Game.DB.loot.get(tt, [])
 			if table.is_empty():
 				break
 			var e: Array = table[randi() % table.size()]
 			out.append([String(e[0]), randi_range(int(e[1]), int(e[2]))])
+		# rounds that fit the guns you carry, mostly: a box of shells is no use to someone with a laser
+		out = fit_ammo(out)
 		if Game.perks.has("scrounger") and not o.get("plain", false):
 			out.append([["ammo_9", "ammo_rifle", "shells", "ammo_44"][randi() % 4], 6 + randi() % 8])
 		var merged := {}
