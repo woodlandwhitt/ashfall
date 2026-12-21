@@ -140,6 +140,7 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 		cs.shape = cap
 		cs.position.y = 0.88
 	add_child(cs)
+	var et0 := Time.get_ticks_usec()
 	if d.has("look") or d.get("alien", false):
 		# a townsperson who turned on you keeps their own face and clothes
 		# (build 51: "the visitor becomes a normal npc after hitting it") and the Visitor stays what it is, as do its
@@ -203,6 +204,7 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			if fap == null:
 				rig = Rig.new(model, quad)
 			_fit_shape(cs)
+	Prof.add("e_model_" + type, Time.get_ticks_usec() - et0)
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
 		(mi as GeometryInstance3D).visibility_range_end = 150.0
 	slot = float(absi(hash(eid + str(d.x) + str(d.z))) % 6283) / 1000.0

@@ -895,7 +895,9 @@ func _spawn_one(it: Array) -> void:
 				return
 			var n = preload("res://scripts/npc.gd").new()
 			add_child(n)
+			var nt0 := Time.get_ticks_usec()
 			n.setup(d)
+			Prof.add("n_setup", Time.get_ticks_usec() - nt0)
 			n.set_meta("idx", i)
 			npcs.append(n)
 			live_npc[i] = n
@@ -2121,6 +2123,74 @@ func _test_hooks() -> void:
 			if not r.is_empty():
 				hits += 1
 		print("B92TEST pieces from the bake %d, read off the mesh %d; shapes holding their mesh's triangles %d of %d; shots meet a drawn surface %d of 24%s" % [chunks.vis_baked_n, chunks.vis_read_n, same, same + diff, hits, "" if diff == 0 and same > 10 and chunks.vis_baked_n > chunks.vis_read_n * 4 and hits > 4 else " (fail)"])
+		get_tree().quit()
+		return
+	# (build 93) --b93test: people built from the part templates wear exactly what the old way gave them
+	if args.has("b93test"):
+		await _wait(5)
+		var same := 0
+		var diff := 0
+		var nm_of := func(n: Node) -> String:
+			return "@" + n.get_class() if String(n.name).begins_with("@") else String(n.name)
+		var sig := func(m: Node3D) -> String:
+			var parts: Array = []
+			for mi in m.find_children("*", "MeshInstance3D", true, false):
+				var g := mi as MeshInstance3D
+				var mats: Array = []
+				for si in g.mesh.get_surface_count():
+					var mm: Material = g.get_active_material(si)
+					mats.append((mm.resource_name + ":" + str(mm.albedo_color.to_html()) if mm is StandardMaterial3D else mm.get_class()) if mm else "-")
+				parts.append("%s|%s|%d|%s|%s|%s|%s|%s" % [nm_of.call(g), g.mesh.resource_name, g.mesh.get_surface_count(), str(g.mesh.get_aabb().size.snapped(Vector3.ONE * 0.001)), str(mats), str(g.transform.origin.snapped(Vector3.ONE * 0.001)), nm_of.call(g.get_parent()), str(g.skeleton)])
+			parts.sort()
+			return "\n".join(parts) + "|" + str(m.scale.snapped(Vector3.ONE * 0.0001))
+		for i in 40:
+			var looks: Array = []
+			for tpl in [true, false]:
+				Humanoid.TPL_ON = tpl
+				var m: Node3D
+				if i % 2 == 0:
+					var ty: String = ["raider", "heavy", "warlord", "jackal", "ghoul"][i / 2 % 5]
+					m = Humanoid.enemy_person(ty, preload("res://scripts/enemy.gd").PEOPLE[ty], i * 7919)
+				else:
+					m = Humanoid.person((Game.region.npcs[i % Game.region.npcs.size()] as Dictionary).get("look", {}), i * 104729)
+				looks.append(sig.call(m))
+				m.free()
+			if looks[0] == looks[1]:
+				same += 1
+			else:
+				diff += 1
+				if diff == 1:
+					var la: PackedStringArray = String(looks[0]).split("\n")
+					var lb: PackedStringArray = String(looks[1]).split("\n")
+					print("B93 first difference: only new ", Array(la).filter(func(x): return not lb.has(x)), " only old ", Array(lb).filter(func(x): return not la.has(x)))
+		Humanoid.TPL_ON = true
+		print("B93TEST people the same both ways: %d of %d%s" % [same, same + diff, "" if diff == 0 else " (fail)"])
+		get_tree().quit()
+		return
+	# (build 93) --peoplebench: thirty raiders and thirty townsfolk built in a row, and where the time goes
+	if args.has("peoplebench"):
+		await _wait(5)
+		Prof.on = true
+		for kind in ["raider", "townsfolk"]:
+			Prof.take()
+			var t0 := Time.get_ticks_usec()
+			var built: Array = []
+			for i in 30:
+				var m: Node3D
+				if kind == "raider":
+					m = Humanoid.enemy_person("raider", preload("res://scripts/enemy.gd").PEOPLE["raider"], i * 7919)
+				else:
+					m = Humanoid.person((Game.region.npcs[i % Game.region.npcs.size()] as Dictionary).get("look", {}), i * 104729)
+				add_child(m)
+				built.append(m)
+			var tot := (Time.get_ticks_usec() - t0) / 1000.0
+			var pr := Prof.take()
+			var ks: Array = pr.keys().filter(func(k): return String(k).begins_with("hb_"))
+			ks.sort()
+			print("PEOPLEBENCH %s: %.1f ms each; %s" % [kind, tot / 30.0, ", ".join(ks.map(func(k): return "%s %.2f" % [String(k).trim_prefix("hb_"), pr[k] / 30000.0]))])
+			for m in built:
+				m.queue_free()
+			await _wait(2)
 		get_tree().quit()
 		return
 	if args.has("visbake"):

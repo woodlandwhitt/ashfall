@@ -1461,3 +1461,12 @@ Keep every existing quest and line, then deepen them:
    still reads its own. Settlements' boards and tin keep their triangles from the arrays they're made from, and
    their split into 48 m cells works on those arrays too, so nothing in a settlement is read back either.
    `--b92test`: 241 of 252 pieces from the bake, 11 cut ones read, every shape holding its mesh's triangles.
+
+88. Build 93 (stutter): each person (raider or townsfolk) was built by loading their whole outfit's scene (every
+   outfit file carries all its hoods, capes, belts and crowns), loading whole other outfits for borrowed trousers or
+   boots, loading the head's scene, and throwing most of it away: 6 ms a person with nothing drawn, 12 to 15 ms in
+   the game, one a frame as a town came in. Each file is now taken apart once into its bare skeleton and its parts
+   (`Humanoid._template`); a person is a copy of the skeleton (copied as nodes, not by reloading the scene) with
+   copies of just the parts they wear. Raider 5.9 to 3.2 ms, townsfolk 6.2 to 2.3 ms; a 300 m walk with drawing off
+   has 7 frames over 33 ms where it had 12. `--peoplebench`, `--nohbtpl` for the old way; `--b93test`: 40 people
+   (five kinds of enemy, twenty townsfolk) identical part for part, mesh for mesh and material for material.

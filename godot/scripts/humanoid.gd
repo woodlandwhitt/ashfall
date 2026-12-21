@@ -236,6 +236,38 @@ static func _arm_trim(src: Mesh) -> Mesh:
 	_arm_trimmed[src] = out
 	return out
 
+# (build 93, stutter) a person was built by loading a whole outfit's scene (every outfit's file carries all its
+# parts: hoods, capes, crowns, belts), then whole other outfits for the pieces borrowed from them, then the head's,
+# and throwing most of it away: 6 ms a person with nothing drawn, 12 to 15 in the game, one a frame as a town came
+# in. Each file is now taken apart once into its bare skeleton and its parts; a person is a copy of the skeleton
+# with copies of just the parts they wear (a part's copy shares its mesh). --nohbtpl builds them the old way.
+static var TPL_ON := not OS.get_cmdline_user_args().has("--nohbtpl")
+static var _tpls := {}
+static func _template(path: String) -> Dictionary:
+	if _tpls.has(path):
+		return _tpls[path]
+	var r := (load(path) as PackedScene).instantiate()
+	var sk := r.find_child("Skeleton3D", true, false)
+	var parts := {}
+	var order: Array = []
+	for mi in sk.find_children("*", "MeshInstance3D", false, false):
+		sk.remove_child(mi)
+		mi.owner = null
+		parts[String(mi.name)] = mi
+		order.append(String(mi.name))
+	# (a copy of a scene's own root is made by loading the scene again, parts and all, unless it forgets its file)
+	r.scene_file_path = ""
+	var T := {"bare": r, "parts": parts, "order": order}
+	_tpls[path] = T
+	return T
+
+static func _put(skel: Node, part: MeshInstance3D) -> MeshInstance3D:
+	var c := part.duplicate() as MeshInstance3D
+	c.name = part.name
+	skel.add_child(c)
+	c.skeleton = NodePath("..")
+	return c
+
 static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true, opts := {}) -> Node3D:
 	# build 26 ("fix npcs wearables, I still see skin"): the knight's cloth is the padding worn under plate, a sleeveless
 	# tabard with the shoulders and upper arms bare, over a body built broader than the others' shirts fit. Whoever
@@ -253,7 +285,11 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 		# a belt and bracers
 		if (opts.get("acc", []) as Array).is_empty():
 			opts["acc"] = ["Male_Ranger_Body_Belt_1", "Male_Ranger_Arms_Bracer"]
-	var root := (load("res://chars/" + outfit + ".gltf") as PackedScene).instantiate() as Node3D
+	var _hb := Time.get_ticks_usec()
+	var tpl := TPL_ON
+	var T := _template("res://chars/" + outfit + ".gltf") if tpl else {}
+	var root := ((T.bare as Node3D).duplicate(Node.DUPLICATE_SIGNALS | Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS) if tpl else (load("res://chars/" + outfit + ".gltf") as PackedScene).instantiate()) as Node3D
+	Prof.add("hb_inst", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
 	var female := outfit.begins_with("Female")
 	var ghoul: bool = opts.get("ghoul", false)
@@ -272,8 +308,8 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 	var acc: Array = opts.get("acc", [])
 	var cols: Dictionary = opts.get("cols", {})
 	# the files carry stray parts of other outfits (and a crown): keep only what this person is wearing
-	for mi in skel.find_children("*", "MeshInstance3D", false, false):
-		var nm := String(mi.name)
+	for mi in (T.order if tpl else skel.find_children("*", "MeshInstance3D", false, false)):
+		var nm := String(mi) if tpl else String(mi.name)
 		var keep := false
 		if nm.begins_with(_prefix(outfit)):
 			var cat := _part_of(nm, outfit)
@@ -284,9 +320,13 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 				keep = false
 		elif acc.has(nm):
 			keep = true
-		if not keep:
+		if tpl:
+			if keep:
+				_put(skel, T.parts[nm])
+		elif not keep:
 			skel.remove_child(mi)
 			mi.queue_free()
+	Prof.add("hb_strip", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	# parts borrowed from other outfits move onto this skeleton (bones matched by name, as the head does)
 	var borrow := {}
 	for cat in mix:
@@ -298,22 +338,27 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 	for src_outfit in borrow:
 		if not ResourceLoader.exists("res://chars/" + String(src_outfit) + ".gltf"):
 			continue
-		var src := (load("res://chars/" + String(src_outfit) + ".gltf") as PackedScene).instantiate()
-		var ssk := src.find_child("Skeleton3D", true, false)
-		for mi in ssk.find_children("*", "MeshInstance3D", false, false):
-			var nm := String(mi.name)
+		var S := _template("res://chars/" + String(src_outfit) + ".gltf") if tpl else {}
+		var src: Node = null if tpl else (load("res://chars/" + String(src_outfit) + ".gltf") as PackedScene).instantiate()
+		var ssk: Node = null if tpl else src.find_child("Skeleton3D", true, false)
+		for mi in (S.order if tpl else ssk.find_children("*", "MeshInstance3D", false, false)):
+			var nm := String(mi) if tpl else String(mi.name)
 			if not nm.begins_with(_prefix(String(src_outfit))):
 				continue
 			var cat := _part_of(nm, String(src_outfit))
 			var take: bool = (mix.get(cat, "") == src_outfit and cat != "Acc") or acc.has(nm)
 			if nm.ends_with("Head_Crown") or (nm.ends_with("Head_Horns") and not opts.get("horns", false)):
 				take = false
-			if take:
+			if take and tpl:
+				_put(skel, S.parts[nm])
+			elif take:
 				ssk.remove_child(mi)
 				mi.owner = null
 				skel.add_child(mi)
 				(mi as MeshInstance3D).skeleton = NodePath("..")
-		src.free()
+		if src:
+			src.free()
+	Prof.add("hb_borrow", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	# build 26 ("I still see skin"): the bare body under the clothes pushed through the shirt across the shoulders and
 	# the upper back wherever a hood or a cape had been taken off it. The skin under the shirt is cut away there (the
 	# neck, the face, the front of the collar and the hands are kept)
@@ -344,15 +389,21 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 					c.albedo_color = tint
 					return c))
 	# the head (and eyes, brows) moves onto the outfit's skeleton; bones are matched by name
-	var head := (load("res://chars/head_%s.glb" % ("female" if female else "male")) as PackedScene).instantiate()
-	var hskel := head.find_child("Skeleton3D", true, false)
+	var H := _template("res://chars/head_%s.glb" % ("female" if female else "male")) if tpl else {}
+	var head: Node = null if tpl else (load("res://chars/head_%s.glb" % ("female" if female else "male")) as PackedScene).instantiate()
+	Prof.add("hb_mats_headinst", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
+	var hskel: Node = null if tpl else head.find_child("Skeleton3D", true, false)
 	var hood := outfit.ends_with("Ranger")
-	for mi in hskel.find_children("*", "MeshInstance3D", false, false):
-		var m := mi as MeshInstance3D
-		hskel.remove_child(m)
-		m.owner = null
-		skel.add_child(m)
-		m.skeleton = NodePath("..")
+	for mi in (H.order if tpl else hskel.find_children("*", "MeshInstance3D", false, false)):
+		var m: MeshInstance3D
+		if tpl:
+			m = _put(skel, H.parts[String(mi)])
+		else:
+			m = mi as MeshInstance3D
+			hskel.remove_child(m)
+			m.owner = null
+			skel.add_child(m)
+			m.skeleton = NodePath("..")
 		var nm := String(m.name)
 		if nm == "Eyes":
 			m.material_override = _mat("eyes", func():
@@ -371,14 +422,18 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 			if nm.to_lower().begins_with("superhero") and not ghoul:
 				m.mesh = _skin_trim(m.mesh, female)
 			m.material_override = skin_mat
-	head.free()
+	if head:
+		head.free()
+	Prof.add("hb_head", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	rest_bake(root)
+	Prof.add("hb_rest", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
 	root.add_child(ap)
 	ap.root_node = NodePath("..")
 	ap.add_animation_library("", anim_library())
 	ap.playback_default_blend_time = 0.25
+	Prof.add("hb_ap", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	return root
 
 static func play(ap: AnimationPlayer, anim: String, speed := 1.0) -> void:
@@ -1092,6 +1147,7 @@ static func enemy_person(type: String, p: Array, seed: int) -> Node3D:
 	if not ghoulish and not type in ENEMY_MACHINES:
 		spec["grime"] = 0.9 if wild else 0.5
 	var model := build(outfit, cloth, skin, true, spec)
+	var _ep := Time.get_ticks_usec()
 	if type == "glowhusk":
 		# they glow from the inside
 		var gl := OmniLight3D.new()
@@ -1125,6 +1181,7 @@ static func enemy_person(type: String, p: Array, seed: int) -> Node3D:
 			gear(model, rng, "heavy" if type in ["heavy", "warlord"] else "raider", hat != "")
 		elif rng.randf() < 0.4:
 			gear(model, rng, "settler", hat != "")
+	Prof.add("hb_dress", Time.get_ticks_usec() - _ep)
 	var hh := rng.randf_range(0.95, 1.05)
 	model.scale = Vector3.ONE * hh * (1.12 if type == "heavy" else (1.15 if type == "warden" else 1.0))
 	if type in ["ghoul", "glowhusk"]:
