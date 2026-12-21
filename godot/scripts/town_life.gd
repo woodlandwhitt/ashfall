@@ -232,7 +232,9 @@ func _bake(key: String, nm: NavigationMesh, src: NavigationMeshSourceGeometryDat
 	add_child(reg)
 	reg.set_navigation_map(map)
 	regions[key] = reg
+	Game.nav_inflight += 1
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func():
+		Game.nav_inflight -= 1
 		if is_instance_valid(reg):
 			var pt0 := Time.get_ticks_usec()
 			reg.navigation_mesh = nm

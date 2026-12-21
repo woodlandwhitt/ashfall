@@ -225,7 +225,7 @@ func _gun_carry() -> void:
 	drawn = want
 	held.visible = want
 	holstered.visible = not want
-	var hm = holstered.get_meta("holster_mesh", null)
+	var hm = holstered.get_meta("holster_mesh") if holstered.has_meta("holster_mesh") else null
 	if hm:
 		(hm as Node3D).visible = true
 

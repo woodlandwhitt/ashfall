@@ -379,6 +379,9 @@ func load_now(p: Vector3, near_only := false) -> void:
 	_load_now(p, near_only)
 	# (and the doorways and old boxes cut out of what it built, before anyone stands in them)
 	Doors.cut_poll(true)
+	# (build 98) a jump across the map with no loading screen (a test): all the ground's collision, as before
+	if not near_only and Game.main and Game.main.has_method("hf_finish"):
+		Game.main.hf_finish()
 	if Game.main:
 		Game.main.people_sync = false
 

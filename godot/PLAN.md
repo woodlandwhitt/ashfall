@@ -1505,3 +1505,12 @@ Keep every existing quest and line, then deepen them:
    SurfaceTool way; `--b97test`: 122 places across the valley the same either way, all 81,000 triangles, vertex
    for vertex; 1923 views keep the same draws and triangles. `--loadreal` now also logs what the loading screen
    waits on.
+
+93. Build 98 (loading, stutter, a fix): only the ground's collision tiles within 330 m of where you'll stand are made
+   as the world is set up (20 of 192); the rest go in behind the loading screen, 12 ms' worth a frame, and any left
+   are finished as the screen lifts (a jump with no loading screen makes them all at once, as before). The frozen
+   "Raising the wasteland" moment: 3.0 to 2.4 s on the test machine. A fix from build 85: asking a person whether
+   their shadow meshes were known (`get_meta` with a null default still complains when the key is missing) printed
+   an error for every newcomer every 0.4 s; that error spam also made the test runs hang when they quit. The same
+   pattern on a holstered gun's mesh. QUIT waits up to 4 s for a town's way-finding bake on a worker to finish
+   (`Game.safe_quit`). 1923's flowers go straight into their arrays too. `--hfall`, `--tpquit`.

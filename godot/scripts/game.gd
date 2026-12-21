@@ -632,6 +632,16 @@ func height(x: float, z: float) -> float:
 	return lerpf(lerpf(hm[a], hm[a + 1], tx), lerpf(hm[a + hw], hm[a + hw + 1], tx), tz)
 
 # ---------------------------------------------------------------- inventory, quests
+# (build 98) quitting while the way-finding mesh of a town is still being worked out on a worker thread hung the
+# engine's own shutdown for good (it waits for the work after it has stopped the workers). A quit now waits for any
+# such work to finish first, four seconds at most.
+static var nav_inflight := 0
+func safe_quit() -> void:
+	var t0 := Time.get_ticks_msec()
+	while nav_inflight > 0 and Time.get_ticks_msec() - t0 < 4000:
+		await get_tree().process_frame
+	get_tree().quit()
+
 var msg_hook = null     # (build 87, tests) sees every message as it's posted
 func msg(t: String) -> void:
 	if msg_hook is Callable:

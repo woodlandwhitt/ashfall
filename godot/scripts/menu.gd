@@ -308,7 +308,7 @@ func _fill() -> void:
 		_item(list, "EXPLORE THE VALLEY", func():
 			Game.booted = true
 			close(), "", 22)
-	_item(list, "QUIT", func(): _confirm("QUIT", "Leave the wasteland for now?" + ("\nAnything since your last save will be lost." if from_game else ""), "QUIT", func(): get_tree().quit()), "", 22)
+	_item(list, "QUIT", func(): _confirm("QUIT", "Leave the wasteland for now?" + ("\nAnything since your last save will be lost." if from_game else ""), "QUIT", func(): Game.safe_quit()), "", 22)
 	await get_tree().process_frame
 	if list.get_child_count() > 0 and is_instance_valid(list.get_child(0)):
 		(list.get_child(0) as Control).grab_focus()
