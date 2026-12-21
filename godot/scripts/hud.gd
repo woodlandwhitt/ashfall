@@ -97,6 +97,10 @@ func _ready() -> void:
 	cross.add_theme_font_size_override("font_size", 26)
 	_place(cross, Control.PRESET_CENTER, -7, -18, 200, 30)
 	root.add_child(cross)
+	# (build 80) the ticks that open with the spread
+	var ticks: Control = preload("res://scripts/cross_ticks.gd").new()
+	_place(ticks, Control.PRESET_CENTER, -100, -100, 200, 200)
+	root.add_child(ticks)
 
 	fps_l = _label(Vector2(0, 8), 18)
 	_place(fps_l, Control.PRESET_TOP_RIGHT, -330, 14, 180, 24)
@@ -466,6 +470,17 @@ func refresh() -> void:
 	ap_bar.value = Game.ap
 	var it := Game.item(Game.weapon)
 	ammo_l.text = (str(Game.mag) + " / " + str(Game.reserve)) if it.has("mag") else ""
+	# (build 80) the count turns amber with a quarter of the magazine left, red when it's empty, and says what to do
+	if it.has("mag"):
+		var cap := maxi(1, int(it.get("mag", 1)))
+		if Game.mag <= 0:
+			ammo_l.modulate = Color(1.0, 0.42, 0.36)
+			if Game.reserve <= 0:
+				ammo_l.text = "NO AMMO"
+		elif Game.mag * 4 <= cap:
+			ammo_l.modulate = Color(1.0, 0.75, 0.3)
+		else:
+			ammo_l.modulate = Color.WHITE
 	if it.has("mag") and Ammo.CAL.has(String(it.get("ammo", ""))):
 		var tag := Ammo.label(Game.loaded_ammo())
 		var many := 0

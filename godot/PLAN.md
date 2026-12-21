@@ -1365,3 +1365,14 @@ Keep every existing quest and line, then deepen them:
    stretched on e and i, rounded on o, u and w, shut on m, b and p and between words; in conversations with you and
    in the townsfolk's chatter among themselves. `--b79test`: a Cinder Gap face opened to 0.71, 14 opens and closes in
    90 frames, shut once the line was done.
+75. **Build 80 (godot-80): how the guns feel, and the ammo count.** Duet, on Ian's run to build 90 ("gun wise",
+   "interface"). The holds stay as they are: the clip audit has 30 of 54 guns clean at rest and 24 touching by a
+   fingertip (3 mm); the two that really clip (the rocket tube's tube in the right shoulder, 3 cm; the lever rifle's
+   support hand, 1.4 cm) its own refit couldn't better, and Ian sent the last change to the holds back. Instead:
+   **held fire walks** (`player.heat`: each shot adds to it, an automatic's more, and it cools in about half a second;
+   `cur_spread()` is the gun's spread, more on the move, up to 1.9x hot, less crouched), **a side kick** (each shot
+   turns the view a touch left or right as well as up, and it settles back), **crosshair ticks** (`cross_ticks.gd`,
+   four short ticks round the + set at the cone a shot may stray in, as it falls on the screen, opening and closing
+   with the spread; gone with a blade, bare hands or the gun put away), **the ammo count** (amber with a quarter of the
+   magazine left, red empty, NO AMMO when there's none to load). `--b80test`: an SMG's spread 0.055 at rest, 0.105
+   after ten quick shots, 0.055 again a second later; the count white, amber, red.

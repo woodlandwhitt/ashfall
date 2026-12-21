@@ -1904,6 +1904,11 @@ func _test_hooks() -> void:
 		await _cell_test(int(args.celltest) if String(args.celltest) != "" else 1)
 	if args.has("perf"):
 		await _perf_report()
+	# (build 80) --b80test: held fire spreads the shots and the crosshair, which settle after; the ammo count's colours
+	if args.has("b80test"):
+		await _b80_test(String(args.get("shotdir", "")))
+		get_tree().quit()
+		return
 	# (build 79) --b79test: a line with no recording moves the speaker's mouth to its words
 	if args.has("b79test"):
 		await _b79_test()
@@ -3398,6 +3403,43 @@ func _test_hooks() -> void:
 		get_tree().quit()
 	elif args.has("selftest"):
 		get_tree().quit()
+
+func _b80_test(dir: String) -> void:
+	Game.booted = true
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _wait(40)
+	if hud.screens.is_open():
+		hud.screens.close()
+	Game.give("ripper_smg", 1)
+	Game.give("ammo_9", 200)
+	Game.weapon = "ripper_smg"
+	player.weapon_changed()
+	await _wait(30)
+	Game.mag = Game.mag_size
+	hud.refresh()
+	var s0: float = player.cur_spread()
+	var col0: Color = hud.ammo_l.modulate
+	# (ten shots inside a frame: the test runs at a few frames a second, slower than the barrel cools)
+	for i in 10:
+		player.fire_cd = 0.0
+		player.fire()
+	var s1: float = player.cur_spread()
+	await get_tree().process_frame
+	if dir != "":
+		get_viewport().get_texture().get_image().save_png(dir + "/b80_hot.png")
+	await get_tree().create_timer(1.2).timeout
+	var s2: float = player.cur_spread()
+	if dir != "":
+		get_viewport().get_texture().get_image().save_png(dir + "/b80_cool.png")
+	Game.mag = 1
+	hud.refresh()
+	var col1: Color = hud.ammo_l.modulate
+	Game.mag = 0
+	hud.refresh()
+	var col2: Color = hud.ammo_l.modulate
+	var ok := s1 > s0 * 1.6 and s2 < s0 * 1.1 and col0 == Color.WHITE and col1.b < 0.5 and col2.g < 0.5
+	print("B80TEST spread at rest %.4f, after 10 shots %.4f, settled %.4f; ammo colours %s %s %s%s" % [s0, s1, s2, col0, col1, col2, "" if ok else " (fail)"])
 
 func _b79_test() -> void:
 	Game.booted = true
