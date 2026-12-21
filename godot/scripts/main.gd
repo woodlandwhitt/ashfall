@@ -1904,6 +1904,11 @@ func _test_hooks() -> void:
 		await _cell_test(int(args.celltest) if String(args.celltest) != "" else 1)
 	if args.has("perf"):
 		await _perf_report()
+	# (build 79) --b79test: a line with no recording moves the speaker's mouth to its words
+	if args.has("b79test"):
+		await _b79_test()
+		get_tree().quit()
+		return
 	# (build 78) --perfsplit: what each branch of the scene costs the renderer, found by hiding it for a moment
 	if args.has("perfsplit") and not (args.has("dream") and Game.area != "dream"):
 		await _perf_split()
@@ -3393,6 +3398,47 @@ func _test_hooks() -> void:
 		get_tree().quit()
 	elif args.has("selftest"):
 		get_tree().quit()
+
+func _b79_test() -> void:
+	Game.booted = true
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await _tp(849.6, -44.0)
+	await _wait(60)
+	var who = null
+	for n in npcs:
+		if is_instance_valid(n) and n.face != null and n.global_position.distance_to(player.global_position) < 14.0:
+			who = n
+			break
+	if who == null:
+		for n in npcs:
+			if is_instance_valid(n) and n.face != null:
+				who = n
+				break
+		if who:
+			player.global_position = who.global_position + Vector3(0, 0.2, 2.0)
+			await _wait(20)
+	if who == null:
+		print("B79TEST no face found (fail)")
+		return
+	var line := "Water's gone up again. Two caps a jug, and the pump's still broken."
+	Face.say_text(who, line)
+	var mx := 0.0
+	var flips := 0
+	var was_open := false
+	var shut_after := false
+	for i in 90:
+		await get_tree().process_frame
+		var w: float = who.face.w_jaw
+		mx = maxf(mx, w)
+		if (w > 0.25) != was_open:
+			flips += 1
+			was_open = w > 0.25
+	await get_tree().create_timer(float(line.length()) / 13.0).timeout
+	for i in 20:
+		await get_tree().process_frame
+	shut_after = who.face.w_jaw < 0.05
+	print("B79TEST mouth to the words: opened to %.2f, %d opens and closes in 90 frames, shut after the line %s%s" % [mx, flips, str(shut_after), "" if mx > 0.4 and flips >= 4 and shut_after else " (fail)"])
 
 func _perf_split() -> void:
 	for i in 30:
@@ -7528,12 +7574,16 @@ func speak(text: String, who: String) -> void:
 			Sfx.play("o_bark2", -13.0, 1.15)
 		return
 	var p := voice_path(text, who)
+	Face.stop_text()
 	if ResourceLoader.exists(p):
 		DisplayServer.tts_stop()
 		voice_player.stop()
 		voice_player.stream = load(p)
 		voice_player.play()
 		return
+	# (build 79) no recording: the speaker's mouth goes with the words (Face.say_text), read aloud or not
+	if speaker != null:
+		Face.say_text(speaker, text)
 	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
 		return
 	var voices := DisplayServer.tts_get_voices_for_language("en")
@@ -7549,6 +7599,7 @@ func stop_voice() -> void:
 	if voice_player:
 		voice_player.stop()
 	DisplayServer.tts_stop()
+	Face.stop_text()
 
 func in_region(x: float, z: float) -> bool:
 	return x > Game.x0 + 4.0 and z > Game.z0 + 4.0 and x < Game.x0 + Game.hw - 5.0 and z < Game.z0 + Game.hd - 5.0
