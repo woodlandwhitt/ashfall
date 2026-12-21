@@ -1919,6 +1919,39 @@ func _test_hooks() -> void:
 		await _b79_test()
 		get_tree().quit()
 		return
+	# (build 88) --b88test: aiming narrows the view and steadies the shots; a scope narrows it further
+	if args.has("b88test"):
+		Game.booted = true
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(30)
+		if hud.screens.is_open():
+			hud.screens.close()
+		Game.give("hunting_rifle", 1)
+		Game.weapon = "hunting_rifle"
+		player.weapon_changed()
+		await _wait(20)
+		var f0: float = player.cam.fov
+		var s0: float = player.cur_spread()
+		player.set_aim(true)
+		await _wait(40)
+		var f1: float = player.cam.fov
+		var s1: float = player.cur_spread()
+		if String(args.get("shotdir", "")) != "":
+			get_viewport().get_texture().get_image().save_png(String(args.shotdir) + "/b88_aim.png")
+		Game.fit_mod("hunting_rifle", "scope")
+		await _wait(40)
+		var f2: float = player.cam.fov
+		player.set_aim(false)
+		Game.weapon = "combat_knife"
+		Game.give("combat_knife", 1)
+		player.weapon_changed()
+		player.set_aim(true)
+		var knife_aims: bool = player.aiming
+		var ok: bool = f1 < f0 * 0.8 and f2 < f1 * 0.75 and s1 < s0 * 0.6 and not knife_aims
+		print("B88TEST view %.0f, aiming %.0f, scoped %.0f; spread %.4f to %.4f; a knife aims %s%s" % [f0, f1, f2, s0, s1, str(knife_aims), "" if ok else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 87) --b87test: a companion speaks up when a quest is done (their own words for their own quest)
 	if args.has("b87test"):
 		Game.booted = true

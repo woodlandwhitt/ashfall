@@ -1099,6 +1099,7 @@ class TouchPad extends Control:
 			"focus": [Vector2(s.x - 370, s.y - 200), 38.0, "FOCUS"],
 			"sneak": [Vector2(470, s.y - 60), 36.0, "SNEAK"],
 			"chem": [Vector2(s.x - 470, s.y - 120), 34.0, "CHEM"],
+			"aim": [Vector2(s.x - 385, s.y - 320), 36.0, "AIM"],
 		}.merged(_extra(s))
 
 	# the DEV and FORGE buttons, when Settings puts them on screen
@@ -1205,6 +1206,8 @@ class TouchPad extends Control:
 						Game.main.hud.swap_weapon()
 					swap_held = false
 			"nade": if on: p.throw_nade()
+			# (build 88) a tap to aim, a tap to stop
+			"aim": if on: p.set_aim(not p.aiming)
 			"chem": if on: Game.use_chem()
 			"focus": if on: Game.main.hud.focus.enter()
 			"sneak":
@@ -1222,7 +1225,7 @@ class TouchPad extends Control:
 		var f := ThemeDB.fallback_font
 		for k in buttons():
 			var b: Array = buttons()[k]
-			var on: bool = k in held.values() or (k == "run" and running) or (k == "sneak" and Game.player != null and Game.player.crouch)
+			var on: bool = k in held.values() or (k == "run" and running) or (k == "sneak" and Game.player != null and Game.player.crouch) or (k == "aim" and Game.player != null and Game.player.aiming)
 			draw_circle(b[0], b[1], Color(0.95, 0.78, 0.45, 0.32 if on else 0.16))
 			draw_arc(b[0], b[1], 0, TAU, 40, Color(0.95, 0.78, 0.45, 0.55), 2.0)
 			var txt: String = b[2]
