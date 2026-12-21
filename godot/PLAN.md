@@ -1486,3 +1486,12 @@ Keep every existing quest and line, then deepen them:
    6 to 0, worst 81 to 46 ms. `--cutsync` for the old way; `--b95test`: 510 pieces round three spots the same
    triangle for triangle either way. (A test that quits the moment after several trips can stall on the engine's
    own path-finding bakes; it does with the old code too, and waiting a few seconds before quitting clears it.)
+
+91. Build 96 (frame rate): Steady frame rate (Graphics menu; on for Low, Medium and High, off for Ultra). When the
+   graphics chip's own measured time for a frame runs past the frame's budget (92% of 1/cap, 60 fps when uncapped),
+   the 3D picture's resolution steps down 5% a second, as far as 50%; after two easy seconds in a row (under 68%) it
+   steps back up to the preset's resolution. It acts only on the chip's time, so a frame held up by something else
+   doesn't soften the picture. (Measured on the software Vulkan device here: 350 ms a frame, stepped to 53%.) The
+   game's own scripts were timed one by one in Dustwell for this: 4 ms a frame in all, people and enemies 1.6 ms;
+   the rigs are already stepped every third frame past 20 m. `--nodynres`, `--dyncheck`; `--b96test` steps 0.78 to
+   0.50 under a heavy load and back to 0.78, leaves it alone for slow frames with an easy chip, and the menu switch.
