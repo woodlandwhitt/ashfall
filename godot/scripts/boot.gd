@@ -14,6 +14,8 @@ func _ready() -> void:
 		return
 	ResourceLoader.load_threaded_request(MAIN)
 	LoadScreen.it().play_intro(func(): skipped = true)
+	if OS.get_cmdline_user_args().has("--loadreal"):
+		skipped = true
 
 func _process(d: float) -> void:
 	if switching:
