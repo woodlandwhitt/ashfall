@@ -305,6 +305,7 @@ func _ready() -> void:
 		hud.screens.open_title.call_deferred()
 	_test_hooks.call_deferred()
 	_warm_fx.call_deferred()
+	preload("res://scripts/pipmenu.gd").preload_map()
 	# (build 77) draw distances for the hand-built set pieces, now and every few seconds for whatever's been added
 	_reach_pass.call_deferred()
 	var rt := Timer.new()
@@ -2214,6 +2215,109 @@ func _test_hooks() -> void:
 		set_quality(quality)
 		print("B96TEST resolution by second under load then easy: %s; lowest %.2f, back to %.2f; viewport follows %s; slow frames with an easy chip leave it %s; off %s, menu switch %s%s" % [str(path), low, dr.scale, str(vp_ok), str(steady), str(off_ok), str(menu_off and dr.on), "" if low <= 0.5 + 0.001 and is_equal_approx(dr.scale, Quality.current(quality).scale) and vp_ok and steady and off_ok and menu_off else " (fail)"])
 		get_tree().quit()
+		return
+	# (build 99) --fightbench: what a fight costs a frame: a raider falling, blood, a shot's flash and its strike
+	if args.has("fightbench"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		Game.dev["god"] = true
+		await _tp(-60.0, 60.0)
+		await _wait(30)
+		if hud.screens.is_open():
+			hud.screens.close()
+		var rows: Array = []
+		var et: Dictionary = Game.region.etypes.get("raider", {})
+		for i in 6:
+			var e = preload("res://scripts/enemy.gd").new()
+			add_child(e)
+			e.setup({"type": "raider", "x": player.global_position.x + 4.0 + i, "z": player.global_position.z + 3.0, "id": "bench%d" % i}, et)
+			enemies.append(e)
+			await _wait(5)
+			Prof.on = true
+			Prof.take()
+			var t0 := Time.get_ticks_usec()
+			e.die(Vector3(1, 0.2, 0))
+			var us := Time.get_ticks_usec() - t0
+			rows.append(["raider falls %d" % (i + 1), us])
+			var t1 := Time.get_ticks_usec()
+			await get_tree().process_frame
+			rows.append(["  the frame after", Time.get_ticks_usec() - t1])
+			await _wait(20)
+		var trs: Array = Game.STORY.get("triggers", [])
+		var per: Array = []
+		for ti in trs.size():
+			var tt := Time.get_ticks_usec()
+			for r in 5:
+				Game.vm.truthy(Game.vm.call_value(trs[ti]["if"], [Game.G]))
+			per.append([ti, (Time.get_ticks_usec() - tt) / 5])
+		per.sort_custom(func(a, b): return a[1] > b[1])
+		print("FIGHTBENCH slowest story conditions (index, us): ", per.slice(0, 8))
+		for rep in 3:
+			var tq := Time.get_ticks_usec()
+			Game.check_quests()
+			rows.append(["quest check", Time.get_ticks_usec() - tq])
+			tq = Time.get_ticks_usec()
+			Game._story_triggers()
+			rows.append(["  story triggers alone", Time.get_ticks_usec() - tq])
+			tq = Time.get_ticks_usec()
+			hud.refresh()
+			rows.append(["hud refresh", Time.get_ticks_usec() - tq])
+			tq = Time.get_ticks_usec()
+			Game.add_xp(1)
+			rows.append(["xp (with refresh)", Time.get_ticks_usec() - tq])
+		var pp: Vector3 = player.global_position + Vector3(0, 1, 3)
+		for k in ["dirt", "metal", "wood", "flesh"]:
+			var t0 := Time.get_ticks_usec()
+			GunFX.impact(self, pp, Vector3.UP, k)
+			rows.append(["a shot strikes " + k, Time.get_ticks_usec() - t0])
+		var t2 := Time.get_ticks_usec()
+		GunFX.muzzle_at(self, pp, Vector3.FORWARD, 1.0)
+		rows.append(["muzzle flash", Time.get_ticks_usec() - t2])
+		for r in rows:
+			print("FIGHTBENCH %-22s %6.1f ms" % [r[0], r[1] / 1000.0])
+		Game.safe_quit()
+		return
+	# (build 99) --uibench: how long each Pip-Boy page, the loot screen and a conversation take to open (a menu that
+	# takes 100 ms to build is a hitch you feel as you tap)
+	if args.has("uibench"):
+		Game.booted = true
+		Game.flags["leftVault"] = 1
+		for it in ["magnum", "hunting_rifle", "combat_knife", "stimpak", "scrap_metal", "gears", "circuit", "ketarad"]:
+			Game.give(it, 3)
+		await _wait(20)
+		if hud.screens.is_open():
+			hud.screens.close()
+		var rows: Array = []
+		var t0 := Time.get_ticks_usec()
+		hud.toggle_pip()
+		rows.append(["Pip-Boy opens", Time.get_ticks_usec() - t0])
+		await _wait(3)
+		for sec: String in hud.pip.SECTIONS:
+			for page: String in hud.pip.SECTIONS[sec]:
+				for rep in 2:
+					t0 = Time.get_ticks_usec()
+					hud.pip.show_tab(page)
+					var us := Time.get_ticks_usec() - t0
+					if rep == 1:
+						rows.append([page + " (again)", us])
+					else:
+						rows.append([page, us])
+					await _wait(2)
+		hud.toggle_pip()
+		await _wait(3)
+		t0 = Time.get_ticks_usec()
+		hud.screens.open_loot("Crate", [["stimpak", 2], ["scrap_metal", 5], ["magnum", 1]], func(_a = null): pass)
+		rows.append(["loot screen", Time.get_ticks_usec() - t0])
+		await _wait(3)
+		hud.screens.close()
+		await _wait(3)
+		t0 = Time.get_ticks_usec()
+		hud.show_dialogue("Sheriff Voss", "You're new. Keep your hands where I can see them.", [{"t": "Who runs this town?"}, {"t": "Any work going?"}, {"t": "Goodbye."}], func(_i): pass)
+		rows.append(["conversation", Time.get_ticks_usec() - t0])
+		rows.sort_custom(func(a, b): return a[1] > b[1])
+		for r in rows.slice(0, 14):
+			print("UIBENCH %-26s %6.1f ms" % [r[0], r[1] / 1000.0])
+		Game.safe_quit()
 		return
 	# (build 98) --tpquit: a trip across the map, then quit at once (a check that quitting never hangs)
 	if args.has("tpquit"):

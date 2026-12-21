@@ -1514,3 +1514,13 @@ Keep every existing quest and line, then deepen them:
    an error for every newcomer every 0.4 s; that error spam also made the test runs hang when they quit. The same
    pattern on a holstered gun's mesh. QUIT waits up to 4 s for a town's way-finding bake on a worker to finish
    (`Game.safe_quit`). 1923's flowers go straight into their arrays too. `--hfall`, `--tpquit`.
+
+94. Build 99 (stutter): the story's scripts (quests, dialogue, the 43 "when this happens" story triggers, world
+   objects) run in JsVM, and every call it made into the game (G.questKnown, G.distTo, G.has...) listed every
+   method the game API has to see how many arguments it takes. The story triggers are all checked whenever anything
+   changes (each kill, each pickup, each quest step) and the ticking ones every 1.5 s: 22 ms each time on the test
+   machine, a hitch on every kill. Argument counts are looked up once now (`JsVM._argc`): the triggers 22 to 0.6 ms,
+   a raider falling 20 to 28 ms to 3 to 7 ms, and every conversation and quest check cheaper the same way. The map
+   page took 130 ms to open the first time (its picture read back off the graphics chip and sent up again); it uses
+   the loaded texture, loaded on a worker as the world comes up. `--uibench` (every Pip-Boy page, loot, a
+   conversation) and `--fightbench` (a raider falling, the story check, shots' flashes and strikes).
