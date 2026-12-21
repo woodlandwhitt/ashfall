@@ -1919,6 +1919,16 @@ func _test_hooks() -> void:
 		await _b79_test()
 		get_tree().quit()
 		return
+	# (build 84) --groundbench: what a near chunk's ground costs to build, with and without its coarser versions
+	if args.has("groundbench"):
+		for on in [false, true]:
+			Chunks.LOD_ON = on
+			var t0 := Time.get_ticks_usec()
+			for i in 10:
+				chunks._ground(10 + i, 10, 1)
+			print("GROUNDBENCH lods %s: %.1f ms a chunk" % [str(on), (Time.get_ticks_usec() - t0) / 10000.0])
+		get_tree().quit()
+		return
 	# (build 78) --perfsplit: what each branch of the scene costs the renderer, found by hiding it for a moment
 	if args.has("perfsplit") and not (args.has("dream") and Game.area != "dream"):
 		await _perf_split()
@@ -3538,7 +3548,17 @@ func _perf_split() -> void:
 	for i in 30:
 		await get_tree().process_frame
 	var cand: Array = []
+	var cpos: Vector3 = player.global_position
 	for c in get_children():
+		# (only what's drawn near enough to matter: a branch with nothing within 200 m is skipped)
+		if c is Node3D and c != dream and String(c.name) != "Frontier" and not c is CharacterBody3D:
+			var near := false
+			for g in (c as Node).find_children("*", "GeometryInstance3D", true, false):
+				if (g as Node3D).global_position.distance_to(cpos) < 200.0:
+					near = true
+					break
+			if not near:
+				continue
 		if c is Node3D and c != player and (c as Node3D).visible:
 			if c.get_child_count() > 3 and (c == dream or String(c.name) in ["Frontier"] or c.get_script() == preload("res://scripts/world_objects.gd")):
 				for cc in c.get_children():
