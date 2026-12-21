@@ -607,6 +607,13 @@ func _core_door(o: Dictionary) -> void:
 # ---------------------------------------------------------------- quest points (pointLabel / pointUse in main.js)
 func _qp(o: Dictionary) -> Dictionary:
 	var id := String(o.id)
+	# (build 74: "elevator calls can't see menu at varying floors") the point's own entry first: build 65 let numbered
+	# points (rr_m0, rr_m1, rr_m2) share their base's entry by dropping the trailing digits, which also turned the
+	# lift's buttons on floors two, three, eight and twelve (spire_lift_2 ... spire_lift_12) into "spire_lift_", a
+	# point nobody wrote: no prompt there, and no way to call the lift from those floors
+	var pts: Dictionary = Game.L.get("points", {})
+	if pts.has(id):
+		return pts[id]
 	var base := id
 	while base.length() > 0 and base[base.length() - 1] >= "0" and base[base.length() - 1] <= "9":
 		base = base.substr(0, base.length() - 1)

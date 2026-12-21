@@ -18,6 +18,7 @@ const STOPS := [["spire_lift_r", "R", "The roof", 3], ["spire_lift_12", "12", "T
 
 var panel: PanelContainer
 var list: VBoxContainer
+var scroll: ScrollContainer
 var note: Label
 var font: SystemFont
 
@@ -68,9 +69,15 @@ func _ready() -> void:
 	card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(card)
 	v.add_child(_rule())
+	# (build 74) the stops in a box that scrolls if the screen's too short for them all, and the panel kept inside
+	# the screen whatever its size (on some phones the bottom stops and STAY ran off it)
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
 	list = VBoxContainer.new()
-	list.add_theme_constant_override("separation", 4)
-	v.add_child(list)
+	list.add_theme_constant_override("separation", 3)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
 	note = _label("", 15, Color(0.82, 0.74, 0.62))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(380, 0)
@@ -79,7 +86,7 @@ func _ready() -> void:
 	v.add_child(note)
 	v.add_child(_rule())
 	var stay := _button("STAY", "", false, close)
-	stay.custom_minimum_size = Vector2(0, 52)
+	stay.custom_minimum_size = Vector2(0, 46)
 	v.add_child(stay)
 
 func _label(t: String, sz: int, c: Color) -> Label:
@@ -111,9 +118,9 @@ func _button(num: String, text: String, here: bool, f: Callable, taped := false)
 	var b := Button.new()
 	b.text = ("   " + num + "      " + text) if num != "STAY" else "STAY"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT if num != "STAY" else HORIZONTAL_ALIGNMENT_CENTER
-	b.custom_minimum_size = Vector2(0, 46)
+	b.custom_minimum_size = Vector2(0, 40)
 	b.add_theme_font_override("font", font)
-	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_font_size_override("font_size", 21)
 	var face := Color(0.22, 0.17, 0.1)
 	if here:
 		b.add_theme_stylebox_override("normal", _style(Color(0.5, 0.36, 0.12), Color(1.0, 0.84, 0.45)))
@@ -156,7 +163,8 @@ func open(at: int) -> void:
 			# taped over: pressing it only tells you why it won't go
 			var b := _button(s[1], "— taped over —", false, func():
 				note.text = "The tape is old and the button under it doesn't give. Beside it, a keyhole stamped SERVICE. Someone has scratched into the brass, small: DON'T."
-				note.visible = true, true)
+				note.visible = true
+				_fit(), true)
 			list.add_child(b)
 			continue
 		if pid == "spire_lift_s" and key:
@@ -169,6 +177,7 @@ func open(at: int) -> void:
 			close()
 			Game.main.lift_to(pid, label))
 		list.add_child(b2)
+	_fit()
 	panel.visible = true
 	(get_node("Shade") as Control).visible = true
 	Game.paused = true
@@ -178,6 +187,19 @@ func open(at: int) -> void:
 		Game.main.hud.touch.visible = false
 		Game.main.hud.set_prompt("")
 	Sfx.play("k_metal_click", -8.0, 0.8)
+
+# the list as tall as its buttons, or as the screen leaves room for (then it scrolls), and the panel centred
+func _fit() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var n := 0
+	for c in list.get_children():
+		if not c.is_queued_for_deletion():
+			n += 1
+	var want := n * 40.0 + maxf(0.0, n - 1) * 3.0
+	var room := vp.y - 230.0 - (70.0 if note.visible else 0.0)
+	scroll.custom_minimum_size = Vector2(0, clampf(want, 120.0, maxf(120.0, room)))
+	panel.reset_size()
+	panel.position = (vp - panel.size) * 0.5
 
 func close() -> void:
 	if not panel.visible:

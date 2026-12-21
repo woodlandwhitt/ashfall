@@ -630,7 +630,7 @@ static func _north(L: Array) -> void:
 			if rng.randf() < 0.6:
 				L.append(R("kit", cx + rng.randf_range(-20, 20), cz + 21.5 + rng.randf_range(-1, 1), 0, {"id": ["k:q_Vehicle_Sports", "k:q_Vehicle_Pickup", "k:q_Vehicle_Truck"][rng.randi() % 3], "len": 5.0, "yaw": PI * 0.5 + rng.randf_range(-0.4, 0.4), "burnt": true}))
 	L.append(R("highrise", 445, -792.5, 2, {"w": 24, "d": 20, "h": 44.2, "seed": 99, "broken": false, "lobby": true, "sign": "THE SPIRE",
-		"open": spire_open(), "dark": [SPIRE_SEV_Y0, 27.2], "roof_garden": true, "lift": true}))
+		"open": spire_open(), "dark": [SPIRE_SEV_Y0, 27.2], "roof_garden": true, "lift": true, "inner": "plaster"}))
 	# (build 50: the Spire's other floors) the seventh: Meridian Atomics' valley office, sealed since before the Duchess
 	L.append(R("seventh", SPIRE_C.x, SPIRE_C.y, 2, {"y": spire_sev_y()}))
 	# (build 55) and two, three, eight and twelve: the Wash, the Flop, the Grow, the Cistern (spire_floors.gd)
@@ -777,7 +777,11 @@ static func prepare() -> void:
 					for pt in [["spire_lift_l", sg + 0.2], ["spire_lift_a", sg + SPIRE_HALL_Y0 + 0.2], ["spire_lift_b", sg + SPIRE_HALL2_Y0 + 0.2], ["spire_lift_r", sg + 44.2 + 0.3 + 0.2],
 							["spire_lift_s", sg + SPIRE_SEV_Y0 + 0.2]] + SpireFloors.FLOORS.values().map(func(v): return [v[3], sg + float(v[0]) + 0.2]):
 						var la := spire_at(LIFT_AT.x, LIFT_AT.y)
-						Game.W.get_or_add("points", []).append({"id": pt[0], "x": la.x, "z": la.y, "y": float(pt[1]), "r": 1.8})
+						# (build 74: "elevator calls can't see menu at varying floors") the spot was a point on the
+						# floor 1.2 m out from the doors, found only by looking down at it from a step back: at the
+						# doors, at the call button, or just off the car (where the lift leaves you, on the spot
+						# itself) there was no prompt. Now anywhere within 1.6 m of it, whichever way you face.
+						Game.W.get_or_add("points", []).append({"id": pt[0], "x": la.x, "z": la.y, "y": float(pt[1]), "r": 2.2, "pr": 1.6})
 					# (build 50) the seventh's places, and Pell's key ring by the workshop on ten
 					for k in SEV_PTS:
 						var sa := spire_at(SEV_PTS[k].x, SEV_PTS[k].y)
@@ -899,12 +903,18 @@ func _process(dt: float) -> void:
 		return
 	_upper_t = 0.3
 	var pp: Vector3 = Game.player.global_position
+	var in_spire: bool = absf(pp.x - SPIRE_C.x) < 11.8 and absf(pp.z - SPIRE_C.y) < 9.8 and pp.y > spire_ground() + 2.5
 	for u in _upper:
 		var n: Node3D = u[0]
 		if not is_instance_valid(n):
 			continue
 		var at: Vector3 = u[1]
 		var on := Vector2(pp.x - at.x, pp.z - at.z).length() < 45.0 and absf(pp.y - at.y) < 8.5
+		# (build 74, performance: 10 to 20 FPS on the Spire's floors on the phone) inside the Spire, only the floor
+		# you're standing on: the slabs hide the ones above and below, which were drawn (lights, lettering and all)
+		# a floor either side
+		if in_spire and Vector2(at.x - SPIRE_C.x, at.z - SPIRE_C.y).length() < 15.0:
+			on = absf(pp.y - at.y) < 3.0
 		if n.visible != on:
 			n.visible = on
 
@@ -1705,6 +1715,58 @@ static func _wall(kit: Kit, m: String, a: Vector3, b: Vector3, h: float, opening
 	if s < len * 0.5:
 		var l2 := len * 0.5 - s
 		kit.box(m, mid + u * (s + l2 * 0.5) + Vector3(0, y0 + h * 0.5, 0), size_of.call(l2, h))
+
+# (build 74) a block of the tower's wall: the painted shell on the side facing `out`, the inside plaster behind it
+static func _skin_box(kit: Kit, skin: String, inner: String, c: Vector3, size: Vector3, out: Vector3) -> void:
+	if skin == inner:
+		kit.box(skin, c, size, 0)
+		return
+	var th := absf(size.dot(out))
+	var sk := size - out.abs() * (th - 0.05)
+	var inn := size - out.abs() * 0.05
+	kit.box(skin, c + out * (th * 0.5 - 0.025), sk, 0)
+	kit.box(inner, c - out * 0.025, inn, 0)
+
+# (build 74) the windows of a gutted storey: a concrete sill, a steel frame with a mullion and a transom, and what
+# the tenants did with each: left open (most), boarded up to the transom, or a tarp nailed over. `wins` as _wall's.
+static func _window_frames(kit: Kit, a: Vector3, b: Vector3, out: Vector3, wins: Array, y0: float, rng: RandomNumberGenerator) -> void:
+	var len := a.distance_to(b)
+	var u := (b - a) / len
+	var mid := (a + b) * 0.5
+	var t_in := -out * 0.2
+	for o in wins:
+		var cw: float = float(o[1])
+		var sill: float = float(o[2])
+		var top: float = float(o[3])
+		if sill < 0.1 or top - sill > 4.0:
+			continue        # a door, or a two-storey opening: left as it was
+		var c: Vector3 = mid + u * float(o[0])
+		var cy := y0 + (sill + top) * 0.5
+		var hh := top - sill
+		var along := func(l: float) -> Vector3:
+			return Vector3(absf(u.x) * l, 0, absf(u.z) * l)
+		var deep := Vector3(absf(out.x), 0, absf(out.z))
+		# the sill, proud of the wall inside
+		kit.box("concrete_dk", c + t_in + Vector3(0, y0 + sill - 0.04, 0), along.call(cw + 0.2) + deep * 0.24 + Vector3(0, 0.08, 0), 0)
+		# the frame: jambs, head, a mullion up the middle and a transom two-thirds up
+		var fr := c + out * 0.06
+		for s in [-1.0, 1.0]:
+			kit.box("metal_dk", fr + u * (cw * 0.5 - 0.03) * s + Vector3(0, cy, 0), along.call(0.06) + deep * 0.08 + Vector3(0, hh, 0), 0)
+		kit.box("metal_dk", fr + Vector3(0, y0 + top - 0.03, 0), along.call(cw) + deep * 0.08 + Vector3(0, 0.06, 0), 0)
+		kit.box("metal_dk", fr + Vector3(0, cy, 0), along.call(0.04) + deep * 0.06 + Vector3(0, hh, 0), 0)
+		var ty := y0 + sill + hh * 0.68
+		kit.box("metal_dk", fr + Vector3(0, ty, 0), along.call(cw) + deep * 0.06 + Vector3(0, 0.04, 0), 0)
+		var roll := rng.randf()
+		if roll < 0.22:
+			# boarded to the transom, the planks a little skew
+			var n := int((ty - y0 - sill) / 0.24)
+			for k in n:
+				var py := y0 + sill + 0.12 + k * 0.24
+				kit.box("plank" if k % 2 else "plank_dk", c + out * 0.0 + Vector3(0, py, 0), along.call(cw + 0.25) + deep * 0.03 + Vector3(0, 0.2, 0), 0,
+					Basis(out, rng.randf_range(-0.06, 0.06)))
+		elif roll < 0.36:
+			# a tarp over the lower panes
+			kit.box("canvas" if rng.randf() < 0.6 else "canvas_green", c + out * 0.09 + Vector3(0, (y0 + sill + ty) * 0.5, 0), along.call(cw * 0.96) + deep * 0.02 + Vector3(0, ty - y0 - sill, 0), 0)
 
 static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 	var w := float(d.get("w", 6))
@@ -2693,30 +2755,44 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 		kit.box("concrete_dk", Vector3(0, y1 - 0.1, 0), Vector3(w - 0.4, 0.2, dd - 0.4), 0)
 		# (one opening per column, both storeys' windows in it, and the band of wall between the storeys put back)
 		# (build 50) a run one storey tall has one row of windows, sill to lintel, and no band
+		# (build 74: "make the spire floor look way better") the walls inside were the tower's outside paint, its
+		# painted-on black windows a metre and more across all round the room; and a one-storey run's windows were a
+		# slit half a metre tall. Now: plaster inside (`inner`), the painted shell a skin on the outside only, and
+		# windows sill to lintel, each in a steel frame with a mullion and a transom, some boarded up, some with a
+		# sheet of tarp, some open to the wind.
+		var inner := String(d.get("inner", "facade"))
 		var two := y1 - y0 > 5.0
-		var wh := 6.0 if two else 1.5
+		var wh := 6.0 if two else minf(2.55, y1 - y0 - 0.55)
+		var wsill := 1.0 if two else 0.95
 		var wins := []
 		for i in int(w / 3.0):
-			wins.append([-hw + 1.6 + i * 3.0, 1.6, 1.0, wh])
+			wins.append([-hw + 1.6 + i * 3.0, 1.6, wsill, wh])
 			if two:
 				for zs in [-1.0, 1.0]:
-					kit.box("facade", Vector3(-hw + 1.6 + i * 3.0, y0 + 3.5, zs * hd), Vector3(1.6, 1.8, 0.35), 0)
+					_skin_box(kit, "facade", inner, Vector3(-hw + 1.6 + i * 3.0, y0 + 3.5, zs * hd), Vector3(1.6, 1.8, 0.35), Vector3(0, 0, zs))
 		var swins := []
 		for i in int(dd / 3.0):
-			swins.append([-hd + 1.6 + i * 3.0, 1.6, 1.0, wh])
+			swins.append([-hd + 1.6 + i * 3.0, 1.6, wsill, wh])
 			if two:
 				for xs in [-1.0, 1.0]:
-					kit.box("facade", Vector3(xs * hw, y0 + 3.5, -hd + 1.6 + i * 3.0), Vector3(0.35, 1.8, 1.6), 0)
-		_wall(kit, "facade", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), y1 - y0, wins, 0.35, y0)
-		_wall(kit, "facade", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), y1 - y0, wins, 0.35, y0)
-		_wall(kit, "facade", Vector3(-hw, 0, -hd + 0.17), Vector3(-hw, 0, hd - 0.17), y1 - y0, swins, 0.35, y0)
+					_skin_box(kit, "facade", inner, Vector3(xs * hw, y0 + 3.5, -hd + 1.6 + i * 3.0), Vector3(0.35, 1.8, 1.6), Vector3(xs, 0, 0))
 		# (build 40) a door out to the fire escape on the +x side
 		var ewins: Array = swins
 		if bool(d.get("fire_escape", false)):
 			ewins = []
 			for wn in swins:
 				ewins.append([FIRE_DOOR_Z, 1.4, 0.0, 2.6] if absf(float(wn[0]) - FIRE_DOOR_Z) < 0.5 else wn)
-		_wall(kit, "facade", Vector3(hw, 0, -hd + 0.17), Vector3(hw, 0, hd - 0.17), y1 - y0, ewins, 0.35, y0)
+		var sides := [[Vector3(-hw, 0, hd), Vector3(hw, 0, hd), wins, Vector3(0, 0, 1)], [Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), wins, Vector3(0, 0, -1)],
+			[Vector3(-hw, 0, -hd + 0.17), Vector3(-hw, 0, hd - 0.17), swins, Vector3(-1, 0, 0)], [Vector3(hw, 0, -hd + 0.17), Vector3(hw, 0, hd - 0.17), ewins, Vector3(1, 0, 0)]]
+		for sd in sides:
+			var on: Vector3 = sd[3]
+			if inner == "facade":
+				_wall(kit, "facade", sd[0], sd[1], y1 - y0, sd[2], 0.35, y0)
+			else:
+				# the painted skin, 5 cm, on the outside; the plaster, 30 cm, inside it
+				_wall(kit, "facade", sd[0] + on * 0.15, sd[1] + on * 0.15, y1 - y0, sd[2], 0.05, y0)
+				_wall(kit, inner, sd[0] - on * 0.025, sd[1] - on * 0.025, y1 - y0, sd[2], 0.3, y0)
+				_window_frames(kit, sd[0], sd[1], on, sd[2], y0, rng)
 		# the hall lit: bare bulbs on cords from the ceiling, warm (a floor that's been shut up dark has no bulbs: its
 		# own lights are its own business)
 		for lx in ([] if y0 in (d.get("dark", []) as Array) else [-hw * 0.5, hw * 0.5]):
@@ -3729,6 +3805,16 @@ static func _seventh(kit: Kit, d: Dictionary) -> void:
 	for k in 8:
 		kit.box("glass", Vector3(-4.5 + fmod(k * 1.7, 4.0), fl + 0.02, -1.8 - fmod(k * 0.9, 1.2)), Vector3(0.3, 0.01, 0.2), 0, Basis(Vector3.UP, k))
 	kit.box("glass", Vector3(-2.6, fl + 1.4, -5.8), Vector3(0.04, 2.6, 2.4), 0)
+	# (build 74, from Ian's photo: the panes read as a ghost of a wall) their aluminium frames: posts at each end and
+	# between, a sill rail, and the broken panes' frames left empty with a jag of glass in the corner
+	for px in [-9.9, -7.1, -4.1, -1.1]:
+		kit.box("steel", Vector3(px, fl + 1.375, -2.6), Vector3(0.08, 2.75, 0.1), 0)
+	kit.box("steel", Vector3(-5.5, fl + 0.05, -2.6), Vector3(8.8, 0.1, 0.1), 0)
+	kit.box("glass", Vector3(-2.8, fl + 2.45, -2.6), Vector3(0.9, 0.5, 0.03), 0, Basis(Vector3.BACK, 0.5))
+	for pz in [-7.0, -4.6]:
+		kit.box("steel", Vector3(-2.6, fl + 1.375, pz), Vector3(0.1, 2.75, 0.08), 0)
+	kit.box("steel", Vector3(-2.6, fl + 2.75, -5.8), Vector3(0.1, 0.06, 2.4), 0)
+	kit.box("steel", Vector3(-2.6, fl + 0.05, -5.8), Vector3(0.1, 0.1, 2.4), 0)
 	kit.box("plank_dk", Vector3(-7.0, fl + 0.75, -6.0), Vector3(4.6, 0.08, 1.6), 0, Basis(Vector3.UP, 0.08))
 	for sx in [-1.8, 1.8]:
 		kit.box("plank_dk", Vector3(-7.0 + sx, fl + 0.37, -6.0), Vector3(0.12, 0.74, 1.2), 0)
@@ -4282,7 +4368,9 @@ const SPIRE_ROOMS2 := [
 ]
 # the open floor between the shacks, both halls: market tables, crates, a barrel, benches, a notice board, a planter
 const SPIRE_FLOOR := [["table", 0.0, 1.0, 0.2], ["bench", 0.0, 2.6, 0.0], ["crates", -2.6, 0.2, 0.0], ["kit", 2.8, 0.4, 0.0],
-	["board", -1.2, -1.4, PI], ["scrap", 3.0, 2.2, 0.0], ["seat", -1.0, 2.6, 0.3], ["generator", -10.6, 1.2, 0.0]]
+	["board", -1.2, -1.4, PI], ["scrap", 3.0, 2.2, 0.0], ["seat", -2.4, 3.7, 0.9], ["generator", -10.6, 1.2, 0.0]]
+# (build 74, from Ian's photo) the hall's school chair stood a metre from the workbench's middle, its legs in the
+# bench; it's drawn up clear of it now
 static func _spire_hall(L: Array) -> void:
 	var hy := spire_hall_y()
 	_spire_rooms(L, SPIRE_ROOMS, hy)
@@ -6573,7 +6661,9 @@ void fragment(){
 		"stone": [5, Color(0.74, 0.7, 0.62)], "cream": [5, Color(0.84, 0.8, 0.68)], "asphalt": [5, Color(0.17, 0.17, 0.18)],
 		"pavement": [5, Color(0.58, 0.56, 0.52)],
 		"facade": [6, Color(0.47, 0.45, 0.42)], "canvas_green": [3, Color(0.3, 0.42, 0.22), Color(0.2, 0.26, 0.15)],
-		"concrete": [5, Color(0.47, 0.45, 0.42)], "concrete_dk": [5, Color(0.33, 0.32, 0.3)], "paint": [5, Color(0.72, 0.7, 0.65)],
+		"concrete": [5, Color(0.47, 0.45, 0.42)], "concrete_dk": [5, Color(0.33, 0.32, 0.3)],
+		# (build 74) the Spire's storeys inside: old plaster, nicotine-warm
+		"plaster": [5, Color(0.6, 0.55, 0.47)], "paint": [5, Color(0.72, 0.7, 0.65)],
 		# (build 49) the Hollowmouth's bark
 		"hbark": [7, Color(0.3, 0.27, 0.23), Color(0.06, 0.055, 0.05)],
 	}

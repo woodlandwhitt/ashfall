@@ -1283,3 +1283,28 @@ Keep every existing quest and line, then deepen them:
    before); a reload 30 of 54 clear, 50 of 54 at 2 points or fewer (3 mm), 55 points summed at the guns' worst
    moments (13302 before). Left: the Frontier Battle Rifle's index finger for a moment as the hand drops off its
    fore-end; the rocket tube's shoulder (out of view, 8); the 15 FPS.
+69. **godot-74 (branch `spire-74`):** Ian, with eight phone screenshots: "build 74 and fix these bugs. Make the spire
+   floor look way better and more lore appropriate, elevator calls can't see menu at varying floors, bug fixes and
+   overall improvements." **The lift:** since build 65 the lift could not be called from floors two, three, eight or
+   twelve: `_qp` dropped a point's trailing digits so rr_m0..2 could share rr_m, which turned spire_lift_2 ...
+   spire_lift_12 into "spire_lift_", a point nobody wrote (no prompt, no USE); the same sent spire_up2 and spire_down2
+   to spire_up's and spire_down's entries and hl_pod13 to hl_pod's. A point's own entry comes first now. The call
+   spot was also only found looking down at it from a step back (not at the doors, not at the call button, not where
+   the lift leaves you); it answers anywhere within 1.6 m of it, whichever way you face (`pr`). Off the lift you face
+   into the room (it set the body's turn, which `yaw` put straight back). The panel scrolls and stays on the screen
+   if the screen's too short for its nine stops. **The floors:** the "black blocks" all round every open storey were
+   the tower's outside paint (the facade shader's painted windows) on the inside walls, and a one-storey run's
+   windows were a slit 0.5 m tall. Inside is old plaster now (`inner`), the painted skin 5 cm on the outside, and
+   the windows sill to lintel (0.95 to 2.55 m) in steel frames with a mullion and a transom, some boarded up, some
+   with a tarp. Each of the four floors has a floor and walls of its own (the Wash white tile, grouted, with a drain
+   and tiled to 1.25 m; the Flop boards, rag rugs and boarding to the dado; the Grow soil-trodden concrete and
+   duckboards down the aisles; the Cistern wet concrete, drain grates and waterworks blue), the Highrisers' crown
+   over its rules board and over its number, stencilled two-thirds of a metre tall on the shaft by the doors, and the
+   Duchess's rent notice by the call button. The rules boards' lines are laid out top to bottom and centred, sized to
+   fit (the Flop's ran over its own name), signed BY ORDER OF HER GRACE; the pump-man's chalkboard is sized to its
+   board (it ran a third again past its top and bottom). **From the photos:** the hall's school chair stood in the
+   workbench (moved clear); the seventh's glass walls have their frames. **Frame rate:** inside the Spire only the
+   floor you stand on is drawn (a floor either side was). `--b74spire`: the lift called from 9 of 9 stops facing
+   any way, the numbered points on their own entries, each floor's words on its board. `--spiretour=DIR` (`--stops`,
+   `--spots=lx:lz:yaw:pitch;...`, `--nomenu`): pictures at each stop and the panel opened. Not changed: the 1923
+   station photo (a karma hit for attacking the Conductor): it wasn't clear what was wrong in it.
