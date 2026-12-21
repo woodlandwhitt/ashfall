@@ -25,6 +25,10 @@ var step_lr := 0
 var fire_cd := 0.0
 var reload_t := 0.0
 var recoil := 0.0
+# (build 80: "gun wise") holding the trigger walks your shots: each shot adds heat that spreads the next ones, and it
+# settles in half a second once you stop; and each shot nudges the view a touch to one side as well as up
+var heat := 0.0
+var kick_x := 0.0
 var bob := 0.0
 var hurt_shake := 0.0
 var trigger := false
@@ -428,9 +432,11 @@ func feet_surface() -> String:
 func _process(d: float) -> void:
 	fire_cd = maxf(0.0, fire_cd - d)
 	recoil = lerpf(recoil, 0.0, 1.0 - exp(-12.0 * d))
+	kick_x = lerpf(kick_x, 0.0, 1.0 - exp(-10.0 * d))
+	heat = maxf(0.0, heat - d * 2.2)
 	hurt_shake = maxf(0.0, hurt_shake - d * 2.0)
 	var sh := Vector2(randf() - 0.5, randf() - 0.5) * hurt_shake * 0.03
-	cam.rotation = Vector3(pitch + recoil * 0.06 + sh.y, 0, sh.x)
+	cam.rotation = Vector3(pitch + recoil * 0.06 + sh.y, kick_x, sh.x)
 	rotation.y = yaw
 	eye_h = lerpf(eye_h, (float(seat.seat_h) + 0.72) if not seat.is_empty() else EYE * (0.62 if crouch else 1.0), 1.0 - exp(-10.0 * d))
 	cam.position.y = eye_h + sin(bob * 2.0) * 0.025
@@ -567,8 +573,8 @@ func fire() -> void:
 		return
 	var pel := int(it.get("pellets", 1))
 	var dmg := weapon_damage() * (0.75 if pel > 1 else 1.0)
-	var moving := 1.5 if Vector2(velocity.x, velocity.z).length() > 1.0 else 1.0
-	var spread := float(it.get("spread", 0.02)) * moving * float(fxc.spread) * (0.7 if kind == "rifle" and Game.perks.has("sniper") else 1.0)
+	var spread := cur_spread()
+	heat = minf(heat + (0.55 if kind in ["smg", "rifle"] and cd < 0.16 else 0.35), 2.0)
 	round_kind = Ammo.kind(Game.loaded_ammo())
 	if pel > 1 and round_kind == "fmj":
 		# a slug: one heavy ball, tight and far
@@ -582,6 +588,20 @@ func fire() -> void:
 	if Game.mag == 0:
 		reload()
 
+# how far the next shot may stray from the crosshair: the gun's own spread, more on the move and as the barrel heats
+# with held fire, less crouched (the crosshair's ticks open with it)
+func cur_spread() -> float:
+	var it := Game.item(Game.weapon)
+	var kind := String(it.get("kind", "pistol"))
+	if kind == "melee" or not it.has("spread") and not it.has("mag"):
+		return 0.0
+	var moving := 1.5 if Vector2(velocity.x, velocity.z).length() > 1.0 else 1.0
+	var s := float(it.get("spread", 0.02)) * moving * float(fxc.spread) * (0.7 if kind == "rifle" and Game.perks.has("sniper") else 1.0)
+	s *= 1.0 + minf(heat, 2.0) * 0.45
+	if crouch:
+		s *= 0.8
+	return s
+
 # the look and sound of one shot (FOCUS plays its queued shots through this too)
 func shot_fx(kind: String) -> void:
 	var it := Game.item(Game.weapon)
@@ -590,6 +610,7 @@ func shot_fx(kind: String) -> void:
 		Sfx.play("k_slice" if Game.weapon in BLADES else "k_swoosh", -2.0 if Game.weapon in BLADES else -6.0, randf_range(0.9, 1.1))
 		return
 	recoil = clampf(float(it.get("dmg", 15)) / 25.0, 0.6, 2.0)
+	kick_x += randf_range(-1.0, 1.0) * 0.006 * recoil
 	var quiet: bool = it.get("quiet", false)
 	flash.light_energy = 1.2 if quiet else 6.0
 	# build 23: a real flash, smoke and a spent case instead of a flat orange square
