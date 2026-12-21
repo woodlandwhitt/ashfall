@@ -34,7 +34,11 @@ var sel_quest := ""
 var sel_note := ""
 var sel_perk := ""
 var sort_by := "name"
-var map_tex: ImageTexture
+var map_tex: Texture2D
+const MAP_PATH := "res://data/map_detail.png"
+static func preload_map() -> void:
+	if Game.area == "world" and ResourceLoader.exists(MAP_PATH) and ResourceLoader.load_threaded_get_status(MAP_PATH) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_request(MAP_PATH, "", true)
 var at_bench := false
 
 func _ready() -> void:
@@ -1218,7 +1222,7 @@ func _after_mod() -> void:
 		Game.player.weapon_changed()
 
 # ---------------------------------------------------------------- MAP
-func _map_image() -> ImageTexture:
+func _map_image() -> Texture2D:
 	if map_tex:
 		return map_tex
 	# build 26 ("improve the map, make it look more detailed"): a survey map drawn once, offline, from the valley
@@ -1226,9 +1230,16 @@ func _map_image() -> ImageTexture:
 	# every 5 m (a heavier one every 25), the woods stippled, the lake and the pools, the roads cased, every building's
 	# walls in plan
 	if ResourceLoader.exists("res://data/map_detail.png") and Game.area == "world":
-		var t := load("res://data/map_detail.png") as Texture2D
+		# (build 99, stutter: the map page took 130 ms to open the first time) the shipped map as it's loaded, not read
+		# back off the graphics chip into an image and sent up again; and it's loaded on a worker as the world comes
+		# up (main._ready), so it's usually waiting already
+		var t: Texture2D
+		if ResourceLoader.load_threaded_get_status(MAP_PATH) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			t = ResourceLoader.load_threaded_get(MAP_PATH) as Texture2D
+		if t == null:
+			t = load(MAP_PATH) as Texture2D
 		if t:
-			map_tex = ImageTexture.create_from_image(t.get_image())
+			map_tex = t
 			return map_tex
 	var cache := "user://map26_%d_%d.png" % [Game.hw, Game.hd]
 	if FileAccess.file_exists(cache):

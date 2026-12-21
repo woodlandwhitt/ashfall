@@ -293,12 +293,26 @@ func call_method(o, name: String, args: Array):
 	return null
 
 # Godot refuses calls with too many arguments; JavaScript ignores the extras
+# (build 99, stutter) how many arguments each method takes is looked up once per kind of object and method, not by
+# listing every method the object has on every call: the story's 43 "when this happens" checks went through the game
+# API this way and took 22 ms each time anything changed (every kill, every pickup, every second and a half)
+static var _argc := {}
 func _fit(o: Object, name: String, args: Array) -> Array:
-	for m in o.get_method_list():
-		if m.name == name:
-			var mx: int = m.args.size()
-			return args.slice(0, mx) if args.size() > mx else args
-	return args
+	var sc = o.get_script()
+	var key := "%s:%s" % [str(sc.get_instance_id()) if sc else o.get_class(), name]
+	var mx: int
+	if _argc.has(key):
+		mx = _argc[key]
+	else:
+		mx = -1
+		for m in o.get_method_list():
+			if m.name == name:
+				mx = m.args.size()
+				break
+		_argc[key] = mx
+	if mx < 0:
+		return args
+	return args.slice(0, mx) if args.size() > mx else args
 
 func _array_method(a: Array, name: String, args: Array):
 	var f = args[0] if args.size() else null
