@@ -1319,3 +1319,14 @@ Keep every existing quest and line, then deepen them:
    L, 4, 7, 10 and R too, `SpireFloors.tower_labels`). The halls' two-storey window openings are two framed windows
    each, either side of the band of wall between the storeys (`_window_pane`). `--b74spire` also counts the tower's
    lettering (8, the directory among them).
+71. **godot-76 (branch `build-76`):** Ian: "Continue with next build". **Frame rate in and around the Spire**
+   (measured with `--spiretour --tperf`, the desktop's draw calls; the phone was at 10 to 20 FPS there): people and
+   the loose physics props (drums, bottles, planks) on the tower's floors are drawn only where you could see them, as
+   the floors themselves have been since build 74: from a floor, those on your own floor; from the street or the
+   lobby, those up the tower only within a floor or two and 45 m (`_spire_cull`). Floor three 964 draw calls to 744,
+   the hall 934 to 802, the lobby 1140 to 919. Everywhere: a loose prop is drawn as far as its size is worth, a
+   bottle, can or hubcap to 28 m, a cone or tyre to 50, a drum or crate to 90 as before (they were all drawn to 90).
+   **The Spire's roof:** a waist-high parapet all round, capped, with a rail, in place of the ruined towers' broken
+   stubs of wall (up to 2.8 m of the outside paint and its black windows, on two sides only). Left: the outside of
+   the tower and the square seen through the windows are still drawn from inside (no occlusion culling); the 32
+   'material is null' errors the renderer logs at load (not found).

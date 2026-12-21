@@ -165,7 +165,11 @@ func _mi(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot := 
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation = rot
-	mi.visibility_range_end = 90.0
+	# (build 76, performance) drawn as far as its size is worth: a bottle or a hubcap is a few pixels well before
+	# 90 m (they were all drawn to 90, 120-odd of them at a time round the Spire's square), a drum or a crate further
+	var ext := mesh.get_aabb().size.length() if mesh else 1.0
+	mi.visibility_range_end = 28.0 if ext < 0.6 else (50.0 if ext < 1.5 else 90.0)
+	mi.visibility_range_end_margin = 4.0
 	parent.add_child(mi)
 	return mi
 
