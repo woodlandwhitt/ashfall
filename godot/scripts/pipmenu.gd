@@ -212,6 +212,9 @@ func _refresh_header() -> void:
 	header.text = "%s   LVL %d   CHITS %d   DAY %d  %s" % [Game.player_name.to_upper(), Game.level, Game.caps, Game.day, _clock()]
 	for c in header_bars.get_children():
 		c.queue_free()
+	# (build 83) never over the most you can have, even opened before your first step
+	Game.hp = minf(Game.hp, Game.hp_max)
+	Game.ap = minf(Game.ap, Game.ap_max)
 	for b in [["HP", Game.hp, Game.hp_max, GREEN], ["AP", Game.ap, Game.ap_max, Color(0.5, 0.9, 1.0)], ["XP", Game.xp, Game.xp_need(), AMBERC]]:
 		var box := HBoxContainer.new()
 		box.add_theme_constant_override("separation", 4)
@@ -805,7 +808,11 @@ func _quests() -> void:
 		if Game.flags.get("track") == sel_quest:
 			qt = Game.quest_target()
 		if qt != null and Game.player:
-			_label(R, "Objective is %.0f m away." % Vector2(qt.x - Game.player.global_position.x, qt.z - Game.player.global_position.z).length(), 16, DIM)
+			var dv := Vector2(qt.x - Game.player.global_position.x, qt.z - Game.player.global_position.z)
+			# (build 83) and which way: north is -z on the map
+			var dirs := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+			var di := posmod(roundi(atan2(dv.x, -dv.y) / (PI / 4.0)), 8)
+			_label(R, ("Objective is %.0f m away, to the %s." % [dv.length(), dirs[di]]) if dv.length() > 15.0 else "Objective is right here.", 16, DIM)
 		if Game.flags.get("track") != sel_quest:
 			var qq := sel_quest
 			_button(R, "TRACK THIS QUEST", func():

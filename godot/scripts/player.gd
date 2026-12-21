@@ -226,6 +226,12 @@ func _physics_process(d: float) -> void:
 		Game.ap = Game.ap_max
 	if Game.ap < Game.ap_max:
 		Game.ap = minf(Game.ap_max, Game.ap + d * (5.0 if Game.main.in_combat() else 9.0) * float(fxc.ap) * (1.3 if Game.perks.has("action_runner") else 1.0))
+	# (build 83) never more than the most you can have: a new game started at 100 of 90 AP, and radiation, a level's
+	# change or armour coming off lowered the maximum under what you had (the screen read 100 / 99)
+	if Game.ap > Game.ap_max:
+		Game.ap = Game.ap_max
+	if Game.hp > Game.hp_max:
+		Game.hp = Game.hp_max
 	var iv := Game.touch_move
 	if not seat.is_empty():
 		# sitting: any move (or jump) gets you up again

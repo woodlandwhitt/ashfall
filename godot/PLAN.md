@@ -1392,3 +1392,9 @@ Keep every existing quest and line, then deepen them:
    its own news for the city's quests (the seven errands, Extra! Extra!, the gin, the ironworker, the music box):
    `WMRD_NEWS`, `radio_news(list)`. Left out on purpose: The Drop (a thieves' secret), and the dream's own two (The
    Man at the Piano, The Long Night).
+78. **Build 83 (godot-83): what the screen tells you.** Duet, on Ian's run to build 90 ("general interface
+   improvements"). **Health and AP never over their maximum:** a new game began at 100 of 90 AP, and radiation, a
+   level or armour coming off could leave health over its new maximum (the Pip read "HP 100/99"); clamped every step
+   and whenever the Pip opens. **A pulse at low health:** under a quarter, the health bar beats red, faster the lower it
+   goes. **TAKE ALL says what it took:** "Took 30 chits, Hunting Rifle, Scrap Metal x2 and 2 more." **The quest log
+   says which way:** "Objective is 240 m away, to the north-east" (or "right here" within 15 m).
