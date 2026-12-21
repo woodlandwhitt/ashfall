@@ -1433,3 +1433,12 @@ Keep every existing quest and line, then deepen them:
    ticks close with it), you walk at most 60% of a walk, and turning slows with the view so the crosshair crosses the
    scene at the same pace. Not with a blade, fists or the gun put away; the gun's hold is unchanged. `--b88test`: view
    59 to 44, scoped 29; spread 0.0080 to 0.0044.
+84. **Build 89 (godot-89): picking the thread up after a load.** Duet, on Ian's run to build 90 ("story",
+   "interface"). Loading a save now puts a word on where you'd got to, a moment after you arrive (`recap_lines`):
+   the quest you're following (or the latest one going), the last stage you finished on it and what's next:
+   "Picking up Squatters' Rights. ✓ Clear the scuttlers out of the Tinsmith's Shack." / "Next: Tell Mags Tinley the
+   shack is clear." Looked at and left: Old Meridian's draws (844 by the Spire) are people and buildings within 100 m;
+   the phone renderer's occlusion culling would hide the city seen through the Spire's windows and can't be timed on
+   a phone from here (a software Vulkan device now runs `--rendering-driver vulkan` for checks on the phone's own
+   renderer). The havoc test's "0 of 3" was the test run with no gun: `--havoctest=service_rifle` moves 2 of 3.
+   `--perf` also counts the "other" draws by distance. `--b89test`.
