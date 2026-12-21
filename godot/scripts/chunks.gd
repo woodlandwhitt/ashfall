@@ -143,6 +143,26 @@ func _ground(i: int, j: int, step: int) -> ArrayMesh:
 		for a in n - 1:
 			var q := b * n + a
 			idx.append_array([q, q + 1, q + n, q + 1, q + n + 1, q + n])
+	# (build 84, performance) the near ground is a 1 m grid out to two chunks every way, 8,000 triangles a chunk and
+	# over half of everything drawn in Dustwell. It carries coarser versions of itself now (every 2nd, 4th and 8th
+	# post, the same vertices), and the engine draws whichever the distance can't tell from the full one
+	var lods := {}
+	if step == 1 and LOD_ON:
+		# how far a coarser version can stray from the real ground: from the sharpest bend in it (the largest second
+		# difference of the heights), an error of bend x stride squared / 8. It's the key the engine weighs against the
+		# distance: a flat chunk goes coarse close by, a gully keeps its detail
+		var bend := 0.0
+		for b in range(1, m - 1):
+			for a in range(1, m - 1):
+				var hc := b * m + a
+				bend = maxf(bend, maxf(absf(hs[hc + 1] - 2.0 * hs[hc] + hs[hc - 1]), absf(hs[hc + m] - 2.0 * hs[hc] + hs[hc - m])))
+		for st: int in [2, 4, 8]:
+			var li := PackedInt32Array()
+			for b in range(0, n - 1, st):
+				for a in range(0, n - 1, st):
+					var q := b * n + a
+					li.append_array([q, q + st, q + st * n, q + st, q + st * n + st, q + st * n])
+			lods[maxf(bend * st * st / 8.0, 0.002 * st)] = li
 	# build 32: a skirt hung down from every edge. Where a near chunk (1 m grid) meets a far one (8 m), the far one's
 	# edge runs straight between its posts while the near one follows the ground, and the sky showed through the
 	# slit between them: the specks in a dotted line along the hills, and through the ground
@@ -167,6 +187,9 @@ func _ground(i: int, j: int, step: int) -> ArrayMesh:
 			var d1: int = base + m2 + 1
 			# both faces (which side is out differs by edge)
 			idx.append_array([t0, t1, d0, t1, d1, d0, t0, d0, t1, t1, d0, d1])
+			# (and the skirt hangs under every version)
+			for lk in lods:
+				(lods[lk] as PackedInt32Array).append_array([t0, t1, d0, t1, d1, d0, t0, d0, t1, t1, d0, d1])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -175,8 +198,10 @@ func _ground(i: int, j: int, step: int) -> ArrayMesh:
 	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods)
 	return mesh
+
+static var LOD_ON := not OS.get_cmdline_user_args().has("--nolod")
 
 # rooms that sit in the open map with a floor of their own (the Silver Spur's sunken hall): no grass through the carpet
 const NO_GRASS := [[2.6, 21.4, 59.1, 72.9]]

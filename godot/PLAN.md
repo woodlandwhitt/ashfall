@@ -1398,3 +1398,11 @@ Keep every existing quest and line, then deepen them:
    and whenever the Pip opens. **A pulse at low health:** under a quarter, the health bar beats red, faster the lower it
    goes. **TAKE ALL says what it took:** "Took 30 chits, Hunting Rifle, Scrap Metal x2 and 2 more." **The quest log
    says which way:** "Objective is 240 m away, to the north-east" (or "right here" within 15 m).
+79. **Build 84 (godot-84): the ground draws only the detail you can see.** Duet, on Ian's run to build 90 ("fps
+   improvements"). Hiding each part of Dustwell's view in turn (`--perfsplit`, now only what's within 200 m) put the
+   ground at 58% of what's drawn: the near ground is a 1 m grid out to two chunks every way, 8,000 triangles a 64 m
+   chunk, however far off. Each near chunk now carries coarser versions of itself (every 2nd, 4th and 8th post, the
+   same vertices, the skirt under each), keyed by how far each can stray from the real ground (from its sharpest bend:
+   bend x stride squared / 8), and the engine draws the coarsest the distance can't tell from the full one. Dustwell's
+   start: 393k triangles to 323k (18% fewer), the picture the same. A near chunk costs 1.8 ms more to build (4.8 to
+   6.6 ms on a desktop; `--groundbench`). `--nolod` turns it off for comparison.
