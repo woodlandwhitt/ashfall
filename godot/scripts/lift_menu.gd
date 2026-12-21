@@ -151,6 +151,9 @@ func is_open() -> bool:
 
 # lift_at: the stop you called it from
 func open(at: int) -> void:
+	# (build 78) not while the scene is being swapped out under it (going to or from 1923)
+	if not is_inside_tree():
+		return
 	for c in list.get_children():
 		c.queue_free()
 	note.visible = false
@@ -190,6 +193,8 @@ func open(at: int) -> void:
 
 # the list as tall as its buttons, or as the screen leaves room for (then it scrolls), and the panel centred
 func _fit() -> void:
+	if not is_inside_tree():
+		return
 	var vp := get_viewport().get_visible_rect().size
 	var n := 0
 	for c in list.get_children():

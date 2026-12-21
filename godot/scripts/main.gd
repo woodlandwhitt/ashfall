@@ -1345,6 +1345,10 @@ func refresh_spawns() -> void:
 func refresh_people() -> void:
 	if chunks == null:
 		return
+	# (build 78) in the moment between loading another area's data and the scene starting over, the people still
+	# standing are the old area's, numbered from its list, not the new one's
+	if live_npc.keys().any(func(i): return int(i) >= Game.region.npcs.size()) or live_enemy.keys().any(func(i): return int(i) >= Game.region.enemies.size()):
+		return
 	for i in live_npc.keys():
 		var n = live_npc[i]
 		if Game.flag_allowed(Game.region.npcs[i]) or n == dialog_npc or n.follow or n.hostile:
@@ -1900,6 +1904,9 @@ func _test_hooks() -> void:
 		await _cell_test(int(args.celltest) if String(args.celltest) != "" else 1)
 	if args.has("perf"):
 		await _perf_report()
+	# (build 78) --perfsplit: what each branch of the scene costs the renderer, found by hiding it for a moment
+	if args.has("perfsplit") and not (args.has("dream") and Game.area != "dream"):
+		await _perf_split()
 	# (build 77) --pickray=px,py: what's drawn under that pixel of the screen (finding a stray box in a picture)
 	if args.has("pickray"):
 		await _wait(40)
@@ -3386,6 +3393,49 @@ func _test_hooks() -> void:
 		get_tree().quit()
 	elif args.has("selftest"):
 		get_tree().quit()
+
+func _perf_split() -> void:
+	for i in 30:
+		await get_tree().process_frame
+	var cand: Array = []
+	for c in get_children():
+		if c is Node3D and c != player and (c as Node3D).visible:
+			if c.get_child_count() > 3 and (c == dream or String(c.name) in ["Frontier"] or c.get_script() == preload("res://scripts/world_objects.gd")):
+				for cc in c.get_children():
+					if cc is Node3D and (cc as Node3D).visible:
+						# the city's life (people, trees, traffic) a level further down
+						if cc.get_script() == preload("res://scripts/dream_life.gd"):
+							for c3 in cc.get_children():
+								if c3 is Node3D and (c3 as Node3D).visible:
+									cand.append(c3)
+						elif not cc is Label3D:
+							cand.append(cc)
+			else:
+				cand.append(c)
+	var base := _rs_now()
+	await get_tree().process_frame
+	base = _rs_now()
+	var rows := []
+	for n in cand:
+		if not is_instance_valid(n):
+			continue
+		(n as Node3D).visible = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var m := _rs_now()
+		(n as Node3D).visible = true
+		var dp: int = base[1] - m[1]
+		var dd: int = base[0] - m[0]
+		if dp > 4000 or dd > 6:
+			rows.append([dp, dd, String(n.get_path()).trim_prefix("/root/Main/")])
+		await get_tree().process_frame
+	rows.sort_custom(func(a, b): return a[0] > b[0])
+	print("SPLIT base draws ", base[0], " prims ", base[1])
+	for r in rows.slice(0, 25):
+		print("SPLIT ", r[2], " prims ", r[0], " draws ", r[1])
+
+func _rs_now() -> Array:
+	return [int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
 
 # render statistics from where the player stands, split by what is being drawn
 func _perf_report() -> void:

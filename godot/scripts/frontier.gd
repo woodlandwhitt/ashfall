@@ -6845,6 +6845,101 @@ void fragment(){
 	return m
 
 # ---------------------------------------------------------------- the mesh kit: boxes, cylinders and cones merged per material
+# (build 78, performance) a merged mesh cut into squares of the ground, cell metres a side, each triangle going with
+# the square its middle stands over. A whole 1923 city block was one mesh per material: drawn whole into the view
+# and into the sun's shadows as soon as any corner of it was near, so the street you stood in cost the whole block.
+# Cut up, only the squares near you and in front of you are drawn. Small meshes, and anything with bones or custom
+# channels, are left whole.
+const SPLIT_MIN_TRIS := 1500
+static var split_us := 0
+static func split_cells(mesh: ArrayMesh, cell: float) -> Array:
+	var t0 := Time.get_ticks_usec()
+	var r := _split_cells(mesh, cell)
+	split_us += Time.get_ticks_usec() - t0
+	return r
+
+static func _split_cells(mesh: ArrayMesh, cell: float) -> Array:
+	if mesh == null or mesh.get_surface_count() != 1:
+		return [mesh]
+	var ab := mesh.get_aabb()
+	if ab.size.x < cell * 1.5 and ab.size.z < cell * 1.5:
+		return [mesh]
+	var a := mesh.surface_get_arrays(0)
+	for slot in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+		if a[slot] != null:
+			return [mesh]
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var indexed := idx.size() > 0
+	var tn := (idx.size() if indexed else v.size()) / 3
+	# a light one (the brass trim, a few signs) costs more as more draws than it saves: left whole
+	if tn < SPLIT_MIN_TRIS:
+		return [mesh]
+	var groups := {}
+	for t in tn:
+		var i0: int = idx[t * 3] if indexed else t * 3
+		var i1: int = idx[t * 3 + 1] if indexed else t * 3 + 1
+		var i2: int = idx[t * 3 + 2] if indexed else t * 3 + 2
+		var cx := (v[i0].x + v[i1].x + v[i2].x) / 3.0
+		var cz := (v[i0].z + v[i1].z + v[i2].z) / 3.0
+		var key := Vector2i(floori(cx / cell), floori(cz / cell))
+		var g: Array = groups.get(key, [])
+		if g.is_empty():
+			groups[key] = g
+		g.append(i0)
+		g.append(i1)
+		g.append(i2)
+	if groups.size() < 2:
+		return [mesh]
+	var out: Array = []
+	for key in groups:
+		var ids: Array = groups[key]
+		var n := ids.size()
+		var na := []
+		na.resize(Mesh.ARRAY_MAX)
+		var nv := PackedVector3Array()
+		nv.resize(n)
+		for j in n:
+			nv[j] = v[ids[j]]
+		na[Mesh.ARRAY_VERTEX] = nv
+		if a[Mesh.ARRAY_NORMAL] != null:
+			var src: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var d := PackedVector3Array()
+			d.resize(n)
+			for j in n:
+				d[j] = src[ids[j]]
+			na[Mesh.ARRAY_NORMAL] = d
+		if a[Mesh.ARRAY_TANGENT] != null:
+			var src: PackedFloat32Array = a[Mesh.ARRAY_TANGENT]
+			var d := PackedFloat32Array()
+			d.resize(n * 4)
+			for j in n:
+				var o: int = ids[j] * 4
+				d[j * 4] = src[o]
+				d[j * 4 + 1] = src[o + 1]
+				d[j * 4 + 2] = src[o + 2]
+				d[j * 4 + 3] = src[o + 3]
+			na[Mesh.ARRAY_TANGENT] = d
+		if a[Mesh.ARRAY_COLOR] != null:
+			var src: PackedColorArray = a[Mesh.ARRAY_COLOR]
+			var d := PackedColorArray()
+			d.resize(n)
+			for j in n:
+				d[j] = src[ids[j]]
+			na[Mesh.ARRAY_COLOR] = d
+		for uvs in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+			if a[uvs] != null:
+				var src: PackedVector2Array = a[uvs]
+				var d := PackedVector2Array()
+				d.resize(n)
+				for j in n:
+					d[j] = src[ids[j]]
+				na[uvs] = d
+		var pm := ArrayMesh.new()
+		pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, na)
+		out.append(pm)
+	return out
+
 class Kit:
 	var st: Dictionary = {}
 	var solids: Array = []        # local AABBs standing on the ground (the region's solid list)
@@ -6856,6 +6951,7 @@ class Kit:
 	var subs: Array = []          # (build 44) [name, Kit]: parts that come and go on their own (a bed's crop)
 	var corpses: Array = []       # (build 53) [local position, yaw, sitting]: the long dead (Corpse), each one searchable
 	var heap: Array = []          # (build 35) the turned boxes of a pile laid so far: [centre, half size, yaw, bottom, top]
+	var cell := 0.0               # (build 78) cut what's built into squares this size (1923's city blocks), see split_cells
 
 	# a thing you'd find lying about, its model from ItemModels, standing at p (local), turned by yaw
 	func item(id: String, p: Vector3, yaw := 0.0) -> void:
@@ -7178,11 +7274,19 @@ class Kit:
 		var big: float = 320.0
 		if Game.main and Game.main.get("chunks"):
 			big = minf(420.0, float(Game.main.chunks.big_range) + 60.0)
+		var parts: Array = []
 		for m in st:
-			var s: SurfaceTool = st[m]
+			var whole: ArrayMesh = (st[m] as SurfaceTool).commit()
+			if cell > 0.0:
+				for pm in Frontier.split_cells(whole, cell):
+					parts.append([m, pm])
+			else:
+				parts.append([m, whole])
+		for pe in parts:
+			var m: String = pe[0]
 			var mi := MeshInstance3D.new()
 			mi.name = "M_" + m
-			mi.mesh = s.commit()
+			mi.mesh = pe[1]
 			mi.material_override = Frontier._mat_w(m, wear)
 			# (build 42) how far each part is drawn goes by its size: a building's walls as far as the land, its
 			# trim and fittings less, its small bright bits only close by (and those cast no sun shadows)
