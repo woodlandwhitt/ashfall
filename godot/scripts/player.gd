@@ -30,6 +30,19 @@ var recoil := 0.0
 # settles in half a second once you stop; and each shot nudges the view a touch to one side as well as up
 var heat := 0.0
 var kick_x := 0.0
+# (build 88: "gun wise") aiming: the AIM button (or the right mouse button) narrows the view to look down the gun,
+# steadies your shots and slows your feet. A scope fitted narrows it twice as far. Not with a blade or bare hands.
+var aiming := false
+func can_aim() -> bool:
+	var it := Game.item(Game.weapon)
+	return not holstered and String(it.get("kind", "")) != "melee" and it.has("mag")
+func aim_zoom() -> float:
+	if not aiming:
+		return 1.0
+	var scoped: bool = String(Game.mods.get(Game.weapon, {}).get("sight", "")) == "scope" or Game.mods.get(Game.weapon, {}).values().has("scope")
+	return 0.5 if scoped else 0.75
+func set_aim(on: bool) -> void:
+	aiming = on and can_aim()
 var bob := 0.0
 var hurt_shake := 0.0
 var trigger := false
@@ -169,7 +182,8 @@ func _no_shadow(n: Node) -> void:
 		_no_shadow(c)
 
 func look(dx: float, dy: float) -> void:
-	var k := Settings.num("sens")
+	# (build 88) slower turning through a narrower view, so the crosshair moves across the scene at the same pace
+	var k := Settings.num("sens") * aim_zoom()
 	yaw -= dx * k
 	pitch = clampf(pitch - dy * k, -1.45, 1.45)
 
@@ -178,6 +192,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look(e.relative.x * 0.0026, e.relative.y * 0.0026)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		set_aim(e.pressed)
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -222,7 +238,9 @@ func _physics_process(d: float) -> void:
 	# chems, buffs and radiation; action points come back over time, slower while something is hunting you
 	Game.body_tick(d)
 	fxc = Game.fx()
-	cam.fov = lerpf(cam.fov, view_fov(Quality.fov * float(fxc.fov) + sin(Time.get_ticks_msec() * 0.0011) * 4.0 * float(fxc.warp)), minf(1.0, d * 3.0))
+	if aiming and not can_aim():
+		aiming = false
+	cam.fov = lerpf(cam.fov, view_fov(Quality.fov * float(fxc.fov) + sin(Time.get_ticks_msec() * 0.0011) * 4.0 * float(fxc.warp)) * aim_zoom(), minf(1.0, d * (9.0 if aiming else 3.0)))
 	if Game.dev.ap:
 		Game.ap = Game.ap_max
 	if Game.ap < Game.ap_max:
@@ -255,6 +273,8 @@ func _physics_process(d: float) -> void:
 		Game.main.buggy.drive(d, iv)
 		return
 	var spd: float = (RUN if (running or Input.is_key_pressed(KEY_SHIFT)) and iv.y < 0 and not crouch else WALK) * float(fxc.speed) * float(Game.dev.speed) * float(Game.item(Game.armor).get("spd", 1.0)) * ((0.68 if Game.perks.has("light_step") else 0.5) if crouch else 1.0)
+	if aiming:
+		spd = minf(spd, WALK * 0.6)
 	# free flight: through walls, wherever you look (forge mode flies this way too)
 	if Game.dev.noclip or (Game.main.forge and Game.main.forge.active):
 		collision_mask = 0
@@ -608,6 +628,8 @@ func cur_spread() -> float:
 	s *= 1.0 + minf(heat, 2.0) * 0.45
 	if crouch:
 		s *= 0.8
+	if aiming:
+		s *= 0.55
 	return s
 
 # the look and sound of one shot (FOCUS plays its queued shots through this too)

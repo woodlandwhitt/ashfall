@@ -1427,3 +1427,9 @@ Keep every existing quest and line, then deepen them:
    story's turns, and their own words when the quest was about them (Jory's lead wagon, Sable's ledger, Renn's old
    colours, Mara's brother, Amon's last rites; that one speaks if they're with you). Biscuit keeps her counsel.
    `--b87test`.
+83. **Build 88 (godot-88): aiming.** Duet, on Ian's run to build 90 ("gun wise"). An AIM button on the touch screen
+   (above FOCUS; a tap to aim, a tap to stop) and the right mouse button (held): the view narrows to 75% (to 50%
+   with a Long Scope fitted, which until now only changed the spread), your shots' spread falls to 55% (the crosshair
+   ticks close with it), you walk at most 60% of a walk, and turning slows with the view so the crosshair crosses the
+   scene at the same pace. Not with a blade, fists or the gun put away; the gun's hold is unchanged. `--b88test`: view
+   59 to 44, scoped 29; spread 0.0080 to 0.0044.
