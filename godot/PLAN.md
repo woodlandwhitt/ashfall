@@ -1477,3 +1477,12 @@ Keep every existing quest and line, then deepen them:
    looks things up in are made on the main thread first. A 300 m walk with drawing off: 36 chunks worked out ahead,
    none waited for, 9 (the first ones round you, built at once) on the main thread; chunk building 0.29 to 0.11 ms a
    frame on average. `--noprep` for the old way; `--b94test`: six chunks' ground and grass identical either way.
+
+90. Build 95 (stutter): a chunk with a doorway or one of the old map's boxes in it cut those triangles out of its
+   meshes in the frame it came in, 10 to 16 ms of triangle-by-triangle work. The meshes are read then, the work of
+   deciding what stays goes to a worker thread, and the cut meshes go in a frame or two later (four a frame, from
+   Chunks._process); a chunk built at once (behind a loading screen, a test, a trip) still has every cut made before
+   anyone stands in it. A 300 m walk with drawing off, from build 92 to here: frames over 33 ms 12 to 1, over 50 ms
+   6 to 0, worst 81 to 46 ms. `--cutsync` for the old way; `--b95test`: 510 pieces round three spots the same
+   triangle for triangle either way. (A test that quits the moment after several trips can stall on the engine's
+   own path-finding bakes; it does with the old code too, and waiting a few seconds before quitting clears it.)

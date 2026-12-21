@@ -2125,6 +2125,44 @@ func _test_hooks() -> void:
 		print("B92TEST pieces from the bake %d, read off the mesh %d; shapes holding their mesh's triangles %d of %d; shots meet a drawn surface %d of 24%s" % [chunks.vis_baked_n, chunks.vis_read_n, same, same + diff, hits, "" if diff == 0 and same > 10 and chunks.vis_baked_n > chunks.vis_read_n * 4 and hits > 4 else " (fail)"])
 		get_tree().quit()
 		return
+	# (build 95) --b95test: doorways and old boxes cut on a worker leave the same meshes as cut at once
+	if args.has("b95test"):
+		await _wait(5)
+		var sigs: Array = []
+		for mode in [true, false]:
+			Doors.CUT_ASYNC = mode and not args.has("cutsync")
+			for k in chunks.loaded.keys():
+				chunks._unload(k)
+			await _wait(5)
+			var parts: Array = []
+			for spot in [Vector2(-95, 108), Vector2(40, 108), Vector2(170, 108)]:
+				await _tp(spot.x, spot.y)
+				Doors.cut_poll(true)
+				for k in chunks.loaded:
+					for mi in (chunks.loaded[k] as Node).find_children("*", "MeshInstance3D", true, false):
+						var m := mi as MeshInstance3D
+						if m.mesh == null or not (m.name.begins_with("b_") or m.name.begins_with("s_")):
+							continue
+						var nt := 0
+						for si in m.mesh.get_surface_count():
+							var sa := m.mesh.surface_get_arrays(si)
+							nt += (sa[Mesh.ARRAY_INDEX] as PackedInt32Array).size() if sa[Mesh.ARRAY_INDEX] != null else (sa[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+						var line := "%s/%s %d %s" % [k, m.name, nt, str(m.visible)]
+						if not parts.has(line):
+							parts.append(line)
+			parts.sort()
+			sigs.append(parts)
+		var diff := 0
+		for x in sigs[0]:
+			if not (sigs[1] as Array).has(x):
+				diff += 1
+				if diff < 4:
+					print("B95 only later: ", x)
+		if args.has("b95wait"):
+			await _wait(int(args.b95wait))
+		print("B95TEST pieces after the cuts, later on a worker / at once: %d / %d, %d differ; triangles cut by doorways %d, by old boxes %d%s" % [sigs[0].size(), sigs[1].size(), diff, doors.cut_tris, chunks.erased, "" if diff == 0 and sigs[0].size() == sigs[1].size() and sigs[0].size() > 50 else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 94) --b94test: the ground and grass worked out on a worker are the same as on the main thread
 	if args.has("b94test"):
 		await _wait(5)
