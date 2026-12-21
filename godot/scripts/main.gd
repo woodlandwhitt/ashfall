@@ -2125,6 +2125,24 @@ func _test_hooks() -> void:
 		print("B92TEST pieces from the bake %d, read off the mesh %d; shapes holding their mesh's triangles %d of %d; shots meet a drawn surface %d of 24%s" % [chunks.vis_baked_n, chunks.vis_read_n, same, same + diff, hits, "" if diff == 0 and same > 10 and chunks.vis_baked_n > chunks.vis_read_n * 4 and hits > 4 else " (fail)"])
 		get_tree().quit()
 		return
+	# (build 94) --b94test: the ground and grass worked out on a worker are the same as on the main thread
+	if args.has("b94test"):
+		await _wait(5)
+		var same := 0
+		var tot := 0
+		for k: String in ["5_17", "6_17", "6_18", "12_9", "20_30", "3_3"]:
+			var ij: PackedStringArray = k.split("_")
+			var a: Array = chunks._ground_data(int(ij[0]), int(ij[1]), 1)
+			var b: Array = chunks._grass_data(int(ij[0]), int(ij[1]))
+			var res := []
+			var tid := WorkerThreadPool.add_task(func(): res.append([chunks._ground_data(int(ij[0]), int(ij[1]), 1), chunks._grass_data(int(ij[0]), int(ij[1]))]))
+			WorkerThreadPool.wait_for_task_completion(tid)
+			tot += 1
+			if str(a) == str(res[0][0]) and str(b) == str(res[0][1]):
+				same += 1
+		print("B94TEST chunks worked out the same on a worker: %d of %d%s" % [same, tot, "" if same == tot else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 93) --b93test: people built from the part templates wear exactly what the old way gave them
 	if args.has("b93test"):
 		await _wait(5)
@@ -10182,6 +10200,7 @@ func _hitch(spec: String) -> void:
 	var ks: Array = tot.keys()
 	ks.sort_custom(func(x, y): return int(tot[x]) > int(tot[y]))
 	print("HITCH avg per frame: " + ", ".join(ks.slice(0, 16).map(func(k): return "%s %.2f" % [k, int(tot[k]) / 1000.0 / frames.size()])))
+	print("HITCH chunk ground and grass worked out ahead: %d, waited for %d, on the main thread %d" % [chunks.prep_hits, chunks.prep_waits, chunks.prep_miss])
 	frames.sort_custom(func(x, y): return x[0] > y[0])
 	for f in frames.slice(0, 12):
 		var parts: Array = []
