@@ -845,6 +845,10 @@ func _make(d: Dictionary) -> void:
 	# next to it, close by; from the street it's hidden behind the walls anyway
 	if d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) > 3.0 and String(d.k) != "silo_shaft":
 		_upper.append([n, Vector3(float(d.x), float(d.y), float(d.z))])
+	# (build 77, performance) and what's dug in under the ground, Haven 7's rooms and Halcyon's, 80,000 triangles drawn
+	# from 380 m off under a hillside: only once you're close, or down at their depth
+	elif d.has("y") and float(d.y) - Game.height(float(d.x), float(d.z)) < -3.0:
+		_below.append([n, Vector3(float(d.x), float(d.y), float(d.z))])
 	# a place whose seats and hearths the townsfolk have been told about stays up
 	if stream and not String(d.k) in PINNED and not n.has_meta("pinned"):
 		_built.append([n, d])
@@ -876,6 +880,7 @@ func _stream(dt: float) -> void:
 			var n = e[0]
 			if is_instance_valid(n):
 				_upper = _upper.filter(func(u): return u[0] != n)
+				_below = _below.filter(func(u): return u[0] != n)
 				(n as Node).queue_free()
 			_built.remove_at(_drop_i)
 			_todo.append(d)
@@ -890,6 +895,7 @@ var dropped_n := 0
 signal setup_done
 
 var _upper: Array = []
+var _below: Array = []
 var _upper_t := 0.0
 var _bed_t := 0.0
 func _process(dt: float) -> void:
@@ -899,10 +905,18 @@ func _process(dt: float) -> void:
 		_bed_t = 2.0
 		Gardens.tick()
 	_upper_t -= dt
-	if _upper_t > 0.0 or _upper.is_empty() or Game.player == null:
+	if _upper_t > 0.0 or (_upper.is_empty() and _below.is_empty()) or Game.player == null:
 		return
 	_upper_t = 0.3
 	var pp: Vector3 = Game.player.global_position
+	for u in _below:
+		var bn: Node3D = u[0]
+		if not is_instance_valid(bn):
+			continue
+		var bat: Vector3 = u[1]
+		var bon: bool = Vector2(pp.x - bat.x, pp.z - bat.z).length() < 110.0 or pp.y < bat.y + 10.0
+		if bn.visible != bon:
+			bn.visible = bon
 	var in_spire: bool = absf(pp.x - SPIRE_C.x) < 11.8 and absf(pp.z - SPIRE_C.y) < 9.8 and pp.y > spire_ground() + 2.5
 	for u in _upper:
 		var n: Node3D = u[0]

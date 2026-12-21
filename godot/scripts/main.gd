@@ -271,6 +271,62 @@ func _ready() -> void:
 		hud.screens.open_title.call_deferred()
 	_test_hooks.call_deferred()
 	_warm_fx.call_deferred()
+	# (build 77) draw distances for the hand-built set pieces, now and every few seconds for whatever's been added
+	_reach_pass.call_deferred()
+	var rt := Timer.new()
+	rt.wait_time = 3.0
+	rt.autostart = true
+	add_child(rt)
+	rt.timeout.connect(_reach_pass)
+
+# (build 77, performance) the hand-built set pieces (the recycler's service panel, the quarry's blower and pump house,
+# the snake den, the great door's works, story props) were drawn bolt by bolt from anywhere in sight, 150 to 380 m
+# off, 200 or so draws at the start alone. Each part now gets a draw distance by its size, the way the towns'
+# buildings already do: the bolts and handles near, the fittings to 90 m, the walls well out, the big ones as far as
+# the land. Anything already given a distance keeps its own, and the player, the people, the sky, the towns and the
+# loose props (which have their own) are left alone.
+func _reach_pass() -> void:
+	if not is_inside_tree() or OS.get_cmdline_user_args().has("--noreach"):
+		return
+	var big := 320.0
+	if chunks and chunks.get("big_range"):
+		big = minf(420.0, float(chunks.big_range) + 60.0)
+	for c in get_children():
+		if not c is Node3D or c.has_meta("reach"):
+			continue
+		if c == player or c == chunks or c == frontier or c is Atmos or c is Heavens or c is Havoc or c is CharacterBody3D or c is Camera3D or c.is_in_group("no_reach"):
+			continue
+		c.set_meta("reach", true)
+		_reach(c, big)
+		# what's put down in it later (the pickups and chests as their ground loads in) gets the same
+		c.child_entered_tree.connect(func(n: Node): _reach_late.call_deferred(n))
+
+func _reach_late(n: Node) -> void:
+	if not is_instance_valid(n) or not n.is_inside_tree():
+		return
+	var big := 320.0
+	if chunks and chunks.get("big_range"):
+		big = minf(420.0, float(chunks.big_range) + 60.0)
+	_reach(n, big)
+
+static func _reach(n: Node, big: float) -> void:
+	if n is CharacterBody3D or n is Camera3D or n.is_in_group("no_reach"):
+		return
+	if n is GeometryInstance3D and not (n is GPUParticles3D or n is CPUParticles3D or n is Label3D or n is MultiMeshInstance3D):
+		var g := n as GeometryInstance3D
+		if g.visibility_range_end <= 0.0 and g.is_inside_tree():
+			var ext := (g.global_transform * g.get_aabb()).size.length()
+			if ext < 0.8:
+				g.visibility_range_end = 40.0
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif ext < 4.0:
+				g.visibility_range_end = 90.0
+			elif ext < 10.0:
+				g.visibility_range_end = big * 0.6
+			if g.visibility_range_end > 0.0:
+				g.visibility_range_end_margin = 6.0
+	for ch in n.get_children():
+		_reach(ch, big)
 
 # (build 40: the stutter) the first shot into dirt, the first splash, the first blood and the first muzzle flash
 # each made its materials and the GPU its pipelines in the middle of a fight; they're made once now as the place
@@ -1844,6 +1900,20 @@ func _test_hooks() -> void:
 		await _cell_test(int(args.celltest) if String(args.celltest) != "" else 1)
 	if args.has("perf"):
 		await _perf_report()
+	# (build 77) --pickray=px,py: what's drawn under that pixel of the screen (finding a stray box in a picture)
+	if args.has("pickray"):
+		await _wait(40)
+		var pv := String(args.pickray).split(",")
+		var cam3: Camera3D = player.cam
+		var ro := cam3.project_ray_origin(Vector2(float(pv[0]), float(pv[1])))
+		var rd := cam3.project_ray_normal(Vector2(float(pv[0]), float(pv[1])))
+		for gi in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+			var g := gi as GeometryInstance3D
+			if not g.is_visible_in_tree():
+				continue
+			var ab: AABB = g.global_transform * g.get_aabb()
+			if ab.size.length() < 60.0 and ab.grow(0.3).intersects_ray(ro, rd) != null:
+				print("PICK ", g.get_path(), " ", g.get_class(), " c ", ab.get_center().snapped(Vector3.ONE * 0.1), " s ", ab.size.snapped(Vector3.ONE * 0.1), " vis ", g.visibility_range_end, " d ", int(ab.get_center().distance_to(ro)))
 	# build 32: --hitch=x0,z0,x1,z1[,speed]: run that line and report the slow frames and what was in them
 	if args.has("hitch"):
 		await _hitch(String(args.hitch))
@@ -3319,6 +3389,7 @@ func _test_hooks() -> void:
 
 # render statistics from where the player stands, split by what is being drawn
 func _perf_report() -> void:
+	_reach_pass()
 	for i in 20:
 		await get_tree().process_frame
 	var cam: Camera3D = player.cam
@@ -3358,9 +3429,66 @@ func _perf_report() -> void:
 					t += a[Mesh.ARRAY_INDEX].size() / 3
 		groups[k] += surf
 		tris[k] += t
+		if k == "other":
+			# (build 77) which branch of the scene the "other" draws come from
+			var top: Node = g
+			while top.get_parent() and top.get_parent() != self:
+				top = top.get_parent()
+			var key := String(top.name)
+			var p2: Node = g
+			while p2.get_parent() and p2.get_parent() != top:
+				p2 = p2.get_parent()
+			if p2 != g and p2 != top:
+				key += "/" + String(p2.name).left(18)
+			var o: Array = mats.get(key, [0, 0, 1e9])
+			mats[key] = [o[0] + surf, o[1] + t, minf(o[2], d)]
+	print("PERF at ", player.global_position.snapped(Vector3.ONE))
+	if OS.get_cmdline_user_args().has("--perfwho"):
+		for c in get_children():
+			if String(c.name).begins_with("@"):
+				var g0 := c.find_children("*", "GeometryInstance3D", true, false)
+				if g0.size() > 0:
+					print("PERF who ", c.name, " script ", c.get_script().resource_path if c.get_script() else "-", " kids ", c.get_child_count(), " first ", c.get_child(0).name, " ", (c.get_child(0) as Node).get_script().resource_path if (c.get_child(0) as Node).get_script() else "-", " geo ", g0.size(), " class0 ", g0[0].get_class(), " vr ", (g0[0] as GeometryInstance3D).visibility_range_end, " reach ", c.has_meta("reach"))
 	print("PERF draw-surfaces ", groups)
+	var ok: Array = mats.keys()
+	ok.sort_custom(func(a, b): return mats[a][0] > mats[b][0])
+	for key in ok.slice(0, 16):
+		print("PERF other ", key, " surfaces ", mats[key][0], " tris ", mats[key][1], " nearest m ", int(mats[key][2]))
 	print("PERF rest-mesh LOD generation total ms ", Humanoid._lod_us / 1000.0, " meshes ", Humanoid._rest_meshes.size())
 	print("PERF triangles ", tris)
+	if OS.get_cmdline_user_args().has("--perfmm"):
+		# (build 77) the multimeshes (trees, flowers, crowds of small things): what each costs in triangles, shadows or not
+		var mrows := []
+		for n in find_children("*", "MultiMeshInstance3D", true, false):
+			var mmi := n as MultiMeshInstance3D
+			if not mmi.is_visible_in_tree() or mmi.multimesh == null or mmi.multimesh.mesh == null:
+				continue
+			var mm := mmi.multimesh
+			var mt := 0
+			for si in mm.mesh.get_surface_count():
+				var a := mm.mesh.surface_get_arrays(si)
+				if a.size() > 0:
+					mt += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+			var vc := mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			mrows.append([mt * vc, String(mmi.get_path()).right(60), vc, mt, mmi.cast_shadow, mmi.visibility_range_end])
+		mrows.sort_custom(func(a, b): return a[0] > b[0])
+		for r in mrows.slice(0, 14):
+			print("PERF mm tris ", r[0], " ", r[1], " n ", r[2], " each ", r[3], " shadow ", r[4], " vr ", r[5])
+		var big := []
+		for n in find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			if not mi.is_visible_in_tree() or mi.mesh == null:
+				continue
+			var mt2 := 0
+			for si in mi.mesh.get_surface_count():
+				var a := mi.mesh.surface_get_arrays(si)
+				if a.size() > 0:
+					mt2 += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+			if mt2 > 3000:
+				big.append([mt2, String(mi.get_path()).right(60), mi.mesh.get_class(), mi.cast_shadow, mi.visibility_range_end, int(mi.global_position.distance_to(cam.global_position))])
+		big.sort_custom(func(a, b): return a[0] > b[0])
+		for r in big.slice(0, 14):
+			print("PERF mesh tris ", r[0], " ", r[1], " ", r[2], " shadow ", r[3], " vr ", r[4], " at m ", r[5])
 	print("PERF engine draw calls ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " objects ", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), " primitives ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 	var lights := 0
 	var shadowed := 0

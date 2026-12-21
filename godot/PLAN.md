@@ -1330,3 +1330,18 @@ Keep every existing quest and line, then deepen them:
    stubs of wall (up to 2.8 m of the outside paint and its black windows, on two sides only). Left: the outside of
    the tower and the square seen through the windows are still drawn from inside (no occlusion culling); the 32
    'material is null' errors the renderer logs at load (not found).
+72. **Build 77 (godot-77): set pieces drawn by their size, dug-in rooms only near, 1923's flower beds.** Duet, from
+   build 76, on Ian's "Continue". **Draw distances for the hand-built set pieces:** the recycler's service panel,
+   Cinder Quarry's blower, sand bin and pump house, the snake den, the great door's works, story props and the loot
+   and chests that appear as their ground loads were drawn part by part from anywhere in sight (150 to 380 m off at
+   the start in Dustwell). Each part now has a distance by its size, as the towns' buildings have had since build
+   42 (`_reach_pass` in main: under 0.8 m to 40 m and no sun shadow, under 4 m to 90, under 10 m to 60% of the land's
+   reach, bigger as far as the land; anything given its own keeps it; the player, the people, the sky, the towns and
+   the loose props are left alone). **Dug-in rooms:** Haven 7's and Halcyon's rooms under the ground (80,000
+   triangles) are drawn only within 110 m or once you're down at their depth (`_below` in frontier). Dustwell's
+   start: 779 draw calls to 569. **1923's flower beds:** 30 m squares in place of 120 m (`FLORA_CELL`), drawn to
+   50 m. The big squares were drawn whole or not at all by their middles, so the plaza's beds were missing from
+   20 m off on one side and the whole of a square drawn on the other; now the near beds show and the far ones don't.
+   1923's streets 4 to 9% fewer draw calls. New looks for later: `--perf` names where the "other" draws come from,
+   `--perfmm` the heaviest meshes, `--pickray=x,y` what's under a pixel. Left: the GLES3 'material is null' errors
+   (only in the desktop test renderer); 1923's sky fragments are meant to be there.
