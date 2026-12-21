@@ -1414,3 +1414,9 @@ Keep every existing quest and line, then deepen them:
    sun shadow only within 22 m of you (`_shade_cull`, every 0.4 s, only the meshes that cast at all); each one is
    thousands of triangles drawn again into the shadow map. Dustwell's start: 572 draws to 537, 314k triangles to 287k.
    `--b85test`, `--noshadecull`.
+81. **Build 86 (godot-86): bodies worth searching, and the reload.** Duet, on Ian's run to build 90 ("loot", "guns",
+   "interface"). **Body glint:** a fallen body that still has something on it shows a faint slow gold glint where
+   you'd search it, within 22 m (`_glint_bodies`, a quarter-second look; the body's loot is rolled when you first
+   come near rather than when you first search, so a body with nothing on it shows none), gone once you've emptied
+   it. **Reload ring:** while a magazine goes in, a ring round the crosshair fills over the reload's own time
+   (`player.reload_total`, drawn by `cross_ticks.gd` in place of the ticks). `--b86test`.

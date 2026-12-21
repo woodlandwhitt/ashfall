@@ -1919,6 +1919,42 @@ func _test_hooks() -> void:
 		await _b79_test()
 		get_tree().quit()
 		return
+	# (build 86) --b86test: a fallen raider with something on it glints; the reload ring fills
+	if args.has("b86test"):
+		Game.booted = true
+		Game.dev["god"] = true
+		await _wait(30)
+		Game.dev["peace"] = true
+		if hud.screens.is_open():
+			hud.screens.close()
+		var fw: Vector3 = -player.cam.global_basis.z
+		fw.y = 0.0
+		fw = fw.normalized()
+		var at: Vector3 = player.global_position + fw * 5.0
+		var e = preload("res://scripts/enemy.gd").new()
+		add_child(e)
+		e.setup({"type": "raider", "x": at.x, "z": at.z, "y": Game.height(at.x, at.z), "hostile": false, "id": "b86_test"}, Game.region.etypes["raider"])
+		enemies.append(e)
+		await _wait(20)
+		e.loot = [["caps", 12], ["ammo_9", 6]]
+		e.hit(9999.0, e.global_position + Vector3.UP * 1.3, fw)
+		await _wait(40)
+		var glint: bool = _bglints.has(e)
+		Game.mag = 0
+		Game.give("ammo_9", 30)
+		player.reload()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var shot := String(args.get("shotdir", ""))
+		if shot != "":
+			get_viewport().get_texture().get_image().save_png(shot + "/b86.png")
+		var ring: float = hud.root.find_children("*", "Control", true, false).filter(func(c): return c.get("reload_k") != null)[0].reload_k
+		e.looted = true
+		await _wait(10)
+		var gone: bool = not _bglints.has(e)
+		print("B86TEST body glint %s, gone once searched %s; reload ring %.2f%s" % [str(glint), str(gone), ring, "" if glint and gone and ring > 0.0 else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 85) --b85test: stage directions left out of what's spoken
 	if args.has("b85test"):
 		var cases := [["*He leans in and drops his voice.* Any luck? Keep it down.", "Any luck? Keep it down."], ["[Leave the mint and the stone inside the door]", ""], ["Thank you! *She raises her voice.* And wipe your belly.", "Thank you! And wipe your belly."]]
@@ -7875,6 +7911,59 @@ var _sc_t := 0.0
 var _sc_g := INF
 var _sc_list_t := 0.0
 var _sc_props: Array = []
+# (build 86: "loot improvements") a body that still has something on it shows a faint, slow glint where you'd search
+# it, within 22 m: you can see at a glance which of the fallen are worth stooping for. Gone once you've emptied it.
+var _bg_t := 0.0
+var _bglints := {}
+func _glint_bodies(dt: float) -> void:
+	_bg_t -= dt
+	var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() / 260.0)
+	for e in _bglints.keys():
+		var g: MeshInstance3D = _bglints[e]
+		if is_instance_valid(g):
+			((g.material_override as StandardMaterial3D)).albedo_color.a = pulse
+	if _bg_t > 0.0 or player == null:
+		return
+	_bg_t = 0.25
+	var pp: Vector3 = player.global_position
+	var keep := {}
+	for e in enemies:
+		if not is_instance_valid(e) or not e.dead or e.looted:
+			continue
+		var bp: Vector3 = e.body_pos()
+		if bp.distance_squared_to(pp) > 22.0 * 22.0:
+			continue
+		if e.loot == null:
+			e.loot = loot_for(e.type)
+		if (e.loot as Array).is_empty():
+			continue
+		var g = _bglints.get(e)
+		if g == null or not is_instance_valid(g):
+			g = MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(0.3, 0.3)
+			g.mesh = q
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			m.albedo_texture = GunFX._star()
+			m.albedo_color = Color(1.0, 0.88, 0.55, 0.6)
+			m.disable_fog = true
+			g.material_override = m
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			g.add_to_group("no_reach")
+			add_child(g)
+		g.global_position = bp + Vector3.UP * 0.35
+		keep[e] = g
+	for e in _bglints.keys():
+		if not keep.has(e):
+			var g = _bglints[e]
+			if is_instance_valid(g):
+				g.queue_free()
+	_bglints = keep
+
 # (build 85, performance) a person's body throws a sun shadow only within 22 m of you. Every one of them is several
 # thousand triangles drawn a second time into the shadow map, and past that a figure's shadow is a smudge the haze
 # and the ground's own shading cover; up close, where you'd see it, it's there as before
@@ -8058,6 +8147,7 @@ func _process(d: float) -> void:
 	_spur_ambience(d)
 	_spire_cull(d)
 	_shade_cull(d)
+	_glint_bodies(d)
 	_forgive_tick(d)
 	var pt0 := Time.get_ticks_usec()
 	_bake_nav()

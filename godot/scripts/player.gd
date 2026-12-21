@@ -24,6 +24,7 @@ var step_d := 0.0
 var step_lr := 0
 var fire_cd := 0.0
 var reload_t := 0.0
+var reload_total := 1.0     # (build 86) how long this reload takes, for the ring by the crosshair
 var recoil := 0.0
 # (build 80: "gun wise") holding the trigger walks your shots: each shot adds heat that spreads the next ones, and it
 # settles in half a second once you stop; and each shot nudges the view a touch to one side as well as up
@@ -526,6 +527,7 @@ func reload() -> void:
 		Game.msg("Out of " + Game.iname(Game.item(Game.weapon).get("ammo")))
 		return
 	reload_t = reload_time()
+	reload_total = reload_t
 	vm.reload(reload_t)
 	Sfx.play("k_draw", -4.0)
 
