@@ -266,6 +266,9 @@ func _ready() -> void:
 	elif not Game.flags.has("met_sheriff") and not Game.interior() and Game.booted and not Game.just_loaded and Vector2(start_pos.x - float(Game.region.start.x), start_pos.z - float(Game.region.start.z)).length() < 200.0:
 		# (build 43: "it still says Dustwell in the corner" after loading a save far from town) only on the way in
 		Game.msg("Dustwell. Find Sheriff Voss in the square.")
+	# (build 89: "story", "interface") a save loaded: a word on where you'd got to, so you can pick the thread up
+	if Game.just_loaded and Game.booted:
+		_recap.call_deferred()
 	Game.just_loaded = false
 	if not Game.booted and OS.get_cmdline_user_args().is_empty():
 		hud.screens.open_title.call_deferred()
@@ -327,6 +330,35 @@ static func _reach(n: Node, big: float) -> void:
 				g.visibility_range_end_margin = 6.0
 	for ch in n.get_children():
 		_reach(ch, big)
+
+func _recap() -> void:
+	await get_tree().create_timer(1.5).timeout
+	if not is_inside_tree():
+		return
+	for l in recap_lines():
+		Game.msg(l)
+
+# the quest you're following (or the latest one going), the last thing you did on it, and what's next
+func recap_lines() -> Array:
+	var q := String(Game.flags.get("track", "") if Game.flags.get("track") != null else "")
+	if q == "" or not Game.quests.has(q) or Game.quests[q].done:
+		q = ""
+		for k in Game.quests:
+			if not Game.quests[k].done and Game.stage(k) < (Game.qdef(k).get("stages", []) as Array).size():
+				q = String(k)
+	if q == "":
+		return []
+	var d: Dictionary = Game.qdef(q)
+	var st: Array = d.get("stages", [])
+	var cur := Game.stage(q)
+	var out: Array = []
+	if cur == 0:
+		out.append("Picking up %s." % String(d.get("t", q)))
+	if cur > 0 and cur - 1 < st.size():
+		out.append("Picking up %s. ✓ %s" % [String(d.get("t", q)), Game.subst(Game.vm.to_str(Game.vm.val(st[cur - 1].get("txt", ""), [Game.G])))])
+	if cur < st.size():
+		out.append("Next: " + Game.subst(Game.vm.to_str(Game.vm.val(st[cur].get("txt", ""), [Game.G]))))
+	return out
 
 # (build 40: the stutter) the first shot into dirt, the first splash, the first blood and the first muzzle flash
 # each made its materials and the GPU its pipelines in the middle of a fight; they're made once now as the place
@@ -1917,6 +1949,16 @@ func _test_hooks() -> void:
 	# (build 79) --b79test: a line with no recording moves the speaker's mouth to its words
 	if args.has("b79test"):
 		await _b79_test()
+		get_tree().quit()
+		return
+	# (build 89) --b89test: the word on where you'd got to, after a load
+	if args.has("b89test"):
+		Game.booted = true
+		await _wait(20)
+		Game.start("squatters_rights")
+		Game.advance("squatters_rights")
+		var lines := recap_lines()
+		print("B89TEST recap: ", lines, "" if lines.size() >= 1 and String(lines[-1]).begins_with("Next: ") else " (fail)")
 		get_tree().quit()
 		return
 	# (build 88) --b88test: aiming narrows the view and steadies the shots; a scope narrows it further
@@ -3700,7 +3742,9 @@ func _rs_now() -> Array:
 	return [int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))]
 
 # render statistics from where the player stands, split by what is being drawn
+var _bands := {}
 func _perf_report() -> void:
+	_bands = {}
 	_reach_pass()
 	for i in 20:
 		await get_tree().process_frame
@@ -3742,6 +3786,8 @@ func _perf_report() -> void:
 		groups[k] += surf
 		tris[k] += t
 		if k == "other":
+			var band := "<50" if d < 50.0 else ("50-100" if d < 100.0 else ("100-200" if d < 200.0 else ">200"))
+			_bands[band] = int(_bands.get(band, 0)) + surf
 			# (build 77) which branch of the scene the "other" draws come from
 			var top: Node = g
 			while top.get_parent() and top.get_parent() != self:
@@ -3762,6 +3808,7 @@ func _perf_report() -> void:
 				if g0.size() > 0:
 					print("PERF who ", c.name, " script ", c.get_script().resource_path if c.get_script() else "-", " kids ", c.get_child_count(), " first ", c.get_child(0).name, " ", (c.get_child(0) as Node).get_script().resource_path if (c.get_child(0) as Node).get_script() else "-", " geo ", g0.size(), " class0 ", g0[0].get_class(), " vr ", (g0[0] as GeometryInstance3D).visibility_range_end, " reach ", c.has_meta("reach"))
 	print("PERF draw-surfaces ", groups)
+	print("PERF other by distance ", _bands)
 	var ok: Array = mats.keys()
 	ok.sort_custom(func(a, b): return mats[a][0] > mats[b][0])
 	for key in ok.slice(0, 16):
@@ -10348,7 +10395,7 @@ func _havoc_test(gun: String, site: String) -> Array:
 		var d: float = b.global_position.distance_to(bp)
 		if d > 0.2:
 			moved += 1
-		out.append("HAVOC %s with %s: moved %.2f (ray met %s)" % [String(b.get_meta("kind", "")), gun, d, str(h.get("collider")) if not h.is_empty() else "-"])
+		out.append("HAVOC %s with %s: moved %.2f (ray met %s; frozen %s, mass %.1f, mode %d)" % [String(b.get_meta("kind", "")), gun, d, str(h.get("collider")) if not h.is_empty() else "-", str(b.freeze), b.mass, b.freeze_mode])
 	out.append("HAVOC moved %d of %d" % [moved, mini(5, found.size())])
 	# (build 66) the new loose things: how many of each kind lie near, how many sit off the ground, and whether a
 	# bottle breaks and a hubcap spins when shot
