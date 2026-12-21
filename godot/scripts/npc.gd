@@ -839,6 +839,42 @@ func leave() -> void:
 		aim_hold.queue_free()
 		aim_hold = null
 
+# (build 87: "story improvements") what a companion says when a job's done: a line of their own for most quests,
+# another for the big turns of the main story, and their own words for the quests that are about them
+const QUEST_SAY := {
+	"jory": {"quest": ["That's one more thing this valley owes you. It won't pay.", "Finch would've charged for that. You didn't. Noted.", "Done and nobody dead who didn't have it coming. Good day's work.", "I'll write that one down. I keep a list. It's short."],
+		"main": ["Feels like the whole valley's leaning on you now. Lean back.", "That's the big one moved. Get some water in you before the next.", "Every caravan I ever guarded, I wanted to be the one who got there. Now I know what that's like."],
+		"jory_wagon": "Two years. Two years I walked past that road. Thanks for not making me go alone."},
+	"sable": {"quest": ["Well, that was almost fun.", "Next time let's do that with more fire.", "You realise you could've charged them triple? No? Saint.", "Fine. That was satisfying. Don't tell anyone I said so."],
+		"main": ["Look at you, moving mountains. Kess is going to hate this.", "Big day. I'd steal a bottle to celebrate, but you'd give me the look.", "Somebody's going to write songs about this. Badly."],
+		"sable_ledger": "So that's what six years of my life weighed. Lighter than I thought."},
+	"renn2": {"quest": ["Clean work. Coyle never once said that to anyone.", "That's it done. On to the next.", "You keep your word. I've not seen much of that."],
+		"main": ["That's a lot of people breathing easier tonight.", "We'll want to be careful now. Big moves make enemies.", "Hold on to that. Days like this are rare."],
+		"old_colours": "Didn't think I'd ever stop looking over my shoulder. Maybe I can now."},
+	"mara": {"quest": ["Well, that's mended. Like a net: one knot at a time.", "Good. Something in this valley got better today.", "My father used to say a job's done when you can walk away whistling. Whistle, then."],
+		"main": ["Stillwater will hear about this before we get home. Lake carries news.", "That's the kind of thing that changes the water for everybody.", "Breathe. That was a big one."],
+		"drowned_road": "He's home. Teo's home. I don't know how to thank you, so I'll stop trying and just stay."},
+	"amon": {"quest": ["It is done, and done kindly. That matters.", "Somewhere, someone sleeps easier. Let that be enough.", "Small mercies are the only kind that last."],
+		"main": ["The valley turns on what we did today. Walk gently.", "I will keep this day in my prayers, and you in them.", "Great things are only small things, done when they mattered."],
+		"last_rites": "Eleven names, said aloud at last. Thank you for standing in the hollow with me."},
+}
+
+func quest_remark(q: String, main_q: bool) -> void:
+	var qs: Dictionary = QUEST_SAY.get(String(id), {})
+	if qs.is_empty() or down > 0.0:
+		return
+	var line := ""
+	if qs.has(q):
+		line = String(qs[q])
+	else:
+		var pool: Array = qs.get("main" if main_q else "quest", [])
+		if pool.is_empty():
+			return
+		line = String(pool[randi() % pool.size()])
+	Game.msg(String(comp.get("n", display_name)) + ": \"" + line + "\"")
+	if Game.main:
+		Game.main.speak(line, id)
+
 func say(kind: String) -> void:
 	bark_t = 0.0
 	if comp.get("dog", false):

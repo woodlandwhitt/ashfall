@@ -1919,6 +1919,27 @@ func _test_hooks() -> void:
 		await _b79_test()
 		get_tree().quit()
 		return
+	# (build 87) --b87test: a companion speaks up when a quest is done (their own words for their own quest)
+	if args.has("b87test"):
+		Game.booted = true
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(30)
+		recruit("jory", true)
+		await _wait(10)
+		var seen: Array = []
+		Game.msg_hook = func(t): seen.append(t)
+		Game.start("jory_wagon")
+		Game.complete("jory_wagon")
+		await get_tree().create_timer(3.2).timeout
+		Game.start("squatters_rights")
+		Game.complete("squatters_rights")
+		await get_tree().create_timer(3.2).timeout
+		var own := seen.any(func(t): return "Two years" in String(t))
+		var gen := seen.filter(func(t): return String(t).begins_with("Jory Vance:")).size()
+		print("B87TEST Jory on his own quest %s, remarks %d%s" % [str(own), gen, "" if own and gen >= 2 else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 86) --b86test: a fallen raider with something on it glints; the reload ring fills
 	if args.has("b86test"):
 		Game.booted = true

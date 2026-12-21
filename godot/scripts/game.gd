@@ -632,7 +632,10 @@ func height(x: float, z: float) -> float:
 	return lerpf(lerpf(hm[a], hm[a + 1], tx), lerpf(hm[a + hw], hm[a + hw + 1], tx), tz)
 
 # ---------------------------------------------------------------- inventory, quests
+var msg_hook = null     # (build 87, tests) sees every message as it's posted
 func msg(t: String) -> void:
+	if msg_hook is Callable:
+		(msg_hook as Callable).call(t)
 	# (build 47) the words that came with a quest item you just picked up go into your notes with it
 	if not _note_pend.is_empty() and int(_note_pend.f) == Engine.get_process_frames() and not t.begins_with("Added to your notes"):
 		var notes: Dictionary = flags.get("notes", {})
@@ -1025,6 +1028,22 @@ func complete(q: String) -> void:
 		rep(f, int(STORY.quest_rep[q][f]))
 	if not d.get("main", false):
 		party_react("quest")
+	# (build 87) and one of them says something about it, a moment after the banner
+	if main and not main.party.is_empty():
+		var qq := q
+		var mq: bool = d.get("main", false)
+		main.get_tree().create_timer(2.6).timeout.connect(func():
+			if main == null:
+				return
+			var who: Array = main.party.filter(func(p): return is_instance_valid(p) and p.has_method("quest_remark") and not p.comp.get("dog", false))
+			if who.is_empty():
+				return
+			# the one the quest is about, if they're here; else anyone
+			var pick = who[randi() % who.size()]
+			for p in who:
+				if (preload("res://scripts/npc.gd").QUEST_SAY.get(String(p.id), {}) as Dictionary).has(qq):
+					pick = p
+			pick.quest_remark(qq, mq))
 	if d.get("karma"):
 		add_karma(int(d.karma), "")
 	if d.get("radio"):
