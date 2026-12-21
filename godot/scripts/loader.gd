@@ -371,6 +371,10 @@ func _process(d: float) -> void:
 		if ch:
 			left = (ch.queue as Array).size() + (ch.pending as Dictionary).size() + int((ch.coarse_todo as Array).size() / 12)
 		chunk_total = maxi(chunk_total, left)
+		if OS.get_cmdline_user_args().has("--loadreal"):
+			_lr_frames += 1
+			if _lr_frames % 10 == 1:
+				print("LOAD waiting: frame %d at %d ms, queue %d, glb loading %d, coarse left %d" % [_lr_frames, Time.get_ticks_msec(), (ch.queue as Array).size(), (ch.pending as Dictionary).size(), (ch.coarse_todo as Array).size()])
 		var f := 1.0 if chunk_total == 0 else 1.0 - float(left) / float(chunk_total)
 		progress(0.7 + 0.3 * f, "Streaming the valley in" if left > 0 else "Ready")
 		if (left == 0 and shown_t > 0.6) or shown_t > 12.0:
@@ -388,6 +392,7 @@ func _process(d: float) -> void:
 			shown = false
 			fading = false
 
+var _lr_frames := 0
 func finish() -> void:
 	if waiting and OS.get_cmdline_user_args().has("--loadreal"):
 		print("LOAD loading screen gone at %d ms after launch" % (Time.get_ticks_msec()))

@@ -2129,6 +2129,47 @@ func _test_hooks() -> void:
 		print("B92TEST pieces from the bake %d, read off the mesh %d; shapes holding their mesh's triangles %d of %d; shots meet a drawn surface %d of 24%s" % [chunks.vis_baked_n, chunks.vis_read_n, same, same + diff, hits, "" if diff == 0 and same > 10 and chunks.vis_baked_n > chunks.vis_read_n * 4 and hits > 4 else " (fail)"])
 		get_tree().quit()
 		return
+	# (build 97) --b97test: settlements and 1923 streets built into plain arrays come out the same as through SurfaceTools
+	if args.has("b97test"):
+		await _wait(5)
+		var sig := func(n: Node) -> Array:
+			var out: Array = []
+			for mi in n.find_children("*", "MeshInstance3D", true, false):
+				var m := mi as MeshInstance3D
+				if m.mesh is ArrayMesh:
+					for si in m.mesh.get_surface_count():
+						var a := (m.mesh as ArrayMesh).surface_get_arrays(si)
+						out.append([String(m.name), a[Mesh.ARRAY_VERTEX], a[Mesh.ARRAY_NORMAL], a[Mesh.ARRAY_COLOR], a[Mesh.ARRAY_INDEX]])
+			return out
+		var same := 0
+		var diff := 0
+		var tris := 0
+		var times := [0, 0]
+		var lay: Array = Frontier.layout()
+		for di in range(0, lay.size(), maxi(1, lay.size() / 120)):
+			var d: Dictionary = lay[di]
+			var res: Array = []
+			for mode in [true, false]:
+				Frontier.KITBUF = mode
+				seed(di)
+				var t0 := Time.get_ticks_usec()
+				var n: Node = frontier.build(d) if frontier else null
+				times[0 if mode else 1] += Time.get_ticks_usec() - t0
+				if n == null:
+					res.append([])
+					continue
+				res.append(sig.call(n))
+				n.free()
+			if str(res[0]) == str(res[1]):
+				same += 1
+				for e in res[0]:
+					tris += (e[1] as PackedVector3Array).size() / 3
+			else:
+				diff += 1
+		Frontier.KITBUF = true
+		print("B97TEST %d places built both ways, %d the same (%d triangles), %d differ; arrays %.0f ms, SurfaceTools %.0f ms%s" % [same + diff, same, tris, diff, times[0] / 1000.0, times[1] / 1000.0, "" if diff == 0 and same > 60 else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 96) --b96test: the steady frame rate steps the resolution down under a heavy load and back up after
 	if args.has("dyncheck"):
 		await _wait(30)

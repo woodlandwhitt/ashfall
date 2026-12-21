@@ -107,24 +107,24 @@ func setup(m) -> void:
 	main = m
 	inst = self
 	var t0 := Time.get_ticks_msec()
-	_ground()
-	_blocks()
-	_station()
-	_plaza()
-	_exchange()
-	_market()
-	_docks()
-	_street_things()
-	_vehicles()
-	_overhead()
-	_edge()
-	_points()
-	_grain()
+	# (build 97) --loadprof: how long each part of the city takes to put up
+	var lp := OS.get_cmdline_user_args().has("--loadprof") or OS.get_cmdline_user_args().has("--loadreal")
+	var tl := Time.get_ticks_usec()
+	for step: Callable in [_ground, _blocks, _station, _plaza, _exchange, _market, _docks, _street_things, _vehicles, _overhead, _edge, _points, _grain]:
+		step.call()
+		if lp:
+			print("LOAD   1923 %-16s %6.1f ms" % [step.get_method(), (Time.get_ticks_usec() - tl) / 1000.0])
+			tl = Time.get_ticks_usec()
 	# (build 57) the people, the trees, the traffic, the train, what's in the drawers
 	var life := DreamLife.new()
 	add_child(life)
 	life.setup(self)
+	if lp:
+		print("LOAD   1923 %-16s %6.1f ms" % ["life", (Time.get_ticks_usec() - tl) / 1000.0])
+		tl = Time.get_ticks_usec()
 	_flora_commit()
+	if lp:
+		print("LOAD   1923 %-16s %6.1f ms" % ["flora", (Time.get_ticks_usec() - tl) / 1000.0])
 	# (build 64) the thoughts that aren't the city's
 	var thoughts := DreamThoughts.new()
 	add_child(thoughts)
@@ -245,9 +245,12 @@ func _blocks() -> void:
 					_building(k, rng, x, x + w, zf, depth, half)
 					x += w
 	var i := 0
+	var tc := Time.get_ticks_usec()
 	for key in sectors:
 		_commit(sectors[key], "Block_%d" % i)
 		i += 1
+	if OS.get_cmdline_user_args().has("--loadprof"):
+		print("LOAD   1923 blocks: %d sectors committed in %.1f ms" % [i, (Time.get_ticks_usec() - tc) / 1000.0])
 
 const FACADES := ["brick", "brick_tan", "brick_dark", "stone", "cream", "brick_tan", "brick"]
 const SHOPS := ["BAKERY", "DRY GOODS", "TAILOR", "HARDWARE", "DRUGS & SODA", "CIGARS", "MILLINERY", "SHOES REPAIRED", "GROCER", "LUNCH ROOM",
