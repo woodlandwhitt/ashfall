@@ -57,20 +57,13 @@ func setup(d: Dream) -> void:
 	crowd_far = DreamCrowd.new()
 	crowd_far.name = "Crowd"
 	add_child(crowd_far)
-	_loot_tables()
-	_trees()
-	_plaza_things()
-	_train()
-	_shops()
-	_carts()
-	_routes()
-	_walkers()
-	_standers()
-	_vehicles()
-	_horses()
-	_street_life()
-	_containers()
-	_pickups()
+	var lp := OS.get_cmdline_user_args().has("--loadprof")
+	var tl := Time.get_ticks_usec()
+	for step: Callable in [_loot_tables, _trees, _plaza_things, _train, _shops, _carts, _routes, _walkers, _standers, _vehicles, _horses, _street_life, _containers, _pickups]:
+		step.call()
+		if lp:
+			print("LOAD   1923 life %-14s %6.1f ms" % [step.get_method(), (Time.get_ticks_usec() - tl) / 1000.0])
+			tl = Time.get_ticks_usec()
 	crowd = Sfx.loop("o_crowd", -60.0)
 
 func _exit_tree() -> void:

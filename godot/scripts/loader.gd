@@ -394,6 +394,9 @@ func _process(d: float) -> void:
 
 var _lr_frames := 0
 func finish() -> void:
+	# (build 98) the ground's last collision tiles are in before you can walk
+	if Game.main and is_instance_valid(Game.main) and Game.main.has_method("hf_finish"):
+		Game.main.hf_finish()
 	if waiting and OS.get_cmdline_user_args().has("--loadreal"):
 		print("LOAD loading screen gone at %d ms after launch" % (Time.get_ticks_msec()))
 	waiting = false

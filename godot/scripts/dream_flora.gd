@@ -25,7 +25,7 @@ static func _lin(c: Color, sway: float) -> Color:
 static func _tri2(k: Frontier.Kit, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	var s = k._s(M)
 	var n := (b - a).cross(c - a).normalized()
-	Flora.tri(s, [a, b, c], [n, n, n], [ca, cb, cc])
+	k._t(s, a, b, c, n, n, n, ca, cb, cc)
 
 # a leaf: a long pointed blade from base, out along dir, arching over, folded along its midrib
 static func leaf(k: Frontier.Kit, base: Vector3, dir: Vector3, length: float, width: float, droop: float, col: Color, sway0 := 0.0) -> void:

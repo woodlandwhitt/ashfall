@@ -336,7 +336,7 @@ func _frame_watch() -> void:
 	var last := Time.get_ticks_usec()
 	var slow: Array = []
 	for i in 240:
-		if (last - _lp_0) > 45000000:
+		if (last - _lp_0) > 45000000 or not is_inside_tree():
 			break
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
@@ -2024,6 +2024,8 @@ func _test_hooks() -> void:
 		Game.dev["god"] = true
 		Game.dev["peace"] = true
 		await _wait(10)
+		var hf_left := _hf_todo.size()
+		hf_finish()
 		var sp := get_world_3d().direct_space_state
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 91
@@ -2080,7 +2082,10 @@ func _test_hooks() -> void:
 		var py: float = player.global_position.y
 		var gy := Game.height(px, player.global_position.z)
 		var ok := bad == 0 and n > 1500 and absf(py - gy) < 0.6 and px > sx
-		print("B91TEST ground tiles: %d checked (%d at seams), %d off, worst %.3f m; walked over a seam to x %+.1f, %.2f m above the ground%s" % [n, seams, bad, worst, px - sx, py - gy, "" if ok else " (fail)"])
+		# (a test that quits while the town's way-finding mesh is still being baked on a worker can hang in the engine's
+		# own shutdown, with this change or without it: a few seconds' grace first)
+		await _wait(120)
+		print("B91TEST (%d tiles were still to come at the start) ground tiles: %d checked (%d at seams), %d off, worst %.3f m; walked over a seam to x %+.1f, %.2f m above the ground%s" % [hf_left, n, seams, bad, worst, px - sx, py - gy, "" if ok else " (fail)"])
 		get_tree().quit()
 		return
 	# (build 92) --b92test: the chunk pieces' shapes come from the baked triangles, the same ones the meshes hold
@@ -2209,6 +2214,18 @@ func _test_hooks() -> void:
 		set_quality(quality)
 		print("B96TEST resolution by second under load then easy: %s; lowest %.2f, back to %.2f; viewport follows %s; slow frames with an easy chip leave it %s; off %s, menu switch %s%s" % [str(path), low, dr.scale, str(vp_ok), str(steady), str(off_ok), str(menu_off and dr.on), "" if low <= 0.5 + 0.001 and is_equal_approx(dr.scale, Quality.current(quality).scale) and vp_ok and steady and off_ok and menu_off else " (fail)"])
 		get_tree().quit()
+		return
+	# (build 98) --tpquit: a trip across the map, then quit at once (a check that quitting never hangs)
+	if args.has("tpquit"):
+		Game.booted = true
+		await _wait(5)
+		await _tp(-95.0, 108.0)
+		await _wait(5)
+		print("TPQUIT quitting with %d way-finding bakes going" % Game.nav_inflight)
+		if args.has("hardquit"):
+			get_tree().quit()
+		else:
+			Game.safe_quit()
 		return
 	# (build 95) --b95test: doorways and old boxes cut on a worker leave the same meshes as cut at once
 	if args.has("b95test"):
@@ -7388,16 +7405,53 @@ func _terrain() -> void:
 	if OS.get_cmdline_user_args().has("--onehf"):
 		_heightfield(0, 0, w, dd)
 	else:
+		# (build 98, loading) only the tiles round where you'll stand are made now; the rest follow, nearest first, two
+		# a frame (and any you come near before then, at once). --hfall makes them all now, as build 91 did
+		var c0 := Vector2(float(Game.region.start.x), float(Game.region.start.z))
+		if Game.pending_pos != null:
+			c0 = Vector2(float(Game.pending_pos[0]), float(Game.pending_pos[2]))
 		var j := 0
 		while j < dd - 1:
 			var i := 0
 			while i < w - 1:
-				_heightfield(i, j, mini(HF_TILE + 1, w - i), mini(HF_TILE + 1, dd - j))
+				var tile := [i, j, mini(HF_TILE + 1, w - i), mini(HF_TILE + 1, dd - j)]
+				var cen := Vector2(Game.x0 + i + HF_TILE * 0.5, Game.z0 + j + HF_TILE * 0.5)
+				if cen.distance_to(c0) < HF_NEAR or OS.get_cmdline_user_args().has("--hfall"):
+					_heightfield(tile[0], tile[1], tile[2], tile[3])
+				else:
+					tile.append(cen)
+					_hf_todo.append(tile)
 				i += HF_TILE
 			j += HF_TILE
-	_lap("  heightfield %dx%d" % [w, dd])
+	_lap("  heightfield %dx%d (%d tiles to follow)" % [w, dd, _hf_todo.size()])
 
 const HF_TILE := 128
+const HF_NEAR := 330.0
+var _hf_todo: Array = []
+var _hf_sorted := 0.0
+# the ground's remaining collision tiles: two a frame, nearest you first; one you've come within reach of, now
+func _hf_tick(d: float) -> void:
+	if _hf_todo.is_empty() or player == null:
+		return
+	var p := Vector2(player.global_position.x, player.global_position.z)
+	_hf_sorted -= d
+	if _hf_sorted <= 0.0:
+		_hf_sorted = 1.0
+		_hf_todo.sort_custom(func(a, b): return (a[4] as Vector2).distance_squared_to(p) < (b[4] as Vector2).distance_squared_to(p))
+	# behind the loading screen, as many as fit in 12 ms; in play (a test, a hand-off), any within 200 m at once and
+	# one more a frame (a tile is up to 15 ms where the map is busy, so none of this goes on once the screen lifts)
+	var behind := LoadScreen._it != null and is_instance_valid(LoadScreen._it) and LoadScreen._it.visible
+	var t0 := Time.get_ticks_usec()
+	var n := 0
+	while not _hf_todo.is_empty() and ((behind and Time.get_ticks_usec() - t0 < 12000) or n < 1 or (_hf_todo[0][4] as Vector2).distance_to(p) < 200.0):
+		var t: Array = _hf_todo.pop_front()
+		_heightfield(t[0], t[1], t[2], t[3])
+		n += 1
+
+func hf_finish() -> void:
+	while not _hf_todo.is_empty():
+		var t: Array = _hf_todo.pop_front()
+		_heightfield(t[0], t[1], t[2], t[3])
 func _heightfield(i: int, j: int, tw: int, td: int) -> void:
 	var w := Game.hw
 	var hs := HeightMapShape3D.new()
@@ -7700,6 +7754,7 @@ func _bake_nav() -> void:
 		src.add_faces(_box_faces(Vector3(s[0], s[4], s[2]), Vector3(s[1], s[5], s[3])), Transform3D.IDENTITY)
 	src.add_faces(NavProps.faces_in(get_tree(), Rect2(c.x - R, c.z - R, R * 2.0, R * 2.0)), Transform3D.IDENTITY)
 	nav_baking = nm
+	Game.nav_inflight += 1
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _nav_done.bind(nm))
 
 # the twelve triangles of an axis-aligned box, for the navigation baker (no render mesh to read back)
@@ -7713,6 +7768,7 @@ static func _box_faces(a: Vector3, b: Vector3) -> PackedVector3Array:
 	return out
 
 func _nav_done(nm: NavigationMesh) -> void:
+	Game.nav_inflight -= 1
 	nav_baking = null
 	if not is_inside_tree():
 		return
@@ -8523,10 +8579,13 @@ func _shade_cull(dt: float) -> void:
 			if not is_instance_valid(ch) or ch.get("model") == null or not is_instance_valid(ch.model):
 				continue
 			var want: bool = (ch.global_position as Vector3).distance_squared_to(cp) < SHADE_R * SHADE_R
-			if ch.has_meta("shade_on") and bool(ch.get_meta("shade_on")) == want and ch.get_meta("shade_model") == ch.model:
+			# (build 98: get_meta with a null default still complains when the key is missing, every 0.4 s for every
+			# newcomer: asked with has_meta first)
+			var known: bool = ch.has_meta("shade_model") and ch.get_meta("shade_model") == ch.model
+			if ch.has_meta("shade_on") and bool(ch.get_meta("shade_on")) == want and known:
 				continue
 			# the meshes that cast at all (some small parts never did), found once for each body it wears
-			if ch.get_meta("shade_model", null) != ch.model:
+			if not known:
 				var geo: Array = []
 				for g in (ch.model as Node).find_children("*", "GeometryInstance3D", true, false):
 					if (g as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
@@ -8679,6 +8738,10 @@ func _spur_ambience(d: float) -> void:
 	spur_crowd.volume_db = linear_to_db(maxf(0.0001, spur_mix * 0.22))
 
 func _process(d: float) -> void:
+	if not _hf_todo.is_empty():
+		var ht0 := Time.get_ticks_usec()
+		_hf_tick(d)
+		Prof.add("hf_tiles", Time.get_ticks_usec() - ht0)
 	if not Signs.flicker.is_empty():
 		Signs.tick(d)
 	if player == null or hud == null:
