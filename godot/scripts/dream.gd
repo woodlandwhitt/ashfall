@@ -130,9 +130,13 @@ func setup(m) -> void:
 
 # (build 64) the flowers (DreamFlora): their own kits, one for each 120 m square of the city (a draw each), committed
 # with the rest and drawn only near (55 m): petals are small
+# (build 77, performance) 120 m squares were too big to leave out: two of them held 170,000 triangles of petals between
+# them, and a square is drawn whole once its middle is near, so nearly all of it was drawn from the plaza wherever you
+# looked. 30 m squares now, each drawn only when it's near and in front of you.
+const FLORA_CELL := 30.0
 var flora := {}
 func flora_kit(p: Vector3) -> Frontier.Kit:
-	var key := Vector2i(floori(p.x / 120.0), floori(p.z / 120.0))
+	var key := Vector2i(floori(p.x / FLORA_CELL), floori(p.z / FLORA_CELL))
 	if not flora.has(key):
 		flora[key] = kit()
 	return flora[key]
@@ -141,7 +145,8 @@ func _flora_commit() -> void:
 	for key: Vector2i in flora:
 		var n := _commit(flora[key], "Flowers_%d_%d" % [key.x, key.y])
 		for g in n.find_children("*", "GeometryInstance3D", true, false):
-			(g as GeometryInstance3D).visibility_range_end = 55.0
+			(g as GeometryInstance3D).visibility_range_end = 50.0
+			(g as GeometryInstance3D).visibility_range_end_margin = 5.0
 			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flora.clear()
 
