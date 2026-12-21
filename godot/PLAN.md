@@ -1406,3 +1406,11 @@ Keep every existing quest and line, then deepen them:
    bend x stride squared / 8), and the engine draws the coarsest the distance can't tell from the full one. Dustwell's
    start: 393k triangles to 323k (18% fewer), the picture the same. A near chunk costs 1.8 ms more to build (4.8 to
    6.6 ms on a desktop; `--groundbench`). `--nolod` turns it off for comparison.
+80. **Build 85 (godot-85): spoken words only, and fewer shadows.** Duet, on Ian's run to build 90 ("mouth movement",
+   "fps"). **Stage directions:** the dialogue's "*He leans in and drops his voice.*" and "[Leave the mint]" are the
+   page's directions, but with no recording the phone's voice read them out, and since build 79 the lips moved to
+   them too. `main.spoken(text)` takes out *...* and [...] before the voice reads a line and before the mouth follows
+   it (and in the townsfolk's chatter); a line that's all direction is silent. **People's shadows:** a body throws a
+   sun shadow only within 22 m of you (`_shade_cull`, every 0.4 s, only the meshes that cast at all); each one is
+   thousands of triangles drawn again into the shadow map. Dustwell's start: 572 draws to 537, 314k triangles to 287k.
+   `--b85test`, `--noshadecull`.
