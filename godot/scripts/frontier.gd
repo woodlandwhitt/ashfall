@@ -6956,6 +6956,41 @@ static func faces_of(a: Array) -> PackedVector3Array:
 		f[i] = v[idx[i]]
 	return f
 
+static var KITBUF := not OS.get_cmdline_user_args().has("--kitst")
+class KitBuf:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	# a triangle, turned to face the way its normals do (as Flora.tri does)
+	func tri(p0: Vector3, p1: Vector3, p2: Vector3, n0: Vector3, n1: Vector3, n2: Vector3, c0: Color, c1: Color, c2: Color) -> void:
+		if (p1 - p0).cross(p2 - p0).dot(n0 + n1 + n2) > 0.0:
+			v.append(p0)
+			v.append(p2)
+			v.append(p1)
+			n.append(n0)
+			n.append(n2)
+			n.append(n1)
+			c.append(c0)
+			c.append(c2)
+			c.append(c1)
+		else:
+			v.append(p0)
+			v.append(p1)
+			v.append(p2)
+			n.append(n0)
+			n.append(n1)
+			n.append(n2)
+			c.append(c0)
+			c.append(c1)
+			c.append(c2)
+	func arrays() -> Array:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_NORMAL] = n
+		a[Mesh.ARRAY_COLOR] = c
+		return a
+
 class Kit:
 	var st: Dictionary = {}
 	var solids: Array = []        # local AABBs standing on the ground (the region's solid list)
@@ -6997,12 +7032,25 @@ class Kit:
 		box(m, Vector3(p.x, cy, p.y), size, col, Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tip))
 		return cy + size.y * 0.5
 
-	func _s(m: String) -> SurfaceTool:
+	# (build 97, loading and stutter) a kit's surfaces are plain arrays now, not SurfaceTools: every triangle went in
+	# as nine separate calls (colour, normal, vertex, three times), and building a settlement or a 1923 street was
+	# mostly that. The same triangles, the same order, the same arrays at the end (--kitst for the SurfaceTool way).
+	func _s(m: String):
 		if not st.has(m):
-			var s := SurfaceTool.new()
-			s.begin(Mesh.PRIMITIVE_TRIANGLES)
-			st[m] = s
+			if Frontier.KITBUF:
+				st[m] = KitBuf.new()
+			else:
+				var s := SurfaceTool.new()
+				s.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st[m] = s
 		return st[m]
+
+	# one triangle into a surface: straight into the arrays (Frontier.KitBuf), or through Flora.tri for a SurfaceTool
+	func _t(s, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+		if s is KitBuf:
+			(s as KitBuf).tri(a, b, c, na, nb, nc, ca, cb, cc)
+		else:
+			Flora.tri(s, [a, b, c], [na, nb, nc], [ca, cb, cc])
 
 	func solid_box(ab: AABB) -> void:
 		solids.append(ab)
@@ -7028,7 +7076,7 @@ class Kit:
 				cols.append([bs, Transform3D(b, c)])
 		if solids_only:
 			return
-		var s := _s(m)
+		var s = _s(m)
 		for ax in 3:
 			for sg in [-1.0, 1.0]:
 				var n := Vector3.ZERO
@@ -7045,8 +7093,12 @@ class Kit:
 				var p1 := cn + du - dv
 				var p2 := cn + du + dv
 				var p3 := cn - du + dv
-				Flora.tri(s, [p0, p1, p2], [nw, nw, nw], [Color.WHITE, Color.WHITE, Color.WHITE])
-				Flora.tri(s, [p0, p2, p3], [nw, nw, nw], [Color.WHITE, Color.WHITE, Color.WHITE])
+				if s is KitBuf:
+					(s as KitBuf).tri(p0, p1, p2, nw, nw, nw, Color.WHITE, Color.WHITE, Color.WHITE)
+					(s as KitBuf).tri(p0, p2, p3, nw, nw, nw, Color.WHITE, Color.WHITE, Color.WHITE)
+				else:
+					_t(s, p0, p1, p2, nw, nw, nw, Color.WHITE, Color.WHITE, Color.WHITE)
+					_t(s, p0, p2, p3, nw, nw, nw, Color.WHITE, Color.WHITE, Color.WHITE)
 
 	func cyl(m: String, base: Vector3, r0: float, r1: float, h: float, seg: int, col := 0, b := Basis()) -> void:
 		if col == 1 and b.is_equal_approx(Basis()) and base.y < 0.35:
@@ -7058,7 +7110,7 @@ class Kit:
 			cols.append([cs, Transform3D(b, base + b * Vector3(0, h * 0.5, 0))])
 		if solids_only:
 			return
-		var s := _s(m)
+		var s = _s(m)
 		var w := Color.WHITE
 		for k in seg:
 			var a0 := k * TAU / seg
@@ -7071,17 +7123,17 @@ class Kit:
 			var b1 := base + b * (d1 * r0)
 			var t0 := base + b * (d0 * r1 + Vector3(0, h, 0))
 			var t1 := base + b * (d1 * r1 + Vector3(0, h, 0))
-			Flora.tri(s, [b0, t1, b1], [n0, n1, n1], [w, w, w])
-			Flora.tri(s, [b0, t0, t1], [n0, n0, n1], [w, w, w])
+			_t(s, b0, t1, b1, n0, n1, n1, w, w, w)
+			_t(s, b0, t0, t1, n0, n0, n1, w, w, w)
 			var up := b * Vector3.UP
-			Flora.tri(s, [t0, t1, base + b * Vector3(0, h, 0)], [up, up, up], [w, w, w])
+			_t(s, t0, t1, base + b * Vector3(0, h, 0), up, up, up, w, w, w)
 			# and the bottom end closed too (a log lying on its side showed its hollow end - build 20)
-			Flora.tri(s, [b1, b0, base], [-up, -up, -up], [w, w, w])
+			_t(s, b1, b0, base, -up, -up, -up, w, w, w)
 
 	func cone(m: String, base: Vector3, r: float, h: float, seg: int, rot := 0.0, band := false) -> void:
 		if solids_only:
 			return
-		var s := _s(m)
+		var s = _s(m)
 		var w := Color.WHITE
 		for k in seg:
 			var a0 := rot + k * TAU / seg
@@ -7095,16 +7147,16 @@ class Kit:
 				var rr := r * 1.03
 				var lift := Vector3(0, h, 0)
 				var shrink := 0.88
-				Flora.tri(s, [base + d0 * rr, base + d1 * rr * shrink + lift, base + d1 * rr], [n0, n1, n1], [w, w, w])
-				Flora.tri(s, [base + d0 * rr, base + d0 * rr * shrink + lift, base + d1 * rr * shrink + lift], [n0, n0, n1], [w, w, w])
+				_t(s, base + d0 * rr, base + d1 * rr * shrink + lift, base + d1 * rr, n0, n1, n1, w, w, w)
+				_t(s, base + d0 * rr, base + d0 * rr * shrink + lift, base + d1 * rr * shrink + lift, n0, n0, n1, w, w, w)
 				continue
-			Flora.tri(s, [base + d0 * r, base + Vector3(0, h, 0), base + d1 * r], [n0, (n0 + n1).normalized(), n1], [w, w, w])
+			_t(s, base + d0 * r, base + Vector3(0, h, 0), base + d1 * r, n0, (n0 + n1).normalized(), n1, w, w, w)
 
 	# the inside of a cone (its triangles turned to face in), for a roof seen from under it
 	func cone_under(m: String, base: Vector3, r: float, h: float, seg: int, rot := 0.0) -> void:
 		if solids_only:
 			return
-		var s := _s(m)
+		var s = _s(m)
 		var w := Color.WHITE
 		for k in seg:
 			var a0 := rot + k * TAU / seg
@@ -7113,26 +7165,26 @@ class Kit:
 			var d1 := Vector3(cos(a1), 0, sin(a1))
 			var n0 := -(d0 * h + Vector3(0, r, 0)).normalized()
 			var n1 := -(d1 * h + Vector3(0, r, 0)).normalized()
-			Flora.tri(s, [base + d0 * r * 0.99 - Vector3(0, 0.02, 0), base + d1 * r * 0.99 - Vector3(0, 0.02, 0), base + Vector3(0, h - 0.02, 0)], [n0, n1, (n0 + n1).normalized()], [w, w, w])
+			_t(s, base + d0 * r * 0.99 - Vector3(0, 0.02, 0), base + d1 * r * 0.99 - Vector3(0, 0.02, 0), base + Vector3(0, h - 0.02, 0), n0, n1, (n0 + n1).normalized(), w, w, w)
 
 	# a gable end: a triangle of wall 'thick' deep, width w, rising 'rise' above base
 	func prism(m: String, base: Vector3, w: float, rise: float, thick: float, solid := false) -> void:
 		if solids_only:
 			return
-		var s := _s(m)
+		var s = _s(m)
 		var c := Color.WHITE
 		for sg in [-1.0, 1.0]:
 			var z := Vector3(0, 0, sg * thick * 0.5)
 			var n := Vector3(0, 0, sg)
-			Flora.tri(s, [base + z + Vector3(-w * 0.5, 0, 0), base + z + Vector3(w * 0.5, 0, 0), base + z + Vector3(0, rise, 0)], [n, n, n], [c, c, c])
+			_t(s, base + z + Vector3(-w * 0.5, 0, 0), base + z + Vector3(w * 0.5, 0, 0), base + z + Vector3(0, rise, 0), n, n, n, c, c, c)
 		var hw := w * 0.5
 		for sg in [-1.0, 1.0]:
 			var a := base + Vector3(sg * hw, 0, 0)
 			var t := base + Vector3(0, rise, 0)
 			var n := Vector3(sg * rise, hw, 0).normalized()
 			var dz := Vector3(0, 0, thick * 0.5)
-			Flora.tri(s, [a - dz, t - dz, t + dz], [n, n, n], [c, c, c])
-			Flora.tri(s, [a - dz, t + dz, a + dz], [n, n, n], [c, c, c])
+			_t(s, a - dz, t - dz, t + dz, n, n, n, c, c, c)
+			_t(s, a - dz, t + dz, a + dz, n, n, n, c, c, c)
 
 	# a surface of revolution (build 24: the saucer): prof is [[r, y, material], ...] from the bottom up, turned
 	# round the local Y of basis b at 'base'; normals follow the profile, so it shades smooth. gap = [a0, a1, i0, i1]
@@ -7151,7 +7203,7 @@ class Kit:
 		for i in n - 1:
 			var A: Array = prof[i]
 			var Bp: Array = prof[i + 1]
-			var s := _s(String(A[2]))
+			var s = _s(String(A[2]))
 			# a hard edge where the material changes
 			var na: Vector2 = pn[i]
 			var nb: Vector2 = pn[i + 1]
@@ -7182,8 +7234,8 @@ class Kit:
 				var nP1 := (b * (d1 * na.x + Vector3(0, na.y, 0))).normalized()
 				var nT0 := (b * (d0 * nb.x + Vector3(0, nb.y, 0))).normalized()
 				var nT1 := (b * (d1 * nb.x + Vector3(0, nb.y, 0))).normalized()
-				Flora.tri(s, [P0, T1, P1], [nP0, nT1, nP1], [w, w, w])
-				Flora.tri(s, [P0, T0, T1], [nP0, nT0, nT1], [w, w, w])
+				_t(s, P0, T1, P1, nP0, nT1, nP1, w, w, w)
+				_t(s, P0, T0, T1, nP0, nT0, nT1, w, w, w)
 
 	# a convex collider round the given points (local)
 	func hull(pts: PackedVector3Array) -> void:
@@ -7242,8 +7294,8 @@ class Kit:
 		if n.dot(Vector3(a.x + b.x + c.x, 0, a.z + b.z + c.z)) < 0:
 			n = -n
 		var w := Color.WHITE
-		Flora.tri(_s(m), [a, b, c], [n, n, n], [w, w, w])
-		Flora.tri(_s(m), [a, c, b], [-n, -n, -n], [w, w, w])
+		_t(_s(m), a, b, c, n, n, n, w, w, w)
+		_t(_s(m), a, c, b, -n, -n, -n, w, w, w)
 
 	func tri3(m: String, a: Vector3, b: Vector3, c: Vector3) -> void:
 		if solids_only:
@@ -7252,7 +7304,7 @@ class Kit:
 		if n.dot(Vector3(a.x + b.x + c.x, 0, a.z + b.z + c.z)) < 0:
 			n = -n
 		var w := Color.WHITE
-		Flora.tri(_s(m), [a, b, c], [n, n, n], [w, w, w])
+		_t(_s(m), a, b, c, n, n, n, w, w, w)
 
 	func commit(root: Node3D) -> void:
 		for cp in corpses:
@@ -7292,7 +7344,7 @@ class Kit:
 			big = minf(420.0, float(Game.main.chunks.big_range) + 60.0)
 		var parts: Array = []
 		for m in st:
-			var whole: Array = (st[m] as SurfaceTool).commit_to_arrays()
+			var whole: Array = (st[m] as KitBuf).arrays() if st[m] is KitBuf else (st[m] as SurfaceTool).commit_to_arrays()
 			if cell > 0.0:
 				for pa in Frontier.split_cells(whole, cell):
 					parts.append([m, pa])

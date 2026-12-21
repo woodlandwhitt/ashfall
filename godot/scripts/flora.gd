@@ -326,7 +326,10 @@ static func _limb(st: SurfaceTool, from: Vector3, dir: Vector3, length: float, r
 		tri(st, [from + o0 * r, to + o0 * r * 0.2, to + o1 * r * 0.2], [o0, o0, o1], [c0, c1, c1])
 
 # one triangle, wound so its front faces the way its normals point (Godot's front faces are clockwise)
-static func tri(st: SurfaceTool, p: Array, n: Array, c: Array) -> void:
+static func tri(st, p: Array, n: Array, c: Array) -> void:
+	if st is Frontier.KitBuf:
+		(st as Frontier.KitBuf).tri(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2])
+		return
 	var nn: Vector3 = n[0] + n[1] + n[2]
 	var order := [0, 1, 2]
 	if ((p[1] - p[0]) as Vector3).cross(p[2] - p[0]).dot(nn) > 0.0:

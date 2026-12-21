@@ -23,7 +23,7 @@ static func _lin(c: Color, sway: float) -> Color:
 
 # a triangle, seen from both sides (the material draws its back face lit as its front): what stirs in the wind carries sway in its colour's alpha (0 rooted, 1 free)
 static func _tri2(k: Frontier.Kit, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
-	var s := k._s(M)
+	var s = k._s(M)
 	var n := (b - a).cross(c - a).normalized()
 	Flora.tri(s, [a, b, c], [n, n, n], [ca, cb, cc])
 

@@ -1495,3 +1495,13 @@ Keep every existing quest and line, then deepen them:
    game's own scripts were timed one by one in Dustwell for this: 4 ms a frame in all, people and enemies 1.6 ms;
    the rigs are already stepped every third frame past 20 m. `--nodynres`, `--dyncheck`; `--b96test` steps 0.78 to
    0.50 under a heavy load and back to 0.78, leaves it alone for slow frames with an easy chip, and the menu switch.
+
+92. Build 97 (loading, stutter): settlements, the 1923 city and everything else built from Frontier kits went in a
+   triangle at a time through SurfaceTools, nine engine calls a triangle (colour, normal, vertex, three times) and
+   three little arrays made and thrown away. A kit's surfaces are plain arrays now (`Frontier.KitBuf`), filled
+   straight from the kit's boxes, cylinders, cones, prisms and lathes (`Kit._t`); Flora.tri takes either. Entering
+   1923 Meridian: its setup 4.5 s to 2.2 s on the test machine (the streets 2.4 s to 1.0 s); the valley's
+   settlements at load 0.72 to 0.54 s, and the ones put up as you travel cost less too. `--kitst` for the
+   SurfaceTool way; `--b97test`: 122 places across the valley the same either way, all 81,000 triangles, vertex
+   for vertex; 1923 views keep the same draws and triangles. `--loadreal` now also logs what the loading screen
+   waits on.
