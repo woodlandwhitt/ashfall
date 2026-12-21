@@ -29,6 +29,9 @@ func setup(mat: Material, mask: Image, grass: Mesh) -> void:
 	terrain_mat = mat
 	mask_img = mask
 	grass_mesh = grass
+	# (build 94) the lookups the grass makes build their own tables the first time; that first time is here, on the
+	# main thread, not on a worker
+	_no_grass(Game.x0, Game.z0)
 	nx = int(ceil((Game.hw - 1) / SIZE))
 	nz = int(ceil((Game.hd - 1) / SIZE))
 	# the world's chunk files are named on the grid of the map they were exported with; the map has since grown
@@ -132,6 +135,13 @@ func configure(radius: int, small_r: float, big_r: float, grass_r: float) -> voi
 
 # a ground mesh for one chunk at the given grid step (metres), in world coordinates
 func _ground(i: int, j: int, step: int) -> ArrayMesh:
+	var gd := _ground_data(i, j, step)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, gd[0], [], gd[1])
+	return mesh
+
+# the ground's arrays and coarser versions: plain arithmetic on the height map, so it can run on a worker thread
+func _ground_data(i: int, j: int, step: int) -> Array:
 	var x0 := Game.x0 + i * SIZE
 	var z0 := Game.z0 + j * SIZE
 	var n := int(SIZE / step) + 1
@@ -228,9 +238,7 @@ func _ground(i: int, j: int, step: int) -> ArrayMesh:
 	arr[Mesh.ARRAY_TANGENT] = tans
 	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods)
-	return mesh
+	return [arr, lods]
 
 static var LOD_ON := not OS.get_cmdline_user_args().has("--nolod")
 
@@ -243,6 +251,25 @@ static func _no_grass(x: float, z: float) -> bool:
 	return Game.area == "world" and (Frontier.floored(x, z) or Woods.leafy(x, z) or Frontier.tidy(x, z))
 
 func _grass(i: int, j: int) -> MultiMeshInstance3D:
+	return _grass_node(_grass_data(i, j))
+
+func _grass_node(gd: Array) -> MultiMeshInstance3D:
+	var n: int = gd[1]
+	if n == 0:
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = grass_mesh
+	mm.instance_count = n
+	mm.buffer = gd[0]
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Grass"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
+
+func _grass_data(i: int, j: int) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = i * 7919 + j * 104729
 	var xf := PackedFloat32Array()
@@ -267,19 +294,56 @@ func _grass(i: int, j: int) -> MultiMeshInstance3D:
 		var c := rng.randf_range(0.75, 1.1)
 		xf.append_array([c, c * rng.randf_range(0.92, 1.05), c * 0.9, 1.0])
 		n += 1
-	if n == 0:
-		return null
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = grass_mesh
-	mm.instance_count = n
-	mm.buffer = xf
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Grass"
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mmi
+	return [xf, n]
+
+# (build 94, stutter) a chunk's near ground and its grass were worked out on the main thread as the chunk was built,
+# 10 to 13 ms of the frame it came in. Both are worked out on a worker thread now, as soon as the chunk is queued,
+# and the frame that builds it only hands the arrays to the engine (--noprep: on the main thread, as before)
+static var PREP_ON := not OS.get_cmdline_user_args().has("--noprep")
+var _prep_mx := Mutex.new()
+var _prep_done := {}    # chunk key -> [ground data, grass data or null]
+var _prep_task := {}    # chunk key -> worker task id
+var prep_hits := 0
+var prep_waits := 0
+var prep_miss := 0
+func _prep(k: String) -> void:
+	if not PREP_ON or Game.interior() or _prep_task.has(k) or loaded.has(k):
+		return
+	var ij := k.split("_")
+	var i := int(ij[0])
+	var j := int(ij[1])
+	var want_grass := grass_range > 0.0
+	_prep_task[k] = WorkerThreadPool.add_task(func():
+		var r := [_ground_data(i, j, 1), _grass_data(i, j) if want_grass else null]
+		_prep_mx.lock()
+		_prep_done[k] = r
+		_prep_mx.unlock(), false, "chunk " + k)
+
+func _take_prep(k: String) -> Array:
+	if not _prep_task.has(k):
+		prep_miss += 1
+		return []
+	var tid: int = _prep_task[k]
+	_prep_task.erase(k)
+	if not WorkerThreadPool.is_task_completed(tid):
+		prep_waits += 1
+	WorkerThreadPool.wait_for_task_completion(tid)
+	_prep_mx.lock()
+	var r: Array = _prep_done.get(k, [])
+	_prep_done.erase(k)
+	_prep_mx.unlock()
+	if not r.is_empty():
+		prep_hits += 1
+	return r
+
+# a chunk that's no longer wanted: its worked-out arrays go (waiting for the worker if it's still on it)
+func _drop_prep(k: String) -> void:
+	if _prep_task.has(k):
+		WorkerThreadPool.wait_for_task_completion(_prep_task[k])
+		_prep_task.erase(k)
+	_prep_mx.lock()
+	_prep_done.erase(k)
+	_prep_mx.unlock()
 
 func _key_at(p: Vector3) -> Vector2i:
 	return Vector2i(int(floor((p.x - Game.x0) / SIZE)), int(floor((p.z - Game.z0) / SIZE)))
@@ -330,6 +394,7 @@ func _load_now(p: Vector3, near_only := false) -> void:
 						pending[k] = files[k]
 						ResourceLoader.load_threaded_request(files[k], "PackedScene", true)
 					queue.append(k)
+					_prep(k)
 				continue
 		var ps: PackedScene = null
 		if pending.has(k):
@@ -566,16 +631,22 @@ func _build(k: String, ps: PackedScene) -> void:
 	var root := Node3D.new()
 	root.name = "C" + k
 	var bt0 := Time.get_ticks_usec()
+	var pre := _take_prep(k) if not Game.interior() else []
 	if not Game.interior():
 		var g := MeshInstance3D.new()
 		g.name = "Ground"
 		# the same 1 m grid the heightmap (and so every prop, pickup and footstep) sits on, so nothing floats or sinks
-		g.mesh = _ground(i, j, 1)
+		if pre.is_empty():
+			g.mesh = _ground(i, j, 1)
+		else:
+			var gm := ArrayMesh.new()
+			gm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pre[0][0], [], pre[0][1])
+			g.mesh = gm
 		g.material_override = terrain_mat
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(g)
 	if grass_range > 0.0 and not Game.interior():
-		var gr := _grass(i, j)
+		var gr := _grass(i, j) if pre.is_empty() or pre[1] == null else _grass_node(pre[1])
 		if gr:
 			root.add_child(gr)
 	Prof.add("cb_ground_grass", Time.get_ticks_usec() - bt0)
@@ -895,6 +966,8 @@ func _process(d: float) -> void:
 			_remember(k, ready_scenes.get(k))
 			Prof.add("chunk_build", Time.get_ticks_usec() - pt0)
 			ready_scenes.erase(k)
+		else:
+			_drop_prep(k)
 	var pp0 := Time.get_ticks_usec()
 	_poll()
 	Prof.add("chunk_poll", Time.get_ticks_usec() - pp0)
@@ -913,6 +986,7 @@ func _process(d: float) -> void:
 			pending[k] = files[k]
 			ResourceLoader.load_threaded_request(files[k], "PackedScene", true)
 		queue.append(k)
+		_prep(k)
 	queue.sort_custom(func(x, y): return _dist(x, p) < _dist(y, p))
 	var c := _key_at(p)
 	for k in loaded.keys():
@@ -938,6 +1012,8 @@ func _exit_tree() -> void:
 	for k in pending.keys():
 		ResourceLoader.load_threaded_get(pending[k])
 	pending.clear()
+	for k in _prep_task.keys():
+		_drop_prep(k)
 
 # (build 53: "floating truck") a vehicle sat on the slope: the ground under its four corners fixes a plane; it's turned
 # about the middle of its underside to lie in that plane, and let down until its lowest corner is sunk by `sink`

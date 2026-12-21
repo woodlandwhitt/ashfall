@@ -1470,3 +1470,10 @@ Keep every existing quest and line, then deepen them:
    copies of just the parts they wear. Raider 5.9 to 3.2 ms, townsfolk 6.2 to 2.3 ms; a 300 m walk with drawing off
    has 7 frames over 33 ms where it had 12. `--peoplebench`, `--nohbtpl` for the old way; `--b93test`: 40 people
    (five kinds of enemy, twenty townsfolk) identical part for part, mesh for mesh and material for material.
+
+89. Build 94 (stutter): a chunk's 1 m ground (and its coarser versions) and its grass were worked out on the main
+   thread in the frame the chunk was built, 10 to 13 ms. Both are worked out on a worker thread as soon as the chunk
+   is queued (`Chunks._prep`); the building frame only hands the arrays to the engine (0.2 ms). The tables the grass
+   looks things up in are made on the main thread first. A 300 m walk with drawing off: 36 chunks worked out ahead,
+   none waited for, 9 (the first ones round you, built at once) on the main thread; chunk building 0.29 to 0.11 ms a
+   frame on average. `--noprep` for the old way; `--b94test`: six chunks' ground and grass identical either way.
