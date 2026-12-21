@@ -1524,3 +1524,10 @@ Keep every existing quest and line, then deepen them:
    page took 130 ms to open the first time (its picture read back off the graphics chip and sent up again); it uses
    the loaded texture, loaded on a worker as the world comes up. `--uibench` (every Pip-Boy page, loot, a
    conversation) and `--fightbench` (a raider falling, the story check, shots' flashes and strikes).
+
+95. Build 100 (frame rate, a way to see it): with the FPS counter on, a second line under it gives the graphics
+   chip's own time for a frame and the resolution the 3D picture is drawn at now ("GPU 14 ms · 78% auto"), so a slow
+   spot on a phone can be told apart: a chip time near the frame's budget is the drawing (Steady frame rate will
+   lower the resolution), a low chip time with a low frame rate is the game's own work. Builds 91 to 100 in short:
+   world setup 10.4 to 2.4 s; 1923 setup 4.5 to 2.2 s; a 300 m walk with drawing off from 12 frames over 33 ms to
+   2; a kill no longer stalls the frame for 20 ms; Steady frame rate on by default.

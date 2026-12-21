@@ -2483,6 +2483,7 @@ func _test_hooks() -> void:
 		var a1: bool = player.aiming
 		Game.touch_move = Vector2.ZERO
 		player.running = false
+		print("B100 the counter's second line: '%s', shown %s" % [hud.fps_detail(), str(hud.fps2_l.visible)])
 		print("B90TEST FPS counter shown %s, switched off %s, back %s; aiming %s, after breaking into a run %s%s" % [str(on0), str(not on1), str(hud.fps_l.visible), str(a0), str(a1), "" if on0 and not on1 and hud.fps_l.visible and a0 and not a1 else " (fail)"])
 		get_tree().quit()
 		return
