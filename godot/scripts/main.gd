@@ -214,6 +214,9 @@ func _ready() -> void:
 	hud = preload("res://scripts/hud.gd").new()
 	add_child(hud)
 	_lap("add_child(hud)")
+	dyn_res = preload("res://scripts/dyn_res.gd").new()
+	dyn_res.name = "DynRes"
+	add_child(dyn_res)
 	set_quality(Quality.load_level())
 	_lap("set_quality(Quality.load_level())")
 	chunks.load_now(start_pos, true)
@@ -314,6 +317,7 @@ func _ready() -> void:
 		_frame_watch.call_deferred()
 
 # (build 91, loading) --loadprof: how long each part of setting the world up takes, and the slow frames after it
+var dyn_res: Node
 static var LOADPROF := OS.get_cmdline_user_args().has("--loadprof") or OS.get_cmdline_user_args().has("--loadreal")
 static var _lp_t := 0
 static var _lp_0 := 0
@@ -2123,6 +2127,46 @@ func _test_hooks() -> void:
 			if not r.is_empty():
 				hits += 1
 		print("B92TEST pieces from the bake %d, read off the mesh %d; shapes holding their mesh's triangles %d of %d; shots meet a drawn surface %d of 24%s" % [chunks.vis_baked_n, chunks.vis_read_n, same, same + diff, hits, "" if diff == 0 and same > 10 and chunks.vis_baked_n > chunks.vis_read_n * 4 and hits > 4 else " (fail)"])
+		get_tree().quit()
+		return
+	# (build 96) --b96test: the steady frame rate steps the resolution down under a heavy load and back up after
+	if args.has("dyncheck"):
+		await _wait(30)
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 20000:
+			await get_tree().process_frame
+		print("DYNCHECK the chip's measured time %.1f ms, resolution now %.2f after %d changes" % [dyn_res.last_gpu, dyn_res.scale, dyn_res.changes])
+		get_tree().quit()
+		return
+	if args.has("b96test"):
+		await _wait(10)
+		var dr = dyn_res
+		dr.configure(true, 0.78, 60)
+		var path: Array = [dr.scale]
+		for sec in 6:
+			for f in 60:
+				dr.feed(24.0, 1.0 / 60.0)
+			path.append(snappedf(dr.scale, 0.01))
+		var low: float = dr.scale
+		for sec in 14:
+			for f in 60:
+				dr.feed(8.0, 1.0 / 60.0)
+			path.append(snappedf(dr.scale, 0.01))
+		var vp_ok := is_equal_approx(get_viewport().scaling_3d_scale, dr.scale)
+		# a frame held up by something besides drawing (the chip's own time is fine) changes nothing
+		dr.configure(true, 0.78, 60)
+		for f in 120:
+			dr.feed(9.0, 1.0 / 20.0)
+		var steady: bool = is_equal_approx(dr.scale, 0.78)
+		# switched off in the settings: nothing moves
+		dr.configure(false, 0.78, 60)
+		var off_ok: bool = not dr.on
+		Quality.custom["dyn"] = 0
+		set_quality(quality)
+		var menu_off: bool = not dr.on
+		Quality.custom.erase("dyn")
+		set_quality(quality)
+		print("B96TEST resolution by second under load then easy: %s; lowest %.2f, back to %.2f; viewport follows %s; slow frames with an easy chip leave it %s; off %s, menu switch %s%s" % [str(path), low, dr.scale, str(vp_ok), str(steady), str(off_ok), str(menu_off and dr.on), "" if low <= 0.5 + 0.001 and is_equal_approx(dr.scale, Quality.current(quality).scale) and vp_ok and steady and off_ok and menu_off else " (fail)"])
 		get_tree().quit()
 		return
 	# (build 95) --b95test: doorways and old boxes cut on a worker leave the same meshes as cut at once

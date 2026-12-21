@@ -6,15 +6,16 @@ extends RefCounted
 
 const NAMES := ["Low", "Medium", "High", "Ultra"]
 const P := [
-	{"scale": 0.6, "shadow": 0, "grass": 0.0, "small": 45.0, "radius": 1, "glow": false, "aa": 0, "big": 180.0, "fog": 1, "fps": 60, "lights": 0, "sharpen": 0, "tex": 0},
-	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": true, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 1},
-	{"scale": 1.0, "shadow": 2, "grass": 55.0, "small": 95.0, "radius": 2, "glow": true, "aa": 2, "big": 340.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 2},
-	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 0, "lights": 2, "sharpen": 1, "tex": 3},
+	{"scale": 0.6, "shadow": 0, "grass": 0.0, "small": 45.0, "radius": 1, "glow": false, "aa": 0, "big": 180.0, "fog": 1, "fps": 60, "lights": 0, "sharpen": 0, "tex": 0, "dyn": 1},
+	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": true, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 1, "dyn": 1},
+	{"scale": 1.0, "shadow": 2, "grass": 55.0, "small": 95.0, "radius": 2, "glow": true, "aa": 2, "big": 340.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 2, "dyn": 1},
+	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 0, "lights": 2, "sharpen": 1, "tex": 3, "dyn": 0},
 ]
 # every adjustable setting: [key, label, values, how each value reads]
 const OPTS := [
 	["tex", "Surface detail", [0, 1, 2, 3], ["Low", "Medium", "High", "Ultra"]],
 	["scale", "Render resolution", [0.5, 0.6, 0.7, 0.78, 0.85, 1.0], ["50%", "60%", "70%", "78%", "85%", "100%"]],
+	["dyn", "Steady frame rate", [0, 1], ["Off", "On"]],
 	["radius", "View distance", [1, 2, 3], ["Near", "Far", "Furthest"]],
 	["big", "Building distance", [180.0, 260.0, 340.0, 450.0], ["180 m", "260 m", "340 m", "450 m"]],
 	["small", "Detail distance", [45.0, 65.0, 95.0, 130.0], ["45 m", "65 m", "95 m", "130 m"]],
@@ -96,4 +97,8 @@ static func apply(main: Node, l: int) -> void:
 		main.chunks.configure(int(q.radius), float(q.small), float(q.big), float(q.grass))
 	main.cam_far(float(q.big))
 	Engine.max_fps = int(q.get("fps", 60))
+	# (build 96) the steady frame rate keeps to the resolution set here as its ceiling
+	var dr = main.get("dyn_res")
+	if dr:
+		dr.configure(int(q.get("dyn", 1)) == 1 and not OS.get_cmdline_user_args().has("--nodynres"), float(q.scale), int(q.get("fps", 60)))
 	main.lamp_detail = int(q.get("lights", 1))
