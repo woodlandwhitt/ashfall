@@ -241,7 +241,8 @@ func _layout() -> void:
 	tip.position.y = s.y * 0.78 + 58
 
 static func quiet() -> bool:
-	return OS.get_cmdline_user_args().size() > 0
+	# (build 91) --loadreal: the real loading path (screen, chunks a few at a time) under a test, to time it
+	return OS.get_cmdline_user_args().size() > 0 and not OS.get_cmdline_user_args().has("--loadreal")
 
 # the first launch: the intro plays while the game loads behind it; on_done runs when it's loaded and either the
 # intro has played through or it was tapped away
@@ -388,6 +389,8 @@ func _process(d: float) -> void:
 			fading = false
 
 func finish() -> void:
+	if waiting and OS.get_cmdline_user_args().has("--loadreal"):
+		print("LOAD loading screen gone at %d ms after launch" % (Time.get_ticks_msec()))
 	waiting = false
 	intro = false
 	fading = true

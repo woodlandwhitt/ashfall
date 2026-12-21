@@ -1444,3 +1444,11 @@ Keep every existing quest and line, then deepen them:
    `--perf` also counts the "other" draws by distance. `--b89test`.
 
 85. Build 90: the FPS counter can be switched off in Settings (on by default); ammo on bodies leans toward your own guns like chest loot; breaking into a run drops aim. `--b90test`.
+
+86. Build 91 (loading): the ground's collision is cut into 128 m heightfield tiles that share their edge rows. One
+   heightfield for the whole 2 km map took Jolt 8.5 of the 10.4 s it takes to set the world up (its cost climbs
+   faster than its size); the tiles cost 0.6 s. World setup 10.4 s to 3.4 s on the test machine, launch to play
+   22.7 s to 17.0 s, and the same saving on every load and trip between areas. `--loadprof` times each part of
+   setting up, `--loadreal` times the real loading path (screen, chunks a few at a time) under a test, `--onehf`
+   puts the single heightfield back for comparison. `--b91test`: 2955 points (2000 at seams) meet the height map,
+   none off, and walking over a seam stays on the ground.

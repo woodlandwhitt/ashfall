@@ -62,6 +62,7 @@ var auto_t := 180.0
 var town: TownLife
 var frontier: Frontier
 func _ready() -> void:
+	_lap("")
 	Game.main = self
 	get_tree().node_added.connect(_soften_light)
 	get_tree().node_added.connect(_rough_floor)
@@ -69,20 +70,28 @@ func _ready() -> void:
 	town = TownLife.new()
 	add_child(town)
 	_environment()
+	_lap("_environment()")
 	Reactor.level_ground()
 	Frontier.level_ground()
 	_terrain()
+	_lap("_terrain()")
 	if vault_dress:
 		chunks.on_built = vault_dress.brighten
 	elif Game.area == "cells":
 		chunks.on_built = _dress_cell
 	# build 15: the Ashwood's towns and ruins stand in the collision and the navigation from the start
 	Frontier.prepare()
+	_lap("Frontier.prepare()")
 	Reactor.prepare()
+	_lap("Reactor.prepare()")
 	Silo9.prepare()
+	_lap("Silo9.prepare()")
 	_colliders()
+	_lap("_colliders()")
 	_pools()
+	_lap("_pools()")
 	_lamps()
+	_lap("_lamps()")
 	start_pos = Vector3(R.start.x, Game.height(R.start.x, R.start.z) + 0.2, R.start.z)
 	var start_yaw := PI
 	if Game.pending_pos != null:
@@ -117,6 +126,7 @@ func _ready() -> void:
 	objects = WorldObjects.new()
 	add_child(objects)
 	objects.setup(self)
+	_lap("objects.setup(self)")
 	# what you dropped here last time is still lying where you left it (build 26)
 	for k in Game.drops:
 		var dd: Dictionary = Game.drops[k]
@@ -129,9 +139,11 @@ func _ready() -> void:
 	add_child(doors)
 	doors.setup(self)
 	doors.scan()
+	_lap("doors.scan()")
 	events = RoadEvents.new()
 	add_child(events)
 	events.setup(self)
+	_lap("events.setup(self)")
 	_place_stealables.call_deferred()
 	if Game.area == "world":
 		for pr in Game.STORY.get("props", []):
@@ -160,30 +172,37 @@ func _ready() -> void:
 				pn.global_position = Vector3(float(pr.x), Game.height(float(pr.x), float(pr.z)), float(pr.z))
 				pn.rotation.y = float(pr.get("rot", 0.0))
 	forge.setup.call_deferred(self)
+	_lap("forge.setup.call_deferred(self)")
 	if Game.area == "world":
 		frontier = Frontier.new()
 		frontier.name = "Frontier"
 		add_child(frontier)
 		frontier.setup(self)
+		_lap("frontier.setup(self)")
 		var woods := Woods.new()
 		add_child(woods)
 		woods.build()
+		_lap("woods.build()")
 		var hdoor := HavenDoor.new()
 		add_child(hdoor)
 		hdoor.build()
+		_lap("hdoor.build()")
 		# (build 55) the country roads, laid as roads
 		var roads := Roads.new()
 		add_child(roads)
 		roads.build()
+		_lap("roads.build()")
 		reactor = Reactor.new(self)
 		# (build 61) Dustwell Works: the plot west of town, and what's been built on it
 		works = Works.new()
 		works.name = "Works"
 		add_child(works)
 		works.setup(self)
+		_lap("works.setup(self)")
 		add_child(reactor)
 		silo = Silo9.new(self)
 		add_child(silo)
+		_lap("add_child(silo)")
 	chunks.on_enter = _spawn_chunk
 	chunks.on_leave = _despawn_chunk
 	chunks.on_vis = func(k: String): objects.vis_ready(k)
@@ -194,8 +213,11 @@ func _ready() -> void:
 	Game.player = player
 	hud = preload("res://scripts/hud.gd").new()
 	add_child(hud)
+	_lap("add_child(hud)")
 	set_quality(Quality.load_level())
+	_lap("set_quality(Quality.load_level())")
 	chunks.load_now(start_pos, true)
+	_lap("chunks.load_now(start_pos, true)")
 	if Game.area != "khole":
 		_restore_party()
 	atmos = Atmos.new()
@@ -204,6 +226,7 @@ func _ready() -> void:
 	if not OS.get_cmdline_user_args().has("--nolb"):
 		add_child(LightBudget.new())
 	atmos.setup(self)
+	_lap("atmos.setup(self)")
 	if env.sky and env.sky.sky_material is ShaderMaterial and Game.area == "world":
 		var hv := Heavens.new()
 		add_child(hv)
@@ -214,6 +237,7 @@ func _ready() -> void:
 		hv.name = "Havoc"
 		add_child(hv)
 		hv.setup(self)
+		_lap("hv.setup(self)")
 	# build 31: picking loose things up and throwing them
 	carry = Carry.new()
 	add_child(carry)
@@ -222,6 +246,7 @@ func _ready() -> void:
 	vox = VoxLog.new()
 	add_child(vox)
 	vox.setup(self)
+	_lap("vox.setup(self)")
 	# (build 52) the story's "when you get near" moments looked at every second and a half, not only when something
 	# else happens (walking up to Halcyon, waking in Pod 13, Starfall after dark)
 	var tt := Timer.new()
@@ -235,10 +260,12 @@ func _ready() -> void:
 	chatter = Chatter.new()
 	add_child(chatter)
 	chatter.setup(self)
+	_lap("chatter.setup(self)")
 	if not Game.interior():
 		buggy = Buggy.new()
 		add_child(buggy)
 		buggy.setup(self)
+		_lap("buggy.setup(self)")
 	if Game.area == "world" or Game.area == "cells":
 		CellDoors.build(self)
 	if Game.area == "khole":
@@ -251,6 +278,7 @@ func _ready() -> void:
 		dream = Dream.new()
 		add_child(dream)
 		dream.setup(self)
+		_lap("dream.setup(self)")
 		_dream_arrive.call_deferred()
 	elif Game.flags.has("khBack"):
 		_khole_back.call_deferred()
@@ -281,6 +309,39 @@ func _ready() -> void:
 	rt.autostart = true
 	add_child(rt)
 	rt.timeout.connect(_reach_pass)
+	_lap("end of setup")
+	if LOADPROF:
+		_frame_watch.call_deferred()
+
+# (build 91, loading) --loadprof: how long each part of setting the world up takes, and the slow frames after it
+static var LOADPROF := OS.get_cmdline_user_args().has("--loadprof") or OS.get_cmdline_user_args().has("--loadreal")
+static var _lp_t := 0
+static var _lp_0 := 0
+func _lap(tag: String) -> void:
+	if not LOADPROF:
+		return
+	var now := Time.get_ticks_usec()
+	if tag == "":
+		_lp_0 = now
+		print("LOAD scene ready at %d ms after launch" % (now / 1000))
+	else:
+		print("LOAD %-40s %7.1f ms  (%.0f)" % [tag, (now - _lp_t) / 1000.0, (now - _lp_0) / 1000.0])
+	_lp_t = now
+
+func _frame_watch() -> void:
+	var last := Time.get_ticks_usec()
+	var slow: Array = []
+	for i in 240:
+		if (last - _lp_0) > 45000000:
+			break
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var ms := (now - last) / 1000.0
+		last = now
+		if ms > 250.0 or i < 4:
+			slow.append("%d:%.0f" % [i, ms])
+	print("LOAD first frames (frame:ms over 250 ms): ", " ".join(slow), "  total %.0f ms since ready" % ((last - _lp_0) / 1000.0))
+	get_tree().quit()
 
 # (build 77, performance) the hand-built set pieces (the recycler's service panel, the quarry's blower and pump house,
 # the snake den, the great door's works, story props) were drawn bolt by bolt from anywhere in sight, 150 to 380 m
@@ -1949,6 +2010,71 @@ func _test_hooks() -> void:
 	# (build 79) --b79test: a line with no recording moves the speaker's mouth to its words
 	if args.has("b79test"):
 		await _b79_test()
+		get_tree().quit()
+		return
+	# (build 91) --b91test: the ground's collision, cut into tiles, still meets the height map everywhere, seams too
+	if args.has("b91test"):
+		Game.booted = true
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(10)
+		var sp := get_world_3d().direct_space_state
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 91
+		var n := 0
+		var bad := 0
+		var worst := 0.0
+		var seams := 0
+		for q in 3000:
+			var fx := rng.randf_range(1.0, Game.hw - 2.0)
+			var fz := rng.randf_range(1.0, Game.hd - 2.0)
+			if q % 3 == 0:
+				fx = float(HF_TILE * rng.randi_range(1, int((Game.hw - 2) / HF_TILE))) + rng.randf_range(-0.5, 0.5)
+				seams += 1
+			if q % 3 == 1:
+				fz = float(HF_TILE * rng.randi_range(1, int((Game.hd - 2) / HF_TILE))) + rng.randf_range(-0.5, 0.5)
+				seams += 1
+			var x := Game.x0 + fx
+			var z := Game.z0 + fz
+			var r := sp.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 900, z), Vector3(x, -900, z), 1))
+			if r.is_empty():
+				bad += 1
+				continue
+			var col = r.collider
+			if not (col is StaticBody3D and col.get_child_count() == 1 and col.get_child(0) is CollisionShape3D and (col.get_child(0) as CollisionShape3D).shape is HeightMapShape3D):
+				continue
+			# the height map's own value, from its four samples, either way the square is split
+			var i := int(floor(fx))
+			var j := int(floor(fz))
+			var lo := 1e9
+			var hi := -1e9
+			for dj in 2:
+				for di in 2:
+					var hv: float = Game.hm[(j + dj) * Game.hw + i + di]
+					lo = minf(lo, hv)
+					hi = maxf(hi, hv)
+			n += 1
+			var off := 0.0
+			if r.position.y < lo - 0.02:
+				off = lo - r.position.y
+			elif r.position.y > hi + 0.02:
+				off = r.position.y - hi
+			worst = maxf(worst, off)
+			if off > 0.05:
+				bad += 1
+		# walk across a seam: you stay on the ground
+		var sx := Game.x0 + HF_TILE * 4.0
+		var sz := float(Game.region.start.z) + 40.0
+		await _tp(sx - 6.0, sz)
+		player.yaw = -PI * 0.5
+		Game.touch_move = Vector2(0, -1)
+		await _wait(90)
+		Game.touch_move = Vector2.ZERO
+		var px: float = player.global_position.x
+		var py: float = player.global_position.y
+		var gy := Game.height(px, player.global_position.z)
+		var ok := bad == 0 and n > 1500 and absf(py - gy) < 0.6 and px > sx
+		print("B91TEST ground tiles: %d checked (%d at seams), %d off, worst %.3f m; walked over a seam to x %+.1f, %.2f m above the ground%s" % [n, seams, bad, worst, px - sx, py - gy, "" if ok else " (fail)"])
 		get_tree().quit()
 		return
 	# (build 90) --b90test: the FPS counter's switch; running drops the aim
@@ -6984,23 +7110,50 @@ func _terrain() -> void:
 		terrain_lite.set_shader_parameter("t_tint", load("res://data/tint.png"))
 		terrain_lite.set_shader_parameter("has_tint", true)
 	terrain_lite.set_shader_parameter("region", Vector4(Game.x0, Game.z0, w - 1, dd - 1))
+	_lap("  terrain materials")
 	var img: Image = (load("res://data/mask.png") as Texture2D).get_image()
 	if img.is_compressed():
 		img.decompress()
 	Flora.far_on = Quality.load_level() > 0
 	chunks = preload("res://scripts/chunks.gd").new()
 	add_child(chunks)
+	_lap("  mask image")
 	chunks.setup(terrain_full, img, _grass_mesh())
-	# physics: one heightfield for the whole map, which Jolt handles far more cheaply than triangles
+	_lap("  chunks.setup")
+	# physics: the ground as heightfields, which Jolt handles far more cheaply than triangles. (build 91, loading:
+	# one heightfield for the whole 2 km map took Jolt 8.5 of the 10 seconds it takes to set the world up, since its
+	# cost climbs faster than its size; cut into tiles of 128 m that share their edge rows, the same ground costs
+	# about half a second)
+	if OS.get_cmdline_user_args().has("--onehf"):
+		_heightfield(0, 0, w, dd)
+	else:
+		var j := 0
+		while j < dd - 1:
+			var i := 0
+			while i < w - 1:
+				_heightfield(i, j, mini(HF_TILE + 1, w - i), mini(HF_TILE + 1, dd - j))
+				i += HF_TILE
+			j += HF_TILE
+	_lap("  heightfield %dx%d" % [w, dd])
+
+const HF_TILE := 128
+func _heightfield(i: int, j: int, tw: int, td: int) -> void:
+	var w := Game.hw
+	var hs := HeightMapShape3D.new()
+	hs.map_width = tw
+	hs.map_depth = td
+	if tw == w:
+		hs.map_data = Game.hm.slice(j * w, (j + td) * w)
+	else:
+		var sub := PackedFloat32Array()
+		for r in td:
+			sub.append_array(Game.hm.slice((j + r) * w + i, (j + r) * w + i + tw))
+		hs.map_data = sub
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	var cs := CollisionShape3D.new()
-	var hs := HeightMapShape3D.new()
-	hs.map_width = w
-	hs.map_depth = dd
-	hs.map_data = Game.hm
 	cs.shape = hs
-	body.position = Vector3(Game.x0 + (w - 1) * 0.5, 0, Game.z0 + (dd - 1) * 0.5)
+	body.position = Vector3(Game.x0 + i + (tw - 1) * 0.5, 0, Game.z0 + j + (td - 1) * 0.5)
 	body.add_child(cs)
 	add_child(body)
 
