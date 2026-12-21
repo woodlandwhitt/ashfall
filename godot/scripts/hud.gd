@@ -5,6 +5,7 @@ extends CanvasLayer
 
 var root: Control
 var fps_l: Label
+var fps2_l: Label     # (build 100) the graphics chip's time and the resolution drawn at, under the frame rate
 var quest_l: Label
 var hp_bar: ProgressBar
 var ammo_l: Label
@@ -106,6 +107,11 @@ func _ready() -> void:
 	fps_l.visible = Settings.flag("fps")
 	_place(fps_l, Control.PRESET_TOP_RIGHT, -330, 14, 180, 24)
 	fps_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps2_l = _label(Vector2(0, 8), 14)
+	fps2_l.visible = fps_l.visible
+	_place(fps2_l, Control.PRESET_TOP_RIGHT, -480, 36, 330, 20)
+	fps2_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps2_l.modulate = Color(1, 1, 1, 0.75)
 
 	quest_l = _label(Vector2(18, 14), 18)
 	quest_l.size = Vector2(520, 60)
@@ -747,6 +753,8 @@ func _settings_labels() -> void:
 		fc.text = "FPS counter: " + ("ON" if Settings.flag("fps") else "OFF")
 	if fps_l:
 		fps_l.visible = Settings.flag("fps")
+	if fps2_l:
+		fps2_l.visible = Settings.flag("fps")
 
 func _gfx_button() -> Button:
 	for b in pause_panel.get_child(0).get_children():
@@ -896,10 +904,24 @@ func _process(d: float) -> void:
 	fps_min = minf(fps_min, 1.0 / maxf(d, 0.0001))
 	if fps_acc >= 0.5:
 		fps_l.text = ("%s   " % Game.main.atmos.clock() if Game.main.atmos else "") + "%d FPS  (low %d)" % [roundi(fps_n / fps_acc), roundi(fps_min)]
+		fps2_l.text = fps_detail()
 		fps_acc = 0.0
 		fps_n = 0
 		fps_min = 999.0
 	compass.queue_redraw()
+
+# (build 100) the line under the frame rate: how long the graphics chip took over a frame, and the resolution the 3D
+# picture is drawn at now (with Steady frame rate on, it moves); so a slow spot on the phone can be told apart:
+# a chip time near the frame's budget is the drawing, a low one with a low frame rate is the game's own work
+func fps_detail() -> String:
+	var dr = Game.main.get("dyn_res") if Game.main else null
+	var vp := get_viewport()
+	var g := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()) if vp else 0.0
+	var parts: Array = []
+	if g > 0.0:
+		parts.append("GPU %d ms" % roundi(g))
+	parts.append("%d%%%s" % [roundi(vp.scaling_3d_scale * 100.0), " auto" if dr and dr.on else ""])
+	return "  ·  ".join(parts)
 
 # ---------------------------------------------------------------- compass strip
 class HitMark extends Control:
