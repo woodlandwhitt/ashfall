@@ -103,6 +103,7 @@ func _ready() -> void:
 	root.add_child(ticks)
 
 	fps_l = _label(Vector2(0, 8), 18)
+	fps_l.visible = Settings.flag("fps")
 	_place(fps_l, Control.PRESET_TOP_RIGHT, -330, 14, 180, 24)
 	fps_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -261,9 +262,9 @@ func _ready() -> void:
 		["Developer", func(): toggle_pause(); toggle_dev()], ["Forge mode", func(): toggle_pause(); Game.main.forge.toggle()],
 		["Main menu", func(): toggle_pause(); screens.open_title()]])
 	settings_panel = _center_panel("Settings", [["Graphics", _open_gfx], ["Difficulty", func(): Difficulty.set_level((Difficulty.level() + 1) % Difficulty.NAMES.size()); _settings_labels()], ["Camera: first / third person", func(): Game.player.toggle_view(); _settings_labels()],
-		["DEV button on screen", func(): _flip_setting("dev")], ["FORGE button on screen", func(): _flip_setting("forge")], ["Back", func(): settings_panel.visible = false; pause_panel.visible = true]])
-	settings_panel.offset_top = -260
-	settings_panel.offset_bottom = 260
+		["DEV button on screen", func(): _flip_setting("dev")], ["FORGE button on screen", func(): _flip_setting("forge")], ["FPS counter", func(): _flip_setting("fps")], ["Back", func(): settings_panel.visible = false; pause_panel.visible = true]])
+	settings_panel.offset_top = -290
+	settings_panel.offset_bottom = 290
 	Settings.load_all()
 	Settings.apply_audio()
 	_gfx_label()
@@ -740,6 +741,12 @@ func _settings_labels() -> void:
 	var fg := _panel_button(settings_panel, "FORGE button")
 	if fg:
 		fg.text = "FORGE button on screen: " + ("ON" if Settings.flag("forge") else "OFF")
+	# (build 90) the clock and frame counter in the corner can be put away
+	var fc := _panel_button(settings_panel, "FPS counter")
+	if fc:
+		fc.text = "FPS counter: " + ("ON" if Settings.flag("fps") else "OFF")
+	if fps_l:
+		fps_l.visible = Settings.flag("fps")
 
 func _gfx_button() -> Button:
 	for b in pause_panel.get_child(0).get_children():

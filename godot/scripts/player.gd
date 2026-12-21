@@ -238,7 +238,8 @@ func _physics_process(d: float) -> void:
 	# chems, buffs and radiation; action points come back over time, slower while something is hunting you
 	Game.body_tick(d)
 	fxc = Game.fx()
-	if aiming and not can_aim():
+	# (build 90) not while running: breaking into a run drops the aim
+	if aiming and (not can_aim() or (running or Input.is_key_pressed(KEY_SHIFT)) and (Game.touch_move.y < -0.3 or Input.is_key_pressed(KEY_W))):
 		aiming = false
 	cam.fov = lerpf(cam.fov, view_fov(Quality.fov * float(fxc.fov) + sin(Time.get_ticks_msec() * 0.0011) * 4.0 * float(fxc.warp)) * aim_zoom(), minf(1.0, d * (9.0 if aiming else 3.0)))
 	if Game.dev.ap:

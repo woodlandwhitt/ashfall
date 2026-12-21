@@ -1951,6 +1951,33 @@ func _test_hooks() -> void:
 		await _b79_test()
 		get_tree().quit()
 		return
+	# (build 90) --b90test: the FPS counter's switch; running drops the aim
+	if args.has("b90test"):
+		Game.booted = true
+		Game.dev["god"] = true
+		Game.dev["peace"] = true
+		await _wait(30)
+		if hud.screens.is_open():
+			hud.screens.close()
+		var on0: bool = hud.fps_l.visible
+		hud._flip_setting("fps")
+		var on1: bool = hud.fps_l.visible
+		hud._flip_setting("fps")
+		Game.give("hunting_rifle", 1)
+		Game.weapon = "hunting_rifle"
+		player.weapon_changed()
+		await _wait(10)
+		player.set_aim(true)
+		var a0: bool = player.aiming
+		player.running = true
+		Game.touch_move = Vector2(0, -1)
+		await _wait(30)
+		var a1: bool = player.aiming
+		Game.touch_move = Vector2.ZERO
+		player.running = false
+		print("B90TEST FPS counter shown %s, switched off %s, back %s; aiming %s, after breaking into a run %s%s" % [str(on0), str(not on1), str(hud.fps_l.visible), str(a0), str(a1), "" if on0 and not on1 and hud.fps_l.visible and a0 and not a1 else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 89) --b89test: the word on where you'd got to, after a load
 	if args.has("b89test"):
 		Game.booted = true
@@ -7365,7 +7392,7 @@ func interact() -> void:
 		"loot":
 			var e = t.o
 			if e.loot == null:
-				e.loot = loot_for(e.type)
+				e.loot = objects.fit_ammo(loot_for(e.type))
 			hud.screens.open_loot(String(e.def.get("name", e.type)), e.loot, func(empty): e.looted = empty)
 		"obj": objects.use(t.o)
 		"buggy": buggy.use()
@@ -8035,7 +8062,8 @@ func _glint_bodies(dt: float) -> void:
 		if bp.distance_squared_to(pp) > 22.0 * 22.0:
 			continue
 		if e.loot == null:
-			e.loot = loot_for(e.type)
+			# (build 90) rounds on a body fit your guns the way a box's do (build 81)
+			e.loot = objects.fit_ammo(loot_for(e.type))
 		if (e.loot as Array).is_empty():
 			continue
 		var g = _bglints.get(e)
