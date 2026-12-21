@@ -1919,6 +1919,18 @@ func _test_hooks() -> void:
 		await _b79_test()
 		get_tree().quit()
 		return
+	# (build 85) --b85test: stage directions left out of what's spoken
+	if args.has("b85test"):
+		var cases := [["*He leans in and drops his voice.* Any luck? Keep it down.", "Any luck? Keep it down."], ["[Leave the mint and the stone inside the door]", ""], ["Thank you! *She raises her voice.* And wipe your belly.", "Thank you! And wipe your belly."]]
+		var good := 0
+		for c in cases:
+			if spoken(String(c[0])) == String(c[1]):
+				good += 1
+			else:
+				print("B85TEST got: ", spoken(String(c[0])))
+		print("B85TEST stage directions left unspoken: %d of %d%s" % [good, cases.size(), "" if good == cases.size() else " (fail)"])
+		get_tree().quit()
+		return
 	# (build 84) --groundbench: what a near chunk's ground costs to build, with and without its coarser versions
 	if args.has("groundbench"):
 		for on in [false, true]:
@@ -7744,9 +7756,14 @@ func speak(text: String, who: String) -> void:
 		voice_player.stream = load(p)
 		voice_player.play()
 		return
+	# (build 85) what's said, not what's done: "*He leans in and drops his voice.*" and "[Leave the mint]" are the
+	# page's stage directions; the phone's voice was reading them out, and the lips moved to them
+	var said := spoken(text)
+	if said.is_empty():
+		return
 	# (build 79) no recording: the speaker's mouth goes with the words (Face.say_text), read aloud or not
 	if speaker != null:
-		Face.say_text(speaker, text)
+		Face.say_text(speaker, said)
 	if not ProjectSettings.get_setting("audio/general/text_to_speech", false):
 		return
 	var voices := DisplayServer.tts_get_voices_for_language("en")
@@ -7756,7 +7773,17 @@ func speak(text: String, who: String) -> void:
 	DisplayServer.tts_stop()
 	var v: String = voices[hash(who) % voices.size()]
 	var pitch := 0.9 + float(hash(who + "p") % 30) / 100.0
-	DisplayServer.tts_speak(text, v, 80, pitch, 1.05)
+	DisplayServer.tts_speak(said, v, 80, pitch, 1.05)
+
+# a line as it's spoken: without its *stage directions* and [bracketed actions], and without the spaces they leave
+static var _dir_re: RegEx
+static func spoken(text: String) -> String:
+	if _dir_re == null:
+		_dir_re = RegEx.create_from_string("\\*[^*]*\\*|\\[[^\\]]*\\]")
+	var t := _dir_re.sub(text, " ", true)
+	while "  " in t:
+		t = t.replace("  ", " ")
+	return t.strip_edges()
 
 func stop_voice() -> void:
 	if voice_player:
@@ -7848,6 +7875,37 @@ var _sc_t := 0.0
 var _sc_g := INF
 var _sc_list_t := 0.0
 var _sc_props: Array = []
+# (build 85, performance) a person's body throws a sun shadow only within 22 m of you. Every one of them is several
+# thousand triangles drawn a second time into the shadow map, and past that a figure's shadow is a smudge the haze
+# and the ground's own shading cover; up close, where you'd see it, it's there as before
+const SHADE_R := 22.0
+var _shade_t := 0.0
+func _shade_cull(dt: float) -> void:
+	_shade_t -= dt
+	if _shade_t > 0.0 or player == null or OS.get_cmdline_user_args().has("--noshadecull"):
+		return
+	_shade_t = 0.4
+	var cp: Vector3 = player.global_position
+	for list in [npcs, enemies]:
+		for ch in list:
+			if not is_instance_valid(ch) or ch.get("model") == null or not is_instance_valid(ch.model):
+				continue
+			var want: bool = (ch.global_position as Vector3).distance_squared_to(cp) < SHADE_R * SHADE_R
+			if ch.has_meta("shade_on") and bool(ch.get_meta("shade_on")) == want and ch.get_meta("shade_model") == ch.model:
+				continue
+			# the meshes that cast at all (some small parts never did), found once for each body it wears
+			if ch.get_meta("shade_model", null) != ch.model:
+				var geo: Array = []
+				for g in (ch.model as Node).find_children("*", "GeometryInstance3D", true, false):
+					if (g as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+						geo.append(g)
+				ch.set_meta("shade_geo", geo)
+				ch.set_meta("shade_model", ch.model)
+			for g in ch.get_meta("shade_geo", []):
+				if is_instance_valid(g):
+					(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if want else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ch.set_meta("shade_on", want)
+
 func _spire_cull(dt: float) -> void:
 	_sc_t -= dt
 	if _sc_t > 0.0 or Game.area != "world":
@@ -7999,6 +8057,7 @@ func _process(d: float) -> void:
 		_people_tick()
 	_spur_ambience(d)
 	_spire_cull(d)
+	_shade_cull(d)
 	_forgive_tick(d)
 	var pt0 := Time.get_ticks_usec()
 	_bake_nav()

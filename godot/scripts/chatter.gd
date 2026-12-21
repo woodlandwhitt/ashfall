@@ -191,7 +191,9 @@ func _run(d: float) -> void:
 		dur = st.get_length() + 0.45
 	else:
 		# (build 79) no recording: their mouth goes with the words while the line hangs over them
-		Face.say_text(spk, text, text.length() * 0.055)
+		var said: String = main.spoken(text)
+		if not said.is_empty():
+			Face.say_text(spk, said, said.length() * 0.055)
 	chat_voice_of = spk
 	sub.text = text
 	sub.visible = true
