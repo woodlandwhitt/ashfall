@@ -636,6 +636,24 @@ func height(x: float, z: float) -> float:
 # engine's own shutdown for good (it waits for the work after it has stopped the workers). A quit now waits for any
 # such work to finish first, four seconds at most.
 static var nav_inflight := 0
+# (build 101) as the game closes: the people's, the creatures' and the furniture kit's spare parts, kept outside the scene to copy from,
+# were still there when the engine had shut its renderer down, and letting go of them then could bring it down with them
+func _exit_tree() -> void:
+	for T in Humanoid._tpls.values():
+		for mi in (T.parts as Dictionary).values():
+			(mi as Node).free()
+		(T.bare as Node).free()
+	Humanoid._tpls.clear()
+	for b in Beast._cache.values():
+		if is_instance_valid(b):
+			(b as Node).free()
+	Beast._cache.clear()
+	if is_instance_valid(Furniture.kit):
+		Furniture.kit.free()
+	Furniture.kit = null
+	if OS.get_cmdline_user_args().has("--orphans"):
+		Node.print_orphan_nodes()
+
 func safe_quit() -> void:
 	var t0 := Time.get_ticks_msec()
 	while nav_inflight > 0 and Time.get_ticks_msec() - t0 < 4000:

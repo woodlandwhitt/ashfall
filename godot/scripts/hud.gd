@@ -920,7 +920,11 @@ func fps_detail() -> String:
 	var parts: Array = []
 	if g > 0.0:
 		parts.append("GPU %d ms" % roundi(g))
-	parts.append("%d%%%s" % [roundi(vp.scaling_3d_scale * 100.0), " auto" if dr and dr.on else ""])
+	if dr and dr.on:
+		parts.append("CPU %d ms" % roundi(dr.last_cpu))
+	parts.append("%d%%" % roundi(vp.scaling_3d_scale * 100.0))
+	if dr and dr.on:
+		parts.append("holding %d" % dr.rate())
 	return "  ·  ".join(parts)
 
 # ---------------------------------------------------------------- compass strip

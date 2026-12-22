@@ -883,8 +883,8 @@ uniform sampler2D nrm_tex : hint_normal, filter_linear_mipmap;
 uniform vec4 tint : source_color;
 varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	vec3 b = texture(base_tex, UV).rgb;
@@ -917,8 +917,8 @@ uniform sampler2D tex : source_color, filter_linear_mipmap;
 uniform vec4 tint : source_color;
 varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	float n = vn(lp.xy * 14.0 + lp.z * 5.0) * 0.65 + vn(lp.xz * 30.0) * 0.35;
@@ -957,8 +957,8 @@ uniform float flatten = 0.0;
 uniform float use_vc = 0.0;
 varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	vec3 tx = texture(tex, UV).rgb;
@@ -1383,8 +1383,8 @@ render_mode cull_disabled;
 uniform float seed = 0.0;
 varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	// a vest: nothing below the belt, nothing past the shoulders

@@ -636,8 +636,8 @@ varying vec3 wp;
 varying vec3 wn;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 void fragment(){
 	vec2 room = floor((wp.xz - vec2(2000.0, -500.0)) / 115.0);
 	float r = h(room);
@@ -2185,35 +2185,10 @@ func _test_hooks() -> void:
 		print("DYNCHECK the chip's measured time %.1f ms, resolution now %.2f after %d changes" % [dyn_res.last_gpu, dyn_res.scale, dyn_res.changes])
 		get_tree().quit()
 		return
-	if args.has("b96test"):
-		await _wait(10)
-		var dr = dyn_res
-		dr.configure(true, 0.78, 60)
-		var path: Array = [dr.scale]
-		for sec in 6:
-			for f in 60:
-				dr.feed(24.0, 1.0 / 60.0)
-			path.append(snappedf(dr.scale, 0.01))
-		var low: float = dr.scale
-		for sec in 14:
-			for f in 60:
-				dr.feed(8.0, 1.0 / 60.0)
-			path.append(snappedf(dr.scale, 0.01))
-		var vp_ok := is_equal_approx(get_viewport().scaling_3d_scale, dr.scale)
-		# a frame held up by something besides drawing (the chip's own time is fine) changes nothing
-		dr.configure(true, 0.78, 60)
-		for f in 120:
-			dr.feed(9.0, 1.0 / 20.0)
-		var steady: bool = is_equal_approx(dr.scale, 0.78)
-		# switched off in the settings: nothing moves
-		dr.configure(false, 0.78, 60)
-		var off_ok: bool = not dr.on
-		Quality.custom["dyn"] = 0
-		set_quality(quality)
-		var menu_off: bool = not dr.on
-		Quality.custom.erase("dyn")
-		set_quality(quality)
-		print("B96TEST resolution by second under load then easy: %s; lowest %.2f, back to %.2f; viewport follows %s; slow frames with an easy chip leave it %s; off %s, menu switch %s%s" % [str(path), low, dr.scale, str(vp_ok), str(steady), str(off_ok), str(menu_off and dr.on), "" if low <= 0.5 + 0.001 and is_equal_approx(dr.scale, Quality.current(quality).scale) and vp_ok and steady and off_ok and menu_off else " (fail)"])
+	# (build 101) --b101test (and the older --b96test): the steady frame rate against phones made up of numbers; the
+	# view between physics steps; Ultra's settings
+	if args.has("b96test") or args.has("b101test"):
+		await Bench.steady_test(self)
 		get_tree().quit()
 		return
 	# (build 99) --fightbench: what a fight costs a frame: a raider falling, blood, a shot's flash and its strike
@@ -2626,6 +2601,21 @@ func _test_hooks() -> void:
 			var ab: AABB = g.global_transform * g.get_aabb()
 			if ab.size.length() < 60.0 and ab.grow(0.3).intersects_ray(ro, rd) != null:
 				print("PICK ", g.get_path(), " ", g.get_class(), " c ", ab.get_center().snapped(Vector3.ONE * 0.1), " s ", ab.size.snapped(Vector3.ONE * 0.1), " vis ", g.visibility_range_end, " d ", int(ab.get_center().distance_to(ro)))
+	# (build 101) --gpubench, --cpubench: see bench.gd
+	if args.has("quality") and (args.has("gpubench") or args.has("cpubench") or args.has("gpusplit")):
+		set_quality(int(args.quality))
+	if args.has("gpubench"):
+		await Bench.gpu(self, String(args.gpubench))
+		Game.safe_quit()
+		return
+	if args.has("gpusplit"):
+		await Bench.split(self)
+		Game.safe_quit()
+		return
+	if args.has("cpubench"):
+		await Bench.cpu(self)
+		Game.safe_quit()
+		return
 	# build 32: --hitch=x0,z0,x1,z1[,speed]: run that line and report the slow frames and what was in them
 	if args.has("hitch"):
 		await _hitch(String(args.hitch))
@@ -8622,7 +8612,7 @@ func _glint_bodies(dt: float) -> void:
 	_bg_t -= dt
 	var pulse := 0.55 + 0.35 * sin(Time.get_ticks_msec() / 260.0)
 	for e in _bglints.keys():
-		var g: MeshInstance3D = _bglints[e]
+		var g = _bglints[e]
 		if is_instance_valid(g):
 			((g.material_override as StandardMaterial3D)).albedo_color.a = pulse
 	if _bg_t > 0.0 or player == null:

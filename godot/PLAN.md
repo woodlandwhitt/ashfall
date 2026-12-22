@@ -1531,3 +1531,28 @@ Keep every existing quest and line, then deepen them:
    lower the resolution), a low chip time with a low frame rate is the game's own work. Builds 91 to 100 in short:
    world setup 10.4 to 2.4 s; 1923 setup 4.5 to 2.2 s; a 300 m walk with drawing off from 12 frames over 33 ms to
    2; a kill no longer stalls the frame for 20 ms; Steady frame rate on by default.
+
+96. Build 101 (frame rate, stutter: "a smooth 30+ fps at Ultra"): Ultra was the one preset with no steady frame rate and
+   no cap, so a slow spot fell to whatever the phone could draw, unevenly. It now holds a rate the screen divides
+   evenly: 60, or 30 where 60 can't be kept (40 as well on a 120 Hz screen); the picture stays at full resolution
+   until 30 itself is in danger, and then goes no lower than 60%. The other presets lower the resolution first, as
+   before (floor 50%). `dyn_res.gd` acts on frames that come late, whatever held them up; it jumps to what's needed
+   in one step and tries the next step up after 5 s of calm, waiting twice as long each time that fails, so it doesn't
+   seesaw. A choice saved in the Graphics menu still wins over the preset.
+   The view moved only on the sixty physics steps a second, so at 40 to 45 fps it went 7 cm, 15 cm, 7 cm; it's drawn
+   between the last two steps now, on foot and in the buggy: the wobble in walking speed at 45 fps from 31% to 0 (as
+   worked out by `--b101test`). `--nosmooth` for the old way. A slow frame is caught up on by at most four physics
+   steps, not eight.
+   Shaders look their noise up in two pictures (`tex/gnoise.png`, `tex/gfbm.png`, from `tools/tex/gnoise.py`) in place
+   of working out up to two dozen layers a pixel, and skip the layers that don't show. On the software renderer here
+   that's 3 to 10% less, near the edge of what it can tell apart; it hasn't been timed on a phone.
+   The pictures are listed in the project's settings, which an in-game update can't change, so `shade_globals.gd` adds
+   them at start-up when the installed APK's settings lack them.
+   Fixes: a doorway cut still in hand when its chunk was let go logged an error, stack and all (`Doors._cut_apply`),
+   and three more places had the same slip (a freed node put in a typed variable before asking whether it's valid; in
+   frontier.gd it also stopped that pass over the raised floors short).
+   The APK keeps the debug engine. The release engine does the game's own work 5 to 30% faster, but turns a script
+   error like those, which the debug engine logs and steps over, into a crash: worth doing once the script errors
+   are cleared. `Game._exit_tree` already frees the spare parts that brought it down on quitting.
+   The FPS counter's second line also gives the CPU's time and the rate being held. `--gpubench[=DIR]`, `--cpubench`,
+   `--gpusplit` (bench.gd), `--b101test`.

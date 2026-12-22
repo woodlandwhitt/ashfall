@@ -393,10 +393,12 @@ static func _cut_apply(job: Dictionary) -> int:
 	if res.is_empty():
 		return 0
 	var removed: int = res[1]
-	var m: MeshInstance3D = job.m
 	# (gone meanwhile, or given another mesh since: nothing to put in)
-	if removed == 0 or not is_instance_valid(m) or m.mesh != job.src:
+	# (build 101: asked before it's put in a typed variable, which is an error in itself for a piece already freed: one
+	# went to the log, stack and all, for every cut still in hand as its chunk was let go)
+	if removed == 0 or not is_instance_valid(job.m) or (job.m as MeshInstance3D).mesh != job.src:
 		return 0
+	var m: MeshInstance3D = job.m
 	var out := ArrayMesh.new()
 	var keeps: Array = res[0]
 	for si in (job.surfs as Array).size():

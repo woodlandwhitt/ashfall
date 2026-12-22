@@ -1,0 +1,20 @@
+# (build 101) What build 101 keeps in the project's settings, set from here as well: a game updated over an older APK
+# (patcher.gd) has the new scripts and pictures but the APK's own settings, and a shader asking for a picture that isn't
+# listed there doesn't draw at all. The first script after the patch goes on calls this, before any shader is read.
+extends RefCounted
+
+static var _keep: Array = []
+
+static func ensure() -> void:
+	var have := RenderingServer.global_shader_parameter_get_list()
+	var pics := {"gfx_noise": "res://tex/gnoise.png", "gfx_fbm": "res://tex/gfbm.png"}
+	for k in pics:
+		if not StringName(k) in have:
+			var t: Texture2D = load(pics[k])
+			print("SHADEGLOBALS added ", k)
+			_keep.append(t)
+			RenderingServer.global_shader_parameter_add(k, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, t)
+	# a slow frame is caught up on by at most four of the sixty steps a second, not eight (each one makes the next frame
+	# slower still); and the steps keep to the clock, since the view goes smoothly between them (player._smooth_off)
+	Engine.max_physics_steps_per_frame = 4
+	Engine.physics_jitter_fix = 0.0

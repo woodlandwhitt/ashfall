@@ -501,9 +501,9 @@ static func use(o: Dictionary) -> void:
 
 # ---------------------------------------------------------------- dressing the house
 static func dress(id: String) -> void:
-	var n: Node3D = interiors.get(id)
-	if n == null or not is_instance_valid(n):
+	if not is_instance_valid(interiors.get(id)):
 		return
+	var n: Node3D = interiors[id]
 	var old := n.get_node_or_null("HomeDress")
 	if old:
 		old.name = "HomeDressOld"

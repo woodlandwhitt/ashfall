@@ -6,6 +6,10 @@ var cache: Dictionary = {}
 var pool: Array[AudioStreamPlayer] = []
 var pool3: Array[AudioStreamPlayer3D] = []
 
+# (build 101) the first script read after a downloaded patch goes on: see shade_globals.gd
+func _init() -> void:
+	load("res://scripts/shade_globals.gd").ensure()
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in 10:

@@ -249,6 +249,10 @@ func _exit_tree() -> void:
 
 # input: x = steer (right +), y = throttle (forward -)
 func drive(dt: float, iv: Vector2) -> void:
+	if _s_was:
+		cam.global_transform = _s_cam1
+	_s_car = global_transform
+	_s_cam0 = cam.global_transform
 	var thr := -iv.y
 	var st := iv.x
 	var on_road := false
@@ -323,6 +327,8 @@ func drive(dt: float, iv: Vector2) -> void:
 	if randf() < dt * 0.5:
 		Game.flags["buggy"] = {"fixed": fixed(), "x": global_position.x, "z": global_position.z, "h": h}
 	_camera(dt)
+	_s_cam1 = cam.global_transform
+	_s_n = Engine.get_physics_frames()
 
 func _camera(dt: float) -> void:
 	cam_yaw *= pow(0.25, dt)
@@ -340,3 +346,22 @@ func _camera(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if not driving:
 		_sync(dt)
+
+# (build 101, stutter) the buggy and its camera are moved sixty times a second; drawn between the last two of those
+# steps, as the view on foot is (player._smooth_off), so a road at 45 frames a second goes by evenly
+var _s_car := Transform3D.IDENTITY
+var _s_cam0 := Transform3D.IDENTITY
+var _s_cam1 := Transform3D.IDENTITY
+var _s_n := -9
+var _s_was := false
+func _process(_d: float) -> void:
+	var still := Vector3(0, body.position.y if not _s_was else (0.0 if fixed() else -0.16), 0)
+	if not driving or not cam.current or Engine.get_physics_frames() - _s_n > 1 or _s_car.origin.distance_squared_to(global_position) > 4.0:
+		if _s_was:
+			_s_was = false
+			body.transform = Transform3D(Basis.IDENTITY, still)
+		return
+	_s_was = true
+	var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+	body.transform = global_transform.affine_inverse() * _s_car.interpolate_with(global_transform, f) * Transform3D(Basis.IDENTITY, still)
+	cam.global_transform = _s_cam0.interpolate_with(_s_cam1, f)

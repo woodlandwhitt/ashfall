@@ -80,32 +80,39 @@ void fragment() {
 		rC = texture(t_rock, wp.zy / 8.3).rgb * tw.x + texture(t_rock, uvw / 8.3).rgb * tw.y + texture(t_rock, wp.xy / 8.3).rgb * tw.z;
 		nR = texture(t_rock_n, wp.zy / 8.3).rgb * tw.x + texture(t_rock_n, uvw / 8.3).rgb * tw.y + texture(t_rock_n, wp.xy / 8.3).rgb * tw.z;
 	}
-	float strata = sin(wp.y * 1.7 + vnoise(uvw * 0.05) * 6.0) * 0.5 + 0.5;
-	vec3 band = mix(vec3(0.68, 0.55, 0.43), vec3(0.6, 0.46, 0.36), strata);
-	band = mix(band, vec3(0.55, 0.53, 0.5), smoothstep(0.6, 0.9, vnoise(vec2(wp.y * 0.8, 3.1)) ));
 	float rW = smoothstep(0.2, 0.55, (1.0 - n0.y) * 3.2 + (rC.g - 0.5) * 0.5 + smoothstep(20.0, 36.0, wp.y) * 0.6);
-	alb = mix(alb, rC * band * 0.95, rW);
+	// (build 101, frame rate: each part of the ground is worked out only where it shows)
+	if (rW > 0.0) {
+		float strata = sin(wp.y * 1.7 + vnoise(uvw * 0.05) * 6.0) * 0.5 + 0.5;
+		vec3 band = mix(vec3(0.68, 0.55, 0.43), vec3(0.6, 0.46, 0.36), strata);
+		band = mix(band, vec3(0.55, 0.53, 0.5), smoothstep(0.6, 0.9, vnoise(vec2(wp.y * 0.8, 3.1)) ));
+		alb = mix(alb, rC * band * 0.95, rW);
+	}
 	// washes: where rain ran off the slopes, darker grit in channels running downhill, and gravel strewn at the foot
-	vec2 dn = normalize(n0.xz + vec2(1e-4));
-	vec2 across = vec2(-dn.y, dn.x);
-	float ch = vnoise(vec2(dot(uvw, across) * 0.9, dot(uvw, dn) * 0.08));
-	float wash = smoothstep(0.05, 0.0, abs(ch - 0.5)) * smoothstep(0.98, 0.85, n0.y) * (1.0 - rW * 0.6);
-	alb = mix(alb, alb * vec3(0.72, 0.66, 0.6), wash * 0.55);
-	float grav = smoothstep(0.72, 0.9, vnoise(uvw * 2.3)) * smoothstep(0.995, 0.9, n0.y) * (1.0 - rW);
-	alb = mix(alb, vec3(0.42, 0.38, 0.33) * (0.8 + vnoise(uvw * 9.0) * 0.4), grav * 0.5);
+	if (n0.y < 0.995) {
+		vec2 dn = normalize(n0.xz + vec2(1e-4));
+		vec2 across = vec2(-dn.y, dn.x);
+		float wash = gn_line(vec2(dot(uvw, across) * 0.9, dot(uvw, dn) * 0.08), 0.05) * smoothstep(0.98, 0.85, n0.y) * (1.0 - rW * 0.6);
+		alb = mix(alb, alb * vec3(0.72, 0.66, 0.6), wash * 0.55);
+		float grav = smoothstep(0.72, 0.9, vnoise(uvw * 2.3)) * smoothstep(0.995, 0.9, n0.y) * (1.0 - rW);
+		alb = mix(alb, vec3(0.42, 0.38, 0.33) * (0.8 + vnoise(uvw * 9.0) * 0.4), grav * 0.5);
+	}
+	float roW = 0.0;
+	if (mk.r > 0.02) {
 	vec3 aC = texture(t_road, uvw / 5.7).rgb * 0.55;
-	float roW = smoothstep(0.42, 0.6, mk.r + (aC.g - 0.4) * 1.1 * (1.0 - mk.r) * step(0.02, mk.r));
+	roW = smoothstep(0.42, 0.6, mk.r + (aC.g - 0.4) * 1.1 * (1.0 - mk.r));
 	// the asphalt broken up: cracks across it, crazing where it's worst, patches of gravel where it's gone, and a
 	// crumbling edge of grit where it meets the dirt
-	float crk = (smoothstep(0.016, 0.0, abs(vnoise(uvw * 0.9) - 0.5)) + smoothstep(0.009, 0.0, abs(vnoise(uvw * 2.7 + 9.0) - 0.5)) * 0.6)
+	float crk = (gn_line(uvw * 0.9, 0.016) + gn_line(uvw * 2.7 + 9.0, 0.009) * 0.6)
 		* smoothstep(0.42, 0.72, vnoise(uvw * 0.13 + 5.0));
 	float gone = smoothstep(0.62, 0.75, vnoise(uvw * 0.35 + 3.0));
 	vec3 asp = aC * vec3(1.0, 0.97, 0.93);
 	asp = mix(asp, asp * 0.55, clamp(crk, 0.0, 1.0) * 0.8);
 	asp = mix(asp, vec3(0.46, 0.42, 0.37) * (0.8 + vnoise(uvw * 11.0) * 0.4), gone * 0.7);
-	float rim = smoothstep(0.2, 0.0, abs(roW - 0.5)) * step(0.02, mk.r);
+	float rim = smoothstep(0.2, 0.0, abs(roW - 0.5));
 	alb = mix(alb, asp, roW);
 	alb = mix(alb, vec3(0.5, 0.45, 0.39) * (0.75 + vnoise(uvw * 13.0) * 0.5), rim * 0.5);
+	}
 	// (build 38: "better ground") under the pines, a forest floor: brown needle litter, black loam where it's damp,
 	// moss on the north side of things, a scatter of cones and twigs; and out in the open, stones and pebbles
 	// lying on the sand, each with its own shade and a dark rim of the hollow it sits in
@@ -121,12 +128,14 @@ void fragment() {
 		alb = mix(alb, litter * (0.8 + mac * 0.3), fo * 0.85);
 	}
 	// (small and sparse, on flat ground only: a pebble here and there with a little shadow on its far side)
-	float pb = gn(uvw * 8.0 + 11.0);
 	float flt = smoothstep(0.9, 0.97, n0.y) * (1.0 - fo) * (1.0 - roW) * (1.0 - rW) * (1.0 - meadow);
-	float stone = smoothstep(0.66, 0.7, pb) * flt;
-	float shade = smoothstep(0.6, 0.66, gn(uvw * 8.0 + 11.0 + vec2(0.03, 0.03))) * flt * (1.0 - stone);
-	alb = mix(alb, alb * 0.78, shade * 0.5);
-	alb = mix(alb, mix(alb, vec3(0.52, 0.49, 0.45), 0.55) * (0.8 + gn(uvw * 31.0) * 0.35), stone * 0.7);
+	if (flt > 0.0) {
+		float pb = gn(uvw * 8.0 + 11.0);
+		float stone = smoothstep(0.66, 0.7, pb) * flt;
+		float shade = smoothstep(0.6, 0.66, gn(uvw * 8.0 + 11.0 + vec2(0.03, 0.03))) * flt * (1.0 - stone);
+		alb = mix(alb, alb * 0.78, shade * 0.5);
+		alb = mix(alb, mix(alb, vec3(0.52, 0.49, 0.45), 0.55) * (0.8 + gn(uvw * 31.0) * 0.35), stone * 0.7);
+	}
 	alb *= 0.82 + mac * 0.36;
 	// (build 35) close by on High and Ultra: the grain of the ground itself, a finer sampling of the sand and
 	// dirt blended in under your feet (fading out a few metres off, so there's no tiling far away), and on Ultra
