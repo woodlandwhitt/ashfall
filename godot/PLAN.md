@@ -1556,3 +1556,19 @@ Keep every existing quest and line, then deepen them:
    are cleared. `Game._exit_tree` already frees the spare parts that brought it down on quitting.
    The FPS counter's second line also gives the CPU's time and the rate being held. `--gpubench[=DIR]`, `--cpubench`,
    `--gpusplit` (bench.gd), `--b101test`.
+
+97. Build 102 (guns in hand): Ian, with a screenshot of the Frontier Battle Rifle: "Make guns look perfectly natural in
+   hand." The support hand was a clenched fist laid over the side of the gun: build 68's fits, brought back in build 74,
+   move a hand off the gun until nothing clips and then close its fingers on air (about 38 guns had every support finger
+   at its limit), and gun hands sat beneath or beside their grips. The two things in build 72 are apart now: its hands
+   (worked out from each gun's own shape, `data/holds.json`, `tools/hold`) and its reload, where the gun's own magazine
+   comes out in the hand, are back; its view (the gun up across the middle, side on, squeezed), which Ian had reverted,
+   is not. `Viewmodel._frame` puts every gun where build 101 had it (a handgun up to 5 cm higher where its hands were
+   off the bottom of a phone's screen).
+   New: all 12 handgun models' grips (`tools/hold/pistol.py`); the support thumb along 30 handguards instead of hooked
+   or in the air (`thumbs.py`); a revolver's speed loader held in the fingers; the arms' skin less orange.
+   `--b102test`: at rest no hand in any of 54 guns; through a reload 53 of 54 (the Plasma Carbine's fingers touch its
+   fore-end as they close, 7 points for one step of 40). The shoulder under a stock, behind the eye, isn't counted.
+   Not used any more: grip_fix.json's gun entries (melee's are), `--rltune`, `--rlfix`, `--b74test`.
+   (From the same screenshot, build 100: 18 fps with the graphics chip at 35 ms, so that spot is held up by the game's
+   own work, about 55 ms a frame, which lowering the resolution won't mend.)
