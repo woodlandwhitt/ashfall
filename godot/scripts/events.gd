@@ -303,7 +303,14 @@ func _hunt(dt: float) -> void:
 # Now and then, while you're in a guarded settlement, raiders, a hound pack or a knot of ghouls come in from the
 # edge of it. The guards meet them (npc.gd _defend), the townsfolk run, and you can join in or keep your head down.
 var raid_t := -1.0
+var _raid_acc := 0.0
 func _raid(dt: float) -> void:
+	# (build 103: who's about is counted four times a second, not sixty)
+	_raid_acc += dt
+	if _raid_acc < 0.25:
+		return
+	dt = _raid_acc
+	_raid_acc = 0.0
 	var force := OS.get_cmdline_user_args().has("--raid") or OS.get_cmdline_user_args().has("--b19test")
 	# the other test runs walk through towns on a script: a raid would only get in their way
 	if not force and " ".join(OS.get_cmdline_user_args()).contains("test"):

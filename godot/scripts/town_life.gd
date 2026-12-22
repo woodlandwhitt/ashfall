@@ -429,11 +429,42 @@ func seat_near(p: Vector3, fwd: Vector3, maxd: float) -> Dictionary:
 	return best
 
 # whether there's a walkable mesh under a point yet (people stay put until the bake for their place finishes)
+# (build 103) asked of the pieces of the map round the point only: the engine's own answer looks at every polygon of
+# every piece (4 to 8 ms with a few towns' worth in), and people ask it whenever they set off or run
+var _bounds := {}      # key -> [the piece's mesh, its box]
+func _pieces_at(p: Vector3, r: float) -> Array:
+	var out: Array = []
+	for k in regions:
+		var reg: NavigationRegion3D = regions[k]
+		if reg == null or not is_instance_valid(reg) or reg.navigation_mesh == null:
+			continue
+		var b = _bounds.get(k)
+		if b == null or b[0] != reg.navigation_mesh:
+			var ab := AABB()
+			var vs := reg.navigation_mesh.get_vertices()
+			for i in vs.size():
+				ab = AABB(vs[i], Vector3.ZERO) if i == 0 else ab.expand(vs[i])
+			b = [reg.navigation_mesh, ab]
+			_bounds[k] = b
+		if (b[1] as AABB).size != Vector3.ZERO and (b[1] as AABB).grow(r).has_point(p):
+			out.append(reg)
+	return out
+
 func ready_at(p: Vector3) -> bool:
 	if NavigationServer3D.map_get_iteration_id(map) == 0:
 		return false
-	var c := NavigationServer3D.map_get_closest_point(map, p)
-	return c.distance_to(p) < 1.2
+	for reg: NavigationRegion3D in _pieces_at(p, 1.2):
+		if NavigationServer3D.region_get_closest_point(reg.get_rid(), p).distance_to(p) < 1.2:
+			return true
+	return false
 
 func closest(p: Vector3) -> Vector3:
+	var best := Vector3.INF
+	for reg: NavigationRegion3D in _pieces_at(p, 3.0):
+		var c := NavigationServer3D.region_get_closest_point(reg.get_rid(), p)
+		if c.distance_squared_to(p) < best.distance_squared_to(p):
+			best = c
+	# (as near as this, nothing in another piece can be nearer; else, the whole map as before)
+	if best != Vector3.INF and best.distance_to(p) < 3.0:
+		return best
 	return NavigationServer3D.map_get_closest_point(map, p)

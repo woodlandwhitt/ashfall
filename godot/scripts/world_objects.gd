@@ -34,6 +34,7 @@ func setup(m) -> void:
 	if Game.area == "world":
 		for e in Eggs.all():
 			_add("egg", e)
+	_solids_in("")
 
 # objects that come and go (a road event's dead scavenger)
 func add_dynamic(o: Dictionary) -> void:
@@ -127,6 +128,7 @@ const LOOSE := [["scrap_metal", 7], ["duct_tape", 3], ["copper_wire", 3], ["gear
 var _scattered := {}
 var loose_n := 0
 func vis_ready(k: String) -> void:
+	var vr0 := Time.get_ticks_usec()
 	for o in grid.get(k, []):
 		if o._k == "pickup" and pickup_nodes.has(o.id) and is_instance_valid(pickup_nodes[o.id]):
 			var mi: Node3D = pickup_nodes[o.id]
@@ -136,7 +138,10 @@ func vis_ready(k: String) -> void:
 				mi.global_position.y = float(hit.position.y) + 0.005
 		if o._k == "chest":
 			_chest_prop(o)
+	Prof.add("vr_settle", Time.get_ticks_usec() - vr0)
+	var _pvr_scatter := Time.get_ticks_usec()
 	_scatter(k)
+	Prof.add("vr_scatter", Time.get_ticks_usec() - _pvr_scatter)
 
 # (build 37: "I'm looking at nothing and it prompts me to steal".) A container is a point in the map's data; the piece
 # drawn there could be tidied away or moved since, which left the prompt over bare floor. Once the shapes round it are
@@ -175,6 +180,24 @@ func _chest_prop(o: Dictionary) -> void:
 	f.set_meta("chest", String(o.id))
 	chest_props += 1
 
+# (build 103) the old map's solids by the piece of ground they stand on, in their old order: every piece that came in
+# looked through all 5,600 of them, twice, with the ground's height under each (8 ms in one frame, as you walked)
+var _sol_at := {}
+var _sol_for := ""
+func _solids_in(k: String) -> Array:
+	var who := "%s%d" % [Game.area, Game.solids_orig]
+	if _sol_for != who:
+		_sol_for = who
+		_sol_at = {}
+		var sols: Array = Game.region.get("solids", [])
+		for si in mini(Game.solids_orig, sols.size()):
+			var s: Array = sols[si]
+			var kk := "%d_%d" % [floori(((float(s[0]) + float(s[1])) * 0.5 - Game.x0) / CH), floori(((float(s[2]) + float(s[3])) * 0.5 - Game.z0) / CH)]
+			if not _sol_at.has(kk):
+				_sol_at[kk] = []
+			_sol_at[kk].append(s)
+	return _sol_at.get(k, [])
+
 func _scatter(k: String) -> void:
 	if _scattered.has(k) or Game.region.is_empty():
 		return
@@ -187,9 +210,8 @@ func _scatter(k: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Game.area + k + "loose")
 	var tops: Array = []
-	var sols: Array = Game.region.get("solids", [])
-	for si in mini(Game.solids_orig, sols.size()):
-		var s: Array = sols[si]
+	var sols := _solids_in(k)
+	for s: Array in sols:
 		var cx := (float(s[0]) + float(s[1])) * 0.5
 		var cz := (float(s[2]) + float(s[3])) * 0.5
 		if cx < x0 or cx >= x0 + CH or cz < z0 or cz >= z0 + CH or float(s[4]) <= -900.0:
@@ -235,8 +257,7 @@ func _scatter(k: String) -> void:
 	if Game.interior():
 		return
 	var outs: Array = []
-	for si in mini(Game.solids_orig, sols.size()):
-		var s: Array = sols[si]
+	for s: Array in sols:
 		var cx := (float(s[0]) + float(s[1])) * 0.5
 		var cz := (float(s[2]) + float(s[3])) * 0.5
 		if cx < x0 or cx >= x0 + CH or cz < z0 or cz >= z0 + CH or float(s[4]) <= -900.0:

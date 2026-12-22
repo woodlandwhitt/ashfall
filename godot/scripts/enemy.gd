@@ -654,12 +654,26 @@ func _anim_lod(a: AnimationPlayer, far_sq: float, d: float) -> void:
 	if mid:
 		anim_acc += d
 		anim_n += 1
-		if anim_n >= 3:
+		if anim_n >= 3 or anim_acc >= 0.05:
 			a.advance(anim_acc)
 			anim_acc = 0.0
 			anim_n = 0
 
+# (build 103) one far off, or only standing about, doesn't think sixty times a second: _doze steps go by without it, and
+# the time they took is made up in the next one. Nothing that's after you, reeling, hit or bleeding ever dozes.
+var _doze := 0
+var _dd := 0.0
 func _physics_process(d: float) -> void:
+	if dead and flash <= 0.0:
+		return
+	if _doze > 0:
+		if state != "chase" and stun <= 0.0 and flash <= 0.0 and bleed.is_empty() and not dead:
+			_doze -= 1
+			_dd += d
+			return
+		_doze = 0
+	d += _dd
+	_dd = 0.0
 	if Game.dev.noai and not dead:
 		velocity = Vector3.ZERO
 		return
@@ -744,6 +758,7 @@ func _physics_process(d: float) -> void:
 	elif anim_mid:
 		_anim_lod(ap if ap else fap, 0.0, d)
 	if dist > 90.0 and state != "chase":
+		_doze = 12 + absi(idx) % 5
 		return
 	act_t -= d
 	atk_cd -= d
@@ -804,7 +819,19 @@ func _physics_process(d: float) -> void:
 	# a hostile standing still on the ground skips the physics step
 	if spd > 0.0 or not is_on_floor() or Vector2(velocity.x, velocity.z).length() > 0.05:
 		velocity.y = -6.0 if not is_on_floor() else -0.5
-		move_and_slide()
+		# (build 103) strolling, not after anyone: every other step past 18 m, every third past 40, that many steps' worth
+		var many := clampf(d * Engine.physics_ticks_per_second, 1.0, 4.0)
+		if many > 1.5:
+			var v0 := velocity
+			velocity *= many
+			move_and_slide()
+			velocity = v0
+		else:
+			move_and_slide()
+		if state == "idle" and dist > 18.0 and is_on_floor():
+			_doze = 1 if dist < 40.0 else 2
+	elif state == "idle" and dist > 30.0:
+		_doze = 3 if dist < 55.0 else 7
 	model.rotation.y = face_yaw
 	if dist < 55.0:
 		if ap:
@@ -953,7 +980,9 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 		want_hi = 58.0
 		reach_aim = minf(float(def.get("range", 75.0)) - 5.0, 70.0)
 	if hurt < 0.5 and tac != "cover" and tac != "peek" and tac_t <= 0.0 and randf() < 0.5:
+		var _pen_cover := Time.get_ticks_usec()
 		var c = _find_cover(pp)
+		Prof.add("en_cover", Time.get_ticks_usec() - _pen_cover)
 		if c != null:
 			cover = c
 			tac = "cover"
@@ -1076,15 +1105,22 @@ var _stuck_t := 0.0
 var _stuck_p := Vector3.ZERO
 var _side_t := 0.0
 var _side_v := Vector3.ZERO
+var _pack: Array = []
+var _pack_t := randf() * 0.25
 func _move_to(p: Vector3, spd: float, d: float) -> float:
 	var next := p
 	if Game.nav_ready:
 		repath -= d
-		if repath <= 0.0:
+		# (build 103: and not at all while where it's going has hardly moved)
+		if repath <= 0.0 and p.distance_squared_to(agent.target_position) < 0.64 and _side_t <= 0.0 and not agent.is_navigation_finished():
+			repath = 0.4
+		elif repath <= 0.0 and Game.path_turn():
 			agent.target_position = p
 			repath = 0.4
 		if not agent.is_navigation_finished():
+			var _pen_next := Time.get_ticks_usec()
 			next = agent.get_next_path_position()
+			Prof.add("en_next", Time.get_ticks_usec() - _pen_next)
 	var to := next - global_position
 	to.y = 0
 	if to.length() < 0.05:
@@ -1104,8 +1140,17 @@ func _move_to(p: Vector3, spd: float, d: float) -> float:
 		_side_t -= d
 		v = (_side_v * 0.8 + to.normalized() * 0.3).normalized() * spd
 	# keep a little room between pack members
-	for e in Game.main.enemies:
-		if e != self and is_instance_valid(e) and not e.dead:
+	# (build 103: who's near is looked up four times a second; every one of the hundred-odd creatures about was
+	# measured against on every step by each one walking, which was most of what a herd of cattle cost)
+	_pack_t -= d
+	if _pack_t <= 0.0:
+		_pack_t = 0.25
+		_pack.clear()
+		for e in Game.main.enemies:
+			if e != self and is_instance_valid(e) and not e.dead and global_position.distance_squared_to(e.global_position) < 25.0:
+				_pack.append(e)
+	for e in _pack:
+		if is_instance_valid(e) and not e.dead:
 			var aw: Vector3 = global_position - e.global_position
 			aw.y = 0.0
 			var l := aw.length()

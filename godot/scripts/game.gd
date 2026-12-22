@@ -654,6 +654,16 @@ func _exit_tree() -> void:
 	if OS.get_cmdline_user_args().has("--orphans"):
 		Node.print_orphan_nodes()
 
+# (build 103) working out a way across a town takes the engine up to a few milliseconds: one character a physics step
+# gets a new one, the rest keep to the way they have until their turn (it used to be everyone at once, when a fight broke)
+var _path_step := -1
+func path_turn() -> bool:
+	var f := Engine.get_physics_frames()
+	if f == _path_step:
+		return false
+	_path_step = f
+	return true
+
 func safe_quit() -> void:
 	var t0 := Time.get_ticks_msec()
 	while nav_inflight > 0 and Time.get_ticks_msec() - t0 < 4000:

@@ -1164,15 +1164,26 @@ func npc_yield(e) -> void:
 # townsfolk you provoked don't stay angry forever: once you've stopped hitting them for a while and kept your
 # distance (or simply left them alone long enough), they go back to their lives and their quests carry on
 var _forgive_t := 0.0
+var _chore := 0
+var _stick_i := 0
 func _forgive_tick(d: float) -> void:
+	_unstick(200)
 	_forgive_t -= d
 	if _forgive_t > 0.0:
 		return
-	_forgive_t = 1.0
-	_unstick()
-	_furnish_tick()
-	_terminal_desks()
-	_chest_shells()
+	# (build 103) the once-a-second chores take turns, a quarter of a second apart, instead of all in one frame
+	_forgive_t = 0.25
+	_chore = (_chore + 1) % 4
+	match _chore:
+		0:
+			_furnish_tick()
+			return
+		1:
+			_terminal_desks()
+			return
+		2:
+			_chest_shells()
+			return
 	for e in enemies.duplicate():
 		if not is_instance_valid(e) or e.dead or e.get("npc") == null:
 			continue
@@ -1389,14 +1400,18 @@ func _bake_cell(c: int) -> void:
 	town.bake_box("cell%d" % c, AABB(Vector3(float(C.ox) - float(C.W2) * 0.5 - 1.0, y - 1.0, float(C.oz) - float(C.D2) * 0.5 - 1.0), Vector3(float(C.W2) + 2.0, 4.5, float(C.D2) + 2.0)))
 
 # wedged inside a solid (a wall you slipped through, a tank you spawned into)? step out of its nearest side
-func _unstick() -> void:
+# (build 103: so many of the valley's 5,600 walls a frame, round and round, about twice a second; all of them in one
+# frame was 2.7 ms on a desktop)
+func _unstick(some := 1 << 30) -> void:
 	if Game.dev.get("noclip", false) or (buggy and buggy.driving) or Game.area != "world":
 		return
 	var p: Vector3 = player.global_position + Vector3.UP * 0.9
 	var sols: Array = Game.region.solids
-	for si in sols.size():
+	for _n in mini(some, sols.size()):
+		_stick_i = _stick_i + 1 if _stick_i + 1 < sols.size() else 0
+		var si := _stick_i
 		var s: Array = sols[si]
-		if Doors.gone.has(si):
+		if p.x < s[0] or p.x > s[1] or Doors.gone.has(si):
 			continue
 		if p.x > float(s[0]) + 0.05 and p.x < float(s[1]) - 0.05 and p.z > float(s[2]) + 0.05 and p.z < float(s[3]) - 0.05 and p.y > float(s[4]) and p.y < float(s[5]) - 0.2:
 			var opts := [[p.x - float(s[0]), Vector3(float(s[0]) - 0.6, 0, p.z)], [float(s[1]) - p.x, Vector3(float(s[1]) + 0.6, 0, p.z)],
@@ -2596,7 +2611,7 @@ func _test_hooks() -> void:
 			if ab.size.length() < 60.0 and ab.grow(0.3).intersects_ray(ro, rd) != null:
 				print("PICK ", g.get_path(), " ", g.get_class(), " c ", ab.get_center().snapped(Vector3.ONE * 0.1), " s ", ab.size.snapped(Vector3.ONE * 0.1), " vis ", g.visibility_range_end, " d ", int(ab.get_center().distance_to(ro)))
 	# (build 101) --gpubench, --cpubench: see bench.gd
-	if args.has("quality") and (args.has("gpubench") or args.has("cpubench") or args.has("gpusplit")):
+	if args.has("quality") and (args.has("gpubench") or args.has("cpubench") or args.has("who") or args.has("draws") or args.has("gpusplit")):
 		set_quality(int(args.quality))
 	if args.has("gpubench"):
 		await Bench.gpu(self, String(args.gpubench))
@@ -2604,6 +2619,22 @@ func _test_hooks() -> void:
 		return
 	if args.has("gpusplit"):
 		await Bench.split(self)
+		Game.safe_quit()
+		return
+	if args.has("b103test"):
+		await Bench.same_test(self)
+		Game.safe_quit()
+		return
+	if args.has("draws"):
+		await Bench.draws(self)
+		Game.safe_quit()
+		return
+	if args.has("herd"):
+		await Bench.herd(self)
+		Game.safe_quit()
+		return
+	if args.has("who"):
+		await Bench.who(self)
 		Game.safe_quit()
 		return
 	if args.has("cpubench"):
@@ -8890,7 +8921,7 @@ func _process(d: float) -> void:
 	_bake_nav()
 	Prof.add("nav", Time.get_ticks_usec() - pt0)
 	disc_t -= d
-	if disc_t <= 0.0:
+	if disc_t <= 0.0 and _chore == 0:
 		disc_t = 1.0
 		var pp: Vector3 = player.global_position
 		for k in Game.DB.locs:
@@ -9017,29 +9048,50 @@ func _puff(pos: Vector3, normal: Vector3, col: Color, n: int, spd: float) -> voi
 # and anything drawn that's been taken away (a doorway's slab, a piece tidied out of a room), and strikes the drawn
 # surface instead. mask: what else it can hit (people 2/4, the world 1)
 var approx_rids: Array = []
+var _ray_gen := -1
+var _ray_ex: Array = []
+var _ray_q := {}
 func shot_ray(from: Vector3, to: Vector3, mask: int, exclude: Array = []) -> Dictionary:
 	var space := get_world_3d().direct_space_state
-	var ex: Array = exclude.duplicate()
-	# (the old boxes of a piece of map whose drawn shapes aren't all in yet still stop a round)
-	for rid in approx_rids:
-		var ob = instance_from_id(PhysicsServer3D.body_get_object_instance_id(rid))
-		if ob == null or chunks.vis_ready(String((ob as Node).get_meta("chunk", ""))):
-			ex.append(rid)
+	# (build 103) which old boxes a round passes through is worked out when a piece of the map comes or goes, not afresh
+	# for every ray: each pellet and each thing set on a table went through all of them, and handed the engine the lot
+	var gen: int = chunks.vis_gen * 100000 + approx_rids.size()
+	if gen != _ray_gen or _ray_q.size() > 12:
+		if gen != _ray_gen:
+			_ray_gen = gen
+			_ray_ex = []
+			# (the old boxes of a piece of map whose drawn shapes aren't all in yet still stop a round)
+			for rid in approx_rids:
+				var ob = instance_from_id(PhysicsServer3D.body_get_object_instance_id(rid))
+				if ob == null or chunks.vis_ready(String((ob as Node).get_meta("chunk", ""))):
+					_ray_ex.append(rid)
+		_ray_q = {}
+	var ex: Array = exclude
+	var q: PhysicsRayQueryParameters3D = _ray_q.get(exclude)
+	if q == null:
+		q = PhysicsRayQueryParameters3D.new()
+		q.exclude = _ray_ex + exclude
+		_ray_q[exclude.duplicate()] = q
 	var a := from
 	for i in 5:
-		var q := PhysicsRayQueryParameters3D.create(a, to, mask | Chunks.VIS_LAYER)
-		q.exclude = ex
+		q.from = a
+		q.to = to
+		q.collision_mask = mask | Chunks.VIS_LAYER
+		if i > 0:
+			# (something in the way that doesn't count: this ray's own list from here on)
+			q = PhysicsRayQueryParameters3D.create(a, to, mask | Chunks.VIS_LAYER)
+			q.exclude = _ray_ex + ex
 		var h := space.intersect_ray(q)
 		if h.is_empty():
 			return h
 		var c: Object = h.collider
 		if c is Node and (c as Node).has_meta("approx") and (not (c as Node).has_meta("chunk") or chunks.vis_ready(String((c as Node).get_meta("chunk")))):
-			ex.append((c as CollisionObject3D).get_rid())
+			ex = ex + [(c as CollisionObject3D).get_rid()]
 			continue
 		if c is Node and (c as Node).has_meta("vis"):
 			var mi := (c as Node).get_parent() as MeshInstance3D
 			if mi == null or not mi.is_visible_in_tree() or mi.mesh == null:
-				ex.append((c as CollisionObject3D).get_rid())
+				ex = ex + [(c as CollisionObject3D).get_rid()]
 				continue
 		return h
 	return {}

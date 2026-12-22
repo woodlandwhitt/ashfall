@@ -1572,3 +1572,22 @@ Keep every existing quest and line, then deepen them:
    Not used any more: grip_fix.json's gun entries (melee's are), `--rltune`, `--rlfix`, `--b74test`.
    (From the same screenshot, build 100: 18 fps with the graphics chip at 35 ms, so that spot is held up by the game's
    own work, about 55 ms a frame, which lowering the resolution won't mend.)
+
+98. Build 103 (frame rate where the game's own work is the slow part): Ian's screenshot in 97, 18 fps with the graphics
+   chip at 35 ms, among cattle by Haven 12's door. Measured with `--who` (every node's own work, each frame, with the
+   slowest frames taken apart), `--herd` and `--draws` (bench.gd). On this machine, build 102 to 103: script time a frame
+   4.8 to 3.3 ms there, 5.4 to 3.6 and 6.0 to 4.1 in Dustwell, 7.2 to 5.1 in a fight with five raiders; the slowest
+   frames in the fight from 25-31 ms to 15-22. Not measured on a phone.
+   - Creatures measured themselves against every other one about, each step, to keep apart (most of what the cattle cost):
+     who's near is looked up four times a second. Those standing about or far off think a few times a second (`_doze`
+     in enemy.gd, npc.gd), strolling ones past 18 m move every other step.
+   - One new route worked out a step (`Game.path_turn`), and none while where it's going has hardly moved;
+     `TownLife.ready_at` and `closest` ask the pieces of the map round a point, not every polygon in it (4-8 ms).
+   - `shot_ray` made a list of all the valley's old boxes for every ray: kept, until a piece of the map comes or goes.
+   - A piece of the map coming in: loose loot looked through all 5,600 solids twice (`_solids_in`); the shapes shots hit
+     are read, sliced and cleaned on the worker thread, 900 triangles a slice, a body each; their files were let go
+     from a cache of 24 before their turn (49 pieces are in at once). The collision blocks are made on a worker too.
+   - The once-a-second chores take turns; walls you might be stuck in are looked through 200 a frame; the prompt is laid
+     out again only when it changes.
+   - Holding 30 with the game's work over 20 ms a frame, the world moves in thirty steps a second (`dyn_res._pace`).
+   `--b103test`: the shortcuts give what the long way gives.

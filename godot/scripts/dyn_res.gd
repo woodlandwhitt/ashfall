@@ -11,6 +11,9 @@
 #    of its own; build 96 took them 5% a second).
 #  - After a while with nothing late it tries one step back up. If that doesn't hold, it goes back and waits twice as
 #    long before the next try.
+#  - (build 103) Holding 30 with the game's own work the slow part, the world moves in thirty steps a second, not sixty:
+#    two steps went into every picture, each with everybody's thinking and walking in it. What you see is drawn between
+#    steps (player._smooth_off), so it stays even. Sixty again when there's time to spare, or a higher rate is held.
 extends Node
 
 const WINDOW := 0.5       # seconds a judgement is made over
@@ -27,6 +30,8 @@ var last_gpu := 0.0
 var last_cpu := 0.0
 var last_late := 0.0
 var changes := 0
+var steps := 60           # the world's steps a second
+var _ease := 0.0          # seconds the work has been light, at thirty steps
 var apply_on := true      # (tests judge without touching the screen)
 var _t := 0.0
 var _n := 0
@@ -100,6 +105,9 @@ func _reset() -> void:
 	_strikes = 0
 	_calm = 0.0
 
+func _exit_tree() -> void:
+	Engine.physics_ticks_per_second = 60
+
 func _process(d: float) -> void:
 	if not on:
 		return
@@ -139,6 +147,7 @@ func feed(gpu_ms: float, cpu_ms: float, gap_ms: float) -> void:
 	last_cpu = _c / _n
 	last_late = float(_late) / _n
 	var span := _t
+	_pace(budget, span)
 	_t = 0.0
 	_n = 0
 	_g = 0.0
@@ -155,6 +164,20 @@ func feed(gpu_ms: float, cpu_ms: float, gap_ms: float) -> void:
 		_calm = _calm + span if last_late <= 0.04 else 0.0
 		if _calm >= _hold:
 			_up()
+
+func _pace(budget: float, span: float) -> void:
+	var was := steps
+	if rate() > 33:
+		steps = 60
+	elif steps == 60 and last_cpu > budget * 0.6:
+		steps = 30
+		_ease = 0.0
+	elif steps == 30:
+		_ease = _ease + span if last_cpu < budget * 0.28 else 0.0
+		if _ease > 15.0:
+			steps = 60
+	if steps != was and apply_on and is_inside_tree():
+		Engine.physics_ticks_per_second = steps
 
 func _down(budget: float) -> void:
 	_strikes = 0
@@ -199,5 +222,9 @@ func _apply() -> void:
 		return
 	if not is_equal_approx(get_viewport().scaling_3d_scale, scale):
 		get_viewport().scaling_3d_scale = scale
+	if not on or rate() > 33:
+		steps = 60
+	if Engine.physics_ticks_per_second != steps:
+		Engine.physics_ticks_per_second = steps
 	if Engine.max_fps != rate():
 		Engine.max_fps = rate()

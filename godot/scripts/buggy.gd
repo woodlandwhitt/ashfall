@@ -343,9 +343,13 @@ func _camera(dt: float) -> void:
 	cam.look_at(global_position + Vector3(sin(h), 0, cos(h)) * 3.0 + Vector3.UP * 1.2, Vector3.UP)
 	cam.fov = lerpf(cam.fov, 72.0 + absf(v) * 0.25, minf(1.0, dt * 4.0))
 
+var _park_n := 0
 func _physics_process(dt: float) -> void:
 	if not driving:
-		_sync(dt)
+		# (build 103) parked, it's only set on its ground now and then
+		_park_n += 1
+		if _park_n % 15 == 0 or Engine.get_physics_frames() < 300:
+			_sync(dt * 15.0)
 
 # (build 101, stutter) the buggy and its camera are moved sixty times a second; drawn between the last two of those
 # steps, as the view on foot is (player._smooth_off), so a road at 45 frames a second goes by evenly

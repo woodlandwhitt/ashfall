@@ -507,8 +507,16 @@ func refresh() -> void:
 	quest_l.text = (String(o.title).to_upper() + "\n" + String(o.text)) if not o.is_empty() else ""
 
 var owned_target := false   # (build 37) what the prompt is on belongs to someone
+var _prompt := "\u0001"
+var _prompt_owned := false
 func set_prompt(t: String) -> void:
 	if not dlg.visible:
+		# (build 103: only when it's changed; setting the colour afresh had the label laid out again every frame)
+		var owned := owned_target and t != ""
+		if t == _prompt and owned == _prompt_owned and prompt_l.text == t:
+			return
+		_prompt = t
+		_prompt_owned = owned
 		prompt_l.text = t
 		touch.use_label = t
 		# taking what isn't yours reads in red, so it's never an accident

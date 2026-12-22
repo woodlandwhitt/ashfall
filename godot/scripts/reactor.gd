@@ -210,7 +210,19 @@ func _build_cell() -> void:
 	cell.add_child(door)
 	door.position = Vector3(0, 0, hw)
 
+var _brute_e = null
+var _brute_t := -1.0
 func _brute():
+	if is_instance_valid(_brute_e):
+		return _brute_e
+	# (build 103: looked for four times a second while it isn't about, not sixty)
+	if t - _brute_t < 0.25 and t >= _brute_t and _brute_t >= 0.0:
+		return null
+	_brute_t = t
+	_brute_e = _find_brute()
+	return _brute_e
+
+func _find_brute():
 	for e in main.enemies:
 		if is_instance_valid(e) and e.eid == "brute":
 			return e

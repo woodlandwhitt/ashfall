@@ -206,6 +206,9 @@ func _process(d: float) -> void:
 		return
 	_t += d
 	var gp := global_position
+	# (build 103) nobody near enough to see: they hold still
+	if Game.player and gp.distance_squared_to(Game.player.global_position) > 3600.0:
+		return
 	# who to look at: you, close; else, now and then, the other one
 	var want := 0.0
 	var look_at := Vector3.INF
