@@ -2114,8 +2114,9 @@ func _test_hooks() -> void:
 		for k in chunks.loaded:
 			for mi in (chunks.loaded[k] as Node).find_children("*", "MeshInstance3D", true, false):
 				var m := mi as MeshInstance3D
-				var sb := m.get_node_or_null("Vis")
-				if sb == null:
+				# (build 103: a body to a slice)
+				var sbs := m.get_children().filter(func(c): return c.has_meta("vis"))
+				if sbs.is_empty():
 					continue
 				var fc := m.mesh.get_faces()
 				var want := 0
@@ -2125,8 +2126,9 @@ func _test_hooks() -> void:
 						want += 1
 					i += 3
 				var have := 0
-				for cs in sb.get_children():
-					have += ((cs as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces().size() / 3
+				for sb in sbs:
+					for cs in sb.get_children():
+						have += ((cs as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces().size() / 3
 				if have == want:
 					same += 1
 				else:
@@ -9091,7 +9093,8 @@ func shot_ray(from: Vector3, to: Vector3, mask: int, exclude: Array = []) -> Dic
 		if c is Node and (c as Node).has_meta("vis"):
 			var mi := (c as Node).get_parent() as MeshInstance3D
 			if mi == null or not mi.is_visible_in_tree() or mi.mesh == null:
-				ex = ex + [(c as CollisionObject3D).get_rid()]
+				# (build 103: all of its slices at once; there are only so many goes at it)
+				ex = ex + ([(c as CollisionObject3D).get_rid()] if mi == null else mi.get_children().filter(func(o): return o.has_meta("vis")).map(func(o): return (o as CollisionObject3D).get_rid()))
 				continue
 		return h
 	return {}

@@ -525,6 +525,36 @@ static func same_test(main: Node) -> void:
 		if not h.is_empty():
 			hits += 1
 	out.append("400 shots traced with the kept list and a fresh one: %d hit something, %d differ%s" % [hits, bad, "" if bad == 0 and hits > 100 else " (fail)"])
+	# a piece of the map taken out of sight, in more slices than a shot has goes: what's behind it is still struck
+	var big: MeshInstance3D = null
+	var most := 0
+	for k in main.chunks.loaded:
+		for m in (main.chunks.loaded[k] as Node).find_children("*", "MeshInstance3D", true, false):
+			var c: int = m.get_children().filter(func(o): return o.has_meta("vis")).size()
+			if c > most and m.is_visible_in_tree():
+				most = c
+				big = m
+	if big:
+		var bb := big.global_transform * big.get_aabb()
+		var top := bb.position.y + bb.size.y + 5.0
+		var through := 0
+		var tried := 0
+		var stopped := 0
+		big.visible = false
+		var mine: Array = big.get_children().filter(func(o): return o.has_meta("vis")).map(func(o): return o.get_rid())
+		for i in 200:
+			var from := Vector3(bb.position.x + randf() * bb.size.x, top, bb.position.z + randf() * bb.size.z)
+			var to := from + Vector3.DOWN * (bb.size.y + 60.0)
+			# (what's struck with the piece's bodies left out by name is what ought to be struck)
+			var want: Dictionary = main.shot_ray(from, to, 1, mine)
+			var got: Dictionary = main.shot_ray(from, to, 1)
+			tried += 1
+			if want.is_empty() != got.is_empty() or (not want.is_empty() and (want.position as Vector3).distance_to(got.position) > 0.01):
+				through += 1
+			elif not want.is_empty():
+				stopped += 1
+		big.visible = true
+		out.append("a hidden piece of %d slices, 200 shots down through it: %d strike what's behind, %d go astray%s" % [most, stopped, through, "" if through == 0 and stopped > 50 and most > 5 else " (fail)"])
 	# walkable ground: the pieces round a point, against the whole map
 	var tl = main.town
 	var off := 0
@@ -561,6 +591,9 @@ static func same_test(main: Node) -> void:
 			wrong += 1
 	out.append("solids filed by piece of ground: %d over %d pieces, %d pieces differ%s" % [n, main.chunks.loaded.size(), wrong, "" if wrong == 0 and n > 50 else " (fail)"])
 	# the world in thirty steps a second: the same walk, the same jump, the view even
+	# (the frame-rate controller left out of it: it sets the steps back to its own choice in the middle of a walk)
+	main.dyn_res.on = false
+	var held := [true]
 	var walk := func(hz: int) -> Array:
 		Engine.physics_ticks_per_second = hz
 		await main._tp(0.0, 160.0)
@@ -586,11 +619,12 @@ static func same_test(main: Node) -> void:
 			await main.get_tree().physics_frame
 			t += 1.0 / hz
 			top = maxf(top, P.global_position.y - y0)
+		held[0] = held[0] and Engine.physics_ticks_per_second == hz
 		return [d, top]
 	var w60: Array = await walk.call(60)
 	var w30: Array = await walk.call(30)
 	Engine.physics_ticks_per_second = 60
-	out.append("two seconds' walk %.2f m at sixty steps, %.2f m at thirty; a jump %.2f m and %.2f m%s" % [w60[0], w30[0], w60[1], w30[1], "" if absf(w60[0] - w30[0]) < 0.4 and absf(w60[1] - w30[1]) < 0.12 and w60[0] > 4.0 else " (fail)"])
+	out.append("two seconds' walk %.2f m at sixty steps, %.2f m at thirty; a jump %.2f m and %.2f m%s" % [w60[0], w30[0], w60[1], w30[1], "" if absf(w60[0] - w30[0]) < 0.4 and absf(w60[1] - w30[1]) < 0.12 and w60[0] > 4.0 and held[0] else " (fail)"])
 	# when it changes over
 	var dr = load("res://scripts/dyn_res.gd").new()
 	dr.apply_on = false

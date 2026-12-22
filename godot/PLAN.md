@@ -1590,4 +1590,7 @@ Keep every existing quest and line, then deepen them:
    - The once-a-second chores take turns; walls you might be stuck in are looked through 200 a frame; the prompt is laid
      out again only when it changes.
    - Holding 30 with the game's work over 20 ms a frame, the world moves in thirty steps a second (`dyn_res._pace`).
-   `--b103test`: the shortcuts give what the long way gives.
+   - A shot steps past a hidden piece of the map with all its slices at once (it has five goes; a piece can be 27).
+   `--b103test`: the shortcuts give what the long way gives. All 83 tests run: failing are the eight known since build
+   100 (b28, b32, b33, b36, b37, b44, b61 twice) and b43's tap on a list, one time in four, as on build 101. Sixteen of
+   them run again with the world held at thirty steps: nothing new.
