@@ -799,6 +799,9 @@ func wake_up(how: String) -> void:
 		end_dialog()
 	Game.flags["dream_escaped"] = how
 	Game.flags.erase("dream_in")
+	# (build 107) gone some other way: the noon boat didn't sail with you there to see it
+	if Game.quests.has("noon_boat") and not Game.quests["noon_boat"].done and not Game.flags.get("noon_sailed", false):
+		Game.fail("noon_boat")
 	await _fade(true, Color.WHITE, 3.0)
 	var at := Vector3(Frontier.HL.x + 47.0, Frontier.HL_Y + 0.1, Frontier.HL.y + 9.4)
 	Game.travel_area("world", at.x, at.z, PI, at.y)
@@ -2675,6 +2678,16 @@ func _test_hooks() -> void:
 	if args.has("itemcost"):
 		await Bench.itemcost(self)
 		Game.safe_quit()
+		return
+	if args.has("dreamtris") and Game.area == "dream":
+		await Bench.dream_tris(self)
+		Game.safe_quit()
+		return
+	if args.has("sailshots") and Game.area == "dream":
+		await preload("res://scripts/b107_test.gd").shots(self, String(args.sailshots))
+		return
+	if args.has("b107test"):
+		await preload("res://scripts/b107_test.gd").run(self)
 		return
 	if args.has("b106test"):
 		await Bench.b106(self)
@@ -13624,7 +13637,7 @@ func _b57_test() -> void:
 	var trees := 0
 	for mm in L.find_children("*", "MultiMeshInstance3D", true, false):
 		# (build 59) the crowds and the pigeons are multimeshes too: count only the trees
-		if (mm as MultiMeshInstance3D).material_override == DreamLife._tmat:
+		if (mm as MultiMeshInstance3D).material_override == DreamLife.leaf_mat() and not String(mm.name).contains("Lawn") and not String(mm.name).ends_with("Far") and not String(mm.name).ends_with("Shade"):
 			trees += (mm as MultiMeshInstance3D).multimesh.instance_count
 	var trunks := 0
 	for b in L.find_children("*Trunks", "StaticBody3D", true, false):

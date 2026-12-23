@@ -91,7 +91,7 @@ func _person(seed: int, fem := -1, hat = "?") -> Dictionary:
 	# everyone in a hat, as everyone was (and no wasteland hoods or packs: they're dressed for town)
 	var h = hat
 	if h == null or (typeof(h) == TYPE_STRING and h == "?"):
-		h = "cloche" if f else ["fedora", "fedora", "bowler", "flatcap", "boater", "boater", "fedora"][r.randi() % 7]
+		h = ("sunhat" if r.randf() < 0.3 else "cloche") if f else ["fedora", "fedora", "bowler", "flatcap", "boater", "boater", "fedora"][r.randi() % 7]
 	look["hat"] = h
 	var m := townsfolk(look, seed)
 	add_child(m)
@@ -120,57 +120,73 @@ const SHIRTS := [Color(0.84, 0.81, 0.73), Color(0.74, 0.76, 0.8), Color(0.8, 0.7
 const FROCKS := [Color(0.38, 0.16, 0.26), Color(0.15, 0.18, 0.32), Color(0.16, 0.32, 0.34), Color(0.62, 0.5, 0.22), Color(0.64, 0.38, 0.4),
 	Color(0.8, 0.74, 0.62), Color(0.26, 0.36, 0.23), Color(0.52, 0.47, 0.62), Color(0.5, 0.22, 0.18)]
 const HATS := [Color(0.12, 0.11, 0.1), Color(0.3, 0.24, 0.18), Color(0.38, 0.36, 0.33), Color(0.2, 0.2, 0.24), Color(0.62, 0.56, 0.42)]
-static var _skirt_mats := {}
+const TIES := [Color(0.35, 0.06, 0.06), Color(0.07, 0.1, 0.24), Color(0.05, 0.2, 0.13), Color(0.32, 0.22, 0.06), Color(0.16, 0.05, 0.16), Color(0.05, 0.05, 0.05)]
+const TRIMS := [Color(0.82, 0.78, 0.68), Color(0.66, 0.5, 0.2), Color(0.7, 0.4, 0.38), Color(0.55, 0.62, 0.6)]
 static func townsfolk(look: Dictionary, seed: int) -> Node3D:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed
 	var fem: bool = look.get("fem", false)
+	# (build 107) cut for 1923 (dream_dress.gd): by what they do and by the draw
 	var coat: Color
-	var lower: Color
-	var outfit := ""
-	var mix := {}
+	var C := {}
+	var cut := ""
+	var hat0 := String(look.get("hat", "")) if look.get("hat") != null else ""
 	if fem:
+		cut = "frock" if r.randf() < 0.65 else "frock2"
 		coat = FROCKS[r.randi() % FROCKS.size()]
-		outfit = "Female_Peasant"
-		lower = coat
+	elif look.has("coat") or hat0 == "cap":
+		cut = "uniform"
+		coat = COATS[1]
 	else:
-		var kind := r.randi() % 10
-		if kind < 3:
-			# in shirtsleeves: a working man
-			coat = SHIRTS[r.randi() % SHIRTS.size()]
-			outfit = "Male_Peasant"
-			lower = COATS[r.randi() % COATS.size()].darkened(0.15)
-		else:
-			coat = COATS[r.randi() % COATS.size()]
-			outfit = "Male_Wizard" if kind < 5 else "Male_Noble"
-			lower = coat.darkened(0.2) if r.randf() < 0.6 else COATS[r.randi() % COATS.size()].darkened(0.25)
-		mix = {"Legs": "Male_Peasant", "Feet": "Male_Noble"}
-	# (build 59) a uniform: a policeman's blue, a cabbie's brown
+		cut = ["suit", "suit", "suit", "suit", "vest", "vest", "work"][r.randi() % 7]
+		if hat0 == "flatcap":
+			cut = ["work", "vest", "work"][r.randi() % 3]
+		coat = COATS[r.randi() % COATS.size()]
+	if look.has("cut"):
+		cut = String(look.cut)
 	if look.has("coat"):
 		coat = look.coat
-		lower = coat.darkened(0.15)
 	# a story person's own colour, where they have one, shows through
 	if look.get("body"):
-		coat = coat.lerp(Color(String(look.body)), 0.35)
-	var shoes := Color(0.1, 0.075, 0.06)
-	# (the cloth shader flattens the print to a mid grey and multiplies: the dye goes in brighter than it comes out)
-	var k := 1.0 / 0.62
-	var cols := {"Body": coat * k, "Arms": coat * k, "Legs": lower * k, "Feet": shoes * k, "Acc": coat * k}
+		coat = coat.lerp(Color(String(look.body)), 0.6 if fem else 0.45)
+	var lower: Color = coat if cut == "suit" or cut == "uniform" else COATS[r.randi() % COATS.size()].darkened(0.1)
+	if fem:
+		lower = coat.darkened(0.55) if coat.get_luminance() > 0.2 else TRIMS[r.randi() % TRIMS.size()]
+	C = {"coat": coat, "legs": lower, "shirt": SHIRTS[r.randi() % SHIRTS.size()], "tie": TIES[r.randi() % TIES.size()], "weave": r.randi() % 4,
+		"shoe": [Color(0.05, 0.035, 0.03), Color(0.16, 0.08, 0.04), Color(0.03, 0.03, 0.03)][r.randi() % 3], "brass": 1.0 if cut == "uniform" else ((-2.0 if cut == "frock2" else -1.0) if fem else 0.0)}
+	if fem:
+		C["tie"] = TRIMS[r.randi() % TRIMS.size()] if coat.get_luminance() < 0.3 else coat.darkened(0.6)
+	if cut == "uniform":
+		C["weave"] = 0
+		if look.has("brass"):
+			C["brass"] = float(look.brass)
 	var skin := Color(1.0, 0.9, 0.82)
 	if look.get("skin"):
 		var c := Color(String(look.skin))
 		skin = Color(clampf(c.r / 0.62, 0.45, 1.6), clampf(c.g / 0.45, 0.4, 1.6), clampf(c.b / 0.34, 0.35, 1.6))
 	else:
 		skin = [Color(1.0, 0.9, 0.82), Color(0.95, 0.8, 0.68), Color(0.78, 0.6, 0.48), Color(0.58, 0.42, 0.32), Color(1.0, 0.86, 0.76)][r.randi() % 5]
-	var m := Humanoid.build(outfit, coat, skin, true, {"mix": mix, "cols": cols, "acc": ["none"], "nohood": true, "horns": false, "grime": 0.06, "flat": 0.82})
+	var m := Humanoid.build("Female_Peasant" if fem else "Male_Peasant", coat, skin, true, {"acc": ["none"], "nohood": true, "horns": false, "grime": 0.0})
+	DreamDress.put(m, cut, C, skin)
+	_at_ease(m)
 	var hc: Color = Humanoid.HAIR_COLS[r.randi() % Humanoid.HAIR_COLS.size()]
+	if look.get("hair"):
+		hc = Color(String(look.hair))
 	Humanoid.face(m, r, hc, true)
+	if look.get("beard"):
+		Humanoid.add_hair(m, "Hair_Beard", hc)
+		var hh := m.find_child("HeadHD", true, false) as MeshInstance3D
+		if hh:
+			var fm := hh.get_surface_override_material(0) as ShaderMaterial
+			fm.set_shader_parameter("stubble", 1.6)
+			fm.set_shader_parameter("hair", hc)
+			fm.set_shader_parameter("age", 1.0)
 	var hat = look.get("hat", "cloche" if fem else "fedora")
 	if hat == null or String(hat) in ["", "hood", "helmet", "wide", "sheriff"]:
 		hat = "cloche" if fem else "fedora"
 	# (build 62) hair that goes under a hat: the women's bobbed (the man's slicked-back hair they sometimes had stood
 	# above their heads), the men's cut short
-	Humanoid.add_hair(m, (["Hair_Bob", "Hair_Bob", "Hair_Bob"] if fem else ["", "Hair_Buzzed", "Hair_Buzzed", "Hair_Balding", "Hair_Buzzed"])[r.randi() % (3 if fem else 5)], hc, "")
+	Humanoid.add_hair(m, (["Hair_Bob", "Hair_Bob", "Hair_Bob"] if fem else ["", "Hair_Buzzed", "Hair_Buzzed", "Hair_Balding", "Hair_Buzzed"])[r.randi() % (3 if fem else 5)], hc, DreamHats.kind_of(String(hat), fem))
 	if not fem and r.randf() < 0.35:
 		Humanoid.add_hair(m, "Hair_Moustache", hc)
 	var hatc: Color = HATS[r.randi() % HATS.size()]
@@ -179,53 +195,10 @@ static func townsfolk(look: Dictionary, seed: int) -> Node3D:
 	if String(hat) == "cap":
 		hatc = Color(0.09, 0.1, 0.19)
 	DreamHats.add(m, String(hat), hatc)
-	if fem:
-		_skirt(m, coat)
 	var hgt := r.randf_range(0.95, 1.05) * (0.96 if fem else 1.0)
 	m.scale = Vector3.ONE * hgt
 	m.set_meta("dress", [coat, hatc, fem])
 	return m
-
-# the frock's skirt: a flared hang from the waist to below the knee, carried on the hips
-static func _skirt(m: Node3D, col: Color) -> void:
-	var sk := m.find_child("Skeleton3D", true, false) as Skeleton3D
-	if sk == null:
-		return
-	var bi := sk.find_bone("pelvis")
-	if bi < 0:
-		return
-	# the skeleton's place in the model, and the hips' rest in the skeleton: the skirt hangs straight down in the model
-	var to_model := Transform3D()
-	var n: Node = sk
-	while n != null and n != m:
-		if n is Node3D:
-			to_model = (n as Node3D).transform * to_model
-		n = n.get_parent()
-	var hips_rest := to_model * sk.get_bone_global_rest(bi)
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.15
-	cm.bottom_radius = 0.3
-	cm.height = 0.6
-	cm.radial_segments = 10
-	cm.rings = 1
-	cm.cap_top = false
-	var key := col.to_html()
-	if not _skirt_mats.has(key):
-		var sm := StandardMaterial3D.new()
-		sm.albedo_color = col
-		sm.roughness = 0.92
-		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_skirt_mats[key] = sm
-	var mi := MeshInstance3D.new()
-	mi.name = "Skirt"
-	mi.mesh = cm
-	mi.material_override = _skirt_mats[key]
-	var ba := BoneAttachment3D.new()
-	ba.bone_name = "pelvis"
-	sk.add_child(ba)
-	ba.add_child(mi)
-	var want := Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.86)), Vector3(0, 0.66, 0.0))
-	mi.transform = hips_rest.affine_inverse() * want
 
 # (build 59) near: the real person, played every frame; further: their stand-in in the far crowd (DreamCrowd), one
 # draw for everybody; further still, in the haze: nobody. (Someone sitting keeps their real self out to the middle
@@ -283,77 +256,205 @@ func _face_you(p: Dictionary, d: float) -> void:
 
 # ---------------------------------------------------------------- trees
 static var _tmesh := {}
-static var _tmat: ShaderMaterial
-static func tree_mesh(i: int) -> ArrayMesh:
-	if _tmesh.has(i):
-		return _tmesh[i]
-	var sc: Node = (load("res://props/trees/CommonTree_%d.glb" % i) as PackedScene).instantiate()
-	var mi: MeshInstance3D = sc as MeshInstance3D if sc is MeshInstance3D else sc.find_children("*", "MeshInstance3D", true, false)[0]
-	var xf := Transform3D.IDENTITY
-	var n: Node = mi
-	while n != null and n is Node3D:
-		xf = (n as Node3D).transform * xf
-		if n == sc:
-			break
-		n = n.get_parent()
-	var mesh: Mesh = mi.mesh
-	var V := PackedVector3Array()
-	var N := PackedVector3Array()
-	var C := PackedColorArray()
-	var I := PackedInt32Array()
-	var wood := Color(0.36, 0.27, 0.2)
-	var miny := INF
-	for s in mesh.get_surface_count():
-		var a := mesh.surface_get_arrays(s)
-		var mat := mesh.surface_get_material(s)
-		var nm := (mat.resource_name if mat else "").to_lower()
-		var col := wood if "wood" in nm else (Color(0.2, 0.34, 0.15) if "dark" in nm else Color(0.3, 0.47, 0.21))
-		var base := V.size()
-		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var ns: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
-		for j in vs.size():
-			var p: Vector3 = xf * vs[j]
-			V.append(p)
-			N.append((xf.basis * ns[j]).normalized())
-			C.append(col)
-			miny = minf(miny, p.y)
-		var ix = a[Mesh.ARRAY_INDEX]
-		if ix == null:
-			for j in vs.size():
-				I.append(base + j)
-		else:
-			for j in (ix as PackedInt32Array):
-				I.append(base + j)
-	# stood on the middle of its trunk, at its foot
-	var tc := Vector2.ZERO
-	var tn := 0
-	for j in V.size():
-		if C[j] == wood and V[j].y < miny + 1.0:
-			tc += Vector2(V[j].x, V[j].z)
-			tn += 1
-	if tn > 0:
-		tc /= tn
-	for j in V.size():
-		V[j] -= Vector3(tc.x, miny, tc.y)
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = V
-	arr[Mesh.ARRAY_NORMAL] = N
-	arr[Mesh.ARRAY_COLOR] = C
-	arr[Mesh.ARRAY_INDEX] = I
-	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	sc.free()
-	_tmesh[i] = am
+# (build 107) made over: limbs that fork, and on them sprays of real leaves (tex/cityleaf.png), each lit as the part of
+# the crown it stands on. They were green lumps on a stick. i: 1..5, five shapes; about 9 m high, stood on their foot
+# lod: 0 near, 1 from across the street (a third of the leaves, bigger), 2 only for its shadow
+static func tree_mesh(i: int, lod := 0) -> ArrayMesh:
+	if _tmesh.has(i * 10 + lod):
+		return _tmesh[i * 10 + lod]
+	var r := RandomNumberGenerator.new()
+	r.seed = 1900 + i * 7
+	var L := Leaves.new()
+	var tall := [8.8, 9.4, 8.2, 9.0, 8.6][(i - 1) % 5] as float
+	var fork := 3.3 + 0.2 * i
+	var top := Vector3(r.randf_range(-0.15, 0.15), fork, r.randf_range(-0.15, 0.15))
+	var tk := [8, 6, 4][lod] as int
+	L.limb(Vector3(0, -0.1, 0), top * Vector3(0.6, 0.5, 0.6), 0.26, 0.19, tk)
+	L.limb(top * Vector3(0.6, 0.5, 0.6), top, 0.19, 0.16, tk)
+	var C := Vector3(top.x, lerpf(fork, tall, 0.5) - 0.1, top.z)
+	var R := Vector3(2.9 + 0.15 * (i % 3), (tall - fork) * 0.56, 2.9 + 0.1 * (i % 2))
+	var tips: Array = []
+	for b in 7:
+		var a := b * TAU / 7.0 + r.randf_range(-0.3, 0.3)
+		var up := r.randf_range(0.35, 1.1) if b < 6 else 1.5
+		var d := Vector3(cos(a) * cos(up), sin(up), sin(a) * cos(up))
+		var m := top + d * r.randf_range(1.2, 1.7)
+		if lod < 2:
+			L.limb(top - Vector3(0, 0.12, 0), m, 0.11, 0.07, 6 - lod * 2)
+		for e in 2:
+			var q := m + (d + Vector3(r.randf_range(-0.7, 0.7), r.randf_range(0.0, 0.6), r.randf_range(-0.7, 0.7))).normalized() * r.randf_range(1.0, 1.6)
+			if lod == 0:
+				L.limb(m, q, 0.065, 0.02, 5)
+			tips.append(q)
+	# the heart of it: a dark lump of leaf, solid, so what's behind isn't drawn through what's in front (a crown was five
+	# hundred cards deep, and a third of the plaza's frame)
+	if lod < 2:
+		L.lump(C + Vector3(0, 0.1, 0), R * 0.66, r)
+	# the leaves in clumps round the ends of the limbs, filled out to the crown's own round
+	var clumps := [30, 22, 16][lod] as int
+	for c in clumps:
+		if c >= tips.size():
+			var v := Vector3(r.randfn(), r.randfn() * 0.8 + 0.1, r.randfn()).normalized()
+			tips.append(C + v * R * r.randf_range(0.78, 0.95))
+	for q: Vector3 in tips:
+		for n in [7, 3, 2][lod]:
+			var p := q + Vector3(r.randfn(), r.randfn() * 0.75, r.randfn()) * 0.55
+			var o := (p - C) / R
+			if o.length() > 1.12 or o.length() < 0.62:
+				p = C + o.normalized() * R * r.randf_range(0.72, 1.08)
+				o = (p - C) / R
+			if p.y < fork - 0.5:
+				continue
+			L.spray(p, (o * Vector3(1, 1.15, 1) + Vector3(0, 0.12, 0)).normalized(), r.randf_range(1.05, 1.5) * [1.0, 1.45, 1.8][lod], r.randi() % 2, r, clampf(o.length() * 1.05 - 0.05, 0.25, 1.0), 1.0)
+	var am := L.mesh()
+	_tmesh[i * 10 + lod] = am
 	return am
+
+# cards of leaves, and the wood they're on
+class Leaves:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var uv := PackedVector2Array()
+	var u2 := PackedVector2Array()
+	func pt(p: Vector3, nn: Vector3, cc: Color, t: Vector2, inn: float) -> void:
+		v.append(p)
+		n.append(nn)
+		c.append(cc)
+		uv.append(t)
+		u2.append(Vector2(inn, 0))
+	# cell: which of the four pictures; out: how near the outside of it (1) or its heart (0)
+	func spray(p: Vector3, nn: Vector3, s: float, cell: int, r: RandomNumberGenerator, out: float, sway: float) -> void:
+		var t := Basis(Vector3(r.randfn(), r.randfn(), r.randfn()).normalized(), r.randf() * TAU)
+		# (turned any way, but leaning to face out, so the crown reads as leaves and not as edges)
+		var f := (t.z * 0.8 + nn).normalized()
+		var x := f.cross(t.y).normalized() * s * 0.5
+		var y := x.normalized().cross(f) * s * 0.5
+		var c0 := Vector2(cell % 2, cell / 2) * 0.5
+		var k := r.randf_range(0.82, 1.12)
+		var cc := Color(k * r.randf_range(0.92, 1.08), k, k * 0.95, sway)
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			pt(p + x * q.x - y * q.y, (nn + (x * q.x - y * q.y) * 0.5 / s).normalized(), cc, c0 + Vector2(q.x * 0.24 + 0.25, q.y * 0.24 + 0.25), out)
+	# a rough ball of dark leaf (the shader's own mottle on it: UV.x below -2)
+	func lump(c0: Vector3, R: Vector3, r: RandomNumberGenerator) -> void:
+		var bump := func(d: Vector3) -> float: return 0.92 + 0.13 * sin(d.x * 5.0 + 1.0) * sin(d.y * 6.0) + 0.1 * sin(d.z * 7.0 + 2.0)
+		for j in 6:
+			for i in 10:
+				var P: Array = []
+				for e: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
+					var a := e.x * TAU / 10.0
+					var b := (e.y / 6.0 - 0.5) * PI
+					var d := Vector3(cos(a) * cos(b), sin(b), sin(a) * cos(b))
+					P.append([c0 + d * R * bump.call(d), d])
+				for q: int in [0, 2, 1, 0, 3, 2]:
+					pt(P[q][0], P[q][1], Color(1, 1, 1, 0.5), Vector2(-3, 0), 0.4)
+	func limb(a: Vector3, b: Vector3, ra: float, rb: float, seg: int) -> void:
+		var d := (b - a).normalized()
+		var x := d.cross(Vector3.RIGHT if absf(d.x) < 0.8 else Vector3.BACK).normalized()
+		var z := d.cross(x)
+		for k in seg:
+			var P := []
+			for e: int in [k, k + 1]:
+				var g := e * TAU / seg
+				P.append(x * cos(g) + z * sin(g))
+			for q in [[a, ra, 0], [b, rb, 0], [b, rb, 1], [a, ra, 0], [b, rb, 1], [a, ra, 1]]:
+				var m: Vector3 = P[q[2]]
+				pt((q[0] as Vector3) + m * float(q[1]), m, Color(1, 1, 1, 0), Vector2(-1, -1), 1.0)
+	func mesh() -> ArrayMesh:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_NORMAL] = n
+		a[Mesh.ARRAY_COLOR] = c
+		a[Mesh.ARRAY_TEX_UV] = uv
+		a[Mesh.ARRAY_TEX_UV2] = u2
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		return m
+
+static var _lmat: ShaderMaterial
+static func leaf_mat() -> ShaderMaterial:
+	if _lmat == null:
+		_lmat = ShaderMaterial.new()
+		_lmat.shader = preload("res://scripts/leaf.gdshader")
+		_lmat.set_shader_parameter("leaves", load("res://tex/cityleaf.png"))
+	return _lmat
+
+# the plaza's lawns: mown grass standing out of them, near you; and the hedges' leaves
+func _lawns() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 64
+	var tuft := Leaves.new()
+	# (two narrow cuts of the picture, each as wide for its height as it was drawn)
+	for q in 2:
+		var u0 := 0.05 + q * 0.23
+		for e: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+			tuft.pt(Vector3((e.x - 0.5) * 0.105, e.y * 0.125, (q - 0.5) * 0.09 + e.y * 0.02), Vector3.UP, Color(1, 1, 1, e.y * 0.2), Vector2(u0 + e.x * 0.17, 0.995 - e.y * 0.4), 0.62 + 0.38 * e.y)
+	var tm := tuft.mesh()
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			# in four pieces a lawn, so only the near ones are drawn
+			for part in 4:
+				var o := Vector3(4000.0 + sx * 20.0 + (part % 2 - 0.5) * 11.0, 0.25, sz * 20.0 + (part / 2 - 0.5) * 11.0)
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true
+				mm.mesh = tm
+				var T: Array = []
+				for a in 50:
+					for b in 50:
+						var p := Vector3((a + r.randf()) / 50.0 - 0.5, 0, (b + r.randf()) / 50.0 - 0.5) * 11.0
+						var w := o + p
+						# not through the memorial's steps, the beds, the bandstand or the fountain
+						if Vector2(w.x - 4015.0, w.z + 15.0).length() < 2.5 or Vector2(w.x - 4014.0, w.z - 14.0).length() < 4.2 or Vector2(w.x - 3986.0, w.z + 14.0).length() < 3.2 or Vector2(w.x - 3985.0, w.z - 15.0).length() < 0.7:
+							continue
+						if sx * sz < 0.0 and (absf(absf(w.z) - 10.4) < 0.85 or absf(absf(w.x - 4000.0) - 10.4) < 0.85):
+							continue
+						if absf(w.x - 4000.0) > 30.2 or absf(w.z) > 30.2:
+							continue
+						T.append(p)
+				mm.instance_count = T.size()
+				for i in T.size():
+					mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(1.0, r.randf_range(0.6, 1.0), 1.0)), T[i]))
+					var g := r.randf_range(0.85, 1.12)
+					mm.set_instance_color(i, Color(g * r.randf_range(0.95, 1.15), g, g * 0.9, 1.0))
+				var mi := MultiMeshInstance3D.new()
+				mi.name = "Lawn_%d_%d" % [int(o.x), int(o.z)]
+				mi.multimesh = mm
+				mi.material_override = leaf_mat()
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.visibility_range_end = 17.0
+				mi.visibility_range_end_margin = 4.0
+				add_child(mi)
+				mi.position = o
+			# the hedges: box, clipped, leaf over leaf
+			var H := Leaves.new()
+			for seg in [[9.5, 18.0], [22.0, 30.6]]:
+				for ax in 2:
+					var n := int((float(seg[1]) - float(seg[0])) * 58.0)
+					for i in n:
+						var t := lerpf(float(seg[0]), float(seg[1]), r.randf())
+						var a := r.randf_range(-0.35, PI + 0.35)
+						var off := Vector2(cos(a) * 0.33, 0.0)
+						var y := 0.66 + sin(a) * 0.36 if a > 0.0 and a < PI else r.randf_range(0.28, 0.66)
+						off.x = signf(cos(a)) * 0.33 if y < 0.66 else cos(a) * 0.33
+						var nn := Vector3(off.x * 3.0, maxf(0.15, sin(a)), 0.0).normalized()
+						var p := Vector3(off.x, y, 0)
+						if ax == 0:
+							H.spray(Vector3(sx * t, p.y, sz * 30.6 + p.x), Vector3(0, nn.y, nn.x), r.randf_range(0.36, 0.5), 3, r, 0.55 + 0.45 * clampf((y - 0.2) / 0.7, 0.0, 1.0), 0.1)
+						else:
+							H.spray(Vector3(sx * 30.6 + p.x, p.y, sz * t), nn, r.randf_range(0.36, 0.5), 3, r, 0.55 + 0.45 * clampf((y - 0.2) / 0.7, 0.0, 1.0), 0.1)
+			var hm := MeshInstance3D.new()
+			hm.name = "Hedge_%d_%d" % [int(sx), int(sz)]
+			hm.mesh = H.mesh()
+			hm.material_override = leaf_mat()
+			hm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hm.visibility_range_end = 70.0
+			add_child(hm)
+			hm.position = Vector3(4000, 0, 0)
 
 # trees: [type, position, scale, yaw, tint], drawn as one batch per type, in groups so a group out of sight costs nothing
 func _plant(trees: Array, nm: String, far: float) -> void:
-	if _tmat == null:
-		_tmat = ShaderMaterial.new()
-		_tmat.shader = preload("res://scripts/tree.gdshader")
-		_tmat.set_shader_parameter("pine", load("res://tex/pine.png"))
-		_tmat.set_shader_parameter("sway_k", 0.4)
 	var by := {}
 	for t in trees:
 		if not by.has(t[0]):
@@ -362,24 +463,43 @@ func _plant(trees: Array, nm: String, far: float) -> void:
 	var body := StaticBody3D.new()
 	body.name = nm + "Trunks"
 	add_child(body)
-	for ty in by:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = tree_mesh(int(ty))
-		mm.instance_count = by[ty].size()
-		for i in by[ty].size():
-			var t: Array = by[ty][i]
-			var sc := float(t[2])
-			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(t[3])).scaled(Vector3.ONE * sc), t[1]))
-			mm.set_instance_color(i, t[4])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "%s%d" % [nm, int(ty)]
-		mmi.multimesh = mm
-		mmi.material_override = _tmat
-		mmi.visibility_range_end = far
-		mmi.visibility_range_end_margin = 15.0
-		add_child(mmi)
+	# where they are, for what's drawn near and what's drawn from across the street
+	var mid := Vector3.ZERO
+	for t in trees:
+		mid += (t[1] as Vector3) / trees.size()
+	var groups: Array = []
+	if nm.begins_with("Plaza"):
+		# the plaza's, a tree at a time: each is near or far by itself
+		for t in trees:
+			groups.append([t])
+	else:
+		for ty in by:
+			groups.append(by[ty])
+	for g: Array in groups:
+		for lod in 3:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = tree_mesh(int(g[0][0]), lod)
+			mm.instance_count = g.size()
+			var o := Vector3.ZERO
+			for t in g:
+				o += (t[1] as Vector3) / g.size()
+			for i in g.size():
+				var t: Array = g[i]
+				mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(t[3])).scaled(Vector3.ONE * float(t[2])), (t[1] as Vector3) - o))
+				mm.set_instance_color(i, t[4])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "%s%d_%d%s" % [nm, int(g[0][0]), groups.find(g), ["", "Far", "Shade"][lod]]
+			mmi.multimesh = mm
+			mmi.material_override = leaf_mat()
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if lod == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var turn := 19.0 if g.size() == 1 else 26.0
+			mmi.visibility_range_begin = turn if lod == 1 else 0.0
+			mmi.visibility_range_end = turn if lod == 0 else (far if lod == 1 else 60.0)
+			mmi.visibility_range_end_margin = 0.0
+			add_child(mmi)
+			mmi.position = o
 	for t in trees:
 		var cs := CollisionShape3D.new()
 		var cy := CylinderShape3D.new()
@@ -444,13 +564,10 @@ func _plaza_things() -> void:
 			for seg in [[9.5, 18.0], [22.0, 30.6]]:
 				var c := (float(seg[0]) + float(seg[1])) * 0.5
 				var l := float(seg[1]) - float(seg[0])
-				k.box("leaf", Vector3(4000.0 + sx * c, 0.5, sz * 30.6), Vector3(l, 0.6, 0.6), 2)
-				k.box("leaf", Vector3(4000.0 + sx * 30.6, 0.5, sz * c), Vector3(0.6, 0.6, l), 2)
-				k.cyl("leaf", Vector3(4000.0 + sx * (c - l * 0.5), 0.8, sz * 30.6), 0.3, 0.3, l, 8, 0, Basis(Vector3.BACK, -sx * PI * 0.5))
-				k.cyl("leaf", Vector3(4000.0 + sx * 30.6, 0.8, sz * (c - l * 0.5)), 0.3, 0.3, l, 8, 0, Basis(Vector3.RIGHT, sz * PI * 0.5))
-				var fk := dream.flora_kit(Vector3(4000.0 + sx * 20.0, 0, sz * 20.0))
-				DreamFlora.hedge_fuzz(fk, Vector3(4000.0 + sx * float(seg[0]), 0.22, sz * 30.6), Vector3(4000.0 + sx * float(seg[1]), 0.22, sz * 30.6), 0.6, 0.6, hr)
-				DreamFlora.hedge_fuzz(fk, Vector3(4000.0 + sx * 30.6, 0.22, sz * float(seg[0])), Vector3(4000.0 + sx * 30.6, 0.22, sz * float(seg[1])), 0.6, 0.6, hr)
+				k.box("hedge", Vector3(4000.0 + sx * c, 0.5, sz * 30.6), Vector3(l, 0.6, 0.56), 2)
+				k.box("hedge", Vector3(4000.0 + sx * 30.6, 0.5, sz * c), Vector3(0.6, 0.6, l), 2)
+				k.cyl("hedge", Vector3(4000.0 + sx * (c - l * 0.5), 0.8, sz * 30.6), 0.27, 0.27, l, 8, 0, Basis(Vector3.BACK, -sx * PI * 0.5))
+				k.cyl("hedge", Vector3(4000.0 + sx * 30.6, 0.8, sz * (c - l * 0.5)), 0.27, 0.27, l, 8, 0, Basis(Vector3.RIGHT, sz * PI * 0.5))
 			# (build 59) flower beds along the inner edges, on the two lawns with nothing else in them: a stone kerb, dark
 			# earth, and planted. (build 64: "make the flowers actually look like flowers") real plants now, DreamFlora's:
 			# clumps of leaves, and through them drifts of tulips, geraniums, roses, daisies and blue spikes
@@ -471,6 +588,7 @@ func _plaza_things() -> void:
 	for b in [[3980.0, -10.7, 0.0], [4020.0, 10.7, PI]]:
 		_bench(k, Vector3(float(b[0]), 0.25, float(b[1])), float(b[2]))
 	_town_detail(k)
+	_lawns()
 	dream._commit(k, "PlazaGarden")
 
 # ---------------------------------------------------------------- (build 62) Ian: "more detail in the town center,
@@ -582,11 +700,20 @@ func _town_detail(k: Frontier.Kit) -> void:
 			k.box("black", mb + Vector3(sx * 0.265, 1.05, 0), Vector3(0.01, 0.04, 0.24), 0)
 
 func _bench(k: Frontier.Kit, at: Vector3, yaw: float) -> void:
+	# (build 107) slats on cast ends with scrolled arms
 	var bs := Basis(Vector3.UP, yaw)
-	k.box("plank_dk", at + bs * Vector3(0, 0.45, 0), Vector3(2.2, 0.08, 0.55), 2, bs)
-	k.box("plank_dk", at + bs * Vector3(0, 0.78, -0.28), Vector3(2.2, 0.4, 0.06), 0, bs)
-	for sx: float in [-0.95, 0.95]:
-		k.box("black", at + bs * Vector3(sx, 0.22, 0), Vector3(0.08, 0.44, 0.5), 0, bs)
+	for i in 5:
+		k.box("oak", at + bs * Vector3(0, 0.45 + 0.012 * absf(i - 2.0), 0.22 - i * 0.11), Vector3(2.2, 0.032, 0.085), 0, bs)
+	for i in 4:
+		k.box("oak", at + bs * Vector3(0, 0.6 + i * 0.105, -0.285 - i * 0.022), Vector3(2.2, 0.085, 0.03), 0, bs * Basis(Vector3.RIGHT, -0.2))
+	k.shape(at + bs * Vector3(0, 0.3, 0), Vector3(2.2, 0.36, 0.55), bs)
+	for sx: float in [-0.98, 0.0, 0.98]:
+		var P := [Vector3(sx, 0.0, 0.3), Vector3(sx, 0.22, 0.22), Vector3(sx, 0.42, 0.26), Vector3(sx, 0.43, -0.24), Vector3(sx, 0.98, -0.37)]
+		var Q := [Vector3(sx, 0.42, -0.2), Vector3(sx, 0.2, -0.2), Vector3(sx, 0.0, -0.34)]
+		var A := [Vector3(sx, 0.43, 0.24), Vector3(sx, 0.62, 0.27), Vector3(sx, 0.69, 0.19), Vector3(sx, 0.67, -0.04), Vector3(sx, 0.7, -0.3)]
+		for L in ([P, Q, A] if sx != 0.0 else [P, Q]):
+			for i in L.size() - 1:
+				DreamFacade._rod(k, at + bs * L[i], at + bs * L[i + 1], 0.024, "black", 6)
 
 # ---------------------------------------------------------------- the Harbor Line: an American 4-4-0 at the head of the
 # train, facing the way it goes (east, out of the station), its tender behind it and four coaches behind that
@@ -958,18 +1085,21 @@ func _display(k: Frontier.Kit, kind: String, at: Vector3, w: float, out: float, 
 				var p := at + Vector3(-w * 0.5 + 0.25 + i * (w - 0.5) / maxf(1.0, n - 1), 0.78, 0)
 				match kind:
 					"bread":
-						k.box("ochre", p + Vector3(0, 0.07, -0.08), Vector3(0.32, 0.14, 0.16), 0)
-						k.box("earth", p + Vector3(0, 0.06, 0.12), Vector3(0.18, 0.12, 0.14), 0)
+						var frr := RandomNumberGenerator.new()
+						DreamFit.good(k, "BAKERY", "ochre", p, 0.34, 0.2, frr, Vector3(1, 0, 0))
+						k.lathe(p + Vector3(0, 0, 0.14), Basis(), [[0.0, 0.0, "earth"], [0.09, 0.01, "earth"], [0.1, 0.05, "ochre"], [0.0, 0.11, "ochre"]], 10)
 					"fruit":
 						k.box("plank_v", p + Vector3(0, 0.08, 0), Vector3(0.42, 0.16, 0.45), 0)
-						for j in 4:
-							k.box(["red", "ochre", "leaf", "red"][(i + j) % 4], p + Vector3(-0.1 + (j % 2) * 0.2, 0.2, -0.1 + (j / 2) * 0.2), Vector3(0.12, 0.1, 0.12), 0)
+						var frr := RandomNumberGenerator.new()
+						frr.seed = i + int(at.x)
+						DreamFit.fruit(k, p + Vector3(0, 0.14, 0), 0.42, 0.45, ["enam_red", "ochre", "leaf", "enam_buff"][i % 4], frr)
 					"books":
 						for j in 3:
 							k.box(["maroon", "navy", "green_paint", "cream"][(i + j) % 4], p + Vector3(-0.12 + j * 0.12, 0.12, 0), Vector3(0.1, 0.24, 0.3), 0)
 					"bottles":
-						for j in 3:
-							k.cyl(["glass_green", "brass", "red"][(i + j) % 3], p + Vector3(-0.12 + j * 0.12, 0.0, 0), 0.04, 0.035, 0.26, 6, 0)
+						var frr := RandomNumberGenerator.new()
+						frr.seed = i
+						DreamFit.good(k, "SAL", ["glass_green", "enam_brown", "enam_red"][i % 3], p, 0.36, 0.3, frr, Vector3(0, 0, out))
 					"crates":
 						k.box("plank_v", p + Vector3(0, 0.13, 0), Vector3(0.44, 0.26, 0.42), 0)
 		"barrels":
@@ -1168,7 +1298,11 @@ func _carts() -> void:
 							var ro := bp + Vector3(fr4.randf_range(-0.07, 0.07), 0.05, fr4.randf_range(-0.07, 0.07))
 							DreamFlora.plant(fk3, ro, [DreamFlora.ROSE, DreamFlora.DAISY, DreamFlora.ROSE, DreamFlora.TULIP][j], col3, fr4.randf_range(0.22, 0.32), fr4, 0)
 				else:
-					for j in 4:
+					var frr := RandomNumberGenerator.new()
+					frr.seed = i
+					for j in 4 if kind == "fruit" else 0:
+						DreamFit.fruit(k, cart + bs * Vector3(-0.54 + j * 0.36, 1.25, 0), 0.34, 0.55, ["enam_red", "ochre", "leaf", "enam_buff"][j], frr)
+					for j in 4 if kind != "fruit" else 0:
 						var col: String = {"peanuts": ["ochre", "earth"], "hot_dogs": ["metal_dk", "red"], "fruit": ["red", "ochre"]}.get(kind, ["ochre", "red"])[j % 2]
 						k.box(col, cart + bs * Vector3(-0.5 + j * 0.33, 1.32, 0), Vector3(0.24, 0.14, 0.4), 0, bs)
 				if kind == "peanuts":
@@ -1377,7 +1511,7 @@ const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, P
 	[4019.0, 0.25, 24.0, -2.36, "Idle_Talking"], [4018.2, 0.25, 25.0, 0.78, "Idle"], [3992.0, 0.1, -132.5, 2.07, "Idle_Talking"], [3993.1, 0.1, -133.1, -1.07, "Idle_Talking"],
 	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle"], [4026.0, 0.1, -170.3, PI, "Idle"],
 	[4044.0, 0.25, 139.2, -0.4, "Idle"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
-	[3970.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4000.0, 0.06, -143.85, 0.0, "Sitting_Idle"], [4030.0, 0.06, -143.85, 0.0, "Sitting_Idle"],
+	[3970.0, 0.06, -143.52, 0.0, "Sitting_Idle"], [4000.0, 0.06, -143.52, 0.0, "Sitting_Idle"], [4030.0, 0.06, -143.52, 0.0, "Sitting_Idle"],
 	[3980.0, 0.31, -10.5, 0.0, "Sitting_Idle"], [4020.0, 0.31, 10.5, PI, "Sitting_Idle"]]
 func _standers() -> void:
 	for i in STAND.size():
@@ -1624,6 +1758,138 @@ static func _anim_globals(skel: Skeleton3D, M: Transform3D, a: Animation) -> Dic
 		var pb := skel.get_bone_parent(b)
 		G[b] = (G[pb] if pb >= 0 and G.has(pb) else M) * t
 	return G
+
+# (build 107) how townspeople stand. The idle everyone shares is a fighter's: feet a yard apart, elbows out, fists shut.
+# Theirs is that one with its legs brought under them, its arms let down and its hands open; it breathes and shifts as
+# before. Made once, by turning the same bones a set amount through the whole clip, and shared by everybody.
+static var _ease_lib: AnimationLibrary
+static func _at_ease(m: Node3D) -> void:
+	var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var skel := m.find_child("Skeleton3D", true, false) as Skeleton3D
+	if ap == null or skel == null or not ap.has_animation_library("") or not ap.has_animation("Idle"):
+		return
+	if _ease_lib == null:
+		var old := ap.get_animation_library("")
+		_ease_lib = AnimationLibrary.new()
+		for k in old.get_animation_list():
+			_ease_lib.add_animation(k, _eased(old.get_animation(k), skel, m, k == "Idle") if k in ["Idle", "Idle_Talking"] else old.get_animation(k))
+	ap.remove_animation_library("")
+	ap.add_animation_library("", _ease_lib)
+
+static func _eased(src: Animation, skel: Skeleton3D, m: Node3D, arms: bool) -> Animation:
+	var a := src.duplicate(true) as Animation
+	var M := Transform3D()
+	var nd: Node = skel
+	while nd != null and nd != m:
+		if nd is Node3D:
+			M = (nd as Node3D).transform * M
+		nd = nd.get_parent()
+	M = M.orthonormalized()
+	var trk := {}
+	var ptrk := {}
+	for i in a.get_track_count():
+		var nm := String(a.track_get_path(i).get_concatenated_subnames())
+		if a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+			trk[nm] = i
+		elif a.track_get_type(i) == Animation.TYPE_POSITION_3D:
+			ptrk[nm] = i
+	var fwd := Vector3.BACK
+	# turn bone b, through the whole clip, by what brings its first moment to point along dir
+	var aim := func(b: String, child: String, dir: Vector3) -> void:
+		var G := _anim_globals(skel, M, a)
+		var bi := skel.find_bone(b)
+		var ci := skel.find_bone(child)
+		if bi < 0 or ci < 0 or not trk.has(b):
+			return
+		var now := ((G[ci] as Transform3D).origin - (G[bi] as Transform3D).origin).normalized()
+		var R := Quaternion(now, dir.normalized())
+		var Pq := (G[skel.get_bone_parent(bi)] as Transform3D).basis.get_rotation_quaternion()
+		var L := Pq.inverse() * R * Pq
+		for k in a.track_get_key_count(trk[b]):
+			a.track_set_key_value(trk[b], k, (L * (a.track_get_key_value(trk[b], k) as Quaternion)).normalized())
+	for s: float in [-1.0, 1.0]:
+		var sd := "l" if s > 0.0 else "r"
+		aim.call("thigh_" + sd, "calf_" + sd, Vector3(s * -0.012, -1.0, 0.07 if s > 0.0 else 0.02))
+		aim.call("calf_" + sd, "foot_" + sd, Vector3(s * 0.012, -1.0, -0.07))
+		# the foot flat, turned a little out
+		var G := _anim_globals(skel, M, a)
+		var f := skel.find_bone("foot_" + sd)
+		if trk.has("foot_" + sd):
+			var want := Quaternion(Vector3.UP, s * 0.22) * (M * skel.get_bone_global_rest(f)).basis.get_rotation_quaternion()
+			var Pq := (G[skel.get_bone_parent(f)] as Transform3D).basis.get_rotation_quaternion()
+			var i: int = trk["foot_" + sd]
+			var q := Pq.inverse() * want
+			for k in a.track_get_key_count(i):
+				a.track_set_key_value(i, k, q)
+		if arms:
+			aim.call("upperarm_" + sd, "lowerarm_" + sd, Vector3(s * 0.23, -1.0, -0.05))
+			aim.call("lowerarm_" + sd, "hand_" + sd, Vector3(s * -0.02, -1.0, 0.2))
+			aim.call("hand_" + sd, "middle_01_" + sd, Vector3(s * -0.03, -1.0, 0.1))
+			for fg in ["index", "middle", "ring", "pinky", "thumb"]:
+				for j in ["01", "02", "03"]:
+					var nm := "%s_%s_%s" % [fg, j, sd]
+					var bi := skel.find_bone(nm)
+					if bi >= 0 and trk.has(nm):
+						var rq := skel.get_bone_rest(bi).basis.get_rotation_quaternion()
+						for k in a.track_get_key_count(trk[nm]):
+							a.track_set_key_value(trk[nm], k, rq.slerp(a.track_get_key_value(trk[nm], k), 0.3))
+	# straighter legs reach further: the hips come up to match
+	var G2 := _anim_globals(skel, M, a)
+	var fl := skel.find_bone("foot_l")
+	var dy := (M * skel.get_bone_global_rest(fl)).origin.y - minf((G2[fl] as Transform3D).origin.y, (G2[skel.find_bone("foot_r")] as Transform3D).origin.y)
+	if ptrk.has("pelvis"):
+		var pb := skel.get_bone_parent(skel.find_bone("pelvis"))
+		var up := ((G2[pb] as Transform3D) if pb >= 0 else M).basis.orthonormalized().inverse() * Vector3(0, dy, 0)
+		for k in a.track_get_key_count(ptrk["pelvis"]):
+			a.track_set_key_value(ptrk["pelvis"], k, (a.track_get_key_value(ptrk["pelvis"], k) as Vector3) + up)
+	return a
+
+# (build 107) waving from a ship's rail: an arm up, the forearm going over and back
+static var _wave_lib: AnimationLibrary
+static func waving(m: Node3D, at := 0.0) -> void:
+	var ap := m.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var skel := m.find_child("Skeleton3D", true, false) as Skeleton3D
+	if ap == null or skel == null or _ease_lib == null:
+		return
+	if _wave_lib == null:
+		_wave_lib = AnimationLibrary.new()
+		var a := _ease_lib.get_animation("Idle").duplicate(true) as Animation
+		var M := Transform3D()
+		var nd: Node = skel
+		while nd != null and nd != m:
+			if nd is Node3D:
+				M = (nd as Node3D).transform * M
+			nd = nd.get_parent()
+		M = M.orthonormalized()
+		var trk := {}
+		for i in a.get_track_count():
+			if a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+				trk[String(a.track_get_path(i).get_concatenated_subnames())] = i
+		var set_to := func(b: String, child: String, dir: Vector3) -> Quaternion:
+			var G := _anim_globals(skel, M, a)
+			var bi := skel.find_bone(b)
+			var ci := skel.find_bone(child)
+			var R := Quaternion(((G[ci] as Transform3D).origin - (G[bi] as Transform3D).origin).normalized(), dir.normalized())
+			var Pq := (G[skel.get_bone_parent(bi)] as Transform3D).basis.get_rotation_quaternion()
+			var q := (Pq.inverse() * R * Pq * (a.rotation_track_interpolate(trk[b], 0.0))).normalized()
+			while a.track_get_key_count(trk[b]) > 0:
+				a.track_remove_key(trk[b], 0)
+			a.rotation_track_insert_key(trk[b], 0.0, q)
+			return q
+		if trk.has("upperarm_r") and trk.has("lowerarm_r"):
+			set_to.call("upperarm_r", "lowerarm_r", Vector3(-0.7, 0.6, 0.3))
+			var qa: Quaternion = set_to.call("lowerarm_r", "hand_r", Vector3(-0.5, 0.9, 0.2))
+			var qb: Quaternion = set_to.call("lowerarm_r", "hand_r", Vector3(0.45, 0.95, 0.2))
+			var n := maxi(2, int(a.length / 0.42) / 2 * 2)
+			for i in n + 1:
+				a.rotation_track_insert_key(trk["lowerarm_r"], a.length * i / n, qa if i % 2 == 0 else qb)
+		a.loop_mode = Animation.LOOP_LINEAR
+		_wave_lib.add_animation("wave", a)
+	if not ap.has_animation_library("rail"):
+		ap.add_animation_library("rail", _wave_lib)
+	ap.play("rail/wave")
+	ap.seek(at, true)
+	ap.speed_scale = 0.85 + fposmod(at * 0.37, 0.3)
 
 static func _make_poses(rider: Node3D) -> void:
 	var ap := rider.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -2157,8 +2423,8 @@ func _prop(k: Frontier.Kit, kind: String, at: Vector3, yaw: float) -> void:
 
 # things lying about: [id, item, qty, position]
 func _pickups() -> void:
-	var list := [["fount", "d23_pennies", 1, Vector3(3986.0, 0.9, -11.2)], ["hbench1", "d23_sarsaparilla", 1, Vector3(3985.0, 0.5, -144.0)],
-		["hbench2", "d23_newspaper", 1, Vector3(4015.0, 0.5, -143.9)], ["band", "d23_carnation", 1, Vector3(4014.0, 0.28, 19.2)],
+	var list := [["fount", "d23_pennies", 1, Vector3(3986.0, 0.9, -11.2)], ["hbench1", "d23_sarsaparilla", 1, Vector3(3985.0, 0.56, -143.6)],
+		["hbench2", "d23_newspaper", 1, Vector3(4015.0, 0.56, -143.6)], ["band", "d23_carnation", 1, Vector3(4014.0, 0.28, 19.2)],
 		["counter", "d23_map", 1, Vector3(3967.0, 2.2, -156.5)], ["plat", "d23_dime_novel", 1, Vector3(3999.0, 0.1, -167.5)],
 		["bollard", "d23_cigarettes", 1, Vector3(3990.0, 0.95, 149.3)], ["pbench", "d23_apple", 1, Vector3(3980.85, 0.75, -10.7)],
 		["wharf", "d23_coffee", 1, Vector3(4022.0, 1.25, 132.5)]]
@@ -2222,7 +2488,7 @@ func _story_people_tick(pp: Vector3) -> void:
 		var m: Node3D = n.model
 		var dd: float = (n as Node3D).global_position.distance_to(pp)
 		var key: int = (n as Object).get_instance_id()
-		var real: bool = dd < DreamCrowd.NEAR or bool(n.talking) or n.follow or not m.has_meta("dress")
+		var real: bool = dd < DreamCrowd.NEAR or (n as Node).get_parent() == dream.ship or bool(n.talking) or n.follow or not m.has_meta("dress")
 		if not npc_slots.has(key):
 			npc_slots[key] = crowd_far.take(bool((m.get_meta("dress", [0, 0, false]) as Array)[2]))
 		var slot: Array = npc_slots[key]

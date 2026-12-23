@@ -460,6 +460,13 @@ func dreamStuck() -> void:
 	if Dream.inst and is_instance_valid(Dream.inst):
 		Dream.inst.call_deferred("set_stuck")
 	Game.check_quests()
+# (build 107) noon, at last, and the Constance goes out on it
+func noonSail() -> void:
+	Game.read_flush()
+	Game.flags["dream_escaped"] = "addie"
+	if Dream.inst and is_instance_valid(Dream.inst):
+		Dream.inst.call_deferred("noon_sail")
+	Game.check_quests()
 # (build 52) after dark (the Seekers come at night)
 func isNight() -> bool:
 	return Game.time < 0.22 or Game.time > 0.8

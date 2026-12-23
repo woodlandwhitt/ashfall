@@ -6690,7 +6690,7 @@ void fragment(){
 # weathered metal and paint their weathering
 static func _mat_w(k: String, wear: float) -> Material:
 	var base := _mat(k)
-	var wq := snappedf(clampf(wear, 0.3, 1.2), 0.1)
+	var wq := snappedf(clampf(wear, 0.05 if wear < 0.2 else 0.3, 1.2), 0.1)
 	if absf(wq - 0.8) < 0.01 or not (base is ShaderMaterial):
 		return base
 	var key := k + "@" + str(wq)
@@ -6752,6 +6752,10 @@ void fragment(){
 		oz.shader = osh
 		_mats[k] = oz
 		return oz
+	# (build 107) 1923's own surfaces: a city that's looked after
+	if DreamFacade.CITY.has(k):
+		_mats[k] = DreamFacade.city_mat(k)
+		return _mats[k]
 	var sh := preload("res://scripts/builds.gdshader")
 	# (build 105) each is a scanned surface (scripts/surf.gdshaderinc): [mode, which surface, metres a picture of it
 	# covers, the colour, how far that colour goes over the scan's own, {anything else}]
@@ -7089,6 +7093,7 @@ class Kit:
 	var subs: Array = []          # (build 44) [name, Kit]: parts that come and go on their own (a bed's crop)
 	var corpses: Array = []       # (build 53) [local position, yaw, sitting]: the long dead (Corpse), each one searchable
 	var heap: Array = []          # (build 35) the turned boxes of a pile laid so far: [centre, half size, yaw, bottom, top]
+	var remap := {}               # (build 107) a material asked for by one name and given as another (1923 is kept up)
 	var cell := 0.0               # (build 78) cut what's built into squares this size (1923's city blocks), see split_cells
 
 	# a thing you'd find lying about, its model from ItemModels, standing at p (local), turned by yaw
@@ -7123,6 +7128,8 @@ class Kit:
 	# as nine separate calls (colour, normal, vertex, three times), and building a settlement or a 1923 street was
 	# mostly that. The same triangles, the same order, the same arrays at the end (--kitst for the SurfaceTool way).
 	func _s(m: String):
+		if not remap.is_empty():
+			m = remap.get(m, m)
 		if not st.has(m):
 			if Frontier.KITBUF:
 				st[m] = KitBuf.new()
@@ -7138,6 +7145,17 @@ class Kit:
 			(s as KitBuf).tri(a, b, c, na, nb, nc, ca, cb, cc)
 		else:
 			Flora.tri(s, [a, b, c], [na, nb, nc], [ca, cb, cc])
+
+	# (build 107) a copy of what another kit has built, moved to t: whole arrays at a time, so a shelf of goods made once
+	# can stand in sixty shops for the cost of copying it
+	func stamp(o: Kit, t: Transform3D) -> void:
+		var r := Transform3D(t.basis.orthonormalized(), Vector3.ZERO)
+		for m: String in o.st:
+			var a: KitBuf = o.st[m]
+			var d: KitBuf = _s(m)
+			d.v.append_array(t * a.v)
+			d.n.append_array(r * a.n)
+			d.c.append_array(a.c)
 
 	func solid_box(ab: AABB) -> void:
 		solids.append(ab)

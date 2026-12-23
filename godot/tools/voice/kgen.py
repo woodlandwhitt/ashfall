@@ -43,6 +43,8 @@ SPECIAL = {
 	"hollowmouth": ["am_onyx", "am_fenrir", 0.65, 0.72, "en-us"],
 	"adelaide": ["bf_emma", "af_heart", 0.62, 0.88, "en-gb"],
 	"addie": ["af_sky", "af_nova", 0.55, 1.08, "en-us"],
+	"dr_captain": ["bm_lewis", "bm_george", 0.6, 0.88, "en-gb"],
+	"dr_folk5": ["af_bella", "bf_isabella", 0.55, 0.92, "en-us"],
 	"mm_announcer": ["am_adam", "am_michael", 0.6, 1.06, "en-us"],
 }
 

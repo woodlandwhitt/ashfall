@@ -733,7 +733,7 @@ static func add_hair(root: Node3D, style: String, col: Color, hat := "") -> void
 		(mi as MeshInstance3D).material_override = m
 		# (build 37: "fix hat clipping": hair stood up through the crown of a hat and out over a cap's dome)
 		if hat != "" and hat != "hood" and not ("Beard" in style or "Moustache" in style):
-			(mi as MeshInstance3D).mesh = _hair_under(mi.mesh, style, hat, skel)
+			(mi as MeshInstance3D).mesh = _hair_under(mi.mesh, style, hat, skel, (mi as MeshInstance3D).skin)
 		# (build 34) a beard or a moustache goes with the jaw when they talk (Face gives it the shape)
 		if "Beard" in style or "Moustache" in style:
 			mi.set_meta("facial", true)
@@ -742,7 +742,7 @@ static func add_hair(root: Node3D, style: String, col: Color, hat := "") -> void
 # the hair pressed in under a hat: every point of it above the hat's band brought inside its crown (in the head bone's
 # own space, where the hat is built), worked out once for each style and hat
 static var _hair_cache := {}
-static func _hair_under(mesh: Mesh, style: String, hat: String, skel: Skeleton3D) -> Mesh:
+static func _hair_under(mesh: Mesh, style: String, hat: String, skel: Skeleton3D, skin: Skin = null) -> Mesh:
 	var hbi := skel.find_bone("Head")
 	if hbi < 0 or mesh == null:
 		return mesh
@@ -752,36 +752,38 @@ static func _hair_under(mesh: Mesh, style: String, hat: String, skel: Skeleton3D
 	if _hair_cache.has(key):
 		return _hair_cache[key]
 	var to_h := hr.affine_inverse()
-	var from_h := hr
-	var s := 0.94 if fem else 1.0
-	var oy := -0.008 if fem else 0.0
+	# (build 107) as the hair itself is hung on the head bone: some of it was made on a body of another height, and read by
+	# this one's it was pressed into where the hat wasn't
+	if skin:
+		for bi in skin.get_bind_count():
+			if skin.get_bind_name(bi) == &"Head" or (skin.get_bind_name(bi) == &"" and skin.get_bind_bone(bi) == hbi):
+				to_h = skin.get_bind_pose(bi)
+	var from_h := to_h.affine_inverse()
+	# (build 107) in the hat's own space, as it's fitted to this head
+	var fx := Hats.fit(hat, fem)
+	var fi := fx.affine_inverse()
 	var am := ArrayMesh.new()
 	for si in mesh.get_surface_count():
 		var arr := mesh.surface_get_arrays(si)
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		for i in vs.size():
 			var v: Vector3 = to_h * vs[i]
-			# into the hat's frame (a woman's hat is smaller and a touch lower)
-			var q := (v - Vector3(0, oy, 0)) / s
-			if Hats.INSIDE.has(hat):
-				# (build 106) drawn into the hat's own inside, 92% of it
-				var c: Vector3 = Hats.INSIDE[hat][0]
-				var rad: Vector3 = (Hats.INSIDE[hat][1] as Vector3) * 0.92
-				var d := (q - c) / rad
-				if q.y > c.y - 0.01 and d.length() > 1.0:
-					q = c + (d.normalized() * rad)
-			else:
-				# a crown from the brim (y .15) up to .245, radius .1 at the band narrowing to .08, 1.15 deep; 92% of it
-				if q.y > 0.14:
-					var t := clampf((q.y - 0.145) / 0.11, 0.0, 1.0)
-					var r := lerpf(0.1, 0.08, t) * 0.92
-					var hz := Vector2(q.x, (q.z - 0.01) / 1.15)
-					if hz.length() > r:
-						hz = hz.normalized() * r
-					q.x = hz.x
-					q.z = hz.y * 1.15 + 0.01
-					q.y = minf(q.y, 0.245)
-			vs[i] = from_h * (q * s + Vector3(0, oy, 0))
+			var q := fi * v
+			# (build 107) above the band, inside the crown; from the band down it widens out again over a hand's breadth, so
+			# no lock goes from inside the hat to outside through the side of it, and none lies on the brim
+			var bd: Array = Hats.BAND.get(hat, Hats.BAND.cap)
+			var up := q.y - float(bd[3])
+			var hz := Vector2(q.x / float(bd[0]), (q.z - float(bd[2])) / float(bd[1]))
+			var lim := lerpf(0.9, 1.34, clampf((-0.012 - up) / 0.075, 0.0, 1.0))
+			if up > 0.0:
+				var t := clampf(up / 0.095, 0.0, 1.0)
+				lim = 0.9 * (sqrt(1.0 - t * t * 0.92) if Hats.INSIDE.has(hat) else lerpf(1.0, 0.8, t))
+				q.y = minf(q.y, float(bd[3]) + 0.078)
+			if hz.length() > lim:
+				hz = hz.normalized() * lim
+				q.x = hz.x * float(bd[0])
+				q.z = hz.y * float(bd[1]) + float(bd[2])
+			vs[i] = from_h * (fx * q)
 		arr[Mesh.ARRAY_VERTEX] = vs
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		am.surface_set_material(am.get_surface_count() - 1, mesh.surface_get_material(si))
@@ -789,6 +791,9 @@ static func _hair_under(mesh: Mesh, style: String, hat: String, skel: Skeleton3D
 	return am
 
 # simple hats on the head bone: a wide-brimmed hat, the sheriff's, a cap, a steel helmet
+# (build 107) what there is to dye a cap with, and what hats are cut from: they came in any colour of the rainbow
+const CAP_COLS := [Color(0.24, 0.23, 0.15), Color(0.16, 0.19, 0.25), Color(0.3, 0.19, 0.12), Color(0.19, 0.18, 0.17), Color(0.36, 0.3, 0.21), Color(0.31, 0.12, 0.09), Color(0.27, 0.26, 0.24), Color(0.13, 0.12, 0.12)]
+const HIDES := [Color(0.42, 0.3, 0.18), Color(0.27, 0.18, 0.11), Color(0.17, 0.13, 0.1), Color(0.36, 0.31, 0.24), Color(0.3, 0.25, 0.17), Color(0.14, 0.13, 0.13)]
 static func add_hat(root: Node3D, kind: String, col: Color) -> void:
 	if kind == "" or kind == "hood":
 		return
@@ -798,11 +803,8 @@ static func add_hat(root: Node3D, kind: String, col: Color) -> void:
 	skel.add_child(ba)
 	var hat := Node3D.new()
 	ba.add_child(hat)
-	# a woman's head sits lower and is a little smaller: the hat goes with it (build 24: caps floated over the hair)
-	var hb := skel.get_bone_global_rest(skel.find_bone("Head")).origin
-	if hb.y < 1.58:
-		hat.scale = Vector3.ONE * 0.94
-		hat.position.y = -0.008
+	# (build 107) brought to the head it's on (Hats.fit)
+	hat.transform = Hats.fit(kind, skel.get_bone_global_rest(skel.find_bone("Head")).origin.y < 1.58)
 	# (build 106) scripts/hats.gd: turned and bent like real ones, one draw each
 	var mi := MeshInstance3D.new()
 	mi.name = "Hat"
@@ -1055,7 +1057,7 @@ static func person(look: Dictionary, seed: int, role := "") -> Node3D:
 	if not fem:
 		add_hair(m, FACE_M[rng.randi() % FACE_M.size()], hc)
 	if hat != null and hat != "hood":
-		add_hat(m, String(hat), Color(0.35, 0.37, 0.36) if hat == "helmet" else (Color(0.42, 0.3, 0.18) if hat in ["wide", "sheriff"] else Color.from_hsv(rng.randf(), 0.35, 0.45)))
+		add_hat(m, String(hat), Color(0.35, 0.37, 0.36) if hat == "helmet" else (Color(0.42, 0.3, 0.18) if hat in ["wide", "sheriff"] else CAP_COLS[rng.randi() % CAP_COLS.size()]))
 	var bulk := float(look.get("bulk", 1.0))
 	var h := rng.randf_range(0.95, 1.05) * (0.96 if fem else 1.0)
 	m.scale = Vector3(h * maxf(1.0, bulk), h * (1.0 + (bulk - 1.0) * 0.4), h * maxf(1.0, bulk))
@@ -1141,7 +1143,7 @@ static func enemy_person(type: String, p: Array, seed: int) -> Node3D:
 	if not fem and not type in ["ghoul", "glowhusk"] and not type in ENEMY_MACHINES:
 		add_hair(model, FACE_M[rng.randi() % FACE_M.size()], hc)
 	if hat != "":
-		add_hat(model, hat, Color(0.33, 0.34, 0.33) if hat == "helmet" else Color.from_hsv(rng.randf(), 0.3, 0.35))
+		add_hat(model, hat, Color(0.33, 0.34, 0.33) if hat == "helmet" else (CAP_COLS[rng.randi() % CAP_COLS.size()] if hat == "cap" else HIDES[rng.randi() % HIDES.size()]))
 	if type in ENEMY_MACHINES:
 		Machine.dress(model, type)
 	elif not ghoulish:
@@ -1419,7 +1421,11 @@ static func face(root: Node3D, rng: RandomNumberGenerator, hair_col: Color, town
 		var sx := rng.randf_range(-0.05, 0.05)
 		_piece(hp, _box(Vector3(0.006, 0.05, 0.006) * k), scar, Vector3(sx, 0.07 if rng.randf() < 0.5 else 0.03, 0.085) * k, Vector3(0, 0, rng.randf_range(-0.6, 0.6)))
 	if townsfolk and rng.randf() < 0.12:
-		# wire glasses
+		# wire glasses (build 107: a real pair, made to the face that wears them. The two flat rings that were here had
+		# been set for the old doll's head, and on the new ones only their lower edges came out of the cheeks)
+		if hd:
+			HeadHD.spectacles(root, skel.get_node("HeadHD"), rng.seed % 5 < 2)
+			return
 		var wire := _flat(Color(0.2, 0.18, 0.15), 0.4, 0.8)
 		for sx in [-0.034, 0.034]:
 			var t := TorusMesh.new()
