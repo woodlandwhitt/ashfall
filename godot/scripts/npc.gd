@@ -158,7 +158,7 @@ func setup(d: Dictionary) -> void:
 	# trinkets past twenty-five are less than a pixel: not drawn
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
 		var g := mi as GeometryInstance3D
-		var small: bool = g.get_aabb().size.length() < 0.45
+		var small: bool = g.get_aabb().size.length() < 0.45 and String(g.name) != "HeadHD"
 		g.visibility_range_end = 25.0 if small else 100.0
 		if small:
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

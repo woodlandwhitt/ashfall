@@ -233,12 +233,13 @@ func _process(dt: float) -> void:
 	# a little less fill and a little more sun than before: shadows that read, the light with a direction to it
 	# (build 47: "the global lighting seems too bright, not vibrant enough, too plastic and bland ... too hazy and
 	# dull") less flat fill from everywhere, so the sun side and the shade side of a thing read apart
-	env.ambient_light_energy = (0.24 + 0.42 * day) * (1.0 - 0.55 * indoor_k)
+	# (build 105) the sun four or five times the shade, as it is out of doors, and the night's own sky enough to walk by
+	env.ambient_light_energy = (0.42 + 0.12 * day) * (1.0 - 0.5 * indoor_k)
 	# (build 34) after dark the lamps' glow carries further into the night air, and indoors round the lamp
-	var gi := 0.6 + 0.45 * maxf(night, indoor_k * 0.6)
+	var gi := 0.32 + 0.4 * maxf(night, indoor_k * 0.6)
 	if absf(env.glow_intensity - gi) > 0.01:
 		env.glow_intensity = gi
-		env.glow_bloom = 0.04 + 0.05 * night
+		env.glow_bloom = 0.02 + 0.03 * night
 	if sm:
 		var top_d := Color(0.36, 0.47, 0.6).lerp(Color(0.5, 0.5, 0.5), cover * 0.5)
 		var hor_d := Color(0.86, 0.74, 0.58).lerp(Color(0.95, 0.6, 0.35), low * 0.6)
@@ -252,15 +253,16 @@ func _process(dt: float) -> void:
 		sm.sky_horizon_color = hor
 		sm.ground_horizon_color = hor.darkened(0.2)
 		sm.sun_angle_max = 20.0 if not moon else 6.0
-	var fogc := Color(0.78, 0.68, 0.55).lerp(Color(0.1, 0.1, 0.14), night).lerp(Color(0.75, 0.62, 0.45) * (0.35 + 0.65 * day), haze)
+	var fogc := Color(0.72, 0.69, 0.64).lerp(Color(0.1, 0.1, 0.14), night).lerp(Color(0.75, 0.62, 0.45) * (0.35 + 0.65 * day), haze)
 	env.fog_light_color = fogc.lerp(Color(0.5, 0.7, 0.38) * (0.3 + 0.7 * day), green * 0.45)
 	# (build 47) the clear-day haze thinned by a third: the hills across the valley keep their colour
 	env.fog_density = 0.003 * Quality.haze * (1.0 + haze * 6.0 + float(cur.rain) * 1.2) * (1.0 + night * 0.4)
 	# (AgX holds the day's highlights but sinks the dark: the night gets more lift than it did under filmic)
 	# (build 47) a touch less exposure and more colour and bite: AgX greys the mids out, so the grade puts it back
-	env.tonemap_exposure = 0.97 + (1.0 * night if float(f.night) > 0.0 else 0.0) * float(f.night)
-	env.adjustment_saturation = 1.15 * float(f.sat)
-	env.adjustment_contrast = 1.12 * float(f.con)
+	env.tonemap_exposure = 0.86 + 0.24 * night + (1.0 * night if float(f.night) > 0.0 else 0.0) * float(f.night)
+	# (build 105: the scans have their own colour; the old push turned the wastes orange and firelight red)
+	env.adjustment_saturation = 1.06 * float(f.sat)
+	env.adjustment_contrast = (1.19 - 0.1 * night) * float(f.con)
 	_regional(dt, pp, day, night)
 	# your lantern at night
 	lamp.light_energy = night * 1.6 + haze * day * 0.3
@@ -356,12 +358,12 @@ func _heavens_light(dt: float, cover: float, haze: float, green: float) -> void:
 		var mx := maxf(c.r, maxf(c.g, c.b))
 		c = Color(c.r / mx, c.g / mx, c.b / mx)
 		sun.light_color = c.lerp(Color(0.7, 1.0, 0.6), green * 0.45)
-		sun.light_energy = 1.5 * smoothstep(-0.04, 0.12, sd.y) * (1.0 - cover * 0.4) * (1.0 - haze * 0.4) * (1.0 - heavens.sun_cloud * 0.5) * (1.0 - heavens.solar * 0.985)
+		sun.light_energy = 2.35 * smoothstep(-0.04, 0.12, sd.y) * (1.0 - cover * 0.4) * (1.0 - haze * 0.4) * (1.0 - heavens.sun_cloud * 0.5) * (1.0 - heavens.solar * 0.985)
 		sun.shadow_opacity = clampf(1.0 - heavens.sun_cloud * 0.55 - cover * 0.25, 0.3, 1.0)
 	else:
 		var lit: float = heavens.illum * smoothstep(0.0, 0.15, md.y)
-		sun.light_color = Color(0.62, 0.7, 0.92).lerp(Color(0.8, 0.3, 0.15), heavens.lunar)
-		sun.light_energy = (0.05 + 0.2 * lit) * (1.0 - heavens.lunar * 0.8) * (1.0 - cover * 0.6)
+		sun.light_color = Color(0.68, 0.75, 0.92).lerp(Color(0.8, 0.3, 0.15), heavens.lunar)
+		sun.light_energy = (0.09 + 0.3 * lit) * (1.0 - heavens.lunar * 0.8) * (1.0 - cover * 0.6)
 		sun.shadow_opacity = 0.75
 	# an eclipse takes the day away with it
 	if heavens.kind == "solar":
@@ -369,7 +371,7 @@ func _heavens_light(dt: float, cover: float, haze: float, green: float) -> void:
 	# the sky lights the ground: some of the blue from above, the rest a warm bounce off the dust
 	# (build 47) and the shade a little cooler against the warm sun: the sky's blue in it, not the dust's beige
 	env.ambient_light_sky_contribution = 0.78
-	env.ambient_light_color = Color(0.6, 0.55, 0.5).lerp(Color(0.1, 0.11, 0.16), 1.0 - day).lerp(Color(0.5, 0.15, 0.08), heavens.lunar * 0.4)
+	env.ambient_light_color = Color(0.58, 0.56, 0.54).lerp(Color(0.13, 0.15, 0.2), 1.0 - day).lerp(Color(0.5, 0.15, 0.08), heavens.lunar * 0.4)
 
 # ---------------------------------------------------------------- build 38: the air of each place
 # ("The lighting looks the same everywhere.") The country has its own air, blended in as you cross into it: the open
@@ -390,7 +392,7 @@ const REGIONS := [
 ]
 # the Ashwood comes from the forest itself (data/flora.png): how much of the ground round you is under pines
 const FOREST := ["forest", Color(0.55, 0.64, 0.56), 1.45, 1.0, Color(0.96, 0.98, 0.9), Color(0.78, 0.9, 0.82), 0.92, 1.06]
-const DESERT := ["desert", Color(1.0, 0.95, 0.86), 1.0, 0.15, Color(1.0, 0.97, 0.9), Color(1.04, 0.98, 0.92), 1.04, 1.0]
+const DESERT := ["desert", Color(1.0, 0.97, 0.92), 1.0, 0.15, Color(1.0, 0.98, 0.94), Color(1.0, 0.99, 0.98), 1.0, 1.0]
 var reg := {"fog": Color(1, 1, 1), "dens": 1.0, "mist": 0.0, "sun": Color(1, 1, 1), "shade": Color(1, 1, 1), "sat": 1.0, "con": 1.0}
 var reg_name := "desert"
 var _reg_t := 0.0

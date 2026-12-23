@@ -1,8 +1,12 @@
 // Trees of the Ashwood (scripts/flora.gd): vertex-coloured low-poly pines and dead snags. Each instance's colour
 // tints the whole tree; the crown sways a little more the higher up it is.
 shader_type spatial;
-render_mode cull_back, specular_disabled;
+render_mode cull_disabled, specular_disabled;
+// (build 105) needles: boughs and whole trees drawn needle by needle (tools/tex/pine.py); a uv below 0 is a mesh without
+uniform sampler2D pine : source_color, filter_linear_mipmap, repeat_disable;
+varying vec2 uvp;
 #include "res://scripts/noise.gdshaderinc"
+#include "res://scripts/surf.gdshaderinc"
 
 uniform float sway_k = 1.0;
 varying float hh;
@@ -11,11 +15,14 @@ varying float hh;
 // whole forest crawled. They're now pinned to the tree as it stands at rest; and the needles' own flutter, which
 // shook every tier several times a second, is now a slow breathing.
 varying vec3 rest;
+varying flat vec2 trunk;
 
 void vertex() {
+	uvp = UV;
 	hh = VERTEX.y;
 	rest = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 w = (MODEL_MATRIX * vec4(0, 0, 0, 1)).xyz;
+	trunk = w.xz;
 	// (build 38: "allow the trees to sway in the wind") the whole tree leaning with the wind, harder in gusts that roll
 	// across the forest, and the needles of each tier fluttering on their own
 	float gust = smoothstep(0.2, 1.0, sin(TIME * 0.23 + w.x * 0.011 + w.z * 0.007) * 0.5 + 0.5);
@@ -31,6 +38,21 @@ void vertex() {
 }
 
 void fragment() {
+	if (uvp.x > 0.0) {
+		vec4 t = texture(pine, uvp);
+		if (t.a < 0.4) { discard; }
+		// a little darker and bluer toward the heart of the tree, warmer out at the tips
+		float out_ = smoothstep(0.2, 1.6, length(rest.xz - trunk));
+		vec3 c = t.rgb * COLOR.rgb * 2.6 * mix(vec3(0.5, 0.58, 0.56), vec3(1.05, 1.0, 0.86), out_);
+		// (needles in this dust and drought are a grey olive, not a garden green)
+		c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.62) * vec3(1.06, 0.98, 0.92);
+		ALBEDO = mix(c, c * vec3(1.15, 0.98, 0.75), smoothstep(0.45, 0.75, gn(rest.xz * 0.15)) * 0.5);
+		ROUGHNESS = 0.9;
+		NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
+		vec3 up = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+		NORMAL = normalize(NORMAL * sign(dot(NORMAL, up) + 0.3) + up * 0.35);
+		BACKLIGHT = c * 0.5;
+	} else {
 	// a little speckle so the cones don't read as flat plastic
 	vec3 wp = rest;
 	vec3 q = wp * 7.0;
@@ -55,8 +77,9 @@ void fragment() {
 		float dz = gfbm((wp.xz + vec2(0.0, e)) * 2.2 + vec2(wp.y * 1.3, -wp.y * 0.9), 2) - cl;
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(-dx * 2.2, 0.0, -dz * 2.2, 0.0)).xyz * fade);
 	} else if (!green && fade > 0.0) {
-		float ridge = abs(fract(atan(wp.z - floor(wp.z), wp.x - floor(wp.x)) * 1.9 + gn(wp.xz * 9.0) * 0.6) - 0.5) * 2.0;
-		base *= mix(1.0, 0.78 + ridge * 0.3 + gn(vec2(wp.y * 6.0, wp.x * 3.0)) * 0.12, fade);
+		// (build 105) bark: a scan of it, wrapped round the trunk
+		vec3 bk = texture(scan_wa, vec3(atan(rest.z - trunk.y, rest.x - trunk.x) * 0.9, -rest.y / 1.6, 4.0)).rgb / WALL_MEAN[4];
+		base *= mix(vec3(1.0), bk * 0.95, fade);
 	}
 	if (green) {
 		base = mix(base, base * vec3(1.06, 1.0, 0.85), smoothstep(0.1, 0.5, gn(wp.xz * 0.15)) * 0.4);
@@ -64,4 +87,5 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = 0.92;
 	BACKLIGHT = vec3(0.08, 0.1, 0.04) * COLOR.g;
+	}
 }

@@ -5,13 +5,12 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 
-uniform sampler2D t_road : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D t_dirt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wp;
 
 float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 #include "res://scripts/noise.gdshaderinc"
+#include "res://scripts/ground.gdshaderinc"
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -23,12 +22,12 @@ void fragment() {
 	float au = abs(u);
 	float big = gn(wp.xz * 0.06) * 0.6 + gn(wp.xz * 0.21) * 0.4;
 	// the shoulder: gravel and dirt, its outer edge ragged (where it gives out into the ground)
-	vec3 grav = texture(t_dirt, wp.xz / 3.1).rgb * vec3(0.92, 0.88, 0.82);
+	vec3 grav = texture(scan_ga, vec3(wp.xz / 1.9, 8.0)).rgb * vec3(1.45, 1.3, 1.08);
 	grav *= 0.82 + gn(wp.xz * 1.7) * 0.3;
 	float rag = 3.55 - 0.35 * gn(vec2(v * 0.45, u > 0.0 ? 3.0 : 9.0)) - 0.15 * gn(vec2(v * 2.3, u > 0.0 ? 5.0 : 1.0));
 	if (COLOR.r < 0.5 && au > rag) { discard; }
 	// the asphalt: the ground's own road texture, darker where it's newer, greyer and paler where it's baked
-	vec3 asp = texture(t_road, wp.xz / 5.7).rgb * 0.5;
+	vec3 asp = texture(scan_ga, vec3(u / 3.6 + 0.13, v / 3.6, 7.0)).rgb * vec3(1.35, 1.28, 1.18);
 	asp = mix(asp, asp * vec3(1.18, 1.15, 1.1), smoothstep(0.45, 0.8, big));
 	// the edge crumbles into the shoulder: bites out of it, deeper here and there
 	float bite = 2.95 - 0.5 * smoothstep(0.55, 0.85, gn(vec2(v * 0.7, u > 0.0 ? 1.0 : 7.0))) - 0.18 * gn(vec2(v * 3.1, u > 0.0 ? 4.0 : 2.0));

@@ -20,6 +20,34 @@ var eng_lo: AudioStreamPlayer
 var eng_hi: AudioStreamPlayer
 var col: StaticBody3D
 
+# (build 105) the buggy has weight now. It sits on springs: it squats when you give it the throttle, dives on the brakes
+# and leans out of a bend; the tail steps out on sand and grips on the road; over a crest taken fast it leaves the
+# ground and comes down on its springs; and it shoves loose things out of its way instead of stopping dead at a can
+var side := 0.0              # how fast it's going sideways
+var vy := 0.0
+var air := false
+var air_t := 0.0
+var sus := Vector3.ZERO      # the body on its springs: x pitch, y height, z roll
+var sus_v := Vector3.ZERO
+var _g_last := 0.0
+var _skid_t := 0.0
+
+func _springs(dt: float, along: float, across: float) -> void:
+	# (two small steps a tick, so it's steady at thirty a second)
+	for i in 2:
+		var h2 := dt * 0.5
+		var want := Vector3(clampf(-along * 0.0075, -0.12, 0.12), 0.0, clampf(across * 0.011, -0.16, 0.16))
+		sus_v += ((want - sus) * Vector3(95.0, 130.0, 95.0) - sus_v * Vector3(9.0, 10.0, 9.0)) * h2
+		sus += sus_v * h2
+	sus.y = clampf(sus.y, -0.2, 0.16)
+	for w in wheels:
+		# the wheels stay on the ground while the body moves over them
+		var p: Vector3 = w.piv.position
+		p.y = 0.44 - sus.y + sus.x * p.z - sus.z * p.x
+		if air:
+			p.y -= 0.1
+		w.piv.position = p
+
 func setup(m) -> void:
 	main = m
 	_build()
@@ -152,8 +180,11 @@ func _sync(dt: float, snap := false) -> void:
 	var g := _ground()
 	var k := 1.0 if snap else minf(1.0, dt * 10.0)
 	var p := global_position
-	p.y = lerpf(p.y, float(g[0]), 1.0 if snap else minf(1.0, dt * 14.0))
+	if not air:
+		p.y = lerpf(p.y, float(g[0]), 1.0 if snap else minf(1.0, dt * 14.0))
 	global_position = p
+	if air:
+		k *= 0.08
 	pitch = lerpf(pitch, float(g[1]), k)
 	roll = lerpf(roll, float(g[2]), k)
 	body.position.y = 0.0 if fixed() else -0.16
@@ -264,14 +295,28 @@ func drive(dt: float, iv: Vector2) -> void:
 		v += (26.0 if v > 0.5 else 8.0) * thr * dt
 	else:
 		v -= signf(v) * minf(absf(v), 3.0 * dt)
-	v -= sin(pitch) * 9.8 * dt * 0.8
+	var v0 := v
+	if air:
+		# (nothing to push against)
+		v = v0
+	v -= sin(pitch) * 9.8 * dt * 0.8 * (0.0 if air else 1.0)
 	v = clampf(v, -8.0, max + maxf(0.0, -pitch * 8.0))
-	var turn := steer * 1.9 * clampf(v / 5.0, -1.0, 1.0) * (1.0 - 0.45 * minf(1.0, absf(v) / 27.0))
+	var road_k: float = main.chunks.road_at(global_position.x, global_position.z) if main.chunks and main.chunks.has_method("road_at") else 0.0
+	on_road = road_k > 0.5
+	var turn := steer * 1.9 * clampf(v / 5.0, -1.0, 1.0) * (1.0 - 0.45 * minf(1.0, absf(v) / 27.0)) * (0.15 if air else 1.0)
+	# going round a bend the weight wants to go straight on; the tyres hold it, well on the road, loosely on sand
+	var grip := (10.0 if on_road else 4.2) * (0.0 if air else 1.0) * (0.6 if thr < -0.5 and v > 6.0 else 1.0)
+	side += turn * v * dt * (0.55 if on_road else 0.85) * (0.0 if air else 1.0)
+	side = clampf(side * exp(-grip * dt), -9.0, 9.0)
+	_springs(dt, (v - v0) / maxf(dt, 0.001), turn * v)
+	if absf(side) > 2.2 and not air and Time.get_ticks_msec() * 0.001 > _skid_t:
+		_skid_t = Time.get_ticks_msec() * 0.001 + 0.12
+		main._puff(global_position - Vector3(sin(h), 0, cos(h)) * 1.2 + Vector3.UP * 0.15, Vector3.UP, Color(0.6, 0.5, 0.38, 0.45), 5, 1.6)
 	h -= turn * dt
 	var s := sin(h)
 	var c := cos(h)
 	var from := global_position
-	var to := from + Vector3(s, 0, c) * v * dt
+	var to := from + (Vector3(s, 0, c) * v + Vector3(c, 0, -s) * side) * dt
 	# walls and buildings stop you (a shape sweep at bumper height)
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -281,7 +326,21 @@ func drive(dt: float, iv: Vector2) -> void:
 	q.transform = Transform3D(Basis(), from + Vector3.UP * 1.0)
 	q.motion = to - from
 	q.collision_mask = 1
-	q.exclude = [col.get_rid(), main.player.get_rid()]
+	var ex: Array[RID] = [col.get_rid(), main.player.get_rid()]
+	# what's loose is shoved: a cone flies, a drum rolls off and takes a little of your speed, a crate goes to matchwood
+	for hitn in space.intersect_shape(q, 8):
+		var rb = hitn.get("collider")
+		if rb is RigidBody3D:
+			ex.append(rb.get_rid())
+			if absf(v) > 1.0 and float(rb.get_meta("car_t", 0.0)) < Time.get_ticks_msec() * 0.001:
+				rb.set_meta("car_t", Time.get_ticks_msec() * 0.001 + 0.3)
+				var dirc: Vector3 = (Vector3(s, 0, c) * signf(v) + (rb.global_position - from).normalized() * 0.5).normalized()
+				rb.sleeping = false
+				rb.apply_impulse(dirc * rb.mass * absf(v) * 1.1 + Vector3.UP * rb.mass * minf(absf(v) * 0.22, 3.5), Vector3(randf_range(-0.1, 0.1), 0.05, randf_range(-0.1, 0.1)))
+				if rb is HavocBody and absf(v) > (rb as HavocBody).tough:
+					Havoc.break_up(rb, rb.global_position - dirc * 0.2, dirc * absf(v) * 0.8)
+				v *= clampf(1.0 - rb.mass / 420.0, 0.85, 1.0)
+	q.exclude = ex
 	var frac := space.cast_motion(q)
 	if frac.size() and frac[0] < 1.0:
 		var imp := absf(v)
@@ -289,7 +348,9 @@ func drive(dt: float, iv: Vector2) -> void:
 			Sfx.play("x_metall0", 2.0)
 			Game.player.hurt_shake = minf(1.2, imp * 0.05)
 			Game.hurt((imp - 9.0) * 2.2)
+		sus_v += Vector3(clampf(-v * 0.18, -2.5, 2.5), 0.4, 0.0)
 		v *= -0.25
+		side *= -0.3
 		to = from + (to - from) * maxf(0.0, frac[0] - 0.05)
 	to.x = clampf(to.x, Game.x0 + 20.0, Game.x0 + Game.hw - 21.0)
 	to.z = clampf(to.z, Game.z0 + 20.0, Game.z0 + Game.hd - 21.0)
@@ -297,7 +358,37 @@ func drive(dt: float, iv: Vector2) -> void:
 	if ng - from.y > absf(v) * dt * 1.4 + 0.35:
 		v *= 0.4
 		to = from
+	# the ground can only push up: where it falls away faster than you do, you're in the air
+	var floor_y := float(_ground()[0]) if not air else ng
 	global_position = Vector3(to.x, from.y, to.z)
+	floor_y = float(_ground()[0])
+	var rise := (floor_y - _g_last) / maxf(dt, 0.001) if _g_last != 0.0 else 0.0
+	_g_last = floor_y
+	if not air:
+		if absf(v) > 9.0 and vy > 0.8 and from.y + (vy - 9.8 * dt) * dt > floor_y + 0.03:
+			air = true
+			air_t = 0.0
+		else:
+			vy = lerpf(vy, clampf(rise, -14.0, 14.0), minf(1.0, dt * 20.0))
+	if air:
+		air_t += dt
+		vy -= 9.8 * dt
+		var ny := from.y + vy * dt
+		if ny <= floor_y:
+			air = false
+			var slam := maxf(0.0, rise - vy)
+			sus_v.y -= slam * 0.35
+			sus_v.x += randf_range(-0.2, 0.2) * slam * 0.2
+			vy = maxf(vy, 0.0)
+			ny = floor_y
+			if air_t > 0.25:
+				Sfx.play("land_metalh", clampf(-12.0 + slam, -12.0, 2.0), 0.7)
+				Game.player.hurt_shake = minf(0.9, slam * 0.05)
+				for wx in [-0.8, 0.8]:
+					main._puff(global_position + Vector3(c * wx, 0.1, -s * wx), Vector3.UP, Color(0.6, 0.5, 0.38, 0.5), 8, 2.0)
+				if slam > 11.0:
+					Game.hurt((slam - 11.0) * 2.0)
+		global_position.y = ny
 	_sync(dt)
 	# run-over: enemies take damage and get thrown aside
 	var sp := absf(v)
@@ -367,5 +458,5 @@ func _process(_d: float) -> void:
 		return
 	_s_was = true
 	var f := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
-	body.transform = global_transform.affine_inverse() * _s_car.interpolate_with(global_transform, f) * Transform3D(Basis.IDENTITY, still)
+	body.transform = global_transform.affine_inverse() * _s_car.interpolate_with(global_transform, f) * Transform3D(Basis.from_euler(Vector3(-sus.x, 0, sus.z)), still + Vector3(0, sus.y, 0))
 	cam.global_transform = _s_cam0.interpolate_with(_s_cam1, f)

@@ -1,327 +1,16 @@
-# build 31: faces that move. The heads came with no jaw bone and no shapes, so the shapes are made here from the head
-# mesh itself, the first time each head is used:
-#   jaw    the lower lip and chin swing down about a hinge behind the mouth
-#   wide   the corners of the mouth drawn out (ee, s, t)
-#   round  the corners drawn in and the lips pushed forward (oo, oh, w)
-#   blink  the eyes closed to a line
-#   brows  the eyebrows raised (a question, surprise); frown: their inner ends drawn down
-# and a mouth: a copy of the skin round the lips, a hair proud of it, dark only where the lips have parted, so an open
-# jaw shows a mouth and not stretched skin. Lip sync reads the voice as it plays (a spectrum analyser on the voice's
-# own bus): how loud it is opens the jaw, how bright it is widens the mouth, how dull rounds it. Whoever is speaking
-# (the one you're talking to, a companion's bark) moves their mouth to their own words.
-# Face is the per-person node: it blinks, raises and knits the brows, and turns the head (HeadLook) toward whoever
-# it's paying attention to: you, when you come close or talk to them.
+# Faces that move (build 31; made over in build 105 with HeadHD's heads: "better mouth movements").
+# The mouth says the words. A line is broken into its sounds (m, b, p shut the lips; f, v tuck the lower one under the
+# teeth; oo and w purse them; ee and s draw them back; sh pushes them out; ah drops the jaw), each held about as long
+# as it's spoken and running into the next, as they do in speech. Where the line is recorded, the voice itself (a
+# spectrum analyser on its bus) says how loud it is at each moment, so the mouth opens with the stress and shuts in the
+# pauses; where it isn't, the words are said at a speaking pace.
+# Each sound is a mix of the face's own muscles, the shapes in the head's mesh:
+#   jaw wide round press upper lower funnel | smile sad | blink squint wideeye | raise inner frown
+# Face is the per-person node. It also blinks (more when they look away), lets the eyes go where a person's do (yours,
+# mostly; a glance aside when they think), lifts the brows on a stressed word, and lets their mood show round the mouth
+# and eyes; and HeadLook turns the head toward whoever they're paying attention to.
 class_name Face
 extends Node
-
-# ---------------------------------------------------------------- the shapes, made once per head mesh
-static var _cache := {}
-
-class Geo:
-	var mouth_y := 0.0
-	var mouth_z := 0.0
-	var nose_y := 0.0
-	var chin_y := 0.0
-
-static func _geo(v: PackedVector3Array) -> Geo:
-	var g := Geo.new()
-	var nose := Vector3(0, 0, -1e9)
-	for p in v:
-		if absf(p.x) < 0.015 and p.y > 1.45 and p.z > nose.z:
-			nose = p
-	g.nose_y = nose.y
-	# the chin: down the middle of the face from the nose, slice by slice, to where the front falls away (build 33:
-	# the lowest forward point anywhere took the male head's neck for its chin, and its mouth went on under the jaw)
-	var prof := {}
-	for p in v:
-		if absf(p.x) < 0.012 and p.y < nose.y and p.y > nose.y - 0.2:
-			var k := int(floor(p.y / 0.004))
-			if not prof.has(k) or p.z > prof[k]:
-				prof[k] = p.z
-	var chin := nose.y - 0.08
-	var k0 := int(floor(nose.y / 0.004))
-	var miss := 0
-	for k in range(k0, k0 - 50, -1):
-		if not prof.has(k):
-			miss += 1
-			if miss > 3:
-				break
-			continue
-		miss = 0
-		if float(prof[k]) < nose.z - 0.07:
-			break
-		chin = k * 0.004
-	g.chin_y = chin
-	g.mouth_y = nose.y - 0.42 * (nose.y - chin)
-	var mz := -1e9
-	for p in v:
-		if absf(p.x) < 0.012 and absf(p.y - g.mouth_y) < 0.008 and p.z > mz:
-			mz = p.z
-	g.mouth_z = mz
-	return g
-
-# where a point of the face goes under each shape at full weight
-static func _jaw(p: Vector3, g: Geo) -> Vector3:
-	if p.y > g.mouth_y or p.z < g.mouth_z - 0.09:
-		return p
-	var lat := smoothstep(0.075, 0.04, absf(p.x))
-	var below := smoothstep(g.chin_y - 0.035, g.chin_y - 0.005, p.y)       # into the neck it fades
-	var w := lat * below
-	if w <= 0.0:
-		return p
-	var piv := Vector3(0, g.mouth_y + 0.012, g.mouth_z - 0.075)
-	var q := (p - piv).rotated(Vector3.RIGHT, 0.2 * w)
-	return piv + q
-
-static func _wide(p: Vector3, g: Geo) -> Vector3:
-	var d := Vector2(p.x, (p.y - g.mouth_y) * 1.6).length()
-	if d > 0.035 or p.z < g.mouth_z - 0.03:
-		return p
-	var f := smoothstep(0.035, 0.012, d) * smoothstep(0.0, 0.012, absf(p.x))
-	return p + Vector3(signf(p.x) * 0.005 * f, 0.001 * f, -0.0015 * f)
-
-static func _round(p: Vector3, g: Geo) -> Vector3:
-	var d := Vector2(p.x, (p.y - g.mouth_y) * 1.4).length()
-	if d > 0.035 or p.z < g.mouth_z - 0.03:
-		return p
-	var f := smoothstep(0.035, 0.008, d)
-	return p + Vector3(-signf(p.x) * 0.006 * f * smoothstep(0.0, 0.015, absf(p.x)), 0.0, 0.0045 * f)
-
-const SHAPES := ["jaw", "wide", "round"]
-
-static func _shape(i: int, p: Vector3, g: Geo) -> Vector3:
-	match i:
-		0: return _jaw(p, g)
-		1: return _wide(p, g)
-		_: return _round(p, g)
-
-# the head with its mouth shapes, and the mouth that goes with it: [head mesh, mouth mesh]
-static func head_meshes(src: ArrayMesh) -> Array:
-	if _cache.has(src):
-		return _cache[src]
-	var res: Array = [src, null]
-	_cache[src] = res
-	if src.get_surface_count() != 1 or src.get_blend_shape_count() > 0:
-		return res
-	var arr := src.surface_get_arrays(0)
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var nr: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
-	if v.is_empty() or idx.is_empty():
-		return res
-	var g := _geo(v)
-	if OS.get_cmdline_user_args().has("--facedbg"):
-		var prof := {}
-		for p in v:
-			if absf(p.x) < 0.01 and p.y > 1.45 and p.y < 1.72:
-				var k := int(floor(p.y / 0.005))
-				if not prof.has(k) or p.z > prof[k]:
-					prof[k] = p.z
-		var ks := prof.keys()
-		ks.sort()
-		print("FACEDBG nose %.3f chin %.3f mouth %.3f mz %.3f verts %d" % [g.nose_y, g.chin_y, g.mouth_y, g.mouth_z, v.size()])
-		print("FACEDBG prof ", " ".join(ks.map(func(k): return "%.3f:%.3f" % [k * 0.005, prof[k]])))
-	if g.mouth_z < 0.0 or g.chin_y > 2.0:
-		return res
-	var fmt := src.surface_get_format(0) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
-	# the head again, with three shapes
-	var out := ArrayMesh.new()
-	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
-	for s in SHAPES:
-		out.add_blend_shape(s)
-	var bl: Array = []
-	for si in SHAPES.size():
-		var b := []
-		b.resize(Mesh.ARRAY_MAX)
-		var pv := PackedVector3Array()
-		pv.resize(v.size())
-		for k in v.size():
-			pv[k] = _shape(si, v[k], g)
-		b[Mesh.ARRAY_VERTEX] = pv
-		b[Mesh.ARRAY_NORMAL] = nr
-		if arr[Mesh.ARRAY_TANGENT] != null:
-			b[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
-		bl.append(b)
-	for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
-		arr[c] = null
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, bl, {}, fmt)
-	if out.get_surface_count() == 0:
-		return res
-	out.surface_set_material(0, src.surface_get_material(0))
-	res[0] = out
-	_geo_of[out] = g
-	# the mouth: the skin round the lips, copied a hair outward, with its rest place on the face as UV
-	var keep := {}
-	var tris := PackedInt32Array()
-	for t in idx.size() / 3:
-		var ok := true
-		for k in 3:
-			var p := v[idx[t * 3 + k]]
-			if absf(p.x) > 0.036 or absf(p.y - g.mouth_y) > 0.024 or p.z < g.mouth_z - 0.03:
-				ok = false
-				break
-		if ok:
-			for k in 3:
-				var vi := idx[t * 3 + k]
-				if not keep.has(vi):
-					keep[vi] = keep.size()
-				tris.append(keep[vi])
-	if tris.is_empty():
-		return res
-	var mv := PackedVector3Array()
-	var mn := PackedVector3Array()
-	var muv := PackedVector2Array()
-	mv.resize(keep.size())
-	mn.resize(keep.size())
-	muv.resize(keep.size())
-	var bo = arr[Mesh.ARRAY_BONES]
-	var we = arr[Mesh.ARRAY_WEIGHTS]
-	var per: int = (bo.size() / v.size()) if bo != null else 0
-	var mbo := PackedInt32Array()
-	var mwe := PackedFloat32Array()
-	mbo.resize(keep.size() * per)
-	mwe.resize(keep.size() * per)
-	for vi in keep:
-		var j: int = keep[vi]
-		mv[j] = v[vi] + nr[vi] * 0.0007
-		mn[j] = nr[vi]
-		muv[j] = Vector2(v[vi].x / 0.03, (v[vi].y - g.mouth_y) / 0.02)
-		for k in per:
-			mbo[j * per + k] = bo[vi * per + k]
-			mwe[j * per + k] = we[vi * per + k]
-	var ma := []
-	ma.resize(Mesh.ARRAY_MAX)
-	ma[Mesh.ARRAY_VERTEX] = mv
-	ma[Mesh.ARRAY_NORMAL] = mn
-	ma[Mesh.ARRAY_TEX_UV] = muv
-	ma[Mesh.ARRAY_INDEX] = tris
-	if per > 0:
-		ma[Mesh.ARRAY_BONES] = mbo
-		ma[Mesh.ARRAY_WEIGHTS] = mwe
-	var mbl: Array = []
-	for si in SHAPES.size():
-		var b := []
-		b.resize(Mesh.ARRAY_MAX)
-		var pv := PackedVector3Array()
-		pv.resize(mv.size())
-		for vi in keep:
-			pv[keep[vi]] = _shape(si, v[vi], g) + nr[vi] * 0.0007
-		b[Mesh.ARRAY_VERTEX] = pv
-		b[Mesh.ARRAY_NORMAL] = mn
-		mbl.append(b)
-	var mo := ArrayMesh.new()
-	mo.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
-	for s in SHAPES:
-		mo.add_blend_shape(s)
-	mo.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ma, mbl, {}, fmt)
-	if mo.get_surface_count() > 0:
-		res[1] = mo
-		res.append(g)
-		mo.set_meta("band", 1.0 if g.nose_y > 1.64 else 0.0)      # the men's heads: teeth in a band (see the shader)
-	return res
-
-# the eyes, with a blink; the brows, raised and knit
-static func eyes_mesh(src: ArrayMesh) -> ArrayMesh:
-	return _simple(src, ["blink"], func(si: int, p: Vector3, c: Vector3) -> Vector3:
-		return Vector3(p.x, lerpf(p.y, c.y - 0.002, 0.88), p.z - 0.001))
-
-static func brows_mesh(src: ArrayMesh) -> ArrayMesh:
-	return _simple(src, ["raise", "frown"], func(si: int, p: Vector3, c: Vector3) -> Vector3:
-		if si == 0:
-			return p + Vector3(0, 0.006 + 0.002 * smoothstep(0.05, 0.01, absf(p.x)), 0.0)
-		# frown: the inner ends down and in, the outer a touch up
-		var inner := smoothstep(0.045, 0.01, absf(p.x))
-		return p + Vector3(-signf(p.x) * 0.002 * inner, -0.005 * inner + 0.0015 * (1.0 - inner), 0.0))
-
-# shapes from a function of each point (and the centre of its own side, for the eyes)
-static func _simple(src: ArrayMesh, names: Array, f: Callable) -> ArrayMesh:
-	if src == null or src.get_surface_count() == 0:
-		return src
-	var key := [src, names[0]]
-	if _cache.has(key):
-		return _cache[key]
-	_cache[key] = src
-	if src.get_blend_shape_count() > 0:
-		return src
-	var out := ArrayMesh.new()
-	out.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
-	for s in names:
-		out.add_blend_shape(s)
-	for si in src.get_surface_count():
-		var arr := src.surface_get_arrays(si)
-		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		# each side's centre (the eyes are two balls)
-		var cl := Vector3.ZERO
-		var cr := Vector3.ZERO
-		var nl := 0
-		var nr2 := 0
-		for p in v:
-			if p.x < 0.0:
-				cl += p
-				nl += 1
-			else:
-				cr += p
-				nr2 += 1
-		cl /= maxf(1, nl)
-		cr /= maxf(1, nr2)
-		var bl: Array = []
-		for k in names.size():
-			var b := []
-			b.resize(Mesh.ARRAY_MAX)
-			var pv := PackedVector3Array()
-			pv.resize(v.size())
-			for i in v.size():
-				pv[i] = f.call(k, v[i], cl if v[i].x < 0.0 else cr)
-			b[Mesh.ARRAY_VERTEX] = pv
-			b[Mesh.ARRAY_NORMAL] = arr[Mesh.ARRAY_NORMAL]
-			if arr[Mesh.ARRAY_TANGENT] != null:
-				b[Mesh.ARRAY_TANGENT] = arr[Mesh.ARRAY_TANGENT]
-			bl.append(b)
-		for c in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
-			arr[c] = null
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, bl, {}, src.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
-		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
-	if out.get_surface_count() != src.get_surface_count():
-		return src
-	_cache[key] = out
-	return out
-
-static var _mouth_mat: ShaderMaterial
-static func mouth_mat() -> ShaderMaterial:
-	if _mouth_mat == null:
-		var sh := Shader.new()
-		sh.code = """shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back, diffuse_lambert, specular_disabled;
-uniform float open = 0.0;
-uniform float wide = 0.0;
-uniform float round_ = 0.0;
-uniform float band = 0.0;
-void fragment() {
-	// the gap between the lips: on the mouth line (rest UV v = 0), as wide as the mouth, as tall as the jaw is open
-	float hw = 0.78 + wide * 0.22 - round_ * 0.3;
-	float u = UV.x / hw;
-	float h = (0.07 + open * 0.3) * sqrt(max(1.0 - u * u, 0.0));
-	float inside = step(abs(UV.y + 0.03), h) * step(0.08, open);
-	if (inside < 0.5) { discard; }
-	// teeth along the top, the dark of the mouth below them, a tongue at the bottom
-	// the teeth are a band of fixed depth under the upper lip, across the front only (the corners are cheek, dark);
-	// the tongue lies low in the middle
-	float t = (UV.y + 0.03 + h) / max(2.0 * h, 1e-4);
-	float front = 1.0 - smoothstep(0.45, 0.7, abs(u));
-	// (build 33) a band at a set height under the lip line, straight across, not the upper half of each column (which
-	// on the men's heads, with the upper lip hiding the corners, showed as one fang in the middle)
-	float teeth = mix(smoothstep(0.5, 0.56, t), smoothstep(-0.075, -0.06, UV.y), band) * front * smoothstep(0.12, 0.25, open);
-	vec3 col = mix(vec3(0.2, 0.045, 0.045), vec3(0.3, 0.08, 0.07), front);
-	col = mix(col, vec3(0.5, 0.16, 0.15), smoothstep(0.34, 0.18, t) * front * 0.9);
-	col = mix(col, vec3(0.82, 0.78, 0.7) * (0.75 + 0.25 * front), teeth);
-	ALBEDO = col;
-	EMISSION = col * 0.35;     // (the shade of the face round it is enough; it isn't a hole into the dark)
-	ROUGHNESS = 0.6;
-}"""
-		_mouth_mat = ShaderMaterial.new()
-		_mouth_mat.shader = sh
-		_mouth_mat.render_priority = 2
-	return _mouth_mat
 
 # ---------------------------------------------------------------- the voice, as it plays
 static var _an: AudioEffectSpectrumAnalyzerInstance
@@ -365,19 +54,94 @@ static func levels() -> Vector3:
 	_lv = Vector3(op, wd, rd)
 	return _lv
 
-# (build 79: "mouth movement") the lips read the voice as it plays, but most lines have no recording: the phone's own
-# voice reads them (which never passes through the game's sound, so nothing was heard to move the lips), or, with
-# that off, they're only shown. Their mouths stayed shut. Now a line with no recording moves the speaker's mouth to
-# its words, letter by letter at a speaking pace: open on the vowels, wide on e and i, round on o, u and w, shut on
-# m, b and p and between words.
-static var _said := {}      # the speaker's instance id -> [text, start ms, seconds]
+# ---------------------------------------------------------------- the words, as sounds
+const JAW := 0
+const WIDE := 1
+const ROUND := 2
+const PRESS := 3
+const UPPER := 4
+const LOWER := 5
+const FUNNEL := 6
+const MOUTH := ["jaw", "wide", "round", "press", "upper", "lower", "funnel"]
+# sound: [how long beside the others, jaw, wide, round, press, upper, lower, funnel]
+const SOUNDS := {
+	"a": [1.25, 0.5, 0.12, 0.0, 0.0, 0.1, 0.2, 0.0], "e": [1.05, 0.3, 0.45, 0.0, 0.0, 0.12, 0.22, 0.0],
+	"i": [1.0, 0.2, 0.6, 0.0, 0.0, 0.15, 0.2, 0.0], "o": [1.2, 0.4, 0.0, 0.35, 0.0, 0.0, 0.05, 0.4],
+	"u": [1.1, 0.16, 0.0, 0.8, 0.0, 0.0, 0.0, 0.25], "ee": [1.3, 0.16, 0.75, 0.0, 0.0, 0.2, 0.25, 0.0],
+	"oo": [1.3, 0.13, 0.0, 0.95, 0.0, 0.0, 0.0, 0.2], "ay": [1.5, 0.36, 0.45, 0.0, 0.0, 0.15, 0.25, 0.0],
+	"ow": [1.5, 0.45, 0.0, 0.5, 0.0, 0.0, 0.1, 0.25], "y": [0.8, 0.16, 0.55, 0.0, 0.0, 0.1, 0.15, 0.0],
+	"w": [0.8, 0.08, 0.0, 0.9, 0.0, 0.0, 0.0, 0.2], "r": [0.8, 0.14, 0.0, 0.4, 0.0, 0.0, 0.1, 0.25],
+	"m": [0.95, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0], "b": [0.75, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+	"p": [0.8, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0], "f": [0.95, 0.05, 0.12, 0.0, 0.35, 0.4, 0.0, 0.0],
+	"s": [0.95, 0.06, 0.45, 0.0, 0.0, 0.2, 0.4, 0.0], "sh": [1.0, 0.1, 0.0, 0.15, 0.0, 0.1, 0.15, 0.75],
+	"th": [0.8, 0.17, 0.1, 0.0, 0.0, 0.1, 0.2, 0.0], "t": [0.65, 0.12, 0.25, 0.0, 0.0, 0.08, 0.2, 0.0],
+	"l": [0.75, 0.22, 0.2, 0.0, 0.0, 0.1, 0.15, 0.0], "k": [0.7, 0.22, 0.15, 0.0, 0.0, 0.05, 0.1, 0.0],
+	" ": [0.28, 0.04, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], ",": [2.4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], ".": [4.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+}
+const PAIRS := {"th": "th", "sh": "sh", "ch": "sh", "ph": "f", "oo": "oo", "ee": "ee", "ea": "ee", "ai": "ay", "ay": "ay", "ei": "ay", "ou": "ow",
+	"ow": "ow", "qu": "w", "wh": "w", "ck": "k", "ng": "k", "ll": "l", "ss": "s", "tt": "t", "pp": "p", "bb": "b", "mm": "m", "ff": "f", "ew": "oo", "ue": "oo"}
+const ONES := {"a": "a", "e": "e", "i": "i", "o": "o", "u": "u", "y": "y", "w": "w", "r": "r", "m": "m", "b": "b", "p": "p", "f": "f", "v": "f",
+	"s": "s", "z": "s", "c": "k", "x": "s", "j": "sh", "t": "t", "d": "t", "n": "t", "l": "l", "k": "k", "g": "k", "q": "k", "h": "k",
+	",": ",", ";": ",", ":": ",", "-": ",", ".": ".", "!": ".", "?": ".", " ": " "}
+# a line as its sounds and when each one ends, 0..1 of the whole
+static func sounds(text: String) -> Array:
+	var t := text.to_lower()
+	var out: Array = []
+	var ends := PackedFloat32Array()
+	var sum := 0.0
+	var i := 0
+	while i < t.length():
+		var two := t.substr(i, 2)
+		var s := ""
+		var n := 1
+		if two.length() == 2 and PAIRS.has(two):
+			s = PAIRS[two]
+			n = 2
+		elif t.substr(i, 3) == "igh":
+			s = "ay"
+			n = 3
+		else:
+			# (an e at the end of a word is only there for show)
+			if t[i] == "e" and i > 1 and not (t[i - 1] in " aeiou") and (i + 1 >= t.length() or t[i + 1] in " .,!?;:'") and not (t[i - 2] in " "):
+				i += 1
+				continue
+			s = ONES.get(t[i], "")
+		i += n
+		if s == "":
+			continue
+		if not out.is_empty() and s in [" ", ",", "."] and out[-1] in [" ", ",", "."]:
+			if float(SOUNDS[s][0]) > float(SOUNDS[out[-1]][0]):
+				sum += float(SOUNDS[s][0]) - float(SOUNDS[out[-1]][0])
+				out[-1] = s
+				ends[-1] = sum
+			continue
+		sum += float(SOUNDS[s][0])
+		out.append(s)
+		ends.append(sum)
+	# (the voice stops with the last word, not after a full stop's rest)
+	while not out.is_empty() and out[-1] in [" ", ",", "."]:
+		out.pop_back()
+		ends.resize(ends.size() - 1)
+	sum = ends[-1] if not ends.is_empty() else 1.0
+	for k in ends.size():
+		ends[k] /= sum
+	return [out, ends]
+
+static var _said := {}      # the speaker's instance id -> [sounds, ends, start ms, seconds, recorded]
 static func say_text(spk: Node, text: String, secs := -1.0) -> void:
-	if spk == null or not is_instance_valid(spk):
+	_say(spk, text, secs if secs > 0.0 else maxf(0.6, text.strip_edges().length() / 13.0), false)
+
+# the same for a line with a recording of so many seconds playing
+static func say_voice(spk: Node, text: String, secs: float) -> void:
+	_say(spk, text, secs, true)
+
+static func _say(spk: Node, text: String, secs: float, recorded: bool) -> void:
+	if spk == null or not is_instance_valid(spk) or text.strip_edges().is_empty():
 		return
-	var t := text.strip_edges()
-	if t.is_empty():
+	var S := sounds(text.strip_edges())
+	if (S[0] as Array).is_empty():
 		return
-	_said[spk.get_instance_id()] = [t, Time.get_ticks_msec(), secs if secs > 0.0 else maxf(0.6, t.length() / 13.0)]
+	_said[spk.get_instance_id()] = [S[0], S[1], Time.get_ticks_msec(), secs, recorded]
 
 static func stop_text(spk: Node = null) -> void:
 	if spk == null:
@@ -385,56 +149,79 @@ static func stop_text(spk: Node = null) -> void:
 	elif is_instance_valid(spk):
 		_said.erase(spk.get_instance_id())
 
-# (open, wide, round) for the words being said by spk now, or null when nothing is
-static func text_levels(spk: Node):
+# the mouth's seven shapes for what spk is saying this moment, or null when it's nothing
+static func shape_now(spk: Node):
 	if spk == null:
 		return null
 	var e = _said.get(spk.get_instance_id())
 	if e == null:
 		return null
-	var text: String = e[0]
-	var el := (Time.get_ticks_msec() - int(e[1])) / 1000.0
-	if el > float(e[2]):
+	var el := (Time.get_ticks_msec() - int(e[2])) / 1000.0
+	if el > float(e[3]) + 0.1:
 		_said.erase(spk.get_instance_id())
 		return null
-	var i := clampi(int(el / float(e[2]) * text.length()), 0, text.length() - 1)
-	var ch := text[i].to_lower()
-	var jig := 0.85 + 0.15 * sin(el * 23.0 + float(i))
-	if ch in "aeiouy":
-		var op := (0.72 if ch in "ao" else 0.55) * jig
-		return Vector3(op, 0.6 if ch in "ei" else (0.35 if ch == "y" else 0.0), 0.65 if ch in "ou" else 0.0)
-	if ch in "mbp":
-		return Vector3.ZERO
-	if ch == "w":
-		return Vector3(0.22, 0.0, 0.7)
-	if ch in "fv":
-		return Vector3(0.12, 0.3, 0.0)
-	if ch in "szcjtdlnrkgqhx":
-		return Vector3(0.28 * jig, 0.25, 0.0)
-	return Vector3.ZERO
+	return shape_at(e, el)
+
+# (the mouth is always on its way from one sound to the next: each counts by how near its own middle is)
+static func shape_at(e: Array, el: float) -> PackedFloat32Array:
+	var o := PackedFloat32Array()
+	o.resize(7)
+	var snd: Array = e[0]
+	var ends: PackedFloat32Array = e[1]
+	var secs := float(e[3])
+	# (a recording has a breath of quiet at each end)
+	var pad := 0.06 if e[4] else 0.0
+	var u := clampf((el - pad + 0.035) / maxf(0.1, secs - pad * 2.0), 0.0, 1.0)
+	var i := ends.bsearch(u)
+	var tot := 0.0
+	for k in range(maxi(0, i - 2), mini(snd.size(), i + 3)):
+		var a := ends[k - 1] if k > 0 else 0.0
+		var half := (ends[k] - a) * 0.5 * secs
+		var d := (u - (a + ends[k]) * 0.5) * secs / (half + 0.045)
+		var w := exp(-1.6 * d * d)
+		tot += w
+		var s: Array = SOUNDS[snd[k]]
+		for j in 7:
+			o[j] += float(s[j + 1]) * w
+	for j in 7:
+		o[j] /= maxf(tot, 0.0001)
+	# lips that are shut are shut, whatever comes before or after
+	o[JAW] *= 1.0 - smoothstep(0.35, 0.75, o[PRESS])
+	return o
+
+# (open, wide, round), as the talking tree and the tests ask for it
+static func text_levels(spk: Node):
+	var s = shape_now(spk)
+	if s == null:
+		return null
+	return Vector3(clampf(s[JAW] * 1.7, 0.0, 1.0), s[WIDE], maxf(s[ROUND], s[FUNNEL]))
 
 # ---------------------------------------------------------------- one person's face
+static var _cache := {}      # beards given their jaw
 var who: Node3D          # the NPC
 var skel: Skeleton3D
 var head: MeshInstance3D
-var mouth: MeshInstance3D
-var eyes: MeshInstance3D
-var brows: MeshInstance3D
+var mat: ShaderMaterial
 var look: HeadLook
-var mood := 0.0          # -1 cross .. 1 open and friendly: where the brows rest
+var beards: Array = []
+var mood := 0.0          # -1 cross .. 1 open and friendly
 var raise_t := 0.0       # brows up for a moment (a question)
+var w_jaw := 0.0
+var cur := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
+var gaze := Vector2.ZERO
+var _g_to := Vector2.ZERO
+var _g_t := 0.0
 var _blink := 2.0
 var _bl := 0.0
-var w_jaw := 0.0
-var w_wide := 0.0
-var w_rnd := 0.0
-var _mmat: ShaderMaterial
-
-var beards: Array = []
-static var _geo_of := {}      # the head (with its shapes) -> where its nose, mouth and chin are
+var _loud := 0.0
+var _avg := 0.2
+var _stress := 0.0
+var _mood := 0.0
+var _wander := Vector2.ZERO
+var _idx := {}
 
 # a beard with a "jaw" shape: what hangs below the mouth line turns down about the same hinge as the chin
-static func beard_mesh(src: ArrayMesh, g: Geo) -> ArrayMesh:
+static func beard_mesh(src: ArrayMesh, g: Dictionary) -> ArrayMesh:
 	var key := [src, "beard"]
 	if _cache.has(key):
 		return _cache[key]
@@ -449,10 +236,10 @@ static func beard_mesh(src: ArrayMesh, g: Geo) -> ArrayMesh:
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var pv := PackedVector3Array()
 		pv.resize(v.size())
-		var piv := Vector3(0, g.mouth_y + 0.012, g.mouth_z - 0.075)
+		var piv := Vector3(0, float(g.y) + 0.012, float(g.z) - 0.075)
 		for i in v.size():
 			var p := v[i]
-			var w := smoothstep(g.mouth_y + 0.004, g.mouth_y - 0.02, p.y) * smoothstep(0.1, 0.055, absf(p.x))
+			var w := smoothstep(float(g.y) + 0.004, float(g.y) - 0.02, p.y) * smoothstep(0.1, 0.055, absf(p.x))
 			pv[i] = piv + (p - piv).rotated(Vector3.RIGHT, 0.2 * w) if w > 0.0 else p
 		var b := []
 		b.resize(Mesh.ARRAY_MAX)
@@ -477,38 +264,20 @@ static func attach(root: Node3D, npc: Node3D) -> Face:
 	f.skel = sk
 	for mi in sk.find_children("*", "MeshInstance3D", false, false):
 		var m := mi as MeshInstance3D
-		var nm := String(m.name)
-		if nm.to_lower().begins_with("superhero") and m.mesh is ArrayMesh:
-			var hm: Array = head_meshes(m.mesh)
-			if hm[1] != null:
-				m.mesh = hm[0]
-				f.head = m
-				var mo := MeshInstance3D.new()
-				mo.name = "Mouth"
-				mo.mesh = hm[1]
-				mo.skin = m.skin
-				mo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mo.visible = false
-				sk.add_child(mo)
-				mo.skeleton = NodePath("..")
-				f._mmat = mouth_mat().duplicate()
-				f._mmat.set_shader_parameter("band", float(mo.mesh.get_meta("band", 0.0)) if mo.mesh else 0.0)
-				mo.material_override = f._mmat
-				f.mouth = mo
+		if String(m.name) == "HeadHD":
+			f.head = m
+			f.mat = m.get_surface_override_material(0) as ShaderMaterial
+			for i in (m.mesh as ArrayMesh).get_blend_shape_count():
+				f._idx[String((m.mesh as ArrayMesh).get_blend_shape_name(i))] = i
 		elif m.has_meta("facial") and m.mesh is ArrayMesh:
 			f.beards.append(m)
-		elif nm == "Eyes" and m.mesh is ArrayMesh:
-			m.mesh = eyes_mesh(m.mesh)
-			f.eyes = m
-		elif nm == "Eyebrows" and m.mesh is ArrayMesh:
-			m.mesh = brows_mesh(m.mesh)
-			f.brows = m
 	# the beard: the part below the mouth swings down with the chin
-	if f.head:
-		var g2 = _geo_of.get(f.head.mesh)
+	if f.head and f.head.mesh.has_meta("mouth"):
+		var mo: Array = f.head.mesh.get_meta("mouth")
 		for b in f.beards:
-			if g2 != null:
-				b.mesh = beard_mesh(b.mesh, g2)
+			b.mesh = beard_mesh(b.mesh, {"y": mo[0], "z": mo[1]})
+		if not f.beards.is_empty() and f.mat:
+			f.mat.set_shader_parameter("stubble", 0.9)
 	f.look = HeadLook.new()
 	f.look.name = "HeadLook"
 	sk.add_child(f.look)
@@ -516,13 +285,11 @@ static func attach(root: Node3D, npc: Node3D) -> Face:
 	root.add_child(f)
 	return f
 
-func _bs(mi: MeshInstance3D, shape: String, w: float) -> void:
-	if mi == null:
-		return
-	var i := mi.find_blend_shape_by_name(shape)
+func _sh(shape: String, w: float) -> void:
+	var i: int = _idx.get(shape, -1)
 	# (build 33) only when it changes: a face at rest, set the same every frame, still cost a blend pass a frame
-	if i >= 0 and absf(mi.get_blend_shape_value(i) - w) > 0.004:
-		mi.set_blend_shape_value(i, w)
+	if i >= 0 and absf(head.get_blend_shape_value(i) - w) > 0.004:
+		head.set_blend_shape_value(i, w)
 
 func speaking() -> bool:
 	var m = Game.main
@@ -530,58 +297,95 @@ func speaking() -> bool:
 		return true
 	return m != null and m.speaker == who and m.voice_player != null and m.voice_player.playing
 
-var _m_last := Vector3(-1, -1, -1)
 func _process(d: float) -> void:
-	if who == null or not is_instance_valid(who):
+	if who == null or head == null or not is_instance_valid(who):
 		return
 	# only up close: a face across the street isn't worth the work
 	var cam := get_viewport().get_camera_3d()
-	var near := cam != null and cam.global_position.distance_squared_to(who.global_position) < 18.0 * 18.0
+	var dist2 := cam.global_position.distance_squared_to(who.global_position) if cam else INF
+	var near := dist2 < 18.0 * 18.0
 	if look:
 		look.on = near
 	if not near:
 		return
-	# the mouth: to the voice while they're speaking, shut when they're not
-	var tgt := Vector3.ZERO
-	if speaking() or force.x >= 0.0:
-		tgt = levels()
+	# ---- the mouth
+	var tgt := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
+	var voiced := speaking() or force.x >= 0.0
+	var s = shape_now(who)
+	if voiced:
+		var lv := levels()
+		_avg = lerpf(_avg, maxf(lv.x, 0.12), 1.0 - exp(-0.7 * d))
+		if s != null and force.x < 0.0:
+			# the words' shapes, opened by how loud the voice is just now; shut when it's quiet
+			var loud := clampf(lv.x / maxf(_avg, 0.12), 0.0, 1.7)
+			var any := smoothstep(0.03, 0.16, lv.x)
+			for j in 7:
+				tgt[j] = s[j] * (any if j != JAW else any * lerpf(0.55, 1.15, loud / 1.7) * 1.1)
+			_stress = maxf(_stress - d * 2.0, clampf((loud - 1.25) * 2.0, 0.0, 1.0))
+		else:
+			tgt[JAW] = lv.x * 0.62
+			tgt[WIDE] = lv.y * 0.7
+			tgt[ROUND] = lv.z * 0.75
+			tgt[LOWER] = lv.y * 0.25
+	elif s != null:
+		tgt = s
 	else:
-		var tl = text_levels(who)
-		if tl != null:
-			tgt = tl
-	var k_open := 1.0 - exp(-(28.0 if tgt.x > w_jaw else 14.0) * d)
-	w_jaw = lerpf(w_jaw, tgt.x, k_open)
-	w_wide = lerpf(w_wide, tgt.y, 1.0 - exp(-12.0 * d))
-	w_rnd = lerpf(w_rnd, tgt.z, 1.0 - exp(-12.0 * d))
-	_bs(head, "jaw", w_jaw * 0.85)
-	_bs(head, "wide", w_wide * 0.8)
-	_bs(head, "round", w_rnd * 0.8)
-	_bs(mouth, "jaw", w_jaw * 0.85)
+		_stress = maxf(_stress - d * 2.0, 0.0)
+	# lips are quick, the jaw is heavier
+	for j in 7:
+		var k := 34.0 if j == PRESS else (24.0 if j != JAW else (26.0 if tgt[JAW] > cur[JAW] else 17.0))
+		cur[j] = lerpf(cur[j], tgt[j], 1.0 - exp(-k * d))
+		_sh(MOUTH[j], clampf(cur[j], 0.0, 1.0))
+	w_jaw = cur[JAW]
 	for b in beards:
-		_bs(b, "jaw", w_jaw * 0.85)
-	_bs(mouth, "wide", w_wide * 0.8)
-	_bs(mouth, "round", w_rnd * 0.8)
-	if _mmat and (absf(w_jaw - _m_last.x) > 0.004 or absf(w_wide - _m_last.y) > 0.004 or absf(w_rnd - _m_last.z) > 0.004):
-		_m_last = Vector3(w_jaw, w_wide, w_rnd)
-		_mmat.set_shader_parameter("open", w_jaw)
-		_mmat.set_shader_parameter("wide", w_wide)
-		_mmat.set_shader_parameter("round_", w_rnd)
-	# (and the mouth's own shell hidden while it's shut: nothing of it shows then)
-	if mouth:
-		mouth.visible = w_jaw > 0.06
-	# blinking: every few seconds, now and then twice
+		var bi: int = b.find_blend_shape_by_name("jaw")
+		if bi >= 0 and absf(b.get_blend_shape_value(bi) - w_jaw) > 0.004:
+			b.set_blend_shape_value(bi, w_jaw * 1.5)
+	# ---- the eyes: on whoever they're looking at, darting between their eyes and mouth; away for a moment now and then
+	_g_t -= d
+	if _g_t <= 0.0:
+		var talking := voiced or s != null
+		if randf() < (0.3 if talking else 0.22) and not (look and look.has_target and randf() < 0.35):
+			_wander = Vector2(randf_range(-0.32, 0.32), randf_range(-0.16, 0.12))
+			_g_t = randf_range(0.35, 1.3)
+			if randf() < 0.45:
+				_blink = minf(_blink, 0.02)
+		else:
+			_wander = Vector2(randf_range(-0.035, 0.035), randf_range(-0.03, 0.02))
+			_g_t = randf_range(0.5, 2.4)
+	_g_to = _wander
+	if look and look.has_target and look.hd >= 0:
+		var g := skel.global_transform * skel.get_bone_global_pose(look.hd)
+		var f := (g.basis * look.fwd_h).normalized()
+		var to := (look.target - (g.origin + f * 0.08 + Vector3.UP * 0.07 * who.global_basis.get_scale().y)).normalized()
+		var yaw := wrapf(atan2(to.x, to.z) - atan2(f.x, f.z), -PI, PI)
+		var pit := asin(clampf(to.y, -1, 1)) - asin(clampf(f.y, -1, 1))
+		_g_to += Vector2(clampf(sin(clampf(yaw, -1.2, 1.2)), -0.42, 0.42), clampf(sin(pit), -0.3, 0.26))
+	# (an eye jumps; it doesn't glide)
+	gaze = gaze.lerp(_g_to, 1.0 - exp(-(38.0 if gaze.distance_to(_g_to) > 0.05 else 12.0) * d))
+	if mat and dist2 < 100.0:
+		mat.set_shader_parameter("gaze", gaze)
+	# ---- blinking: every few seconds, now and then twice; the lids follow the eyes down
 	_blink -= d
 	if _blink <= 0.0:
-		_bl = 0.14
-		_blink = randf_range(1.8, 5.5) if randf() > 0.15 else 0.28
+		_bl = 0.16
+		_blink = randf_range(1.6, 5.2) if randf() > 0.15 else 0.3
 	if _bl > 0.0:
 		_bl -= d
-	var bw := sin(clampf(1.0 - _bl / 0.14, 0.0, 1.0) * PI) if _bl > 0.0 else 0.0
-	_bs(eyes, "blink", bw)
-	# brows: up for a question or a surprise, knit when they're cross
+	var bt := clampf(1.0 - _bl / 0.16, 0.0, 1.0)
+	var bw := (smoothstep(0.0, 0.35, bt) * (1.0 - smoothstep(0.5, 1.0, bt))) if _bl > 0.0 else 0.0
+	_sh("blink", clampf(bw + maxf(0.0, -gaze.y) * 0.5, 0.0, 1.0))
+	# ---- what they feel, coming and going slowly
+	_mood = lerpf(_mood, mood, 1.0 - exp(-3.0 * d))
 	raise_t = maxf(0.0, raise_t - d)
-	_bs(brows, "raise", clampf(raise_t * 1.5, 0.0, 1.0) * 0.9 + maxf(0.0, mood) * 0.15)
-	_bs(brows, "frown", clampf(-mood, 0.0, 1.0) * 0.85)
+	var up := clampf(raise_t * 1.5, 0.0, 1.0)
+	_sh("raise", clampf(up * 0.85 + _stress * 0.35 + maxf(0.0, _mood) * 0.12, 0.0, 1.0))
+	_sh("inner", up * 0.25 + maxf(0.0, -_mood) * 0.1)
+	_sh("wideeye", up * 0.35 + _stress * 0.12)
+	_sh("frown", clampf(-_mood, 0.0, 1.0) * 0.8)
+	_sh("squint", clampf(-_mood, 0.0, 1.0) * 0.3 + maxf(0.0, _mood) * 0.18)
+	_sh("smile", clampf(_mood, 0.0, 1.0) * 0.42 * (1.0 - cur[ROUND]))
+	_sh("sad", clampf(-_mood, 0.0, 1.0) * 0.3)
 
 # ---------------------------------------------------------------- the head turned toward something
 class HeadLook extends SkeletonModifier3D:

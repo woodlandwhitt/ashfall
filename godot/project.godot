@@ -47,12 +47,17 @@ baking/thread_model/baking_use_high_priority_threads=false
 [physics]
 
 3d/physics_engine="Jolt Physics"
+jolt_physics_3d/simulation/use_enhanced_internal_edge_removal=true
+jolt_physics_3d/simulation/position_steps=3
 common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=4
 common/physics_jitter_fix=0.0
 
 [rendering]
 
+reflections/reflection_atlas/reflection_size=128
+reflections/reflection_atlas/reflection_size.mobile=128
+reflections/reflection_atlas/reflection_count=4
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 mesh_lod/lod_change/threshold_pixels=2.0
@@ -66,6 +71,23 @@ textures/streaming/enabled=true
 textures/streaming/memory_budget_enabled=false
 
 [shader_globals]
+
+scan_wa={
+"type": "sampler2DArray",
+"value": "res://tex/wall_a.jpg"
+}
+scan_wn={
+"type": "sampler2DArray",
+"value": "res://tex/wall_n.jpg"
+}
+scan_ga={
+"type": "sampler2DArray",
+"value": "res://tex/ground_a.webp"
+}
+scan_gn={
+"type": "sampler2DArray",
+"value": "res://tex/ground_n.jpg"
+}
 
 gfx_noise={
 "type": "sampler2D",

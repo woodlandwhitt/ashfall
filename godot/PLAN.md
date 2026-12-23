@@ -1619,3 +1619,31 @@ Keep every existing quest and line, then deepen them:
    Draws, 103 to 104, software renderer: Dustwell street 639 to 611, the square 484 to 443. Tests: the full suite's
    failures are those known since build 100. b41's fungus count and b97's names were brought up to date.
    `--b104test`, `--texts` (every sign on the map against the surface behind it), `--looks=FILE` (pictures from a list).
+
+100. Build 105 (Ian: "almost like a different game": light, textures, people, mouths, physics, sound, rooms):
+   - Surfaces: 32 scanned ones (CC0; tools/tex/scans.py) in four texture arrays, 12 for the ground, 20 for what's built.
+     surf.gdshaderinc and ground.gdshaderinc; ground, roads, buildings, the vault, the old map's walls and props, town
+     rooms (room.gdshader: paper hung on broken plaster) and rock all look them up, two reads in place of up to fifteen
+     of noise. The arrays are global shader parameters: an update laid over an older APK adds them in shade_globals.gd.
+     Grass and pines are cut-out cards (tools/tex/grass.py, pine.py); the dead trees have their own bark.
+   - Light: warmer sun against a cool sky, deeper nights, less orange haze. Rooms are lit from a small sky of their own
+     (room_light.gd): brighter from above and the lamps, darker from the floor. A probe gives reflections only (on High
+     and Ultra): it replaces the fill light otherwise, and the vault went black.
+   - People: 13 sculpted heads (tools/people, from MakeHuman's CC0 assets), 15 shapes each, one draw for skin, mouth,
+     teeth, tongue and eyes; skin.gdshader lets light into the skin. face.gd turns the words into sounds and the sounds
+     into shapes, lips shutting on m, b and p; eyes look about and at you, blink and squint.
+   - Physics: what a thing does comes from the push of the contact (havoc_body.gd): how loud it lands, whether it breaks,
+     along what (fracture.gd). Rounds hit where they hit; walls stop a blast; small fast things don't pass through the
+     ground (bottles did). The living flinch at the part struck (flinch.gd); the dead fall from the hit, with their own
+     speed. The buggy has springs, slides, and leaves the ground. Not a new engine: Jolt still, with firmer settings.
+   - Sound: 11 guns and three distant ones from real recordings (tools/sfx/guns.py). soundscape.gd: buses, the echo of the
+     room you're in or the hills, muffled through walls, far shots late, wind and rain spread to both sides. Of 212
+     effects 205 were mono, and the music: things in the world are placed left and right by where they are; the rest is
+     spread in the mixer.
+   - Found on the way: the atrium wall in Haven 12 was open above the rooms, and showed a flat grey slab. A crate could
+     break in your hands (being carried counted as a blow; fixed before it shipped).
+   Tests: `--b105test`; the suite's failures are of those known since build 100 (b28, b33, b36, b37, b44, b61 twice);
+   b24 and b32 pass now. b24, b31, b79, b86, b93 were brought up to date with what this build changed. Draws, 104 to
+   105, software renderer: Dustwell street 611 to 622, the square 444 to 436, open ground 449 to 464. Time to draw a
+   frame there: Dustwell 9-11% more, open ground 12%, the edge of the forest 15%, deep under the pines 38% (cut-out
+   needles over each other: the first place to look if a phone drops). Not measured on a phone.

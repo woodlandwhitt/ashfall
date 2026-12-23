@@ -27,6 +27,7 @@ static func _ready_data() -> bool:
 			img.decompress()
 		mat = ShaderMaterial.new()
 		mat.shader = preload("res://scripts/tree.gdshader")
+		mat.set_shader_parameter("pine", load("res://tex/pine.png"))
 	return true
 
 static func at(x: float, z: float) -> Color:
@@ -245,6 +246,12 @@ static func _mesh(kind: int, cheap: bool, v := 0) -> Mesh:
 			[11.0, 4, 0.27, 0.24, 0.26, 0.22, Color(0.17, 0.19, 0.1), Color(0.3, 0.3, 0.16), 0.85, 0.35]][v % 4]
 		var H: float = P[0]
 		_cone(st, Vector3.ZERO, 0.3, 0.07, H * float(P[8]), 4 if cheap else 6, bark, bark.darkened(0.2), false)
+		if cards():
+			_boughs(st, P, v % 4, cheap, rng)
+			st.index()
+			var mb := st.commit()
+			meshes[key] = mb
+			return mb
 		var tiers: int = maxi(2, int(P[1]) / 2) if cheap else int(P[1])
 		for t in tiers:
 			var f := float(t) / tiers
@@ -285,6 +292,52 @@ static func _mesh(kind: int, cheap: bool, v := 0) -> Mesh:
 	var m := st.commit()
 	meshes[key] = m
 	return m
+
+# (build 105) pines as they grow, in place of a stack of cones: at the heart of it the whole tree drawn from the side on
+# two crossed cards (which is all of it, far off), and near to, whorls of boughs standing out of that, each a card of a
+# real bough's shape, hanging by its own weight. About as many triangles as the cones. On High and Ultra
+static func cards() -> bool:
+	return Quality.detail >= 2
+
+static func _quad(st: SurfaceTool, p: Array, n: Vector3, c: Color, r: Rect2) -> void:
+	var u := [r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)]
+	for k in [0, 1, 2, 0, 2, 3]:
+		st.set_color(c)
+		# (lit as the tree's own rounded shape, not as flat cards)
+		st.set_normal((n + Vector3(p[k].x, 0, p[k].z).normalized() * 0.9).normalized())
+		st.set_uv(u[k])
+		st.add_vertex(p[k])
+
+static func _boughs(st: SurfaceTool, P: Array, v: int, cheap: bool, rng: RandomNumberGenerator) -> void:
+	var H: float = P[0]
+	var wide: float = H * float(P[3]) * 1.12
+	var whole := Rect2(v * 0.25 + 0.002, 0.502, 0.246, 0.496)
+	var low: Color = P[6]
+	var high: Color = P[7]
+	var mid := low.lerp(high, 0.65)
+	var s := 1.0 if cheap else 0.82
+	for k in 2:
+		var a := k * PI * 0.5 + 0.3
+		var d := Vector3(cos(a), 0, sin(a)) * wide * s
+		_quad(st, [-d + Vector3(0, H, 0), d + Vector3(0, H, 0), d, -d], Vector3(-sin(a), 0.6, cos(a)), mid if cheap else low.lerp(high, 0.35), whole)
+	if cheap:
+		return
+	var n: int = int(P[1]) + 2
+	for t in n:
+		var f := float(t) / n
+		var y := H * (float(P[4]) + f * (0.93 - float(P[4])))
+		var rad := wide * (1.0 - f * 0.86)
+		var m := 6 if f < 0.6 else 5
+		var turn := rng.randf() * TAU
+		for i in m:
+			var a := turn + (i + rng.randf_range(-0.2, 0.2)) * TAU / m
+			var d := Vector3(cos(a), 0, sin(a))
+			var L := rad * rng.randf_range(0.8, 1.15)
+			var fall := L * (float(P[5]) + 0.12 + rng.randf_range(-0.08, 0.1)) * (1.0 - f * 0.9) - L * f * 0.25
+			var side := Vector3(-d.z, 0, d.x).rotated(d, rng.randf_range(-0.55, 0.55)) * L * 0.36
+			var o := Vector3(0, y, 0)
+			var tip := o + d * L - Vector3(0, fall, 0)
+			_quad(st, [o - side, tip - side, tip + side, o + side], Vector3(0, 1, 0), low.lerp(high, clampf(0.3 + f * 0.7 + rng.randf_range(-0.15, 0.2), 0.0, 1.0)), Rect2((i % 2) * 0.5 + 0.002, 0.1, 0.494, 0.3))
 
 # a cone or tapered cylinder standing on 'base', with an underside skirt for the needle tiers
 static func _cone(st: SurfaceTool, base: Vector3, r0: float, r1: float, h: float, seg: int, c0: Color, c1: Color, skirt: bool, rot := 0.0, droop := 0.0) -> void:
@@ -340,4 +393,5 @@ static func tri(st, p: Array, n: Array, c: Array) -> void:
 static func _v(st: SurfaceTool, p: Vector3, n: Vector3, c: Color) -> void:
 	st.set_color(c)
 	st.set_normal(n)
+	st.set_uv(Vector2(-1, -1))
 	st.add_vertex(p)

@@ -352,6 +352,7 @@ func _plant(trees: Array, nm: String, far: float) -> void:
 	if _tmat == null:
 		_tmat = ShaderMaterial.new()
 		_tmat.shader = preload("res://scripts/tree.gdshader")
+		_tmat.set_shader_parameter("pine", load("res://tex/pine.png"))
 		_tmat.set_shader_parameter("sway_k", 0.4)
 	var by := {}
 	for t in trees:

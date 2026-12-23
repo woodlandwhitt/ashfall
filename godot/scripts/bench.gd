@@ -1008,3 +1008,204 @@ static func itemcost(main: Node) -> void:
 			rows.append([t, "%s:%d" % [b, v]])
 	rows.sort_custom(func(a, b): return a[0] > b[0])
 	print("ITEMCOST %d models %.0f ms in all; dearest %s" % [rows.size(), tot / 1000.0, str(rows.slice(0, 14).map(func(r): return "%s %.1f" % [r[1], r[0] / 1000.0]))])
+
+# --b105test: the scans are in, everyone near has one of the new heads and says their words with it, loose things are
+# moved, tipped and broken by what hits them, the dead fall over each other, the buggy has springs, and what's heard is
+# in two ears and rings with the place it's in
+static func b105(main: Node) -> void:
+	await _ready_up(main)
+	var out: Array = []
+	var P = main.player
+	# ---- the scanned surfaces
+	var wa = load("res://tex/wall_a.jpg")
+	var ga = load("res://tex/ground_a.webp")
+	out.append("scans: %d wall surfaces, %d of ground%s" % [wa.get_layers(), ga.get_layers(), "" if wa.get_layers() == 20 and ga.get_layers() == 12 else " (fail)"])
+	# ---- the words as sounds
+	var S := Face.sounds("Mama bought fish, pop.")
+	out.append("'Mama bought fish, pop.' is %s" % " ".join((S[0] as Array).map(func(x): return "_" if x == " " else x)))
+	var e := ["m a m a".split(" "), PackedFloat32Array([0.2, 0.5, 0.7, 1.0]), 0, 1.0, false]
+	var shut := Face.shape_at([["m", "a", "m", "a"], PackedFloat32Array([0.2, 0.5, 0.7, 1.0]), 0, 1.0, false], 0.565)
+	var open := Face.shape_at([["m", "a", "m", "a"], PackedFloat32Array([0.2, 0.5, 0.7, 1.0]), 0, 1.0, false], 0.32)
+	out.append("on an m the lips press %.2f and the jaw is %.2f; on an ah %.2f and %.2f%s" % [shut[Face.PRESS], shut[Face.JAW], open[Face.PRESS], open[Face.JAW],
+		"" if shut[Face.PRESS] > 0.5 and shut[Face.JAW] < 0.2 and open[Face.JAW] > 0.25 and open[Face.PRESS] < 0.3 else " (fail)"])
+	# ---- the people
+	await main._tp(-95.0, 108.0)
+	await main._wait(200)
+	var n_hd := 0
+	var n_no := 0
+	var kinds := {}
+	var near = null
+	for n in main.npcs:
+		if not is_instance_valid(n) or n.face == null:
+			continue
+		if n.face.head != null and n.face.head.get_blend_shape_count() == 15 and n.face.mat != null:
+			n_hd += 1
+			kinds[String(n.face.head.get_meta("head"))] = true
+			if near == null or n.global_position.distance_to(P.global_position) < near.global_position.distance_to(P.global_position):
+				near = n
+		else:
+			n_no += 1
+	out.append("people with the new heads %d, without %d, %d different faces%s" % [n_hd, n_no, kinds.size(), "" if n_hd > 3 and n_no == 0 and kinds.size() > 3 else " (fail)"])
+	if near:
+		P.global_position = near.global_position + Vector3(0, 0.2, 2.2)
+		await main._wait(10)
+		Face.say_text(near, "Mama, papa, come over here. We should move those big boxes before the storm.", 4.0)
+		var most := {}
+		var g0: Vector2 = near.face.gaze
+		var moved := 0.0
+		for i in 230:
+			await main.get_tree().physics_frame
+			for k in near.face.head.get_blend_shape_count():
+				var sn := String((near.face.head.mesh as ArrayMesh).get_blend_shape_name(k))
+				most[sn] = maxf(most.get(sn, 0.0), near.face.head.get_blend_shape_value(k))
+			moved = maxf(moved, near.face.gaze.distance_to(g0))
+		var ok: bool = most.jaw > 0.25 and most.press > 0.5 and most.round > 0.3 and most.wide > 0.2 and most.blink > 0.3
+		out.append("%s says a line: jaw %.2f, lips shut %.2f, pursed %.2f, drawn back %.2f; blinks %.2f, eyes move %.2f%s" % [String(near.id), most.jaw, most.press, most.round, most.wide, most.blink, moved, "" if ok else " (fail)"])
+	# ---- loose things
+	await main._tp(60.0, -20.0)
+	await main._wait(60)
+	var H := Havoc.inst
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var put := func(kind: String, x: float, z: float, up := 0.0) -> RigidBody3D:
+		var b: RigidBody3D = H.make(kind, rng)
+		H.add_child(b)
+		b.global_position = Vector3(x, Game.height(x, z) + Havoc._lift(kind, Vector3.ZERO) + 0.02 + up, z)
+		b.sleeping = false
+		return b
+	var cone: RigidBody3D = put.call("cone", 63.0, -24.0)
+	await main._wait(60)
+	# tipped a little, it rocks back; hit high up, it goes over
+	cone.sleeping = false
+	cone.angular_velocity = Vector3(1.6, 0, 0)
+	await main._wait(90)
+	var stood := cone.global_basis.y.y
+	Havoc.shot(cone, cone.global_position + Vector3.UP * 0.28, Vector3(1, 0, 0.2), 1.0)
+	var over := 1.0
+	for i in 80:
+		await main.get_tree().physics_frame
+		over = minf(over, cone.global_basis.y.y)
+	out.append("a cone nudged stands again (%.2f), shot near the top goes over (%.2f)%s" % [stood, over, "" if stood > 0.95 and over < 0.6 else " (fail)"])
+	var can: RigidBody3D = put.call("can", 64.0, -26.0)
+	var drum: RigidBody3D = put.call("drum", 66.0, -26.0)
+	await main._wait(60)
+	var c0 := can.global_position
+	var d0 := drum.global_position
+	Havoc.shot(can, can.global_position + Vector3.UP * 0.03, Vector3(1, 0, -0.3), 1.0)
+	Havoc.shot(drum, drum.global_position + Vector3.UP * 0.1, Vector3(1, 0, -0.3), 1.0)
+	await main._wait(70)
+	var cm := can.global_position.distance_to(c0)
+	var dm := drum.global_position.distance_to(d0)
+	out.append("the same round sends a can %.1f m and a drum %.2f m%s" % [cm, dm, "" if cm > 1.5 and dm < cm * 0.4 else " (fail)"])
+	# dropped: a bottle from head height and a cinder block from a roof break, the same block from a hand's height doesn't
+	var held := H.get_child_count()
+	var bt: RigidBody3D = put.call("bottle", 68.0, -24.0, 1.9)
+	var hi: RigidBody3D = put.call("block", 70.0, -24.0, 4.2)
+	var lo: RigidBody3D = put.call("block", 72.0, -24.0, 0.25)
+	var fast := 0.0
+	for i in 110:
+		await main.get_tree().physics_frame
+		if is_instance_valid(bt):
+			fast = maxf(fast, bt.linear_velocity.length())
+	out.append("dropped (at %.1f m/s), a bottle breaks %s, a block off a roof breaks %s, one off a step doesn't %s%s" % [fast, str(not is_instance_valid(bt)), str(not is_instance_valid(hi)), str(is_instance_valid(lo)),
+		"" if not is_instance_valid(bt) and not is_instance_valid(hi) and is_instance_valid(lo) else " (fail)"])
+	# the pieces add up to the whole
+	var ps := Fracture.shatter(Vector3(0.4, 0.2, 0.2), 6, Vector3(0.1, 0.1, 0))
+	var vol := 0.0
+	for f in ps:
+		vol += Fracture.volume(f)
+	out.append("a block in %d pieces that make %.0f%% of it%s" % [ps.size(), vol / 0.016 * 100.0, "" if ps.size() == 6 and absf(vol / 0.016 - 1.0) < 0.04 else " (fail)"])
+	# ---- the dead: two fall on the same spot, the second lies on the first
+	var R: Array = []
+	for i in 2:
+		var m := Humanoid.build("Male_Peasant", Color(0.5, 0.45, 0.4), Color(0.9, 0.75, 0.65), true, {"nohood": true, "acc": ["none"], "seed": i})
+		main.add_child(m)
+		m.global_position = Vector3(66.0, Game.height(66.0, -30.0), -30.0)
+		(m.get_node("AnimationPlayer") as AnimationPlayer).play("Idle")
+		await main._wait(4)
+		(m.get_node("AnimationPlayer") as AnimationPlayer).active = false
+		Ragdoll.go(m, Vector3(0.1, 0, 1), 1.5, m.global_position + Vector3(0.15, 1.3, 0.1))
+		R.append(m)
+		await main._wait(150)
+	var slots := {}
+	for l in Ragdoll.live:
+		slots[int(l[3])] = true
+	var lies := []
+	for m in R:
+		var sk := m.find_child("Skeleton3D", true, false) as Skeleton3D
+		var ch := sk.get_node_or_null("Ragdoll/PB_spine_03") as Node3D
+		lies.append(ch.global_position.y - Game.height(ch.global_position.x, ch.global_position.z) if ch else 9.0)
+	out.append("two of the dead: %d layers, their chests %.2f and %.2f m up%s" % [slots.size(), lies[0], lies[1], "" if slots.size() == Ragdoll.live.size() and lies[0] < 0.7 and lies[1] < 0.9 else " (fail)"])
+	for m in R:
+		m.queue_free()
+	# ---- a blow moves the part it lands on
+	var hm := Humanoid.build("Male_Peasant", Color(0.5, 0.45, 0.4), Color(0.9, 0.75, 0.65), true, {"nohood": true, "acc": ["none"], "seed": 3})
+	main.add_child(hm)
+	hm.global_position = P.global_position + Vector3(0, 0, -3)
+	(hm.get_node("AnimationPlayer") as AnimationPlayer).play("Idle")
+	await main._wait(10)
+	var hsk := hm.find_child("Skeleton3D", true, false) as Skeleton3D
+	var hb := hsk.find_bone("upperarm_l")
+	Flinch.strike(hm, hsk.global_transform * (hsk.get_bone_global_pose(hsk.find_bone("lowerarm_l")).origin), Vector3(0, 0, -1), 1.0)
+	var turn := 0.0
+	for i in 20:
+		await main.get_tree().process_frame
+		for bn in (hsk.get_node("Flinch") as Flinch).on:
+			turn = maxf(turn, ((hsk.get_node("Flinch") as Flinch).on[bn][0] as Vector3).length())
+	out.append("shot in the arm, the arm swings %.0f degrees%s" % [rad_to_deg(turn), "" if turn > 0.12 else " (fail)"])
+	hm.queue_free()
+	# ---- the buggy on its springs
+	var B = main.get("buggy")
+	if B:
+		B.sus = Vector3.ZERO
+		B.sus_v = Vector3.ZERO
+		for i in 15:
+			B._springs(1.0 / 30.0, 12.0, 0.0)
+		var squat: float = B.sus.x
+		B.sus_v.y = -4.0
+		var low := 0.0
+		for i in 90:
+			B._springs(1.0 / 30.0, 0.0, 0.0)
+			low = minf(low, B.sus.y)
+		out.append("the buggy squats %.1f degrees under power, sinks %.2f m on a landing and settles %.3f%s" % [rad_to_deg(-squat), -low, absf(B.sus.y), "" if squat < -0.03 and low < -0.05 and absf(B.sus.y) < 0.01 else " (fail)"])
+		B.sus = Vector3.ZERO
+	# ---- what's heard
+	var names := []
+	for i in AudioServer.bus_count:
+		names.append(AudioServer.get_bus_name(i))
+	var cap := AudioEffectCapture.new()
+	cap.buffer_length = 2.0
+	AudioServer.add_bus_effect(0, cap)
+	var ear := func(secs: float) -> Array:
+		cap.clear_buffer()
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < secs * 1000.0:
+			await main.get_tree().process_frame
+		var f := cap.get_buffer(cap.get_frames_available())
+		var l := 0.0
+		var r := 0.0
+		var lr := 0.0
+		for v in f:
+			l += v.x * v.x
+			r += v.y * v.y
+			lr += v.x * v.y
+		return [sqrt(l / maxf(1, f.size())), sqrt(r / maxf(1, f.size())), lr / maxf(1e-12, sqrt(l * r))]
+	var cam := main.get_viewport().get_camera_3d()
+	Sfx.play("ak", 0.0)
+	var gun: Array = await ear.call(0.8)
+	var wind := Sfx.loop("o_wind", 0.0)
+	await main._wait(30)
+	var wd: Array = await ear.call(1.2)
+	wind.queue_free()
+	await main._wait(30)
+	Sfx.play_at("x_metall0", cam.global_position - cam.global_basis.x * 4.0, 6.0)
+	var lft: Array = await ear.call(0.5)
+	var good: bool = float(gun[0]) > 0.0005 and float(gun[2]) < 0.9 and float(wd[2]) < 0.8 and float(lft[0]) > float(lft[1]) * 1.3
+	out.append("stereo: a shot's two sides alike %.2f, the wind's %.2f; a clank on your left is %.1f times louder there%s" % [gun[2], wd[2], float(lft[0]) / maxf(1e-9, float(lft[1])), "" if good else " (fail)"])
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+	var small := Soundscape.room(Vector3(4, 2.7, 5), 0.35)
+	var vault := Soundscape.room(Vector3(20, 7, 18), 1.0)
+	out.append("a shack rings %.2f, the vault %.2f; buses %s%s" % [small[2], vault[2], " ".join(names), "" if vault[2] > small[2] * 2.0 and "World" in names and "AmbL" in names else " (fail)"])
+	for l in out:
+		print("B105TEST ", l)
+	Game.safe_quit()

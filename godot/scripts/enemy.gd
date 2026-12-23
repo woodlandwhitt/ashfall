@@ -425,9 +425,16 @@ func _twist_setup() -> void:
 		sk.add_child(lt)
 		lt.setup(sk)
 
+var _hit_at := Vector3.ZERO
+var _hit_ms := -9999
 func hit(amount: float, at: Vector3, dir: Vector3) -> void:
 	if dead:
 		return
+	# (build 105) where it landed: the part it struck is knocked by it, and if it's the last one, goes first
+	_hit_at = at
+	_hit_ms = Time.get_ticks_msec()
+	if model and ap and not def.get("robot", false):
+		Flinch.strike(model, at, dir, clampf(amount / 22.0, 0.35, 1.8))
 	calm = 1.0
 	if Game.dev.onehit:
 		amount = maxf(amount, hp + 1.0)
@@ -1208,7 +1215,8 @@ func _limp(dir: Vector3) -> bool:
 		d = (global_position - Game.player.global_position) if Game.player else Vector3.BACK
 		d.y = 0.0
 		push = 4.5
-	return Ragdoll.go(model, d.normalized() + Vector3.UP * 0.15, push)
+	var at = _hit_at if Time.get_ticks_msec() - _hit_ms < 250 else null
+	return Ragdoll.go(model, d.normalized() + Vector3.UP * 0.15, push, at, Vector3(velocity.x, 0.0, velocity.z) * 0.8)
 
 # where the body is: a limp one may have rolled or been thrown from where they fell
 func body_pos() -> Vector3:

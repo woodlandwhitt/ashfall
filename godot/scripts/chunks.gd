@@ -25,6 +25,12 @@ var grass_mesh: Mesh
 var on_enter: Callable           # main spawns people for a chunk
 var on_leave: Callable
 
+# how much of a road a place is, 0..1 (the painted roads)
+func road_at(x: float, z: float) -> float:
+	if mask_img == null or x < Game.x0 or z < Game.z0:
+		return 0.0
+	return mask_img.get_pixel(clampi(int(x - Game.x0), 0, mask_img.get_width() - 1), clampi(int(z - Game.z0), 0, mask_img.get_height() - 1)).r
+
 func setup(mat: Material, mask: Image, grass: Mesh) -> void:
 	terrain_mat = mat
 	mask_img = mask

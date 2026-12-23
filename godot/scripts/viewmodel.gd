@@ -25,7 +25,7 @@ const TILT := Vector3(-0.04, -0.07, 0.0)
 # a traffic cone, next to people whose faces didn't)
 const SKIN := Color(0.88, 0.90, 0.93)
 func _make_rig() -> void:
-	rig = Humanoid.build("Male_Peasant", Color(0.42, 0.55, 0.95), SKIN)
+	rig = Humanoid.build("Male_Peasant", Color(0.42, 0.55, 0.95), SKIN, true, {"oldhead": true})
 	add_child(rig)
 	skel = rig.find_child("Skeleton3D", true, false)
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):

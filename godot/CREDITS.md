@@ -23,6 +23,17 @@ All third-party assets are free and need no sign-up.
 - **The Silver Spur:** card, chip, dice and shuffle sounds (sfx/k_card*, k_chip*, k_dice, k_shuffle) are Kenney's
   Casino Audio (CC0); the lounge music (sfx/x_lounge*) is Kenney Music Loops (CC0); the room's murmur (sfx/o_crowd)
   is from the Oculus Audio Pack. All via the WebView build; see assets/CREDITS.txt.
+- **Scanned surfaces** (tex/ground_*, tex/wall_*, build 105): photographs and measurements of real ones by Poly Haven
+  (polyhaven.com) and ambientCG (ambientcg.com), all CC0 1.0, obtained via two CC0 collections on GitHub:
+  Papyszoo/cc0-public-domain-textures and petroulacl/fps-asset-kit; put together by tools/tex/scans.py, which lists each.
+  The dry grass and the pines (tex/grass.png, tex/pine.png) were drawn for this game (tools/tex/grass.py, pine.py).
+- **People's heads** (chars/heads/, tex/face_*.png, build 105): made from the MakeHuman base mesh, its shape files and
+  facial expression units, released CC0 1.0 by the MakeHuman project (github.com/makehumancommunity/makehuman,
+  LICENSE.ASSETS.md; copyright holders Data Collection AB, Joel Palmius, Jonas Hauquier). Fitted, painted and packed by
+  tools/people/. None of MakeHuman's program code (AGPL) is used.
+- **Gunshots** (sfx/pistol, pistol45, revolver, ak, carbine, rifle, sniper, smg, smg2, shotgun, shotgun2 and the _far ones,
+  build 105): The Free Firearm Sound Library, CC0 1.0 (opengameart.org/content/the-free-firearm-sound-library), obtained via
+  petroulacl/fps-asset-kit on GitHub; cut and levelled by tools/sfx/guns.py.
 - **Voices:** generated offline with Piper (github.com/rhasspy/piper, MIT licence) using its "en-us-libritts-high"
   voice from the Piper GitHub release v0.0.2. That voice was trained on LibriTTS (Zen et al., 2019,
   openslr.org/60), CC BY 4.0. Each character speaks with one of its 904 speakers. See tools/voice/.

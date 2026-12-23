@@ -197,8 +197,8 @@ func _ready() -> void:
 	em.color_ramp = _ramp([[0.0, Color(1.0, 0.8, 0.4, 1.0)], [0.7, Color(1.0, 0.4, 0.1, 0.8)], [1.0, Color(0.6, 0.1, 0.0, 0.0)]])
 	# the light it throws, flickering
 	light = OmniLight3D.new()
-	light.light_color = Color(1.0, 0.55, 0.22)
-	base_energy = 1.7 * s
+	light.light_color = Color(1.0, 0.6, 0.31)
+	base_energy = 2.3 * s
 	light.light_energy = base_energy
 	light.omni_range = 6.5 * s
 	light.omni_attenuation = 1.3

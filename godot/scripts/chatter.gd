@@ -189,6 +189,7 @@ func _run(d: float) -> void:
 		player3.global_position = spk.global_position + Vector3.UP * 1.6
 		player3.play()
 		dur = st.get_length() + 0.45
+		Face.say_voice(spk, main.spoken(text), st.get_length())
 	else:
 		# (build 79) no recording: their mouth goes with the words while the line hangs over them
 		var said: String = main.spoken(text)
