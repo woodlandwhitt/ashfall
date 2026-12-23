@@ -1613,4 +1613,9 @@ Keep every existing quest and line, then deepen them:
    - The Spire: the seventh floor's three signs that hung in the air are on boards; the nest's glowing balls are egg sacs
      and hatched husks among resin pillars; its ceiling grid was built up inside the floor above. Plaster ceilings, beams
      and pipes on every floor, the empty halves of two, three, eight and twelve furnished, things to pick up on each.
+   - The ground's pebbles were a smooth noise cut off at a level: pale blots like spilt paint. Separate stones now, and
+     the gravel showing through the roads darker, its edge broken (terrain.gdshader).
+   - The models are worked out on a worker thread as the game loads (ItemModels.warm): up to 12 ms each otherwise.
+   Draws, 103 to 104, software renderer: Dustwell street 639 to 611, the square 484 to 443. Tests: the full suite's
+   failures are those known since build 100. b41's fungus count and b97's names were brought up to date.
    `--b104test`, `--texts` (every sign on the map against the surface behind it), `--looks=FILE` (pictures from a list).
