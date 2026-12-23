@@ -284,12 +284,10 @@ func ring(big: float, r: float, m: Dictionary, xf := Transform3D.IDENTITY, seg :
 	lathe(pr, m, xf, seg)
 
 # sheet: w by d and th thick, bent (`bend`, radians end to end), buckled, its edge torn if `rag`
-func sheet(w: float, d: float, th: float, m: Dictionary, xf := Transform3D.IDENTITY, bend := 0.0, buckle := 0.0, rag := 0.0, sd := 1) -> void:
+func sheet(w: float, d: float, th: float, m: Dictionary, xf := Transform3D.IDENTITY, bend := 0.0, buckle := 0.0, rag := 0.0, sd := 1, nx := 6, nz := 4) -> void:
 	var b := _buf(m)
 	var g := RandomNumberGenerator.new()
 	g.seed = sd
-	var nx := 6
-	var nz := 4
 	var P: Array = []
 	var ph := g.randf() * TAU
 	for i in nx + 1:

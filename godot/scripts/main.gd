@@ -2631,6 +2631,10 @@ func _test_hooks() -> void:
 		await Bench.texts(self)
 		Game.safe_quit()
 		return
+	if args.has("b104test"):
+		await Bench.b104(self)
+		Game.safe_quit()
+		return
 	if args.has("looks"):
 		await Bench.looks(self, args)
 		get_tree().quit()

@@ -254,7 +254,7 @@ func _dress_board() -> void:
 		l = Label3D.new()
 		l.name = "Title"
 		l.font_size = 64
-		l.pixel_size = 0.0055
+		l.pixel_size = 0.0034    # (build 104: at 0.0055 it ran a hand past the board either side)
 		l.outline_size = 0
 		l.double_sided = false
 		l.modulate = Color(0.12, 0.08, 0.05)

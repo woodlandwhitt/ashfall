@@ -96,7 +96,7 @@ func spawn_chunk(key: String) -> void:
 		if o._k != "pickup" or Game.looted.has("pk_" + String(o.id)) or pickup_nodes.has(o.id):
 			continue
 		# the thing itself: a tin, a bottle, a syringe, the gun...
-		var mi := ItemModels.build(String(o.item))
+		var mi := ItemModels.build(String(o.item), hash(String(o.id)))
 		mi.scale = Vector3.ONE * (1.25 if int(o.get("qty", 1)) == 1 else 1.4) * (1.6 if String(o.item) == "glow_fungus" else 1.0)
 		if o.has("glow"):
 			var gl := OmniLight3D.new()
@@ -124,7 +124,21 @@ func spawn_chunk(key: String) -> void:
 const LOOSE := [["scrap_metal", 7], ["duct_tape", 3], ["copper_wire", 3], ["gears", 3], ["circuit", 2], ["cram", 4],
 	["stew", 2], ["sun_pop", 3], ["dirty_water", 4], ["purified_water", 2], ["jerky", 3], ["ammo_9", 3], ["shells", 2],
 	["ammo_rifle", 1], ["stimpak", 1], ["rad_tabs", 1], ["painkiller", 1], ["bobby_pin", 3], ["fuel_can", 1],
-	["med_herbs", 2], ["k_fizz", 2], ["rotgut", 2], ["ammo_44", 1], ["frag", 1], ["molotov", 1]]
+	["med_herbs", 2], ["k_fizz", 2], ["rotgut", 2], ["ammo_44", 1], ["frag", 1], ["molotov", 1],
+	# (build 104: "more loot") and more kinds of it
+	["canned_beans", 3], ["coffee_tin", 1], ["dust_pops", 2], ["prewar_cola", 2], ["hunter_stew", 1], ["lucky_sour", 1], ["prickly_pop", 1], ["cell", 2],
+	["ammo_10", 1], ["radaway", 1], ["dynamite", 1], ["pipe_bomb", 1], ["claw_hammer", 1], ["lead_pipe", 1], ["dustweed", 1], ["jolt", 1], ["stitch_gel", 1]]
+
+# (build 104) what's kept in the boxes that stand about the valley (ItemHD.BOXES): each its own sort of thing, two to
+# four finds of it, and one from the ordinary tables on top
+const STASH := {
+	"ammo_can": [["ammo_9", 10, 26], ["ammo_rifle", 8, 18], ["shells", 5, 12], ["ammo_44", 5, 12], ["cell", 6, 16], ["frag", 1, 2], ["pipe_bomb", 1, 1]],
+	"cooler": [["sun_pop", 1, 3], ["k_fizz", 1, 2], ["purified_water", 1, 3], ["prewar_cola", 1, 2], ["lucky_sour", 1, 1], ["prickly_pop", 1, 1], ["jerky", 1, 3], ["ox_steak", 1, 2]],
+	"toolbox": [["scrap_metal", 2, 5], ["duct_tape", 1, 3], ["gears", 1, 3], ["copper_wire", 1, 3], ["circuit", 1, 2], ["bobby_pin", 2, 5], ["claw_hammer", 1, 1], ["fuel_can", 1, 1]],
+	"duffel": [["caps", 15, 45], ["stimpak", 1, 2], ["ammo_9", 6, 18], ["shells", 3, 8], ["leather_jacket", 1, 1], ["snub_pistol", 1, 1], ["dynamite", 1, 2], ["molotov", 1, 2], ["rotgut", 1, 2]],
+	"medcase": [["stimpak", 1, 3], ["radaway", 1, 2], ["rad_tabs", 1, 2], ["painkiller", 1, 2], ["stitch_gel", 1, 2], ["bloodpack", 1, 1], ["med_herbs", 1, 3]],
+	"suitcase": [["caps", 10, 50], ["prewar_suit", 1, 1], ["rotgut", 1, 1], ["coffee_tin", 1, 1], ["silver_tongue", 1, 1], ["medal", 1, 1], ["bobby_pin", 1, 4], ["spur_chip", 1, 2]],
+	"ration": [["cram", 1, 3], ["canned_beans", 1, 3], ["stew", 1, 2], ["dust_pops", 1, 2], ["purified_water", 1, 3], ["dirty_water", 1, 3], ["coffee_tin", 1, 1]]}
 var _scattered := {}
 var loose_n := 0
 func vis_ready(k: String) -> void:
@@ -137,11 +151,17 @@ func vis_ready(k: String) -> void:
 			if not hit.is_empty() and absf(float(hit.position.y) - p.y) < 0.8:
 				mi.global_position.y = float(hit.position.y) + 0.005
 		if o._k == "chest":
-			_chest_prop(o)
+			if o.has("box"):
+				_stash_prop(o, k)
+			else:
+				_chest_prop(o)
 	Prof.add("vr_settle", Time.get_ticks_usec() - vr0)
 	var _pvr_scatter := Time.get_ticks_usec()
 	_scatter(k)
 	Prof.add("vr_scatter", Time.get_ticks_usec() - _pvr_scatter)
+	_pvr_scatter = Time.get_ticks_usec()
+	_scatter_land(k)
+	Prof.add("vr_land", Time.get_ticks_usec() - _pvr_scatter)
 
 # (build 37: "I'm looking at nothing and it prompts me to steal".) A container is a point in the map's data; the piece
 # drawn there could be tidied away or moved since, which left the prompt over bare floor. Once the shapes round it are
@@ -229,7 +249,8 @@ func _scatter(k: String) -> void:
 	var n := 0
 	# (build 38: "more loot all over") more of the tops have something on them
 	for s in tops:
-		if rng.randf() > 0.62 or n >= 11:
+		# (build 104: and more again, now each thing's a single draw)
+		if rng.randf() > 0.8 or n >= 16:
 			continue
 		var p := Vector3(rng.randf_range(float(s[0]) + 0.15, maxf(float(s[0]) + 0.16, float(s[1]) - 0.15)), float(s[5]),
 			rng.randf_range(float(s[2]) + 0.15, maxf(float(s[2]) + 0.16, float(s[3]) - 0.15)))
@@ -268,7 +289,7 @@ func _scatter(k: String) -> void:
 			outs.append(s)
 	var m := 0
 	for s in outs:
-		if rng.randf() > 0.3 or m >= 4:
+		if rng.randf() > 0.45 or m >= 7:
 			continue
 		var side := rng.randi() % 4
 		var px := float(s[0]) - 0.55 if side == 0 else (float(s[1]) + 0.55 if side == 1 else rng.randf_range(float(s[0]), float(s[1])))
@@ -295,6 +316,176 @@ func _scatter(k: String) -> void:
 		add_pickup_now({"id": id2, "item": item2, "qty": rng.randi_range(6, 14) if item2.begins_with("ammo") or item2 == "shells" else 1, "x": px, "z": pz, "y": float(hit2.position.y)})
 		loose_n += 1
 
+# (build 104: "more loot ... around the entire map") all of that goes by the old map's boxes, so nothing lay about
+# anywhere Frontier built (half the valley's towns and camps), along the roads or by the wrecks out in the open. Beside
+# those now: a few things dropped, and here and there a box somebody left (STASH). Where they are goes by the place
+# itself, never by what happened to be loaded round it, so they're in the same spots every time and stay taken.
+const BESIDE := {"kit": 1.0, "crates": 1.2, "campfire": 1.5, "tent": 2.4, "scrap": 1.4, "snag": 0.9, "log_seat": 0.9, "table": 1.3, "stall": 2.2, "rubble": 1.8, "tower": 2.4,
+	"water_tower": 2.6, "sandbags": 1.6, "remains": 1.1, "tarp": 2.0, "generator": 1.2, "pump": 1.1, "barrels": 1.2, "watertank": 1.6, "bench": 1.4, "outhouse": 1.4, "canopy": 3.0,
+	"shack": 0.0, "hall": 0.0, "cabin": 0.0, "garage": 0.0, "blockhouse": 0.0, "pumphouse": 0.0, "longhouse": 0.0}
+static var _by_chunk := {}
+static var _road_at := {}
+var _stash_nodes := {}
+var stash_n := 0
+
+func _pieces_in(k: String) -> Array:
+	if _by_chunk.is_empty():
+		for d in Frontier.layout():
+			if not d.has("y"):
+				_by_chunk.get_or_add(key_of(float(d.x), float(d.z)), []).append(d)
+		_by_chunk.get_or_add("", [])
+		for line in Roads.lines():
+			for i in line.size() - 1:
+				var a := Vector2(float(line[i][0]), float(line[i][1]))
+				var b := Vector2(float(line[i + 1][0]), float(line[i + 1][1]))
+				var n := maxi(1, int(a.distance_to(b) / 12.0))
+				for q in n:
+					var p := a.lerp(b, float(q) / n)
+					_road_at.get_or_add(key_of(p.x, p.y), []).append([p, (b - a).normalized()])
+	return _by_chunk.get(k, [])
+
+static func _half(d: Dictionary) -> Vector2:
+	if not d.has("w"):
+		if String(d.k) == "kit":
+			return Vector2.ONE * float(d.get("len", 1.0)) * 0.5
+		return Vector2.ONE * 0.4
+	var h := Vector2(float(d.w), float(d.get("d", d.w))) * 0.5
+	return Vector2(h.y, h.x) if int(d.get("r", 0)) % 2 == 1 else h
+
+# somewhere a thing could be put down: level, dry, open ground, nothing standing there
+func _open_spot(p: Vector2, near: Array, r := 0.35) -> bool:
+	var g := Game.height(p.x, p.y)
+	for e in [Vector2(0.6, 0), Vector2(-0.6, 0), Vector2(0, 0.6), Vector2(0, -0.6)]:
+		if absf(Game.height(p.x + e.x, p.y + e.y) - g) > 0.35:
+			return false
+	var L: Dictionary = Game.region.get("lake", {})
+	if not L.is_empty() and g < float(L.y) + 0.15 and Vector2((p.x - float(L.x)) / float(L.rx), (p.y - float(L.z)) / float(L.rz)).length() < 1.1:
+		return false
+	for q in Game.region.get("pools", []):
+		if Vector2(float(q.x), float(q.z)).distance_to(p) < float(q.r) + 1.0:
+			return false
+	if Frontier.floored(p.x, p.y) or Frontier.indoors(p.x, p.y) or Frontier.tidy(p.x, p.y) or HavenDoor.paved(p.x, p.y):
+		return false
+	for d in near:
+		var h := _half(d)
+		if absf(p.x - float(d.x)) < h.x + r and absf(p.y - float(d.z)) < h.y + r:
+			return false
+	for s: Array in _solids_in(key_of(p.x, p.y)):
+		if p.x > float(s[0]) - r and p.x < float(s[1]) + r and p.y > float(s[2]) - r and p.y < float(s[3]) + r and float(s[5]) > g + 0.1:
+			return false
+	return true
+
+func _scatter_land(k: String) -> void:
+	if Game.area != "world" or _scattered.has("land" + k):
+		return
+	_scattered["land" + k] = true
+	var pcs := _pieces_in(k)
+	var near := pcs.duplicate()
+	var ij := k.split("_")
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			if dx != 0 or dz != 0:
+				near.append_array(_by_chunk.get("%d_%d" % [int(ij[0]) + dx, int(ij[1]) + dz], []))
+	var total := 0
+	for e in LOOSE:
+		total += int(e[1])
+	# every place in it that something might lie by, in the layout's own order: [where, which way, how far, its number]
+	var spots: Array = []
+	for i in pcs.size():
+		var d: Dictionary = pcs[i]
+		if BESIDE.has(String(d.k)):
+			spots.append([Vector2(float(d.x), float(d.z)), _half(d), float(BESIDE[String(d.k)]), i])
+	var road: Array = _road_at.get(k, [])
+	for i in road.size():
+		spots.append([road[i][0], Vector2.ZERO, 0.0, 1000 + i, road[i][1]])
+	# and one or two out in the open country, where somebody stopped, or fell
+	for i in 2:
+		var rw := RandomNumberGenerator.new()
+		rw.seed = hash("wild%s_%d" % [k, i])
+		spots.append([Vector2(Game.x0 + (int(ij[0]) + rw.randf()) * CH, Game.z0 + (int(ij[1]) + rw.randf()) * CH), Vector2.ZERO, 6.0, 5000 + i])
+	var dropped := 0
+	var boxes := 0
+	for s in spots:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash("land%s_%d" % [k, int(s[3])])
+		var by_road: bool = s.size() > 4
+		var roll := rng.randf()
+		if roll > (0.24 if by_road else 0.55):
+			continue
+		var p: Vector2 = s[0]
+		var ok := false
+		for go in 5:
+			var a := rng.randf() * TAU
+			if by_road:
+				var sd: Vector2 = Vector2(-(s[4] as Vector2).y, (s[4] as Vector2).x)
+				p = (s[0] as Vector2) + sd * (rng.randf_range(4.6, 9.0) * (1.0 if rng.randf() < 0.5 else -1.0)) + (s[4] as Vector2) * rng.randf_range(-4.0, 4.0)
+			else:
+				# out from its side by an arm's length
+				var h: Vector2 = s[1]
+				var dir := Vector2(cos(a), sin(a))
+				var out := minf(h.x / maxf(absf(dir.x), 0.001), h.y / maxf(absf(dir.y), 0.001))
+				p = (s[0] as Vector2) + dir * (out + float(s[2]) * 0.5 + rng.randf_range(0.5, 1.1))
+			if key_of(p.x, p.y) == k and _open_spot(p, near):
+				ok = true
+				break
+		# (drawn whether it's used or not, so one refused doesn't change the rest)
+		var pick := rng.randi() % total
+		var qty := rng.randi_range(6, 14)
+		var bx := rng.randf()
+		var kind: String = STASH.keys()[rng.randi() % STASH.size()]
+		var rare := rng.randf()
+		var lock := rng.randf()
+		if not ok:
+			continue
+		var gy := Game.height(p.x, p.y)
+		if bx < (0.5 if by_road else (0.4 if int(s[3]) >= 5000 else 0.24)) and boxes < 2:
+			boxes += 1
+			var o := {"id": "st_%s_%d" % [k, int(s[3])], "box": kind, "name": String(ItemHD.BOXES[kind]), "tier": "rare" if rare < 0.05 else ("uncommon" if rare < 0.34 else "common"), "x": p.x, "z": p.y, "y": gy}
+			if lock < 0.14 and kind in ["ammo_can", "toolbox", "suitcase", "medcase"]:
+				o["lock"] = 0 if lock < 0.09 else 1
+			_add("chest", o)
+			_stash_prop(o, k)
+			stash_n += 1
+		elif dropped < 7:
+			dropped += 1
+			var item := "scrap_metal"
+			for e in LOOSE:
+				pick -= int(e[1])
+				if pick < 0:
+					item = e[0]
+					break
+			var id := "ll_%s_%d" % [k, int(s[3])]
+			if Game.DB.items.has(item) and not Game.looted.has("pk_" + id):
+				add_pickup_now({"id": id, "item": item, "qty": qty if item.begins_with("ammo") or item in ["shells", "cell"] else 1, "x": p.x, "z": p.y, "y": gy})
+				loose_n += 1
+
+# the box itself, while its piece of the map is in
+func _stash_prop(o: Dictionary, k: String) -> void:
+	if _stash_nodes.has(o.id) and is_instance_valid(_stash_nodes[o.id]):
+		return
+	var h := absi(hash(String(o.id)))
+	var n := ItemModels.container(String(o.box), h)
+	n.set_meta("chest", String(o.id))
+	add_child(n)
+	var x := float(o.x)
+	var z := float(o.z)
+	# lying with the ground
+	var up := Vector3(Game.height(x - 0.4, z) - Game.height(x + 0.4, z), 0.8, Game.height(x, z - 0.4) - Game.height(x, z + 0.4)).normalized()
+	var b := Basis(Vector3.UP, float(h % 628) / 100.0)
+	n.basis = Basis(Quaternion(Vector3.UP, up)) * b
+	n.global_position = Vector3(x, float(o.y) - 0.015, z)
+	if String(o.box) in ["cooler", "ration", "suitcase"]:
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = {"cooler": Vector3(0.53, 0.35, 0.33), "ration": Vector3(0.5, 0.35, 0.35), "suitcase": Vector3(0.52, 0.17, 0.36)}[String(o.box)]
+		cs.shape = bs
+		cs.position.y = bs.size.y * 0.5
+		sb.add_child(cs)
+		n.add_child(sb)
+	_stash_nodes[o.id] = n
+	n.set_meta("in", k)
+
 # a pickup added after its chunk was built gets its model straight away
 var _added := {}
 func add_pickup_now(o: Dictionary) -> void:
@@ -311,6 +502,10 @@ func despawn_chunk(key: String) -> void:
 		if o._k == "egg" and egg_nodes.has(o.id):
 			egg_nodes[o.id].queue_free()
 			egg_nodes.erase(o.id)
+		if o._k == "chest" and _stash_nodes.has(o.id):
+			if is_instance_valid(_stash_nodes[o.id]):
+				_stash_nodes[o.id].queue_free()
+			_stash_nodes.erase(o.id)
 		if o._k == "pickup" and pickup_nodes.has(o.id):
 			pickup_nodes[o.id].queue_free()
 			pickup_nodes.erase(o.id)
@@ -470,6 +665,13 @@ func _chest(o: Dictionary) -> void:
 		var lk := int(o.get("lock", -1)) if o.get("lock") != null else -1
 		if lk >= 0 and not o.get("plain", false):
 			n += 1
+		# (build 104) a stash box holds its own sort of thing, and one find besides
+		if o.has("box"):
+			var pool: Array = STASH.get(String(o.box), [])
+			for i in randi_range(2, 3) + (1 if tier != "common" else 0):
+				var pe: Array = pool[randi() % pool.size()]
+				out.append([String(pe[0]), randi_range(int(pe[1]), int(pe[2]))])
+			n = 1 + (1 if lk >= 0 else 0)
 		for i in n:
 			var tt := tier
 			# and further out in the game the finds get better: from level 4 a chance each roll comes from the tier

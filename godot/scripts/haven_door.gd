@@ -115,7 +115,18 @@ func build() -> void:
 	kit.commit(n)
 	# the name over the door, stencilled on the band the way the Authority lettered all of them
 	# (build 104: on a raised parapet over the opening; on the old band the door's own ring stood in front of it)
-	Signs.board(self, "HAVEN 12", Vector3(OPEN_X, 10.0, -0.24), 6.0, "painted", 12, PI)
+	var nl := Label3D.new()
+	nl.text = "HAVEN 12"
+	nl.font = load("res://fonts/stardos-stencil.woff2")
+	nl.font_size = 96
+	nl.outline_size = 0
+	nl.pixel_size = 0.0125
+	nl.modulate = Color(0.86, 0.72, 0.42)
+	nl.shaded = true
+	nl.double_sided = false
+	nl.rotation.y = PI
+	nl.position = Vector3(OPEN_X + 0.55, 10.14, -0.178)
+	add_child(nl)
 	# (build 53: "have the vault door close behind you") the door is its own piece now, and rolls: open while you come
 	# out, then shut behind you once you've walked clear; open again when you go back in
 	_build_cog()
@@ -252,7 +263,7 @@ func _headwall() -> void:
 	# the lettering band, and the pilasters that frame the bays
 	kit.box("concrete", Vector3(ox, 10.05, 1.1), Vector3(9.4, 1.9, 2.4), 2)
 	kit.box("concrete_dk", Vector3(ox, 11.08, 1.1), Vector3(9.8, 0.24, 2.8), 0)
-	kit.box("concrete_dk", Vector3(ox, 10.0, -0.12), Vector3(8.8, 1.3, 0.1), 0)
+	kit.box("concrete_dk", Vector3(ox, 10.14, -0.12), Vector3(8.8, 1.7, 0.1), 0)
 	for e in [-1.0, 1.0]:
 		kit.box("concrete", Vector3(ox + e * 5.3, 9.65, 1.1), Vector3(1.2, 1.1, 2.0), 0)
 	for px in [-hw + 0.5, ox - 5.4, ox + 5.4, hw - 0.5]:
@@ -269,11 +280,11 @@ func _headwall() -> void:
 	kit.box("metal_dk", Vector3(ox, OR + 1.45, -0.5), Vector3(0.9, 0.18, 0.7), 0)
 	kit.box("warm", Vector3(ox, OR + 1.34, -0.6), Vector3(0.6, 0.04, 0.4), 0)
 	kit.lamps.append([Vector3(ox, OR + 1.1, -1.4), Color(1.0, 0.82, 0.55), 12.0])
-	kit.cyl("ochre", Vector3(ox - 3.75, 10.0, -0.2), 0.42, 0.48, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("concrete_dk", Vector3(ox - 3.75, 10.0, -0.23), 0.26, 0.3, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("ochre", Vector3(ox - 3.75, 10.14, -0.2), 0.42, 0.48, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("concrete_dk", Vector3(ox - 3.75, 10.14, -0.23), 0.26, 0.3, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
 	for k in 8:
 		var a := k * TAU / 8.0
-		kit.box("ochre", Vector3(ox - 3.75 + cos(a) * 0.48, 10.0 + sin(a) * 0.48, -0.2), Vector3(0.14, 0.14, 0.04), 0, Basis(Vector3.BACK, a))
+		kit.box("ochre", Vector3(ox - 3.75 + cos(a) * 0.48, 10.14 + sin(a) * 0.48, -0.2), Vector3(0.14, 0.14, 0.04), 0, Basis(Vector3.BACK, a))
 
 # the steel ring round the opening, striped in hazard paint, covering the headwall's square cut
 func _ring() -> void:

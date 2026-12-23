@@ -1594,3 +1594,23 @@ Keep every existing quest and line, then deepen them:
    `--b103test`: the shortcuts give what the long way gives. All 83 tests run: failing are the eight known since build
    100 (b28, b32, b33, b36, b37, b44, b61 twice) and b43's tap on a list, one time in four, as on build 101. Sixteen of
    them run again with the world held at thirty steps: nothing new.
+
+99. Build 104 (from Ian's list: Haven 12, the tents, the items, loot, the Spire):
+   - Haven 12: the top of the hill had no ground. The box that takes the old bunker out of the map was also cut out of the
+     ground tiles (made from the height map since build 91), so the vents, grass and finds up there hung over a hole. The
+     ground is no longer cut by those boxes. The hill's slope came out through the thin wing walls in spikes: it starts
+     1.65 m further back, inside walls as deep as that. The two painted roads over the hill go round it, its pool is out
+     behind it (tools/terrain/haven_roads.py), nothing grows through the concrete, the odd pole on the apron is gone, and
+     the name's on a parapet over the door, where the door's ring hid it.
+   - Tents: the old map's six camp tents were two boards sloped the wrong way, a V. Cut out; canvas tents stand there
+     (Frontier.OLD_TENTS), and camp drums keep 3 m off a tent.
+   - Items: item_kit.gd (lathe, bevelled box, tube, sheet, gear, labels, dents; one worn material), item_hd.gd (what
+     each thing is), the old plain shapes in item_models.gd bevelled and merged by the same kit. One draw an item, two
+     with glass (they were 2 to 30), kept and shared, drawn to 45 m. Labels: tools/items/labels.py, tex/labels.webp.
+     Pictures: tools/items/itemlab.tscn.
+   - Loot: more on the old map's tops and by its walls; beside what Frontier built, by the roads and in the open
+     (WorldObjects._scatter_land); 367 boxes to search in seven sorts, each with its own finds (STASH).
+   - The Spire: the seventh floor's three signs that hung in the air are on boards; the nest's glowing balls are egg sacs
+     and hatched husks among resin pillars; its ceiling grid was built up inside the floor above. Plaster ceilings, beams
+     and pipes on every floor, the empty halves of two, three, eight and twelve furnished, things to pick up on each.
+   `--b104test`, `--texts` (every sign on the map against the surface behind it), `--looks=FILE` (pictures from a list).

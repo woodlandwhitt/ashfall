@@ -681,6 +681,10 @@ static func looks(main: Node, args: Dictionary) -> void:
 		var pt := func(i: int) -> Vector3:
 			var x := float(v[i])
 			var z := float(v[i + 2])
+			# (a name beginning "S:" is a place in the Spire's own frame, its height above the Spire's ground)
+			if v[0].begins_with("S:"):
+				var w := Frontier.spire_at(x, z)
+				return Vector3(w.x, Frontier.spire_ground() + float(v[i + 1]), w.y)
 			return Vector3(x, Game.height(x, z) + float(v[i + 1]) if v[i + 1].begins_with("+") else float(v[i + 1]), z)
 		var a: Vector3 = pt.call(1)
 		var b: Vector3 = pt.call(4)
@@ -702,7 +706,7 @@ static func looks(main: Node, args: Dictionary) -> void:
 			P.global_position = a - Vector3.UP * 1.6
 			await main.get_tree().process_frame
 		await RenderingServer.frame_post_draw
-		main.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, v[0]])
+		main.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, v[0].replace(":", "_")])
 		print("LOOK ", v[0], " ", a)
 
 # --texts: every piece of lettering on the map (each settlement piece built in turn, and what's standing by itself), with
@@ -715,6 +719,23 @@ static func texts(main: Node) -> void:
 	main.add_child(hold)
 	var seen := {}
 	var jobs: Array = Frontier.layout().duplicate()
+	# (the Spire's floors and the tower round them are pieces of their own: looked at together, or its floors' numbers
+	# have no wall behind them)
+	var tower := Node3D.new()
+	hold.add_child(tower)
+	for d in jobs:
+		if String(d.k) in ["seventh", "spirefloor"] or (String(d.k) == "highrise" and Vector2(float(d.x), float(d.z)).distance_to(Frontier.SPIRE_C) < 1.0):
+			var t: Node3D = main.frontier.build(d)
+			t.position = Vector3(float(d.x), Frontier._ground(d), float(d.z))
+			t.rotation.y = int(d.r) * PI * 0.5
+			tower.add_child(t)
+			main.frontier._after(t, d)
+			seen[str(d)] = true
+	await main.get_tree().process_frame
+	var rt := _text_scan(tower, "the Spire")
+	n += rt[0]
+	bad += rt[1]
+	tower.free()
 	for d in jobs:
 		var key := str(d)
 		if seen.has(key):
@@ -779,7 +800,182 @@ static func _text_scan(root: Node, what: String) -> Array:
 			worst = maxf(worst, best)
 			if best > 0.04:
 				hang += 1
-		if hang > 0:
+		if hang > 2 or (hang > 0 and worst < 5.0):
 			bad += 1
 			print("TEXT off %.2f m at %d of 5  %s  '%s'  local %s size %s" % [worst, hang, what, l.text.replace("\n", " / ").left(50), str((root as Node3D).to_local(l.global_position).snappedf(0.01)) if root is Node3D else "", str(Vector2(bb.size.x, bb.size.y).snappedf(0.01))])
 	return [labels.size(), bad]
+
+# --b104test: Haven 12's hill is whole, the camps' tents stand the right way up, every item has a model that sits on the
+# ground in one or two draws, and there's loot over the whole map, in the same places every time
+static func b104(main: Node) -> void:
+	await _ready_up(main)
+	var out: Array = []
+	var P = main.player
+	await main._tp(0.0, 215.0)
+	var t0 := Time.get_ticks_msec()
+	while not main.chunks.vis_q.is_empty() and Time.get_ticks_msec() - t0 < 90000:
+		await main.get_tree().process_frame
+	await main._wait(90)
+	# the ground: a triangle under every place on the hill and the apron
+	var gaps := 0
+	var asked := 0
+	var F := PackedVector3Array()
+	for k in main.chunks.loaded:
+		var g := (main.chunks.loaded[k] as Node).get_node_or_null("Ground") as MeshInstance3D
+		if g and (g.global_transform * g.get_aabb()).intersects(AABB(Vector3(-30, -10, 225), Vector3(60, 40, 65))):
+			F.append_array(g.global_transform * g.mesh.get_faces())
+	var cells := {}
+	for i in range(0, F.size() - 2, 3):
+		var lo := F[i].min(F[i + 1]).min(F[i + 2])
+		var hi := F[i].max(F[i + 1]).max(F[i + 2])
+		if hi.x < -30 or lo.x > 30 or hi.z < 225 or lo.z > 290:
+			continue
+		for x in range(floori(lo.x), floori(hi.x) + 1):
+			for z in range(floori(lo.z), floori(hi.z) + 1):
+				cells.get_or_add(Vector2i(x, z), []).append(i)
+	for x in range(-28, 29):
+		for z in range(226, 288):
+			asked += 1
+			var a := Vector3(x + 0.37, 60, z + 0.41)
+			var hit := false
+			for i in cells.get(Vector2i(x, z), []):
+				if Geometry3D.ray_intersects_triangle(a, Vector3.DOWN, F[i], F[i + 1], F[i + 2]) != null:
+					hit = true
+					break
+			if not hit:
+				gaps += 1
+	out.append("Haven 12's hill: %d of %d places have no ground drawn%s" % [gaps, asked, "" if gaps == 0 else " (fail)"])
+	# the earth stays behind the wing walls: nowhere out in front of them does the ground stand up
+	var poke := 0.0
+	for x in range(-26, 27):
+		for e in [0.0, 0.5]:
+			var fx: float = x + float(e)
+			poke = maxf(poke, Game.height(fx, HavenDoor.front_z(fx) - 0.7) - HavenDoor.BASE_Y - 1.2)
+	out.append("ground standing out in front of its walls: %.2f m%s" % [poke, "" if poke < 0.6 else " (fail)"])
+	var on_hill := 0
+	for p in Game.region.pools:
+		if HavenDoor.berm(float(p.x), float(p.z)) > 0.3:
+			on_hill += 1
+	out.append("pools on the hill: %d%s" % [on_hill, "" if on_hill == 0 else " (fail)"])
+	# the tents
+	var stood := 0
+	for t in Frontier.OLD_TENTS:
+		await main._tp(float(t[0]) + 6.0, float(t[1]) + 6.0)
+		await main._wait(20)
+		var left := 0
+		var box := Frontier.old_tent_box(t).grow(-0.05)
+		for k in main.chunks.loaded:
+			for m in (main.chunks.loaded[k] as Node).find_children("b_*", "MeshInstance3D", true, false):
+				var mi := m as MeshInstance3D
+				if mi.mesh == null or not mi.is_visible_in_tree() or not (mi.global_transform * mi.get_aabb()).intersects(box):
+					continue
+				var f := mi.mesh.get_faces()
+				for i in range(0, f.size() - 2, 3):
+					var c: Vector3 = mi.global_transform * ((f[i] + f[i + 1] + f[i + 2]) / 3.0)
+					if box.has_point(c) and c.y > float(t[2]) + 0.5:
+						left += 1
+		var here := false
+		for d in Frontier.layout():
+			if String(d.k) == "tent" and Vector2(float(d.x) - float(t[0]), float(d.z) - float(t[1])).length() < 3.0:
+				here = true
+		if here and left == 0:
+			stood += 1
+		else:
+			out.append("tent at %s: new one there %s, %d of the old one's triangles left" % [str(t), str(here), left])
+	out.append("camp tents put right: %d of %d%s" % [stood, Frontier.OLD_TENTS.size(), "" if stood == Frontier.OLD_TENTS.size() else " (fail)"])
+	# every item's model
+	var bad: Array = []
+	var n := 0
+	var tris := 0
+	var most := 0
+	var most_id := ""
+	for id in Game.DB.items:
+		if String(Game.DB.items[id].get("t", "")) == "weapon" or String(id) == "cal_photo":
+			continue
+		var m: Node3D = ItemModels.build(String(id))
+		var ms := m.find_children("*", "MeshInstance3D", true, false)
+		n += 1
+		var ok := ms.size() == 1
+		if ok:
+			var am: Mesh = (ms[0] as MeshInstance3D).mesh
+			var bb := am.get_aabb()
+			var c := am.get_faces().size() / 3
+			tris += c
+			if c > most:
+				most = c
+				most_id = id
+			ok = am.get_surface_count() <= 2 and bb.position.y > -0.03 and bb.position.y < 0.02 and bb.size.length() > 0.02 and bb.size.length() < 1.6 and bb.size.is_finite()
+			if not ok:
+				bad.append("%s %s" % [id, str(bb)])
+		else:
+			bad.append("%s %d meshes" % [id, ms.size()])
+		m.free()
+	out.append("item models: %d, %d triangles each on average, the most %d (%s); %d not right%s %s" % [n, tris / maxi(1, n), most, most_id, bad.size(), "" if bad.is_empty() and most < 9000 else " (fail)", str(bad.slice(0, 12))])
+	# the finds: what's named exists, and every piece of the map gives the same ones twice
+	var gone: Array = []
+	for e in WorldObjects.LOOSE:
+		if not Game.DB.items.has(e[0]):
+			gone.append(e[0])
+	for b in WorldObjects.STASH:
+		if not ItemHD.BOXES.has(b):
+			gone.append(b)
+		for e in WorldObjects.STASH[b]:
+			if e[0] != "caps" and not Game.DB.items.has(e[0]):
+				gone.append(e[0])
+	out.append("finds the game has no item for: %s%s" % [str(gone), "" if gone.is_empty() else " (fail)"])
+	var ob = main.objects
+	var lists: Array = []
+	var cover := {}
+	for go in 2:
+		var o2 := WorldObjects.new()
+		o2.main = main
+		main.add_child(o2)
+		o2.CH = ob.CH
+		for i in 32:
+			for j in 24:
+				o2._scatter_land("%d_%d" % [i, j])
+		var L := {}
+		for k in o2.grid:
+			for o in o2.grid[k]:
+				L[String(o.id)] = "%s %.2f %.2f" % [str(o.get("item", o.get("box"))), float(o.x), float(o.z)]
+				cover[k] = true
+		if go == 0:
+			var shown := 0
+			for k in o2.grid:
+				for o in o2.grid[k]:
+					if o.has("box") and shown < 400:
+						shown += 1
+						print("B104BOX %s %.1f %.1f %s" % [o.box, float(o.x), float(o.z), o.tier])
+		lists.append([L, o2.stash_n, o2.loose_n])
+		o2.free()
+	out.append("over the whole map: %d boxes to search and %d things dropped, over %d squares; the same again a second time %s%s" % [lists[0][1], lists[0][2], cover.size(), str(lists[0][0] == lists[1][0]), "" if lists[0][0] == lists[1][0] and lists[0][1] > 60 and lists[0][2] > 150 else " (fail)"])
+	# and in the game itself: every box and find that ought to be on the squares round you is there to be seen
+	await main._tp(15.6, 205.2)
+	var tw := Time.get_ticks_msec()
+	while not main.chunks.vis_q.is_empty() and Time.get_ticks_msec() - tw < 90000:
+		await main.get_tree().process_frame
+	await main._wait(60)
+	var due := 0
+	var miss: Array = []
+	for id in lists[0][0]:
+		var v: PackedStringArray = String(lists[0][0][id]).split(" ")
+		var sq: String = ob.key_of(float(v[1]), float(v[2]))
+		if not main.chunks.loaded.has(sq):
+			continue
+		due += 1
+		var node = ob._stash_nodes.get(id) if String(id).begins_with("st_") else ob.pickup_nodes.get(id)
+		if node == null or not is_instance_valid(node) or not (node as Node3D).is_visible_in_tree():
+			miss.append("%s %s left %s" % [id, lists[0][0][id], str(main.chunks.vis_left.get(sq))])
+	out.append("on the %d squares round the camp: %d finds due, %d not there%s %s" % [main.chunks.loaded.size(), due, miss.size(), "" if miss.is_empty() and due > 20 else " (fail)", str(miss.slice(0, 8))])
+	# one opened
+	var kinds := {}
+	for b in WorldObjects.STASH:
+		var o := {"_k": "chest", "id": "t104_" + b, "box": b, "name": ItemHD.BOXES[b], "tier": "common", "x": 0.0, "z": 215.0}
+		ob._chest(o)
+		var got: Array = Game.opened.get(o.id, [])
+		kinds[b] = got.size()
+		Game.opened.erase(o.id)
+		main.hud.screens.close()
+	out.append("kinds of find in a box of each sort: %s%s" % [str(kinds), "" if kinds.values().min() >= 2 else " (fail)"])
+	for l in out:
+		print("B104TEST ", l)

@@ -335,10 +335,10 @@ static func bundle(k: ItemKit, leaf: Color, stem: Color, sd := 1, bloom := Color
 		var z := g.randf_range(-0.012, 0.012)
 		var y := 0.006 + g.randf() * 0.016
 		var tip := Vector3(0.1 + g.randf() * 0.03, y + 0.008, z + sin(a) * 0.11)
-		k.tube([Vector3(-0.07 - g.randf() * 0.02, y * 0.7, z - sin(a) * 0.04), Vector3(0, y, z), tip], 0.0018, ItemKit.mt(stem, 0, 0.9, 0, 0), Transform3D.IDENTITY, 5, 0.0009)
+		k.tube([Vector3(-0.07 - g.randf() * 0.02, y * 0.7, z - sin(a) * 0.04), Vector3(0, y, z), tip], 0.0018, ItemKit.mt(stem, 0, 0.9, 0, 0), Transform3D.IDENTITY, 4, 0.0009)
 		for j in 5:
 			var p := Vector3(0, y, z).lerp(tip, 0.25 + j * 0.18)
-			k.sheet(0.03 - j * 0.002, 0.012, 0.0007, ItemKit.mt(leaf.lerp(stem, g.randf() * 0.4), 0, 0.85, 0.06, 0.0), _t(p, Vector3(g.randf_range(-0.7, 0.7), a + (1.0 if j % 2 else -1.0) * 0.8, 0.35)), 0.7, 0.0015, 0.3, i * 7 + j)
+			k.sheet(0.03 - j * 0.002, 0.012, 0.0007, ItemKit.mt(leaf.lerp(stem, g.randf() * 0.4), 0, 0.85, 0.06, 0.0), _t(p, Vector3(g.randf_range(-0.7, 0.7), a + (1.0 if j % 2 else -1.0) * 0.8, 0.35)), 0.7, 0.0015, 0.3, i * 7 + j, 2, 1)
 		if bloom != Color.BLACK and i % 3 == 0:
 			k.lathe([Vector2(0, -0.004), Vector2(0.006, 0), Vector2(0.004, 0.006), Vector2(0, 0.007)], ItemKit.mt(bloom, 0, 0.7, 0, 0), _t(tip), 8)
 	k.ring(0.0145, 0.0022, ItemKit.mt(Color(0.62, 0.5, 0.32), 0, 0.95, 0, 0), _t(Vector3(-0.012, 0.014, 0), LYING), 14)
