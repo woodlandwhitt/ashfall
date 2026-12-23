@@ -35,6 +35,16 @@ func setup(m) -> void:
 		for e in Eggs.all():
 			_add("egg", e)
 	_solids_in("")
+	# (build 104) the models of what's lying about, made ready off the main thread
+	var ids := {}
+	for e in LOOSE:
+		ids[e[0]] = true
+	for p in W.get("pickups", []):
+		ids[String(p.get("item", ""))] = true
+	ItemModels.warm(ids.keys())
+
+func _exit_tree() -> void:
+	ItemModels.rest()
 
 # objects that come and go (a road event's dead scavenger)
 func add_dynamic(o: Dictionary) -> void:

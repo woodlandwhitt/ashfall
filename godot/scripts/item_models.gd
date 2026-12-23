@@ -141,6 +141,50 @@ static func _torus(root: Node3D, inner: float, outer: float, col: Dictionary, ke
 	_mesh(root, _torus_mesh(inner, outer), Vector3(0, (outer - inner) * 0.5, 0), _m(key, col))
 
 # the model for an item id (lying flat, origin on the ground)
+# Turning one out takes up to 12 ms, a stutter each the first time you came near it: what the map's strewn with is worked
+# out on a worker thread as the game loads (warm), and all that's left for the frame it's wanted in is handing it over
+static var _tid := -1
+static var _stop := false
+static var _mx := Mutex.new()
+static var _kits := {}
+static func warm(ids: Array) -> void:
+	if _tid != -1:
+		return
+	var jobs: Array = []
+	for id in ids:
+		for v in int(VARIANTS.get(id, 1)):
+			jobs.append(["%s:%d" % [id, v], id, v, false])
+	for b in ItemHD.BOXES:
+		for v in 3:
+			jobs.append(["box_%s:%d" % [b, v], b, v, true])
+	jobs = jobs.filter(func(j): return not made.has(j[0]))
+	_stop = false
+	_tid = WorkerThreadPool.add_task(func() -> void:
+		for j in jobs:
+			if _stop:
+				return
+			var kit := ItemKit.new()
+			if j[3]:
+				ItemHD.container(kit, j[1], j[2])
+			elif not ItemHD.put(kit, j[1], j[2]):
+				continue
+			_mx.lock()
+			_kits[j[0]] = kit
+			_mx.unlock(), false, "item models")
+
+static func rest() -> void:
+	if _tid != -1:
+		_stop = true
+		WorkerThreadPool.wait_for_task_completion(_tid)
+		_tid = -1
+
+static func _ready_kit(key: String) -> ItemKit:
+	_mx.lock()
+	var k: ItemKit = _kits.get(key)
+	_kits.erase(key)
+	_mx.unlock()
+	return k
+
 static func build(id: String, sd := 0) -> Node3D:
 	var root := Node3D.new()
 	var ver := absi(sd) % int(VARIANTS.get(id, 1))
@@ -148,8 +192,12 @@ static func build(id: String, sd := 0) -> Node3D:
 	if made.has(key):
 		_show(root, made[key])
 		return root
-	var kit := ItemKit.new()
-	if ItemHD.put(kit, id, ver):
+	var kit := _ready_kit(key)
+	var done := kit != null
+	if not done:
+		kit = ItemKit.new()
+		done = ItemHD.put(kit, id, ver)
+	if done:
 		made[key] = kit.mesh()
 		_show(root, made[key])
 		return root
@@ -169,8 +217,10 @@ static func container(kind: String, sd := 0) -> Node3D:
 	var ver := absi(sd) % 3
 	var key := "box_%s:%d" % [kind, ver]
 	if not made.has(key):
-		var kit := ItemKit.new()
-		ItemHD.container(kit, kind, ver)
+		var kit := _ready_kit(key)
+		if kit == null:
+			kit = ItemKit.new()
+			ItemHD.container(kit, kind, ver)
 		made[key] = kit.mesh()
 	_show(root, made[key], 90.0)
 	(root.get_child(0) as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -178,6 +228,7 @@ static func container(kind: String, sd := 0) -> Node3D:
 
 static func _show(root: Node3D, am: ArrayMesh, sight := SIGHT) -> void:
 	var mi := MeshInstance3D.new()
+	mi.name = "Item"
 	mi.mesh = am
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = sight

@@ -979,3 +979,32 @@ static func b104(main: Node) -> void:
 	out.append("kinds of find in a box of each sort: %s%s" % [str(kinds), "" if kinds.values().min() >= 2 else " (fail)"])
 	for l in out:
 		print("B104TEST ", l)
+
+# --itemcost: how long each item's model takes to build the first time
+static func itemcost(main: Node) -> void:
+	await main._wait(20)
+	ItemModels.made.clear()
+	if OS.get_cmdline_user_args().has("--cold"):
+		ItemModels._kits.clear()
+	else:
+		await main._wait(240)
+	print("ITEMCOST ready beforehand %d" % ItemModels._kits.size())
+	var rows: Array = []
+	var tot := 0
+	var ids: Array = WorldObjects.LOOSE.map(func(e): return e[0])
+	for id in ids:
+		for v in int(ItemModels.VARIANTS.get(id, 1)):
+			var t0 := Time.get_ticks_usec()
+			ItemModels.build(id, v).free()
+			var t := Time.get_ticks_usec() - t0
+			tot += t
+			rows.append([t, "%s:%d" % [id, v]])
+	for b in ItemHD.BOXES:
+		for v in 3:
+			var t0 := Time.get_ticks_usec()
+			ItemModels.container(b, v).free()
+			var t := Time.get_ticks_usec() - t0
+			tot += t
+			rows.append([t, "%s:%d" % [b, v]])
+	rows.sort_custom(func(a, b): return a[0] > b[0])
+	print("ITEMCOST %d models %.0f ms in all; dearest %s" % [rows.size(), tot / 1000.0, str(rows.slice(0, 14).map(func(r): return "%s %.1f" % [r[1], r[0] / 1000.0]))])

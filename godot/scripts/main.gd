@@ -2183,6 +2183,7 @@ func _test_hooks() -> void:
 					tris += (e[1] as PackedVector3Array).size() / 3
 			else:
 				diff += 1
+				print("B97 differs: ", d)
 		Frontier.KITBUF = true
 		print("B97TEST %d places built both ways, %d the same (%d triangles), %d differ; arrays %.0f ms, SurfaceTools %.0f ms%s" % [same + diff, same, tris, diff, times[0] / 1000.0, times[1] / 1000.0, "" if diff == 0 and same > 60 else " (fail)"])
 		get_tree().quit()
@@ -2629,6 +2630,10 @@ func _test_hooks() -> void:
 		return
 	if args.has("texts"):
 		await Bench.texts(self)
+		Game.safe_quit()
+		return
+	if args.has("itemcost"):
+		await Bench.itemcost(self)
 		Game.safe_quit()
 		return
 	if args.has("b104test"):
@@ -12828,10 +12833,11 @@ func _b41_test() -> void:
 	var snake_ok := ssk != null and ssk.get_bone_count() == SnakeBody.BONES and ssk.find_child("Body", false, false) != null
 	sn.queue_free()
 	var fg := ItemModels.build("glow_fungus")
-	var caps := fg.find_children("*", "MeshInstance3D", true, false).size()
+	# (build 104: one mesh now; counted by its triangles, a capsule being under 200)
+	var caps: int = ((fg.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.get_faces().size() / 3) / 200
 	fg.free()
 	var fboxes: int = Game.ERASE.get("world", []).size()
-	out.append("the viper one skinned body: %s; glow fungus %d pieces; old capsules cut at %d places%s" % [str(snake_ok), caps, fboxes, "" if snake_ok and caps >= 12 and fboxes >= 12 else " (fail)"])
+	out.append("the viper one skinned body: %s; glow fungus %d x 200 triangles; old capsules cut at %d places%s" % [str(snake_ok), caps, fboxes, "" if snake_ok and caps >= 5 and fboxes >= 12 else " (fail)"])
 	# ---- the service panel stands where its prompt is; tin soldiers off the roads
 	var sp := get_node_or_null("ServicePanel") as Node3D
 	var sp_d := 99.0
