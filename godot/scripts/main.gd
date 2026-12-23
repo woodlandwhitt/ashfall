@@ -2627,6 +2627,14 @@ func _test_hooks() -> void:
 		await Bench.same_test(self)
 		Game.safe_quit()
 		return
+	if args.has("texts"):
+		await Bench.texts(self)
+		Game.safe_quit()
+		return
+	if args.has("looks"):
+		await Bench.looks(self, args)
+		get_tree().quit()
+		return
 	if args.has("draws"):
 		await Bench.draws(self)
 		Game.safe_quit()

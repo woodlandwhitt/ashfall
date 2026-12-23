@@ -139,6 +139,14 @@ static func R(k: String, x: float, z: float, r := 0, extra := {}) -> Dictionary:
 	d.merge(extra, true)
 	return d
 
+# (build 104) the old map's six camp tents, x, z, the ground's height and the way they face: each was two boards with
+# their slopes the wrong way round, a V with its open side up. They're cut out of the map (Game._world_erase) and a
+# canvas tent like everybody else's stands on the same spot
+const OLD_TENTS := [[152.0, 382.0, 14.0, 0.995], [-354.0, 184.0, -12.8, 0.62 + PI], [-352.0, 194.0, -12.8, -0.907], [-338.0, -284.0, -9.8, 0.0],
+	[-326.0, -283.0, -9.8, 0.41], [-210.0, 265.0, -5.9, 0.484]]
+static func old_tent_box(t: Array) -> AABB:
+	return AABB(Vector3(float(t[0]) - 2.25, float(t[2]) - 0.8, float(t[1]) - 2.25), Vector3(4.5, 3.4, 4.5))
+
 static var _unc := false
 static func layout() -> Array:
 	if not _list.is_empty():
@@ -146,6 +154,9 @@ static func layout() -> Array:
 			_unclutter(_list)
 		return _list
 	var L: Array = []
+	# (build 104: "fix inverted tents") the old map's camps
+	for t in OLD_TENTS:
+		L.append(R("tent", t[0], t[1], 0, {"yaw": t[3]}))
 	# Cinder Gap: a main street along the east road, the trading post, the Ember Room, the doctor, the town hall,
 	# a market, the water tower, and a gate of scrap walls with two watchtowers on the west road in
 	L.append(R("shack", 789, -53, 0, {"w": 6, "d": 5, "role": "home", "m": "plank", "roof": "tin"}))
@@ -1174,6 +1185,12 @@ func build(d: Dictionary) -> Node3D:
 	_shape(kit, d)
 	var root := Node3D.new()
 	root.name = "FR_" + k
+	if k == "tent" and d.has("yaw"):
+		var turned := Node3D.new()
+		turned.rotation.y = float(d.yaw)
+		root.add_child(turned)
+		kit.commit(turned)
+		return root
 	kit.commit(root)
 	return root
 
@@ -5929,7 +5946,15 @@ static func _tent(kit: Kit, d := {}) -> void:
 		for k in 5:
 			kit.box("glass_green", Vector3(-0.5 + k * 0.25, h * 0.62 - fmod(k * 0.13, 0.2), l * 0.5 + 0.05), Vector3(0.07, 0.14, 0.01), 0, Basis(Vector3.BACK, k * 0.5))
 		kit.cyl("glow", Vector3(0, h * 0.84, l * 0.5 + 0.02), 0.13, 0.13, 0.01, 10, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.solid_box(AABB(Vector3(-hw * 0.9, 0, -l * 0.5), Vector3(w * 0.9, h * 0.8, l)))
+	if d.has("yaw"):
+		# (build 104: turned any way, its solid can't be a box squared to the map, whose corners stood out in the air) its
+		# two slopes and its back stop you, and the door is open
+		for sd in [-1.0, 1.0]:
+			var dv := Vector2(sd * hw, 0.0) - Vector2(0, h)
+			kit.shape(Vector3(sd * hw * 0.5 + sd * 0.12, h * 0.5, 0), Vector3(dv.length(), 0.12, l), Basis(Vector3.BACK, atan2(dv.y, dv.x)))
+		kit.shape(Vector3(0, 0.6, -l * 0.5), Vector3(w * 0.8, 1.2, 0.12))
+	else:
+		kit.solid_box(AABB(Vector3(-hw * 0.9, 0, -l * 0.5), Vector3(w * 0.9, h * 0.8, l)))
 
 static func _shrine(kit: Kit) -> void:
 	# a cairn of fused green glass dragged up out of the Bowl, hung with dosimeters like prayer bells

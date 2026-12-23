@@ -23,8 +23,24 @@ const OR := 3.2                           # the opening's radius
 static func front_z(x: float) -> float:
 	return AT.z + 0.5 + maxf(0.0, absf(x) - 11.0) * 0.6
 
+# (build 104: "see photo to fix things at haven 12") the ground is a grid of metre squares, and the earth went from the
+# apron to its full height within the square the wing walls stand in: its slope came out through their faces in spikes.
+# It starts climbing this far back now, inside the walls, which are as deep as that (the old headwall is already)
+const BACK := 1.65
+
+# the painted roads go round the berm, and the pool that lay on its back slope is out behind it (data/mask.png,
+# tools/terrain/haven_roads.py)
+const POOL_WAS := Vector2(-8.65, 262.88)
+const POOL := Vector2(-4.0, 300.0)
+
+# concrete: nothing grows through the apron, the headwall and its wings (tufts stood in the air over the coping)
+static func paved(x: float, z: float) -> bool:
+	if absf(x) < 11.4 and z > AT.z - 12.4 and z < AT.z + 3.6:
+		return true
+	return absf(x) < 26.2 and z > front_z(x) - 1.0 and z < front_z(x) + 2.6
+
 static func berm(x: float, z: float) -> float:
-	if z < front_z(x):
+	if z < front_z(x) + BACK:
 		return 0.0
 	var fx := 1.0 - smoothstep(13.0, 27.0, absf(x))
 	var fz := 1.0 - smoothstep(256.0, 284.0, z)
@@ -44,6 +60,7 @@ static func carve(g) -> void:
 			if float(z) < AT.z + 0.5 and float(z) >= AT.z - 14.0 and absf(float(x)) < 16.0:
 				var t := (1.0 - smoothstep(11.0, 16.0, absf(float(x)))) * smoothstep(AT.z - 14.0, AT.z - 10.0, float(z))
 				h = lerpf(h, BASE_Y, t)
+			# (and the feet of the wings stand on the level the apron's on, not on whatever rolls up to them)
 			var add := berm(float(x), float(z))
 			hm[i] = maxf(h, BASE_Y + add) if add > 0.05 else h
 	g.hm = hm
@@ -60,6 +77,11 @@ static func clear_old(g) -> void:
 	for p in g.region.get("points", []):
 		if String(p.get("id", "")) == "haven":
 			p.x = OPEN_X
+	for p in g.region.get("pools", []):
+		if Vector2(float(p.x), float(p.z)).distance_to(POOL_WAS) < 1.0:
+			p.x = POOL.x
+			p.z = POOL.y
+			p.y = g.height(POOL.x, POOL.y)
 
 const OLD_BOX := AABB(Vector3(-17.6, -1.0, 231.0), Vector3(35.2, 17.0, 22.5))
 
@@ -92,7 +114,8 @@ func build() -> void:
 	add_child(n)
 	kit.commit(n)
 	# the name over the door, stencilled on the band the way the Authority lettered all of them
-	Signs.board(self, "HAVEN 12", Vector3(OPEN_X, 8.05, -0.2), 6.0, "painted", 12, PI)
+	# (build 104: on a raised parapet over the opening; on the old band the door's own ring stood in front of it)
+	Signs.board(self, "HAVEN 12", Vector3(OPEN_X, 10.0, -0.24), 6.0, "painted", 12, PI)
 	# (build 53: "have the vault door close behind you") the door is its own piece now, and rolls: open while you come
 	# out, then shut behind you once you've walked clear; open again when you go back in
 	_build_cog()
@@ -227,7 +250,11 @@ func _headwall() -> void:
 	kit.box("concrete_dk", Vector3(0, H + 0.2, 1.4), Vector3(hw * 2.0 + 0.6, 0.4, 3.6), 0)
 	kit.box("concrete_dk", Vector3(0, 0.35, -0.12), Vector3(hw * 2.0 + 0.2, 0.7, 0.3), 0)
 	# the lettering band, and the pilasters that frame the bays
-	kit.box("concrete_dk", Vector3(ox, 8.05, -0.08), Vector3(7.6, 1.1, 0.2), 0)
+	kit.box("concrete", Vector3(ox, 10.05, 1.1), Vector3(9.4, 1.9, 2.4), 2)
+	kit.box("concrete_dk", Vector3(ox, 11.08, 1.1), Vector3(9.8, 0.24, 2.8), 0)
+	kit.box("concrete_dk", Vector3(ox, 10.0, -0.12), Vector3(8.8, 1.3, 0.1), 0)
+	for e in [-1.0, 1.0]:
+		kit.box("concrete", Vector3(ox + e * 5.3, 9.65, 1.1), Vector3(1.2, 1.1, 2.0), 0)
 	for px in [-hw + 0.5, ox - 5.4, ox + 5.4, hw - 0.5]:
 		kit.box("concrete_dk", Vector3(px, H * 0.5, -0.15), Vector3(0.8, H, 0.4), 0)
 	# weathering: rust runs from the coping, a stain where the water comes down
@@ -242,11 +269,11 @@ func _headwall() -> void:
 	kit.box("metal_dk", Vector3(ox, OR + 1.45, -0.5), Vector3(0.9, 0.18, 0.7), 0)
 	kit.box("warm", Vector3(ox, OR + 1.34, -0.6), Vector3(0.6, 0.04, 0.4), 0)
 	kit.lamps.append([Vector3(ox, OR + 1.1, -1.4), Color(1.0, 0.82, 0.55), 12.0])
-	kit.cyl("ochre", Vector3(ox - 4.6, 8.05, -0.2), 0.48, 0.48, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
-	kit.cyl("concrete_dk", Vector3(ox - 4.6, 8.05, -0.23), 0.3, 0.3, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("ochre", Vector3(ox - 3.75, 10.0, -0.2), 0.42, 0.48, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
+	kit.cyl("concrete_dk", Vector3(ox - 3.75, 10.0, -0.23), 0.26, 0.3, 0.04, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
 	for k in 8:
 		var a := k * TAU / 8.0
-		kit.box("ochre", Vector3(ox - 4.6 + cos(a) * 0.55, 8.05 + sin(a) * 0.55, -0.2), Vector3(0.16, 0.16, 0.04), 0, Basis(Vector3.BACK, a))
+		kit.box("ochre", Vector3(ox - 3.75 + cos(a) * 0.48, 10.0 + sin(a) * 0.48, -0.2), Vector3(0.14, 0.14, 0.04), 0, Basis(Vector3.BACK, a))
 
 # the steel ring round the opening, striped in hazard paint, covering the headwall's square cut
 func _ring() -> void:
@@ -317,10 +344,21 @@ func _wings() -> void:
 		for k in 6:
 			var xa := 11.0 + k * 2.4
 			var xm := xa + 1.2
-			var h := maxf(0.7, berm(xm, front_z(xm) + 0.6) + 0.35)
+			# (build 104) as high as the earth at its inner end, where that's highest, and as deep as the earth takes to
+			# climb: the ground's own slope is inside it
+			var h := minf(9.3, maxf(0.7, berm(xa - 0.2, front_z(xa) + BACK + 0.5) + 0.3))
 			var bz := front_z(xm) - AT.z - 0.3
-			kit.box("concrete", Vector3(sd * xm, h * 0.5, bz), Vector3(2.8, h, 0.6), 2, Basis(Vector3.UP, -sd * ang))
-			kit.box("concrete_dk", Vector3(sd * xm, h + 0.08, bz), Vector3(2.85, 0.16, 0.7), 0, Basis(Vector3.UP, -sd * ang))
+			var bs := Basis(Vector3.UP, -sd * ang)
+			var dp := 3.4
+			var c := Vector3(sd * xm, 0, bz) + bs * Vector3(0, 0, dp * 0.5 - 0.3)
+			var foot := minf(0.0, minf(Game.height(sd * xa, front_z(xa) - 1.0), Game.height(sd * (xa + 2.4), front_z(xa + 2.4) - 1.0)) - position.y) - 0.5
+			kit.box("concrete", Vector3(c.x, (h + foot) * 0.5, c.z), Vector3(2.85, h - foot, dp), 2, bs)
+			kit.box("concrete_dk", Vector3(sd * xm, h + 0.08, bz) + bs * Vector3(0, 0, 0.12), Vector3(2.9, 0.16, 0.95), 0, bs)
+			# a plinth along the foot and a joint between one pour and the next, rust under the coping
+			kit.box("concrete_dk", Vector3(sd * xm, 0.16, bz) + bs * Vector3(0, 0, -0.36), Vector3(2.85, 0.32, 0.14), 0, bs)
+			kit.box("concrete_dk", Vector3(sd * xm, h * 0.5, bz) + bs * Vector3(sd * 1.38, 0, -0.32), Vector3(0.07, h, 0.05), 0, bs)
+			if h > 2.0:
+				kit.box("rust", Vector3(sd * xm, h - 0.75, bz) + bs * Vector3(-0.6 + fmod(k * 0.83, 1.2), 0, -0.312), Vector3(0.14, 1.1 + fmod(k * 0.6, 0.7), 0.02), 0, bs)
 
 # the apron: poured concrete with its parking lines and a drain, a pair of floodlights on poles, a guard rail
 func _apron() -> void:

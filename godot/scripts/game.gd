@@ -828,6 +828,8 @@ func _world_erase() -> void:
 		return
 	_world_erased = true
 	ERASE["world"].append(HavenDoor.OLD_BOX)
+	for t in Frontier.OLD_TENTS:
+		ERASE["world"].append(Frontier.old_tent_box(t))
 	# (build 55: doors, not dark holes) the old door slab in each building's front wall goes; a door that opens is hung
 	# in its place (CellDoors)
 	for C in CELLS:
@@ -837,7 +839,8 @@ func _world_erase() -> void:
 	# its roof by the front door
 	ERASE["world"].append(AABB(Vector3(-93.2, -10.0, 112.75), Vector3(1.3, 8.0, 0.6)))
 	# (build 53) and its twin, standing in the middle of Haven 12's apron
-	ERASE["world"].append(AABB(Vector3(-5.4, 1.75, 228.5), Vector3(1.6, 5.0, 1.0)))
+	# (build 104: its lamp went, but the pole's own faces run down into the ground, out of the box, and it stayed)
+	ERASE["world"].append(AABB(Vector3(-5.6, -3.0, 228.0), Vector3(2.0, 10.0, 1.9)))
 	var w0 = _json("res://data/world.json")
 	for p in (w0.get("pickups", []) if w0 is Dictionary else []):
 		if String(p.get("item", "")) == "glow_fungus" and p.has("y"):

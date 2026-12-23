@@ -44,6 +44,12 @@ func _extras() -> void:
 			continue
 		var a := float(h % 628) / 100.0
 		var d := 3.0 + float(h % 3)
+		# (build 104: one stood through the side of a tent) round the camp to where no tent is
+		for turn in 8:
+			var at := Vector2(float(s.x) + sin(a) * d, float(s.z) + cos(a) * d)
+			if not Frontier.layout().any(func(e): return String(e.k) == "tent" and Vector2(float(e.x), float(e.z)).distance_to(at) < 3.0):
+				break
+			a += TAU / 8.0
 		all.append({"id": "x_" + String(s.get("id", key)), "x": float(s.x) + sin(a) * d, "z": float(s.z) + cos(a) * d, "y": float(s.get("y", 0.0)), "node": null, "extra": true})
 
 func _physics_process(d: float) -> void:

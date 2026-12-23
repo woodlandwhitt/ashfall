@@ -248,7 +248,7 @@ static func _no_grass(x: float, z: float) -> bool:
 	for r in NO_GRASS:
 		if x > r[0] and x < r[1] and z > r[2] and z < r[3]:
 			return true
-	return Game.area == "world" and (Frontier.floored(x, z) or Woods.leafy(x, z) or Frontier.tidy(x, z))
+	return Game.area == "world" and (HavenDoor.paved(x, z) or Frontier.floored(x, z) or Woods.leafy(x, z) or Frontier.tidy(x, z))
 
 func _grass(i: int, j: int) -> MultiMeshInstance3D:
 	return _grass_node(_grass_data(i, j))
@@ -790,7 +790,12 @@ func _build(k: String, ps: PackedScene) -> void:
 		for mi in root.find_children("*", "MeshInstance3D", true, false):
 			var m := mi as MeshInstance3D
 			# (build 47) the ground is never cut by a building's footprint, only by the old boxes
-			var boxes: Array = er if m.name == "Ground" else er + eb
+			# (build 104: "floating things above haven 12") nor by those: since build 91 the ground is made from the height
+			# map, not the old export's mesh, and the box that takes away the old bunker took the top off the berm that
+			# was raised in its place. The vents, the grass and whatever lay up there stood over a hole
+			if m.name == "Ground" and Game.area == "world":
+				continue
+			var boxes: Array = er + eb
 			# (build 48) only the boxes this mesh actually reaches go in: every triangle is tested against every box
 			# it's given, and the valley has a box for each of its houses now
 			if not (m.mesh is ArrayMesh):

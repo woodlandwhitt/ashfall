@@ -655,3 +655,131 @@ static func same_test(main: Node) -> void:
 		out.append("a resting %s set on you is awake in a step: %s%s" % [e.type, str(e._doze == 0), "" if e._doze == 0 else " (fail)"])
 	for l in out:
 		print("B103TEST ", l)
+
+# --looks=FILE: pictures from a list of places in one run, a line each: name, camera x y z, what it looks at x y z.
+# (y as "+2": that far above the ground there). --hour=H: the time of day; --out=DIR; --hold=N: frames before each
+static func looks(main: Node, args: Dictionary) -> void:
+	await _ready_up(main)
+	main.dyn_res.on = false
+	main.get_viewport().scaling_3d_scale = 1.0
+	Engine.max_fps = 0
+	Game.dev["noclip"] = true
+	var P = main.player
+	var dir := String(args.get("out", "/tmp/p"))
+	DirAccess.make_dir_recursive_absolute(dir)
+	var cam := Camera3D.new()
+	cam.fov = float(args.get("fov", "70"))
+	cam.far = P.cam.far
+	main.add_child(cam)
+	main.hud.visible = false
+	var hold := int(args.get("hold", "14"))
+	var last := Vector3(INF, 0, 0)
+	for ln in FileAccess.get_file_as_string(String(args.looks)).split("\n"):
+		var v := ln.strip_edges().split(" ", false)
+		if v.size() < 7 or v[0].begins_with("#"):
+			continue
+		var pt := func(i: int) -> Vector3:
+			var x := float(v[i])
+			var z := float(v[i + 2])
+			return Vector3(x, Game.height(x, z) + float(v[i + 1]) if v[i + 1].begins_with("+") else float(v[i + 1]), z)
+		var a: Vector3 = pt.call(1)
+		var b: Vector3 = pt.call(4)
+		if Vector2(a.x - last.x, a.z - last.z).length() > 25.0 or last.x == INF:
+			await main._tp(a.x, a.z)
+			var t0 := Time.get_ticks_msec()
+			while (not main.chunks.vis_q.is_empty() or Game.nav_inflight > 0) and Time.get_ticks_msec() - t0 < 40000:
+				await main.get_tree().process_frame
+			last = a
+		if args.has("hour"):
+			Game.time = float(args.hour) / 24.0
+		P.global_position = a - Vector3.UP * 1.6
+		P.velocity = Vector3.ZERO
+		P.visible = false
+		cam.global_position = a
+		cam.look_at(b, Vector3.UP if absf((b - a).normalized().y) < 0.98 else Vector3.FORWARD)
+		cam.current = true
+		for i in hold:
+			P.global_position = a - Vector3.UP * 1.6
+			await main.get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		main.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, v[0]])
+		print("LOOK ", v[0], " ", a)
+
+# --texts: every piece of lettering on the map (each settlement piece built in turn, and what's standing by itself), with
+# how far behind its corners and middle the nearest drawn surface is: text more than 4 cm off anything hangs in the air
+static func texts(main: Node) -> void:
+	await _ready_up(main)
+	var n := 0
+	var bad := 0
+	var hold := Node3D.new()
+	main.add_child(hold)
+	var seen := {}
+	var jobs: Array = Frontier.layout().duplicate()
+	for d in jobs:
+		var key := str(d)
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var node: Node3D = main.frontier.build(d)
+		if node == null:
+			continue
+		node.position = Vector3(float(d.x), Frontier._ground(d), float(d.z))
+		node.rotation.y = int(d.r) * PI * 0.5
+		hold.add_child(node)
+		main.frontier._after(node, d)
+		await main.get_tree().process_frame
+		var r := _text_scan(node, "%s (%.1f, %.1f) f%s" % [d.k, d.x, d.z, str(d.get("f", ""))])
+		n += r[0]
+		bad += r[1]
+		node.free()
+	for c in main.get_children():
+		if c is Node3D and c != main.frontier and c != hold and c != main.player:
+			var r := _text_scan(c, c.name)
+			n += r[0]
+			bad += r[1]
+	print("TEXTS %d pieces of lettering, %d hang off their surface%s" % [n, bad, "" if bad == 0 and n > 50 else " (fail)"])
+
+static func _text_scan(root: Node, what: String) -> Array:
+	var labels: Array = root.find_children("*", "Label3D", true, false)
+	if labels.is_empty():
+		return [0, 0]
+	var meshes: Array = root.find_children("*", "MeshInstance3D", true, false)
+	var faces := {}
+	var bad := 0
+	for l0 in labels:
+		var l := l0 as Label3D
+		if l.text.strip_edges() == "" or l.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			continue
+		var bb := l.get_aabb()
+		var xf := l.global_transform
+		var nrm := xf.basis.z.normalized()
+		var box := (xf * bb).grow(1.0)
+		var tris: Array = []
+		for m in meshes:
+			var mi := m as MeshInstance3D
+			if mi.mesh == null or not (mi.global_transform * mi.get_aabb()).intersects(box):
+				continue
+			if not faces.has(mi):
+				var f := mi.mesh.get_faces()
+				faces[mi] = mi.global_transform * f
+			var F: PackedVector3Array = faces[mi]
+			for i in range(0, F.size() - 2, 3):
+				if AABB(F[i], Vector3.ZERO).expand(F[i + 1]).expand(F[i + 2]).grow(0.001).intersects(box):
+					tris.append([F[i], F[i + 1], F[i + 2]])
+		var c := bb.get_center()
+		var worst := 0.0
+		var hang := 0
+		for p in [Vector2(0, 0), Vector2(-0.42, -0.4), Vector2(0.42, -0.4), Vector2(-0.42, 0.4), Vector2(0.42, 0.4)]:
+			var at: Vector3 = xf * (c + Vector3(bb.size.x * p.x, bb.size.y * p.y, 0))
+			var best := 9.0
+			for t in tris:
+				var h = Geometry3D.ray_intersects_triangle(at + nrm * 0.004, -nrm, t[0], t[1], t[2])
+				if h != null:
+					best = minf(best, (h as Vector3).distance_to(at))
+			worst = maxf(worst, best)
+			if best > 0.04:
+				hang += 1
+		if hang > 0:
+			bad += 1
+			print("TEXT off %.2f m at %d of 5  %s  '%s'  local %s size %s" % [worst, hang, what, l.text.replace("\n", " / ").left(50), str((root as Node3D).to_local(l.global_position).snappedf(0.01)) if root is Node3D else "", str(Vector2(bb.size.x, bb.size.y).snappedf(0.01))])
+	return [labels.size(), bad]
