@@ -72,7 +72,9 @@ void fragment() {
 		vec3 grass = mix(vec3(0.62, 0.86, 0.36), vec3(1.05, 1.0, 0.62), smoothstep(0.35, 0.65, big));
 		ground_lay(g, 9.0, uv * 1.4, dx * 1.4, dy * 1.4, X, Z, meadow * (1.0 - wood), grass, 1.4);
 		ground_lay(g, 2.0, uv, dx, dy, X, Z, dirt * 0.92, mix(vec3(1.0), tone, 0.5) * 1.35, 1.0);
+		// under the trees: needles, and over them drifts of fallen leaves (build 106)
 		ground_lay(g, 10.0, uv * 1.5, dx * 1.5, dy * 1.5, X, Z, wood * 0.94, mix(vec3(1.15), vec3(0.8, 1.15, 0.6), smoothstep(0.55, 0.75, mid) * 0.6), 1.2);
+		ground_lay(g, 11.0, uv * 1.25, dx * 1.25, dy * 1.25, X, Z, wood * smoothstep(0.36, 0.56, mid * 0.6 + big * 0.4) * 0.9, vec3(0.92, 0.84, 0.74), 1.5);
 	}
 	// rock where it's steep: broken faces on what still looks up, beds of sandstone on what stands
 	if (rockw > 0.0) {

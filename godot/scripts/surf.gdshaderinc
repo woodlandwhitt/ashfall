@@ -21,11 +21,39 @@ vec3 surf(int sl, vec2 uv, vec3 n, vec3 ax, vec3 bx, float slope, out vec3 nw, o
 	vec3 q = vec3(uv.x, -uv.y, float(sl));
 	vec3 nr = texture(scan_wn, q).rgb;
 	vec2 s = nr.rg * 2.0 - 1.0;
+	vec3 c = texture(scan_wa, q).rgb;
+	// (build 106) nose to a wall, its picture runs out of detail: its own grain again, five times finer, turned, over it
+	vec2 dx = dFdx(q.xy);
+	vec2 dy = dFdy(q.xy);
+	float near = 1.0 - smoothstep(0.0004, 0.0016, max(dot(dx, dx), dot(dy, dy)) * 512.0);
+	if (near > 0.01) {
+		const mat2 T = mat2(vec2(4.1, 2.9), vec2(-2.9, 4.1));
+		vec3 fq = vec3(T * q.xy, q.z);
+		vec3 fc = textureGrad(scan_wa, fq, T * dx, T * dy).rgb;
+		vec2 fs = textureGrad(scan_wn, fq, T * dx, T * dy).rg * 2.0 - 1.0;
+		float l = dot(fc, vec3(0.333)) / dot(WALL_MEAN[sl], vec3(0.333));
+		c *= mix(1.0, clamp(l, 0.45, 1.6), near * 0.5);
+		s += fs * near * 0.55;
+	}
 	nw = normalize(n + (ax * s.x + bx * s.y) * slope);
 	ro = nr.b;
-	return texture(scan_wa, q).rgb;
+	return c;
 }
 // the picture coloured: k 0 its own colours, 1 its light and shade on the colour asked for
 vec3 surf_tint(vec3 c, int sl, vec3 col, float k) {
 	return c * mix(vec3(1.0), col / WALL_MEAN[sl], k);
+}
+
+// (build 106) the shade that gathers where a room's walls meet its floor, its ceiling and each other: less of the room can
+// be seen from there, so less light comes in. From the room's own size (room_light.gd); 1 outside it, or with none
+global uniform vec3 room_lo;
+global uniform vec3 room_hi;
+float room_ao(vec3 w, vec3 n) {
+	if (room_hi.x <= room_lo.x) return 1.0;
+	vec3 d = min(w - room_lo, room_hi - w);
+	if (min(d.x, min(d.y, d.z)) < -0.7) return 1.0;
+	vec3 k = mix(vec3(0.42), vec3(1.0), smoothstep(vec3(-0.1), vec3(1.15, 0.95, 1.15), d));
+	k = mix(vec3(1.0), k, smoothstep(vec3(-0.7), vec3(-0.12), d));     // (and out again past the wall: the next room, seen through a door)
+	k = mix(k, vec3(1.0), smoothstep(0.35, 0.8, abs(n)));     // (not from the wall it's part of)
+	return k.x * k.y * k.z;
 }

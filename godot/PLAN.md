@@ -1647,3 +1647,35 @@ Keep every existing quest and line, then deepen them:
    105, software renderer: Dustwell street 611 to 622, the square 444 to 436, open ground 449 to 464. Time to draw a
    frame there: Dustwell 9-11% more, open ground 12%, the edge of the forest 15%, deep under the pines 38% (cut-out
    needles over each other: the first place to look if a phone drops). Not measured on a phone.
+
+101. Build 106 (Ian: eyes, faces, voices in rooms, the sounds of a fight, grips and guns, light, textures, leaves, grass,
+     things in the air):
+   - Eyes: the gaze is reckoned from the eye itself, and from the head as it's really held after it has turned
+     (HeadLook.posed: outside the skeleton's own pass you get the head as it was before). The iris lies behind a cornea.
+     Lashes, brows, skin and hair were calmed and made finer (skin.gdshader, hair.gdshader); eight hats are real shapes (hats.gd).
+   - Weapons: every surface by the name of its part (gun_paint.gd), scanned wood and steel, edges rounded by the light and
+     worn in patches (gun_bevel.gd, on a worker), chequered grips. HOW GUNS SIT IN THE HANDS IS UNCHANGED (see build 68).
+     Sixteen melee weapons have new shapes, in the hand and on the ground; axe, pick and shovel are held as the sledge is;
+     the one-handed sit in the hollow of the fist, solved from the finger bones (melee_kit.gd).
+   - A fight: fight.gd and 83 sounds (tools/sfx/combat.py): the swing, the blow by weapon and by what it lands on, the
+     round by surface, near misses, falls, brass.
+   - Voices: a bus of their own. How long a room rings comes from its size and what it's made of (Sabine), how much of it
+     you hear from how far off the speaker is, and the first echoes from the walls to your left and right.
+   - The ground: photographed grass and leaves; ground_cover.gd lays leaves, fern, twigs, stones and tufts within 20 m of
+     you, three draws in all. Pine bark in relief.
+   - Rooms: corners shade from the room's own walls (room_ao), stronger lamps and less fill. The sun comes in at the
+     windows (window_light.gd): room.gdshader asks of each spot whether it can see the sun through a pane (a spotlight
+     with a projector picture lit nothing on the Mobile renderer), shaft.gdshader draws the dust in the beam.
+     Nose to a wall its own grain is laid over it again, finer (surf.gdshaderinc).
+   - Poly Haven (Ian: "utilize polyhaven textures and assets and models"): 46 scans, 26 MB (tools/scans/polyhaven.py,
+     api.polyhaven.com). scans.gd bakes each to one mesh in place of what was built of cylinders and boxes: havoc.gd LOOK,
+     item_models.gd LYING and BOX_SCAN, furniture.gd SCAN, melee_kit.gd SCAN, the exploding drums, and in the pines
+     fallen trunks, root mounds and stones (flora.gd _deadfall). scan.gdshader fades, dirties, rusts and dusts them. They're
+     read on the main thread at the start: read on others, all at once, start-up now and then never finished.
+   - Floating: floaters.gd (`--floaters`) looks for pieces that touch nothing; 69 moves went into data/settle.json. What it
+     still lists is meant to hang (washing, signs, lamps, a crane's hook).
+   Tests: `--b106test`; b68 measures the one-handed weapons as they're seen; b104 lets a scanned item be of four pieces.
+   Time to draw a frame against 105, software renderer, best of four visits: the square and open ground level (within 3%),
+   deep in the pines 5-10% more, about 4% of it what has fallen there (flora.gd DOWN and its range: the first place to look
+   if a phone drops in the forest). Textures held: 68 MB more. A place visited once is no measure: the first look is half as
+   slow again. Not measured on a phone.

@@ -779,6 +779,7 @@ func _guard_shot(ad: float) -> void:
 	var ok := randf() < clampf(0.8 - ad / 40.0 * 0.4, 0.3, 0.8)
 	ap.play("Pistol_Shoot", 0.05)
 	Sfx.play_at("pistol_far" if global_position.distance_to(Game.player.global_position) > 14.0 else "pistol", from, -4.0, randf_range(0.9, 1.0))
+	Fight.passing(from, at)
 	Game.main.tracer(from, at + (Vector3.ZERO if ok else Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 2.0), Color(1.0, 0.82, 0.5))
 	if ok:
 		var f := faction()

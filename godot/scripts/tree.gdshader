@@ -32,6 +32,7 @@ void vertex() {
 	VERTEX.x += s * k;
 	VERTEX.z += s * 0.6 * k;
 	float rr = length(VERTEX.xz);
+
 	float fl = sin(TIME * (1.3 + gust * 0.6) + VERTEX.y * 0.6 + w.x) * 0.012 * smoothstep(0.4, 2.0, rr) * sway_k;
 	VERTEX.y += fl;
 	VERTEX.xz += normalize(VERTEX.xz + vec2(1e-4)) * fl * 0.5;
@@ -78,7 +79,18 @@ void fragment() {
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(-dx * 2.2, 0.0, -dz * 2.2, 0.0)).xyz * fade);
 	} else if (!green && fade > 0.0) {
 		// (build 105) bark: a scan of it, wrapped round the trunk
-		vec3 bk = texture(scan_wa, vec3(atan(rest.z - trunk.y, rest.x - trunk.x) * 0.9, -rest.y / 1.6, 4.0)).rgb / WALL_MEAN[4];
+		// (build 106: the plates of a pine's, twice round it and leaning out in relief; it was nine times round, a grey pipe)
+		float ang = atan(rest.z - trunk.y, rest.x - trunk.x);
+		vec3 bq = vec3(ang * 0.31831, -rest.y / 1.25, 15.0);
+		// (its gradient by hand: where the angle wraps, a pixel's worth of it jumps the whole way round)
+		float rr_ = max(0.05, length(rest.xz - trunk));
+		vec2 gx = vec2((dFdx(rest.x) * -sin(ang) + dFdx(rest.z) * cos(ang)) / rr_ * 0.31831, -dFdx(rest.y) / 1.25);
+		vec2 gy = vec2((dFdy(rest.x) * -sin(ang) + dFdy(rest.z) * cos(ang)) / rr_ * 0.31831, -dFdy(rest.y) / 1.25);
+		vec3 bk = textureGrad(scan_wa, bq, gx, gy).rgb / WALL_MEAN[15];
+		vec2 bs = textureGrad(scan_wn, bq, gx, gy).rg * 2.0 - 1.0;
+		vec3 bt = (VIEW_MATRIX * vec4(-sin(ang), 0.0, cos(ang), 0.0)).xyz;
+		vec3 bu = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+		NORMAL = normalize(NORMAL + (bt * bs.x + bu * bs.y) * 1.3 * fade);
 		base *= mix(vec3(1.0), bk * 0.95, fade);
 	}
 	if (green) {

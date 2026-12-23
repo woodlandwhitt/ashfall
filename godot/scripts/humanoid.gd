@@ -732,7 +732,7 @@ static func add_hair(root: Node3D, style: String, col: Color, hat := "") -> void
 		(mi as MeshInstance3D).skeleton = NodePath("..")
 		(mi as MeshInstance3D).material_override = m
 		# (build 37: "fix hat clipping": hair stood up through the crown of a hat and out over a cap's dome)
-		if hat in ["cap", "wide", "sheriff"] and not ("Beard" in style or "Moustache" in style):
+		if hat != "" and hat != "hood" and not ("Beard" in style or "Moustache" in style):
 			(mi as MeshInstance3D).mesh = _hair_under(mi.mesh, style, hat, skel)
 		# (build 34) a beard or a moustache goes with the jaw when they talk (Face gives it the shape)
 		if "Beard" in style or "Moustache" in style:
@@ -763,10 +763,10 @@ static func _hair_under(mesh: Mesh, style: String, hat: String, skel: Skeleton3D
 			var v: Vector3 = to_h * vs[i]
 			# into the hat's frame (a woman's hat is smaller and a touch lower)
 			var q := (v - Vector3(0, oy, 0)) / s
-			if hat == "cap":
-				# the dome: centre (0, .148, -.004), radii .105 x 1.02, .11 x .95 up, .105 x 1.12 deep; inside it, 92%
-				var c := Vector3(0, 0.148, -0.004)
-				var rad := Vector3(0.105 * 1.02, 0.11 * 0.95, 0.105 * 1.12) * 0.92
+			if Hats.INSIDE.has(hat):
+				# (build 106) drawn into the hat's own inside, 92% of it
+				var c: Vector3 = Hats.INSIDE[hat][0]
+				var rad: Vector3 = (Hats.INSIDE[hat][1] as Vector3) * 0.92
 				var d := (q - c) / rad
 				if q.y > c.y - 0.01 and d.length() > 1.0:
 					q = c + (d.normalized() * rad)
@@ -803,120 +803,13 @@ static func add_hat(root: Node3D, kind: String, col: Color) -> void:
 	if hb.y < 1.58:
 		hat.scale = Vector3.ONE * 0.94
 		hat.position.y = -0.008
-	var m := _mat("hat_" + kind + col.to_html(), func():
-		var c := StandardMaterial3D.new()
-		c.albedo_color = col
-		c.roughness = 0.35 if kind == "helmet" else 0.85
-		c.metallic = 0.6 if kind == "helmet" else 0.0
-		return c)
-	var add := func(mesh: Mesh, pos: Vector3, rot := Vector3.ZERO, sc := Vector3.ONE):
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = m
-		mi.position = pos
-		mi.rotation = rot
-		mi.scale = sc
-		hat.add_child(mi)
-	# the head bone sits at the base of the skull; the crown is about 0.2 m above it
-	match kind:
-		"wide", "sheriff":
-			var brim := CylinderMesh.new()
-			brim.top_radius = 0.2 if kind == "wide" else 0.17
-			brim.bottom_radius = brim.top_radius
-			brim.height = 0.012
-			add.call(brim, Vector3(0, 0.15, 0.015))
-			var crown := CylinderMesh.new()
-			crown.top_radius = 0.08
-			crown.bottom_radius = 0.1
-			crown.height = 0.11
-			add.call(crown, Vector3(0, 0.2, 0.01), Vector3.ZERO, Vector3(1, 1, 1.15))
-			if kind == "sheriff":
-				var band := CylinderMesh.new()
-				band.top_radius = 0.101
-				band.bottom_radius = 0.101
-				band.height = 0.02
-				var bm := MeshInstance3D.new()
-				bm.mesh = band
-				var bmat := StandardMaterial3D.new()
-				bmat.albedo_color = Color(0.25, 0.18, 0.1)
-				bm.material_override = bmat
-				bm.position = Vector3(0, 0.17, 0.01)
-				bm.scale = Vector3(1, 1, 1.15)
-				hat.add_child(bm)
-		# (build 52) Meridian, 1923: a fedora with its pinched crown and band, a bowler, a flat cap, a cloche
-		"fedora", "bowler":
-			var brim2 := CylinderMesh.new()
-			brim2.top_radius = 0.16 if kind == "fedora" else 0.14
-			brim2.bottom_radius = brim2.top_radius
-			brim2.height = 0.01
-			add.call(brim2, Vector3(0, 0.152, 0.012), Vector3(0.06 if kind == "fedora" else 0.0, 0, 0), Vector3(1, 1, 1.12))
-			if kind == "fedora":
-				var cr := CylinderMesh.new()
-				cr.top_radius = 0.075
-				cr.bottom_radius = 0.098
-				cr.height = 0.12
-				add.call(cr, Vector3(0, 0.21, 0.01), Vector3.ZERO, Vector3(1, 1, 1.18))
-			else:
-				var bd := SphereMesh.new()
-				bd.radius = 0.1
-				bd.height = 0.14
-				bd.is_hemisphere = true
-				add.call(bd, Vector3(0, 0.155, 0.01), Vector3.ZERO, Vector3(1, 1.05, 1.12))
-			var band2 := CylinderMesh.new()
-			band2.top_radius = 0.1
-			band2.bottom_radius = 0.1
-			band2.height = 0.022
-			var bmi := MeshInstance3D.new()
-			bmi.mesh = band2
-			var bmat2 := StandardMaterial3D.new()
-			bmat2.albedo_color = Color(0.08, 0.07, 0.06)
-			bmi.material_override = bmat2
-			bmi.position = Vector3(0, 0.168, 0.01)
-			bmi.scale = Vector3(1, 1, 1.13)
-			hat.add_child(bmi)
-		"flatcap":
-			var top := CylinderMesh.new()
-			top.top_radius = 0.11
-			top.bottom_radius = 0.115
-			top.height = 0.04
-			add.call(top, Vector3(0, 0.165, 0.025), Vector3(-0.12, 0, 0), Vector3(1, 1, 1.25))
-			var pk := BoxMesh.new()
-			pk.size = Vector3(0.15, 0.012, 0.06)
-			add.call(pk, Vector3(0, 0.15, 0.14), Vector3(-0.3, 0, 0))
-		"cloche":
-			var cl := SphereMesh.new()
-			cl.radius = 0.112
-			cl.height = 0.14
-			cl.is_hemisphere = true
-			add.call(cl, Vector3(0, 0.12, 0.0), Vector3.ZERO, Vector3(1.04, 1.1, 1.12))
-			var lip := CylinderMesh.new()
-			lip.top_radius = 0.125
-			lip.bottom_radius = 0.13
-			lip.height = 0.02
-			add.call(lip, Vector3(0, 0.12, 0.015), Vector3(0.12, 0, 0), Vector3(1, 1, 1.1))
-		"cap":
-			var dome := SphereMesh.new()
-			dome.radius = 0.105
-			dome.height = 0.11
-			dome.is_hemisphere = true
-			# (build 31: up off the eyes: it sat down over the brows, and you couldn't see a face under it)
-			add.call(dome, Vector3(0, 0.148, -0.004), Vector3.ZERO, Vector3(1.02, 0.95, 1.12))
-			var visor := BoxMesh.new()
-			visor.size = Vector3(0.15, 0.01, 0.085)
-			add.call(visor, Vector3(0, 0.153, 0.13), Vector3(-0.22, 0, 0))
-		"helmet":
-			var dome := SphereMesh.new()
-			dome.radius = 0.125
-			dome.height = 0.13
-			dome.is_hemisphere = true
-			add.call(dome, Vector3(0, 0.098, 0.0), Vector3.ZERO, Vector3(1, 0.95, 1.1))
-			var rim := CylinderMesh.new()
-			rim.top_radius = 0.135
-			rim.bottom_radius = 0.135
-			rim.height = 0.012
-			add.call(rim, Vector3(0, 0.098, 0.0), Vector3.ZERO, Vector3(1, 1, 1.1))
-	for c in hat.get_children():
-		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# (build 106) scripts/hats.gd: turned and bent like real ones, one draw each
+	var mi := MeshInstance3D.new()
+	mi.name = "Hat"
+	mi.mesh = Hats.mesh(kind)
+	mi.material_override = Hats.material(kind, col)
+	hat.add_child(mi)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind in ["wide", "sheriff"] and Quality.detail >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func _outfit_of(mesh_name: String) -> String:
 	for o in ["Male_Knight_Cloth", "Male_Peasant", "Male_Ranger", "Male_Noble", "Male_Wizard", "Female_Peasant", "Female_Ranger"]:

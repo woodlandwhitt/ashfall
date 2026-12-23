@@ -524,6 +524,7 @@ func die(dir: Vector3) -> void:
 		queue_free()
 		return
 	if Game.main:
+		Fight.falls(self, func(): return body_pos())
 		for e in Game.main.enemies:
 			if e != self and is_instance_valid(e):
 				e._morale_hit(global_position)
@@ -1085,6 +1086,8 @@ func _find_cover(pp: Vector3) -> Variant:
 	return best
 
 func _deal(amount: float) -> void:
+	Fight.by = ("blunt" if randf() < 0.5 else "punch") if not ranged and not quad else ""
+	Fight.by_ms = Time.get_ticks_msec()
 	if foe and is_instance_valid(foe):
 		foe.hurt(amount)
 	else:
@@ -1095,7 +1098,10 @@ func _deal(amount: float) -> void:
 		if quad:
 			_cry("bite", 0.0)
 		else:
-			Sfx.play_at("x_flesh1", global_position + Vector3.UP, 0.0, randf_range(0.9, 1.1))
+			if foe:
+				Sfx.play_at(Fight.pick("m_blunt"), global_position + Vector3.UP, -2.0, randf_range(0.9, 1.1))
+			if randf() < 0.4 and not def.get("robot", false):
+				Sfx.play_at(Fight.pick("v_effort"), global_position + Vector3.UP * 1.5, -8.0, randf_range(0.85, 1.05))
 
 func _one_shot(anim: String, dur: float) -> void:
 	if ap == null:
@@ -1197,6 +1203,7 @@ func _attack(dist: float, moving := 0.0) -> void:
 	if not psi:
 		GunFX.muzzle_at(Game.main, from, to - from, 1.0)
 	if not hit_it:
+		Fight.passing(from, from + (to - from).normalized() * 60.0)
 		var mh: Dictionary = Game.main.shot_ray(from, from + (to - from).normalized() * 60.0, 1, [get_rid(), Game.player.get_rid()])
 		if mh:
 			GunFX.impact(Game.main, mh.position, mh.normal, GunFX.surface(mh), mh.collider)

@@ -599,12 +599,10 @@ func fire() -> void:
 		vm.shoot()
 		# (build 41: "when punching, it makes a knife sound") a blade slices the air; a fist or a club swooshes, and
 		# lands with a thud
-		var blade := Game.weapon in BLADES
-		Sfx.play("k_slice" if blade else "k_swoosh", -2.0 if blade else -6.0, randf_range(0.9, 1.1))
+		# (build 106) and all of it recorded: scripts/fight.gd
+		Fight.swing(Game.weapon)
 		melee_landed = false
 		_ray(weapon_damage(), float(it.get("range", 2.6)), 0.0, false)
-		if melee_landed and not blade:
-			Sfx.play("p_hit%d" % (1 + randi() % 4), -3.0, randf_range(0.8, 0.95))
 		return
 	if Game.mag <= 0:
 		fire_cd = 0.3
@@ -660,7 +658,7 @@ func shot_fx(kind: String) -> void:
 	var it := Game.item(Game.weapon)
 	vm.shoot()
 	if kind == "melee":
-		Sfx.play("k_slice" if Game.weapon in BLADES else "k_swoosh", -2.0 if Game.weapon in BLADES else -6.0, randf_range(0.9, 1.1))
+		Fight.swing(Game.weapon)
 		return
 	recoil = clampf(float(it.get("dmg", 15)) / 25.0, 0.6, 2.0)
 	kick_x += randf_range(-1.0, 1.0) * 0.006 * recoil

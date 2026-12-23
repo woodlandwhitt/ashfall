@@ -418,6 +418,7 @@ func make(kind: String, rng: RandomNumberGenerator) -> RigidBody3D:
 			sh7.radius = 0.09
 			sh7.height = 0.2
 			cs.shape = sh7
+	_scan(b, kind, rng)
 	b.physics_material_override = pm
 	b.add_child(cs)
 	# (build 105) what each is really like: where its weight sits (a cone's in its foot, so it rocks and stands up again;
@@ -437,6 +438,39 @@ func make(kind: String, rng: RandomNumberGenerator) -> RigidBody3D:
 	b.contact_monitor = true
 	b.max_contacts_reported = 4
 	return b
+
+# (build 106) the real thing in place of the cylinders and boxes (scans.gd, Poly Haven), to the measure of its own solid
+const LOOK := {
+	"tyre": [["old_tyre", Vector3(PI * 0.5, 0, 0), 0.66, 0.0, {"fade": 0.0, "dust": 0.75, "grime": 0.3}]],
+	"bucket": [["wooden_bucket_01", Vector3.ZERO, 0.52, -0.16, {"grime": 0.7, "dust": 0.3, "fade": 0.3}]],
+	"can": [["russian_food_cans_01", Vector3.ZERO, 0.125, -0.0625, {"grime": 0.9, "rust": 0.95, "fade": 0.5}, "russian_food_cans_01_can_cond"], ["can_rusted", Vector3.ZERO, 0.13, -0.065, {"grime": 0.4, "rust": 0.5}]],
+	"crate": [["wooden_crate_01", Vector3.ZERO, 0.0, -0.28, {"grime": 0.7, "fade": 0.35, "dust": 0.6, "tint": Vector3(0.8, 0.76, 0.7)}]],
+	"fuelcan": [["metal_jerrycan", Vector3.ZERO, 0.42, -0.2, {"grime": 0.5, "rust": 0.6, "fade": 0.15}], ["metal_jerrycan_green", Vector3.ZERO, 0.42, -0.2, {"grime": 0.5, "rust": 0.55}]],
+	"drum": [["Barrel_01", Vector3.ZERO, 0.0, -0.44, {"grime": 0.7, "rust": 0.4, "fade": 0.3}], ["barrel_03", Vector3.ZERO, 0.88, -0.44, {"grime": 0.8, "rust": 0.52, "fade": 0.4}],
+		["barrel_03", Vector3.ZERO, 0.88, -0.44, {"grime": 0.8, "rust": 0.75, "fade": 0.6, "tint": Vector3(0.8, 0.95, 0.6)}], ["Barrel_02", Vector3.ZERO, 0.88, -0.44, {"grime": 0.9, "fade": 0.4}]],
+	"paint": [["can_rusted", Vector3.ZERO, 0.2, -0.1, {"grime": 0.2, "rust": 0.2}]],
+}
+static func _scan(b: Node3D, kind: String, rng: RandomNumberGenerator) -> void:
+	if not LOOK.has(kind):
+		return
+	var V: Array = LOOK[kind]
+	var q: Array = V[rng.randi() % V.size()]
+	var am := Scans.stand(q[0], q[4], q[2], q[1], q[5] if q.size() > 5 else "")
+	for c in b.get_children():
+		if c is MeshInstance3D:
+			b.remove_child(c)
+			c.free()
+	var mi := MeshInstance3D.new()
+	mi.mesh = am
+	mi.position.y = q[3]
+	var ab := am.get_aabb().size
+	if kind == "tyre":
+		mi.scale.y = 0.24 / ab.y
+		mi.position.y = -0.12
+	elif kind == "crate":
+		mi.scale = Vector3(0.56 / ab.x, 0.56 / ab.y, 0.56 / ab.z)
+	mi.visibility_range_end = 90.0
+	b.add_child(mi)
 
 # kind: [how far below its middle its weight sits, the change of speed that breaks it (m/s; 1e9 never)]
 const STUFF := {"cone": [-0.27, 1e9], "bucket": [-0.05, 1e9], "bottle": [-0.05, 4.6], "crate": [-0.04, 8.5], "drum": [-0.12, 1e9],

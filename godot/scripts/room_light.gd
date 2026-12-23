@@ -74,11 +74,33 @@ func measure(p: Vector3) -> AABB:
 	var b := Vector3(far.call(Vector3.RIGHT), up, far.call(Vector3.BACK))
 	return AABB(o - a, a + b)
 
+# (build 106) the corners' shade (surf.gdshaderinc room_ao) eases to the room you walk into
+var _lo := Vector3.ZERO
+var _hi := Vector3.ZERO
+var _set := false
+func _corners(d: float) -> void:
+	if not on:
+		if _set:
+			_set = false
+			RenderingServer.global_shader_parameter_set("room_lo", Vector3.ZERO)
+			RenderingServer.global_shader_parameter_set("room_hi", Vector3.ZERO)
+		return
+	var k := 1.0 if not _set or _lo.distance_to(box.position) > 30.0 else 1.0 - exp(-5.0 * d)
+	if _set and _lo.distance_to(box.position) + _hi.distance_to(box.end) < 0.02:
+		return
+	_set = true
+	_lo = _lo.lerp(box.position, k)
+	_hi = _hi.lerp(box.end, k)
+	RenderingServer.global_shader_parameter_set("room_lo", _lo)
+	RenderingServer.global_shader_parameter_set("room_hi", _hi)
+
 func _process(d: float) -> void:
+	_corners(d)
 	t -= d
 	if t > 0.0 or main == null or Game.player == null:
 		return
 	t = EVERY
+	WindowLight.tick()
 	# High and Ultra (it's read at every pixel of the room), and only with walls round you
 	var want: bool = Quality.detail >= 2 and (Game.area == "cells" or Game.area == "vault" or (main.atmos and main.atmos.enclosed))
 	if not want:

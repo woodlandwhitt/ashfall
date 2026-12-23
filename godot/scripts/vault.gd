@@ -98,6 +98,8 @@ void fragment(){
 	rst = mix(vec3(dot(rst, vec3(0.333))), rst, 0.62) * 0.9;
 	c = mix(c, rst, bare * 0.85);
 	ALBEDO = c * 0.92;
+	AO = room_ao(wp + org, wn);
+	AO_LIGHT_AFFECT = 0.45;
 	ROUGHNESS = clamp(mix(ro * 0.6 + 0.22, 0.9, bare), 0.36, 1.0);
 	SPECULAR = 0.4;
 	METALLIC = 0.0;
@@ -201,6 +203,8 @@ void fragment(){
 	c *= mix(0.7, 1.1, smoothstep(0.3, 1.4, wear));
 	c = mix(c, vec3(0.13, 0.075, 0.04), smoothstep(0.75, 0.45, drip) * (0.25 + seam * 0.5));
 	ALBEDO = mix(c, base * 0.7, rivet) * 0.92;
+	AO = room_ao(wp + org, vec3(0.0, -1.0, 0.0));
+	AO_LIGHT_AFFECT = 0.45;
 	ROUGHNESS = 0.6;
 }"""
 	var cm := ShaderMaterial.new()
@@ -226,6 +230,8 @@ void fragment(){
 	vec3 nr = texture(scan_wn, vec3(wp.xz / 1.3, 16.0)).rgb;
 	c *= mix(0.6, 1.15, smoothstep(0.45, 1.35, sc));
 	ALBEDO = mix(c, c * 0.45, seam);
+	AO = room_ao(wp + org, vec3(0.0, 1.0, 0.0));
+	AO_LIGHT_AFFECT = 0.45;
 	ROUGHNESS = clamp(0.34 + 0.4 * smoothstep(1.2, 0.7, sc) + seam * 0.3 + (nr.b - 0.6) * 0.3, 0.34, 1.0);
 	SPECULAR = 0.45;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3((nr.r - 0.5) * 0.12 + (n - 0.5) * 0.02, 1.0, (nr.g - 0.5) * 0.12)), 0.0)).xyz);

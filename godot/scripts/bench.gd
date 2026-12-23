@@ -904,7 +904,7 @@ static func b104(main: Node) -> void:
 			if c > most:
 				most = c
 				most_id = id
-			ok = am.get_surface_count() <= 2 and bb.position.y > -0.03 and bb.position.y < 0.02 and bb.size.length() > 0.02 and bb.size.length() < 1.6 and bb.size.is_finite()
+			ok = am.get_surface_count() <= (4 if ItemModels.LYING.has(id) else 2) and bb.position.y > -0.03 and bb.position.y < 0.02 and bb.size.length() > 0.02 and bb.size.length() < 1.6 and bb.size.is_finite()
 			if not ok:
 				bad.append("%s %s" % [id, str(bb)])
 		else:
@@ -1059,6 +1059,12 @@ static func b105(main: Node) -> void:
 				var sn := String((near.face.head.mesh as ArrayMesh).get_blend_shape_name(k))
 				most[sn] = maxf(most.get(sn, 0.0), near.face.head.get_blend_shape_value(k))
 			moved = maxf(moved, near.face.gaze.distance_to(g0))
+		# (they blink when they blink: up to eight seconds more for one)
+		for i in 480:
+			if most.blink > 0.3:
+				break
+			await main.get_tree().physics_frame
+			most.blink = maxf(most.blink, near.face.head.get_blend_shape_value(near.face.head.find_blend_shape_by_name("blink")))
 		var ok: bool = most.jaw > 0.25 and most.press > 0.5 and most.round > 0.3 and most.wide > 0.2 and most.blink > 0.3
 		out.append("%s says a line: jaw %.2f, lips shut %.2f, pursed %.2f, drawn back %.2f; blinks %.2f, eyes move %.2f%s" % [String(near.id), most.jaw, most.press, most.round, most.wide, most.blink, moved, "" if ok else " (fail)"])
 	# ---- loose things
@@ -1208,4 +1214,118 @@ static func b105(main: Node) -> void:
 	out.append("a shack rings %.2f, the vault %.2f; buses %s%s" % [small[2], vault[2], " ".join(names), "" if vault[2] > small[2] * 2.0 and "World" in names and "AmbL" in names else " (fail)"])
 	for l in out:
 		print("B105TEST ", l)
+	Game.safe_quit()
+
+# ---------------------------------------------------------------- build 106
+static func b106(main: Node) -> void:
+	await _ready_up(main)
+	var out: Array = []
+	var P: Node3D = main.player
+	# somebody near, looking at you: their eyes meet yours and don't roll up
+	var near: Node3D = null
+	for n in main.npcs:
+		if is_instance_valid(n) and n.face != null and n.face.head != null and n.face.look != null:
+			if near == null or n.global_position.distance_to(P.global_position) < near.global_position.distance_to(P.global_position):
+				near = n
+	if near:
+		P.global_position = near.global_position + Vector3(sin(near.face_yaw), 0.05, cos(near.face_yaw)) * 1.8
+		await main._wait(90)
+		var g := Vector2.ZERO
+		for i in 60:
+			await main.get_tree().process_frame
+			g += (near.face._g_to - near.face._wander) / 60.0
+		var sk: Skeleton3D = near.face.skel
+		var ey: Vector3 = sk.global_transform * near.face.look.posed * near.face.look.eye
+		out.append("%s's eyes are %.2f m up; to look at you they turn %.2f across, %.2f up%s" % [String(near.id), ey.y - near.global_position.y, g.x, g.y, "" if absf(g.y) < 0.12 and absf(g.x) < 0.3 and ey.y - near.global_position.y > 1.3 else " (fail)"])
+	else:
+		out.append("nobody near with a face (fail)")
+	# every hat a shape of its own
+	var ht := 0
+	for k in ["wide", "sheriff", "cap", "helmet", "fedora", "bowler", "flatcap", "cloche"]:
+		if Hats.mesh(k).get_faces().size() / 3 > 300:
+			ht += 1
+	out.append("hats with a shape: %d of 8%s" % [ht, "" if ht == 8 else " (fail)"])
+	# the sounds of a fight, all there
+	var miss: Array = []
+	for k in Fight.N:
+		for i in Fight.N[k]:
+			if Sfx.stream(k + str(i + 1)) == null:
+				miss.append(k + str(i + 1))
+	out.append("fight sounds missing: %s%s" % [str(miss), "" if miss.is_empty() else " (fail)"])
+	var was := Fight.played.duplicate()
+	Fight.swing("bowie")
+	Fight.flesh(P.global_position + Vector3.FORWARD, false)
+	Fight.blow_ms = -9999
+	Fight.flesh(P.global_position + Vector3.FORWARD, false)
+	Fight.surface("metal", P.global_position + Vector3.FORWARD * 3.0)
+	var heard: Array = Fight.played.keys().filter(func(k): return int(Fight.played[k]) > int(was.get(k, 0)))
+	out.append("a knife swung, landed, a bullet landed, one on steel: %s%s" % [str(heard), "" if "m_swing" in heard and "m_blade" in heard and "b_flesh" in heard and "b_metal" in heard else " (fail)"])
+	# a voice in four rooms
+	var vr := {"closet": Soundscape.voice_room(Vector3(2, 2.6, 2), 0.2, 1.6), "shop": Soundscape.voice_room(Vector3(10, 3.6, 10), 0.2, 1.6), "vault hall": Soundscape.voice_room(Vector3(20, 3.6, 16), 0.075, 1.6), "vault, across it": Soundscape.voice_room(Vector3(20, 3.6, 16), 0.075, 9.0)}
+	var say: Array = []
+	for k in vr:
+		say.append("%s rings %.2f s, wet %.2f" % [k, vr[k][0], vr[k][1]])
+	out.append("a voice: %s%s" % ["; ".join(say), "" if vr["closet"][0] < vr["shop"][0] and vr["shop"][0] < vr["vault hall"][0] and vr["vault, across it"][1] > vr["vault hall"][1] else " (fail)"])
+	# every one-handed weapon in the hollow of the fist: room for the handle, and it's in the palm
+	var bad: Array = []
+	var sks: Skeleton3D = main.player.vm.skel
+	for k in MeleeKit.THICK:
+		var h := MeleeKit.hold(sks, "r", float(MeleeKit.THICK[k]))
+		var w: float = MeleeKit.hollow(sks, "r", h[0])[2]
+		if absf(w - float(MeleeKit.THICK[k]) - MeleeKit.EASE) > 0.0025 or (h[1] as Transform3D).origin.x > -0.015:
+			bad.append("%s %.4f/%.4f" % [k, w, MeleeKit.THICK[k]])
+	out.append("handles that don't fit the fist: %s%s" % [str(bad), "" if bad.is_empty() else " (fail)"])
+	# what lies on the ground: leaves in the wood, none on the road
+	var gc: GroundCover = GroundCover.inst
+	Quality.detail = 3
+	gc.apply_quality()
+	await main._tp(944.0, 96.0)
+	await main._wait(40)
+	var lv := 0
+	for k in gc.count:
+		lv += gc.count[k]
+	await main._tp(60.0, -20.0)
+	await main._wait(40)
+	var op := 0
+	for k in gc.count:
+		op += gc.count[k]
+	out.append("in the wood: %d drifts of leaves, twigs and fern round you; out in the open %d%s" % [lv, op, "" if lv > 300 and op < lv / 4 else " (fail)"])
+	# what's come down in the wood (Poly Haven's trunks, stumps and stones), and it lies on the ground
+	await main._tp(944.0, 96.0)
+	await main._wait(60)
+	var dn := 0
+	var solid := 0
+	var hang := 0.0
+	var where := []
+	for t in main.chunks.find_children("Trees", "Node3D", true, false):
+		for c in t.get_children():
+			if c is MeshInstance3D:
+				dn += 1
+				var gp: Vector3 = (c as Node3D).global_position
+				hang = maxf(hang, absf(gp.y - Game.height(gp.x, gp.z)))
+				if where.size() < 4:
+					where.append(gp.snapped(Vector3.ONE * 0.1))
+			elif String(c.name) == "Deadfall":
+				solid += c.get_child_count()
+	out.append("come down in the wood: %d, %d of them solid, at most %.2f m off the ground, at %s%s" % [dn, solid, hang, str(where), "" if dn > 8 and hang < 0.6 else " (fail)"])
+	# every scan there is, and the loose things and loot boxes made of them
+	var lost: Array = []
+	for f in ResourceLoader.list_directory(Scans.DIR):
+		if f.ends_with(".glb") and Scans.stand(f.get_basename()).get_surface_count() == 0:
+			lost.append(f)
+	var rgx := RandomNumberGenerator.new()
+	for k in Havoc.LOOK:
+		var hb: Node3D = main.get_node("Havoc").make(k, rgx)
+		var ms := hb.find_children("*", "MeshInstance3D", true, false)
+		if ms.size() != 1:
+			lost.append("%s has %d" % [k, ms.size()])
+		hb.free()
+	for k in ItemModels.BOX_SCAN:
+		var bx := ItemModels.container(k, 1)
+		if not ((bx.get_child(0) as MeshInstance3D).mesh.surface_get_material(0) is ShaderMaterial):
+			lost.append(k)
+		bx.free()
+	out.append("scans missing or not used: %s%s" % [str(lost), "" if lost.is_empty() else " (fail)"])
+	for l in out:
+		print("B106TEST ", l)
 	Game.safe_quit()

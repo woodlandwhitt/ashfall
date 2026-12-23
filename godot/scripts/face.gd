@@ -282,6 +282,10 @@ static func attach(root: Node3D, npc: Node3D) -> Face:
 	f.look.name = "HeadLook"
 	sk.add_child(f.look)
 	f.look.setup(sk)
+	# (build 106) where the eyes really are. They were reckoned from the neck joint, a hand's width too low, and so
+	# everyone looked up at you from under their lids
+	if f.head and f.look.hd >= 0:
+		f.look.eye = sk.get_bone_global_rest(f.look.hd).affine_inverse() * Vector3(0, float(f.head.mesh.get_meta("cut")) + 0.158, 0.062)
 	root.add_child(f)
 	return f
 
@@ -331,6 +335,8 @@ func _process(d: float) -> void:
 		tgt = s
 	else:
 		_stress = maxf(_stress - d * 2.0, 0.0)
+	if s == null and not voiced:
+		tgt[PRESS] = 0.5      # (at rest the lips meet)
 	# lips are quick, the jaw is heavier
 	for j in 7:
 		var k := 34.0 if j == PRESS else (24.0 if j != JAW else (26.0 if tgt[JAW] > cur[JAW] else 17.0))
@@ -355,12 +361,13 @@ func _process(d: float) -> void:
 			_g_t = randf_range(0.5, 2.4)
 	_g_to = _wander
 	if look and look.has_target and look.hd >= 0:
-		var g := skel.global_transform * skel.get_bone_global_pose(look.hd)
+		var g := skel.global_transform * (look.posed if look.seen else skel.get_bone_global_pose(look.hd))
 		var f := (g.basis * look.fwd_h).normalized()
-		var to := (look.target - (g.origin + f * 0.08 + Vector3.UP * 0.07 * who.global_basis.get_scale().y)).normalized()
-		var yaw := wrapf(atan2(to.x, to.z) - atan2(f.x, f.z), -PI, PI)
-		var pit := asin(clampf(to.y, -1, 1)) - asin(clampf(f.y, -1, 1))
-		_g_to += Vector2(clampf(sin(clampf(yaw, -1.2, 1.2)), -0.42, 0.42), clampf(sin(pit), -0.3, 0.26))
+		var to := (look.target - g * look.eye).normalized()
+		# as the head has it: how far round to the side and how far up
+		var up := (g.basis * look.up_h).normalized()
+		var side := up.cross(f).normalized()
+		_g_to += Vector2(clampf(to.dot(side), -0.36, 0.36), clampf(to.dot(up), -0.2, 0.13))
 	# (an eye jumps; it doesn't glide)
 	gaze = gaze.lerp(_g_to, 1.0 - exp(-(38.0 if gaze.distance_to(_g_to) > 0.05 else 12.0) * d))
 	if mat and dist2 < 100.0:
@@ -374,14 +381,15 @@ func _process(d: float) -> void:
 		_bl -= d
 	var bt := clampf(1.0 - _bl / 0.16, 0.0, 1.0)
 	var bw := (smoothstep(0.0, 0.35, bt) * (1.0 - smoothstep(0.5, 1.0, bt))) if _bl > 0.0 else 0.0
-	_sh("blink", clampf(bw + maxf(0.0, -gaze.y) * 0.5, 0.0, 1.0))
+	# (the upper lid rides on the eye: down with it, up with it, and it never bares the white over the iris)
+	_sh("blink", clampf(bw + maxf(0.0, -gaze.y) * 1.1 + 0.05, 0.0, 1.0))
 	# ---- what they feel, coming and going slowly
 	_mood = lerpf(_mood, mood, 1.0 - exp(-3.0 * d))
 	raise_t = maxf(0.0, raise_t - d)
 	var up := clampf(raise_t * 1.5, 0.0, 1.0)
 	_sh("raise", clampf(up * 0.85 + _stress * 0.35 + maxf(0.0, _mood) * 0.12, 0.0, 1.0))
 	_sh("inner", up * 0.25 + maxf(0.0, -_mood) * 0.1)
-	_sh("wideeye", up * 0.35 + _stress * 0.12)
+	_sh("wideeye", (up * 0.22 + _stress * 0.08 + maxf(0.0, gaze.y) * 1.2) * (1.0 - bw))
 	_sh("frown", clampf(-_mood, 0.0, 1.0) * 0.8)
 	_sh("squint", clampf(-_mood, 0.0, 1.0) * 0.3 + maxf(0.0, _mood) * 0.18)
 	_sh("smile", clampf(_mood, 0.0, 1.0) * 0.42 * (1.0 - cur[ROUND]))
@@ -393,6 +401,10 @@ class HeadLook extends SkeletonModifier3D:
 	var hd := -1
 	var fwd_n := Vector3.FORWARD      # the way the face looks, in each bone's own space (from the rest pose)
 	var fwd_h := Vector3.FORWARD
+	var up_h := Vector3.UP
+	var posed := Transform3D()
+	var seen := false
+	var eye := Vector3(0, 0.12, 0.06)       # in the head bone's own space
 	var target := Vector3.ZERO
 	var has_target := false
 	var w := 0.0
@@ -410,17 +422,21 @@ class HeadLook extends SkeletonModifier3D:
 		if neck >= 0:
 			fwd_n = (sk.get_bone_global_rest(neck).basis.inverse() * face).normalized()
 		fwd_h = (sk.get_bone_global_rest(hd).basis.inverse() * face).normalized()
+		up_h = (sk.get_bone_global_rest(hd).basis.inverse() * Vector3.UP).normalized()
 
 	func _process_modification_with_delta(delta: float) -> void:
 		var sk := get_skeleton()
 		if sk == null or hd < 0:
 			return
 		w = move_toward(w, 1.0 if (has_target and on) else 0.0, delta * 2.5)
-		if w <= 0.001:
-			return
-		var t := sk.global_transform.affine_inverse() * target
-		_turn(sk, neck, fwd_n, t, 0.4)
-		_turn(sk, hd, fwd_h, t, 0.75)
+		if w > 0.001:
+			var t := sk.global_transform.affine_inverse() * target
+			_turn(sk, neck, fwd_n, t, 0.4)
+			_turn(sk, hd, fwd_h, t, 0.75)
+		# (build 106) how the head's really held once it's turned. The skeleton puts its bones back when it's drawn, so
+		# whoever asked it got the head as it was before; the eyes then turned as far again as the head just had, past you
+		posed = sk.get_bone_global_pose(hd)
+		seen = true
 
 	# turn a bone a share of the way toward the target, within what a neck allows
 	func _turn(sk: Skeleton3D, b: int, fwd_b: Vector3, t: Vector3, share: float) -> void:
@@ -428,7 +444,7 @@ class HeadLook extends SkeletonModifier3D:
 			return
 		var g := sk.get_bone_global_pose(b)
 		var cur := (g.basis * fwd_b).normalized()
-		var want := (t - (g.origin + Vector3.UP * 0.08)).normalized()
+		var want := (t - sk.get_bone_global_pose(hd) * eye).normalized()
 		# limits, in the body's frame (yaw about up, then pitch)
 		var cy := atan2(cur.x, cur.z)
 		var wy := atan2(want.x, want.z)

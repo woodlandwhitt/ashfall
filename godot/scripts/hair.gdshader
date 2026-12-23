@@ -16,9 +16,20 @@ void vertex() {
 void fragment() {
 	vec3 t = texture(tex, UV).rgb;
 	float l = dot(t, vec3(0.333));
-	float s = gn(vec2(UV.x * 130.0, UV.y * 5.0)) * 0.6 + gn(vec2(UV.x * 330.0, UV.y * 9.0)) * 0.4;
-	vec3 c = col * (0.35 + 1.1 * smoothstep(0.02, 0.5, l)) * (0.3 + 1.4 * smoothstep(0.22, 0.78, s));
-	c = mix(c, c * vec3(1.25, 1.05, 0.8), smoothstep(0.55, 0.8, s) * 0.35);
+	// (build 106) strands at three sizes: the lock's own tresses, the hairs in them, and single ones that catch the light
+	float s1 = gn(vec2(UV.x * 150.0, UV.y * 5.0));
+	float s2 = gn(vec2(UV.x * 620.0, UV.y * 9.0 + 3.0));
+	float s3 = gn(vec2(UV.x * 1500.0, UV.y * 14.0 + 7.0));
+	float px = fwidth(UV.x) * 1500.0;
+	float fine = 1.0 - smoothstep(0.5, 1.6, px);
+	float s = clamp(0.5 + (s1 - 0.5) * 0.8 + (s2 - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 1.6, px * 0.41)) + (s3 - 0.5) * 0.8 * fine, 0.0, 1.0);
+	// a lock's edge isn't an edge: it thins out into single hairs
+	float rim = abs(dot(normalize(NORMAL), VIEW));
+	if (rim < 0.42 && rim < 0.42 * smoothstep(0.35, 0.68, s2)) { discard; }
+	vec3 c = col * (0.3 + 1.0 * smoothstep(0.02, 0.5, l)) * (0.22 + 1.35 * smoothstep(0.2, 0.85, s));
+	// no two hairs the one colour, and the sun has been at the outside of it
+	c = mix(c, c * vec3(1.35, 1.08, 0.75), smoothstep(0.5, 0.8, s1) * 0.4);
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.18);
 	ALBEDO = c;
 	NORMAL_MAP = texture(nrm, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.2;
@@ -36,5 +47,5 @@ void light() {
 	float sn = sqrt(max(0.0, 1.0 - th * th));
 	float th2 = th + 0.12;
 	float sn2 = sqrt(max(0.0, 1.0 - th2 * th2));
-	SPECULAR_LIGHT += (vec3(pow(sn, 120.0) * 0.035) + pow(sn2, 26.0) * 0.22 * ALBEDO) * smoothstep(-0.1, 0.4, nl) * ATTENUATION * LIGHT_COLOR * (1.2 - ROUGHNESS);
+	SPECULAR_LIGHT += (vec3(pow(sn, 160.0) * 0.03) + pow(sn2, 26.0) * 0.22 * ALBEDO) * smoothstep(-0.1, 0.4, nl) * ATTENUATION * LIGHT_COLOR * (1.2 - ROUGHNESS);
 }

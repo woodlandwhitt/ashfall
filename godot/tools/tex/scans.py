@@ -29,7 +29,7 @@ GROUND = [
 	('Gravel022', 0.8, 0.40, 1.0),                    # 8 the road's gravel
 	('withered_grass', 0.8, 0.47, 1.0),               # 9 dry turf
 	('Ground048', 0.8, 0.24, 1.0),                    # 10 pine litter
-	('rocks_ground_02', 0.75, 0.42, 1.1),             # 11 rubble
+	('leaves_forest_ground', 0.85, 0.33, 1.3),        # 11 fallen leaves (build 106; rubble before, which nothing used)
 ]
 WALL = [
 	('weathered_brown_planks', 0.85, 0.37, 1.0),      # 0 boards laid flat
@@ -47,7 +47,7 @@ WALL = [
 	('sandstone_blocks_05', 0.6, 0.58, 1.0),          # 12 dressed stone
 	('Tiles107', 0.3, 0.70, 1.0),                     # 13 white tiles
 	('WoodSiding010', 0.5, 0.36, 1.0),                # 14 shingles
-	('distressed_painted_planks', 0.7, 0.52, 1.0),    # 15 painted boards
+	('pine_bark', 0.7, 0.30, 1.3),                    # 15 the plated bark of a pine (build 106; painted boards before)
 	('PaintedPlaster015', 0.2, 0.60, 1.0),            # 16 painted plaster, chipped
 	('decrepit_wallpaper', 0.8, 0.46, 1.0),           # 17 wallpaper
 	('metal_plate', 0.45, 0.34, 1.0),                 # 18 tread plate

@@ -5,6 +5,12 @@ render_mode cull_disabled;
 #include "res://scripts/surf.gdshaderinc"
 uniform int kind = 0;
 uniform float floor_y = -60.0;
+// (build 106) the sun through the panes (window_light.gd): their middles, the way in, the way the sun goes, its colour
+uniform int sun_n = 0;
+uniform vec3 sun_c[4];
+uniform vec3 sun_in = vec3(1.0, 0.0, 0.0);
+uniform vec3 sun_d = vec3(0.0, -1.0, 0.0);
+uniform vec3 sun_col = vec3(0.0);
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -69,6 +75,25 @@ void fragment() {
 		c = mix(c, vec3(0.15, 0.065, 0.028), smoothstep(0.6, 0.8, g) * 0.6);
 	}
 	ALBEDO = c;
+	if (sun_n > 0) {
+		float lit = 0.0;
+		vec3 along = vec3(-sun_in.z, 0.0, sun_in.x);
+		for (int i = 0; i < sun_n; i++) {
+			// back up the way the sun came, to the wall the pane's in: is it the pane it meets there?
+			vec3 o = wp - sun_c[i];
+			float s = dot(o, sun_in) / max(dot(sun_d, sun_in), 0.05);
+			vec3 at = o - sun_d * s;
+			vec2 e = vec2(abs(dot(at, along)), abs(at.y));
+			float so = 0.012 + max(s, 0.0) * 0.012;      // (the sun's as wide as it is: softer the further it's come)
+			float k = (1.0 - smoothstep(0.6 - so, 0.6 + so, e.x)) * (1.0 - smoothstep(0.5 - so, 0.5 + so, e.y));
+			k *= smoothstep(0.03 - so * 0.5, 0.03 + so, e.x) * step(0.02, s);
+			// old glass, never quite even
+			lit += k * (0.72 + 0.5 * texture(gfx_noise, at.zy * 0.11 + at.xy * 0.07 + float(i) * 0.3).r);
+		}
+		EMISSION = c * sun_col * lit * max(dot(nw, -sun_d), 0.0);
+	}
+	AO = room_ao(wp, wn);
+	AO_LIGHT_AFFECT = 0.45;
 	vec3 vn_ = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	NORMAL = FRONT_FACING ? vn_ : -vn_;
 	ROUGHNESS = clamp(ro, 0.35, 1.0);

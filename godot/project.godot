@@ -72,6 +72,14 @@ textures/streaming/memory_budget_enabled=false
 
 [shader_globals]
 
+room_lo={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+room_hi={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 scan_wa={
 "type": "sampler2DArray",
 "value": "res://tex/wall_a.jpg"

@@ -586,7 +586,7 @@ func run_melee(path: String, only := "") -> Dictionary:
 		ClipAudit.watch(vm.skel)
 		await m.get_tree().physics_frame
 		await m.get_tree().physics_frame
-		var fx: Dictionary = Viewmodel.grip_fix().get(wid, {})
+		var fx: Dictionary = Viewmodel.grip_fix().get(MeleeKit.fit(wid), {})
 		var adj := Viewmodel._v3(fx.get("m"))
 		var ladj := Viewmodel._v3(fx.get("ml"))
 		var jr: Array = fx.get("jr", from_curls([1.3, 1.3, 1.3, 1.3, 1.3], "r"))
@@ -600,7 +600,16 @@ func run_melee(path: String, only := "") -> Dictionary:
 			await m.get_tree().process_frame
 			await m.get_tree().process_frame
 			return ca.measure(vm.skel)
-		var m0: Dictionary = await mev.call(adj, jl, jr)
+		# (build 106) the one-handed ones are held as the hand's own hollow says (MeleeKit.hold): measured as they're seen,
+		# not in the older fits, which nothing uses now
+		var own: bool = not two and MeleeKit.THICK.has(wid)
+		var m0: Dictionary
+		if own:
+			for i in 3:
+				await m.get_tree().process_frame
+			m0 = ca.measure(vm.skel)
+		else:
+			m0 = await mev.call(adj, jl, jr)
 		if OS.get_cmdline_user_args().has("--mdbg") and two:
 			for dy in [0.0, -0.1, 0.1]:
 				await mev.call(adj, jl, jr, Vector3(0, dy, 0))
@@ -717,9 +726,11 @@ func run_melee(path: String, only := "") -> Dictionary:
 				e["jl"] = jl
 				e["ml"] = [snappedf(ladj.x, 0.0001), snappedf(ladj.y, 0.0001), snappedf(ladj.z, 0.0001)]
 		# (ladj passed in: a lambda keeps the value a variable had when it was made)
-		var m1: Dictionary = await mev.call(adj, jl, jr, ladj)
+		var m1: Dictionary = m0 if own else await mev.call(adj, jl, jr, ladj)
 		out[wid] = e
 		var n := int(m1.l) + int(m1.r)
+		if OS.get_cmdline_user_args().has("--mdbg"):
+			print("MDBG %s left %d (%.1f mm) right %d (%.1f mm) %s" % [wid, m1.l, float(m1.dl) * 1000.0, m1.r, float(m1.dr) * 1000.0, str(m1.by)])
 		total += n
 		if n == 0:
 			clean += 1

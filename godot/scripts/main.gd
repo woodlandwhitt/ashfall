@@ -232,6 +232,7 @@ func _ready() -> void:
 		room_light = RoomLight.new()
 		add_child(room_light)
 		HeadHD.warm()
+		Scans.warm()
 		var ss := Soundscape.new()
 		add_child(ss)
 		ss.setup(self)
@@ -634,6 +635,14 @@ func _dress_cell(root: Node) -> void:
 				continue
 			var sm := m as StandardMaterial3D
 			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			# (build 106) the panes: the sun comes in at them (window_light.gd)
+			if String(sm.resource_name) == "MeshStandardMaterial_25":
+				var gc: Vector3 = ((mi as MeshInstance3D).global_transform * mesh.get_aabb()).get_center()
+				var ci := Game.cell_at(gc.x, gc.z)
+				if ci >= 0:
+					var wl := WindowLight.new()
+					mi.add_child(wl)
+					wl.setup(mi, i, Game.CELLS[ci])
 			if sm.albedo_texture == null:
 				continue
 			var k: String = sm.albedo_texture.resource_path.get_file().get_basename()
@@ -1831,6 +1840,8 @@ func _test_hooks() -> void:
 		var ids := ["cram", "stew", "sun_pop", "purified_water", "dirty_water", "rotgut", "glowshine", "k_fizz", "stimpak", "super_stim", "radaway", "rad_tabs",
 			"jerky", "ox_steak", "med_herbs", "frag", "pipe_bomb", "pulse_nade", "ammo_9", "ammo_44", "shells", "cell", "scrap_metal", "duct_tape",
 			"copper_wire", "circuit", "gears", "fuel_can", "glow_fungus", "spur_chip", "keycard", "holotape", "fusion_cell", "leather_jacket", "pipe_pistol", "hunting_rifle"]
+		if String(args.itemgrid).contains(","):      # (or just these)
+			ids = Array(String(args.itemgrid).split(","))
 		var f := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
 		var r := Vector3(cos(player.yaw), 0, -sin(player.yaw))
 		for i in ids.size():
@@ -1839,6 +1850,26 @@ func _test_hooks() -> void:
 			var p: Vector3 = player.global_position + f * (1.3 + (i / 6) * 0.42) + r * ((i % 6) - 2.5) * 0.42
 			m.global_position = Vector3(p.x, Game.height(p.x, p.z), p.z)
 			m.scale = Vector3.ONE * 1.25
+	if args.has("propgrid"):
+		# the loose things and the loot boxes in rows in front of you
+		var f := Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+		var r := Vector3(cos(player.yaw), 0, -sin(player.yaw))
+		var rg := RandomNumberGenerator.new()
+		rg.seed = 3
+		var L: Array = []
+		for k in ["drum", "drum", "drum", "drum", "crate", "tyre", "fuelcan", "fuelcan", "bucket", "can", "can", "paint"]:
+			var b: RigidBody3D = get_node("Havoc").make(k, rg)
+			b.freeze = true
+			L.append([b, Havoc._lift(k, Vector3.ZERO)])
+		for k in ["ammo_can", "toolbox", "toolbox", "medcase", "ration", "ration", "suitcase", "cooler"]:
+			L.append([ItemModels.container(k, L.size()), 0.0])
+		for k in ["k:q_Barrel", "k:s_barrel-open", "k:s_box-large", "k:q_Wheels_Stack", "k:q_TrashBag_1", "k:g_trunk", "k:q_TrafficBarrier_1"]:
+			L.append([Furniture.make(k), 0.0])
+		for i in L.size():
+			var p: Vector3 = player.global_position + f * (2.4 + (i / 9) * 1.5) + r * ((i % 9) - 4.0) * 0.95
+			add_child(L[i][0])
+			L[i][0].global_position = Vector3(p.x, Game.height(p.x, p.z) + float(L[i][1]), p.z)
+			L[i][0].rotation.y = player.yaw + 0.35
 	if args.has("gfxmenu"):
 		await _wait(5)
 		hud.toggle_pause()
@@ -2645,6 +2676,9 @@ func _test_hooks() -> void:
 		await Bench.itemcost(self)
 		Game.safe_quit()
 		return
+	if args.has("b106test"):
+		await Bench.b106(self)
+		return
 	if args.has("b105test"):
 		await Bench.b105(self)
 		return
@@ -2655,6 +2689,10 @@ func _test_hooks() -> void:
 	if args.has("looks"):
 		await Bench.looks(self, args)
 		get_tree().quit()
+		return
+	if args.has("floaters"):
+		await Floaters.run(self, String(args.floaters))
+		Game.safe_quit()
 		return
 	if args.has("draws"):
 		await Bench.draws(self)
@@ -7119,7 +7157,7 @@ func _environment() -> void:
 		# a pinhole between two wall pieces shows this, so make it the colour of the room, not a black void
 		env.background_color = Color(0.26, 0.22, 0.18)
 		# (build 105) the shade from each side as a lamplit room gives it (RoomLight.fill), where it was one flat colour
-		RoomLight.fill(env, Color(0.8, 0.75, 0.68), Color(0.76, 0.7, 0.62), Color(0.7, 0.57, 0.45), 0.62)
+		RoomLight.fill(env, Color(0.8, 0.75, 0.68), Color(0.72, 0.68, 0.62), Color(0.62, 0.5, 0.4), 0.4)
 		env.fog_enabled = false
 		sun.visible = false
 		sun.shadow_enabled = false
@@ -7132,7 +7170,7 @@ func _environment() -> void:
 				var l := OmniLight3D.new()
 				cell_lights[-1].append(l)
 				l.light_color = Color(1.0, 0.84, 0.64)
-				l.light_energy = 3.0
+				l.light_energy = 3.9
 				l.shadow_bias = 0.08
 				l.shadow_blur = 1.5
 				l.omni_range = maxf(float(C.W2), float(C.D2) / n) * 0.8
@@ -7585,7 +7623,11 @@ func _terrain() -> void:
 	chunks = preload("res://scripts/chunks.gd").new()
 	add_child(chunks)
 	_lap("  mask image")
-	chunks.setup(terrain_full, img, _grass_mesh())
+	var grass_m := _grass_mesh()
+	chunks.setup(terrain_full, img, grass_m)
+	var gc := GroundCover.new()
+	add_child(gc)
+	gc.setup(chunks, grass_m)
 	_lap("  chunks.setup")
 	# physics: the ground as heightfields, which Jolt handles far more cheaply than triangles. (build 91, loading:
 	# one heightfield for the whole 2 km map took Jolt 8.5 of the 10 seconds it takes to set the world up, since its
@@ -8999,7 +9041,7 @@ func on_player_hurt(d: float) -> void:
 	var now := Time.get_ticks_msec()
 	if d >= 1.5 and now - _hit_snd > 220:
 		_hit_snd = now
-		Sfx.play("p_hit%d" % (1 + randi() % 4), -9.0 + minf(d, 25.0) * 0.25, randf_range(0.9, 1.08))
+		Fight.hurt_you(d)
 	if d >= 1.5 and now - _grunt_snd > 850 and (d >= 7.0 or randf() < 0.55):
 		_grunt_snd = now
 		Sfx.play("p_hurt%d" % (1 + randi() % 5), -5.0, randf_range(0.94, 1.06))
@@ -9148,7 +9190,7 @@ func blood(pos: Vector3, dir: Vector3, big := false) -> void:
 	for i in (3 if big else 1):
 		var off := (d * randf_range(0.3, 1.4) + Vector3(randf() - 0.5, 0, randf() - 0.5) * 0.6) * k
 		get_tree().create_timer(0.18 + i * 0.07).timeout.connect(func(): splat(pos + off, randf_range(0.5, 1.0) * (1.3 if big else 1.0)))
-	Sfx.play_at(["x_flesh0", "x_flesh1"][randi() % 2], pos, -4.0)
+	Fight.flesh(pos, big)
 
 func _blood_spray(pos: Vector3, d: Vector3, n: int, spd: float, spread: float, size: Vector2) -> void:
 	var p := GunFX._burst(self, pos, d, n, 0.9, Vector2(spd * 0.3, spd), spread, Vector3(0, -9.0, 0), size,
@@ -14254,7 +14296,12 @@ func _b73_test() -> void:
 	var props := ["sn_mint", "sn_stone", "sn_specs"].filter(func(k): return get_node_or_null("Prop_" + k) != null)
 	out.append("the den built %s, the errands' props %s%s" % [str(den != null), str(props), "" if den and props.size() == 3 else " (fail)"])
 	await _tp(51.0, 235.0)
-	await _wait(30)
+	# (people come one at a time, and these two are behind a few others in the queue)
+	for q in 12:
+		await _wait(15)
+		if npcs.any(func(n): return is_instance_valid(n) and String(n.id) == "sn_ian") and npcs.any(func(n): return is_instance_valid(n) and String(n.id) == "sn_shelby"):
+			break
+	await _wait(10)
 	var sh = null
 	var ian = null
 	for n in npcs:

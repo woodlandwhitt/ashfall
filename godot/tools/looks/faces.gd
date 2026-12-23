@@ -36,8 +36,11 @@ func _ready() -> void:
 		for k in skins: L.append([k, {}])
 	else:
 		for sh in ["", "jaw", "wide", "round", "press", "upper", "lower", "funnel", "smile", "sad", "blink", "squint", "wideeye", "raise", "inner", "frown"]: L.append([id, {sh: 1.0}])
+	if mode == "close":
+		L = []
+		for k in ["m0", "f0", "m2", "f3", "m1", "f1", "m4", "f5"].slice(4 if id == "b" else 0, 8 if id == "b" else 4): L.append([k, {}])
 	var cols := 5 if mode == "heads" else 4
-	if mode != "heads": L = L.slice(0, 12)
+	if mode == "shapes": L = L.slice(0, 12)
 	var hairs := [Color(0.08, 0.06, 0.05), Color(0.3, 0.18, 0.1), Color(0.45, 0.42, 0.4), Color(0.5, 0.36, 0.2)]
 	for i in L.size():
 		var fem: bool = L[i][0].begins_with("f")
@@ -45,9 +48,13 @@ func _ready() -> void:
 		var m := Humanoid.build("Female_Peasant" if fem else "Male_Peasant", Color(0.6, 0.55, 0.45), sk, true, {"nohood": true, "acc": ["none"], "face": L[i][0], "grime": 0.35})
 		var rng := RandomNumberGenerator.new()
 		rng.seed = i * 7 + 3 if mode == "heads" else 5
-		Humanoid.face(m, rng, hairs[(i * 3) % 4 if mode == "heads" else 1], false)
+		Humanoid.face(m, rng, hairs[(i * 3) % 4 if mode != "shapes" else 1], false)
 		if mode == "heads" and i % 3 != 1:
 			Humanoid.add_hair(m, (["Hair_Bob", "Hair_Long", "Hair_SlickBack"] if fem else ["Hair_Buzzed", "Hair_SlickBack", "Hair_Buzzed"])[i % 3], hairs[(i * 3) % 4])
+		if OS.get_cmdline_user_args().has("--hats"):
+			var hk: String = ["wide", "cap", "helmet", "sheriff", "fedora", "flatcap", "bowler", "cloche"][(i + (4 if id == "b" else 0)) % 8]
+			Humanoid.add_hair(m, "Hair_Bob" if fem else "Hair_SlickBack", hairs[i % 4], hk)
+			Humanoid.add_hat(m, hk, [Color(0.42, 0.3, 0.18), Color(0.25, 0.28, 0.42), Color(0.35, 0.37, 0.36), Color(0.3, 0.2, 0.13)][i % 4])
 		add_child(m)
 		(m.get_node("AnimationPlayer") as AnimationPlayer).play("Idle")
 		(m.get_node("AnimationPlayer") as AnimationPlayer).seek(0.2, true)
@@ -56,13 +63,16 @@ func _ready() -> void:
 		m.rotation.y = [-0.25, 0.35, 0.0, 0.6, -0.5][i % 5] if mode == "heads" else 0.35
 		var h := m.find_child("HeadHD", true, false) as MeshInstance3D
 		if OS.get_cmdline_user_args().has("--nolod"): h.lod_bias = 128.0
+		if mode == "close":
+			m.rotation.y = [0.0, 0.0, 0.3, -0.3][i]
+			h.set_blend_shape_value(h.find_blend_shape_by_name("press"), 0.3)
 		for sh in L[i][1]:
 			var bi := h.find_blend_shape_by_name(sh) if sh != "" else -1
 			if bi >= 0:
 				h.set_blend_shape_value(bi, 1.0 if sh != "jaw" else 0.6)
 		# (only the head and shoulders)
 		var l := Label3D.new()
-		l.text = L[i][0] if mode == "heads" else String(L[i][1].keys()[0])
+		l.text = L[i][0] if mode != "shapes" else String(L[i][1].keys()[0])
 		l.pixel_size = 0.0008
 		l.position = Vector3((i % cols) * 0.36, 1.505 - (i / cols) * 0.42, 0.3)
 		add_child(l)
@@ -78,6 +88,19 @@ func _ready() -> void:
 	cam.position = Vector3(0.36 * (cols - 1) * 0.5, 1.665 - 0.42 * (rows - 1.0) * 0.5, 12)
 	cam.far = 30
 	cam.current = true
+	if mode == "close":
+		cam.size = 0.27
+		cam.position = Vector3(0.36, 1.655, 12)
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--zoom="):
+				var zv := a.substr(7).split(",")
+				cam.size = float(zv[0])
+				cam.position = Vector3(float(zv[1]), float(zv[2]), 12)
+		for c in get_children():
+			if c is Node3D and c.has_node("AnimationPlayer"):
+				c.position.x *= 0.24 / 0.36
+				c.position.z = 0.0
+			if c is Label3D: c.visible = false
 	for i in 12:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(out)
