@@ -14,6 +14,14 @@ static func ensure() -> void:
 			print("SHADEGLOBALS added ", k)
 			_keep.append(t)
 			RenderingServer.global_shader_parameter_add(k, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, t)
+	# (build 105) the scanned surfaces' four sets
+	var sets := {"scan_wa": "res://tex/wall_a.jpg", "scan_wn": "res://tex/wall_n.jpg", "scan_ga": "res://tex/ground_a.webp", "scan_gn": "res://tex/ground_n.jpg"}
+	for k in sets:
+		if not StringName(k) in have:
+			var a = load(sets[k])
+			print("SHADEGLOBALS added ", k)
+			_keep.append(a)
+			RenderingServer.global_shader_parameter_add(k, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2DARRAY, a)
 	# a slow frame is caught up on by at most four of the sixty steps a second, not eight (each one makes the next frame
 	# slower still); and the steps keep to the clock, since the view goes smoothly between them (player._smooth_off)
 	Engine.max_physics_steps_per_frame = 4

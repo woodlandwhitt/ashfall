@@ -7,6 +7,9 @@ class_name Ragdoll
 extends RefCounted
 
 const LAYER := 1 << 11          # their own layer: they lie on the world, not on you or each other's living
+# (build 105) and each live one has a layer of its own besides (1 << 20 on), which the others can feel and it can't: the
+# dead fall over each other and pile up, but a body's own arm isn't fighting its own ribs
+const SLOT0 := 20
 const LIVE := 6
 static var live: Array = []      # [simulator, skeleton, started]
 
@@ -27,7 +30,8 @@ const BONES := {
 }
 
 # go limp, pushed along 'dir' (metres per second of shove); false if this body can't
-static func go(model: Node3D, dir: Vector3, push := 3.0) -> bool:
+# at: where they were hit, if it's known: that part takes the blow. vel: how they were moving as they died
+static func go(model: Node3D, dir: Vector3, push := 3.0, at = null, vel := Vector3.ZERO) -> bool:
 	var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if sk == null or sk.find_bone("pelvis") < 0 or sk.find_bone("thigh_l") < 0:
 		return false
@@ -35,6 +39,16 @@ static func go(model: Node3D, dir: Vector3, push := 3.0) -> bool:
 	sim.name = "Ragdoll"
 	sk.add_child(sim)
 	var pbs := {}
+	var used := {}
+	for e in live:
+		used[int(e[3]) if e.size() > 3 else 0] = true
+	var slot := 0
+	while used.has(slot) and slot < LIVE:
+		slot += 1
+	var others := 0
+	for i in LIVE + 1:
+		if i != slot:
+			others |= 1 << (SLOT0 + i)
 	for bn in BONES:
 		var b := sk.find_bone(bn)
 		if b < 0:
@@ -49,12 +63,15 @@ static func go(model: Node3D, dir: Vector3, push := 3.0) -> bool:
 		var pb := PhysicalBone3D.new()
 		pb.name = "PB_" + bn
 		pb.bone_name = bn
-		pb.collision_layer = LAYER
-		pb.collision_mask = 1
+		pb.collision_layer = LAYER | (1 << (SLOT0 + slot))
+		pb.collision_mask = 1 | others
 		pb.mass = float(d[5])
-		pb.friction = 0.8
-		pb.linear_damp = 0.15
-		pb.angular_damp = 1.2
+		pb.friction = 0.9
+		pb.bounce = 0.02
+		pb.linear_damp = 0.05
+		# (build 105) a body has some life in it for the first moments: the joints are stiff as it starts to fold, so the knees
+		# give and it goes down rather than dropping like a sack; then they loosen (see _slacken)
+		pb.angular_damp = 7.0 if bn != "Head" else 5.0
 		pb.can_sleep = true
 		var bt := Transform3D(Basis.looking_at(rel.normalized() if rel.length() > 0.001 else Vector3.UP), Vector3.ZERO)
 		bt.origin = bt.basis * Vector3(0, 0, -half)
@@ -90,14 +107,43 @@ static func go(model: Node3D, dir: Vector3, push := 3.0) -> bool:
 	sim.physical_bones_start_simulation()
 	# the shot carries through: most into the chest, the rest spread so they don't fall like a plank
 	var v := dir.normalized() * push
+	var hitb := ""
+	if at != null:
+		var bd := 1e9
+		for bn in pbs:
+			var dd := (pbs[bn] as PhysicalBone3D).global_position.distance_to(at)
+			if dd < bd:
+				bd = dd
+				hitb = bn
 	for bn in pbs:
 		var pb: PhysicalBone3D = pbs[bn]
 		var share := 1.0 if bn in ["spine_02", "spine_03"] else (0.7 if bn == "Head" else 0.45)
-		pb.linear_velocity = v * share + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3))
-	live.append([sim, sk, Time.get_ticks_msec()])
+		if hitb != "":
+			share *= 0.6
+		pb.linear_velocity = vel + v * share + Vector3(randf_range(-0.25, 0.25), 0.0, randf_range(-0.25, 0.25))
+	# the part that was hit goes first and takes the rest round with it: a shot shoulder spins them, a shot leg goes from
+	# under them
+	if hitb != "":
+		var hb: PhysicalBone3D = pbs[hitb]
+		hb.linear_velocity += v * clampf(9.0 / hb.mass, 0.6, 2.2)
+		var off: Vector3 = (at as Vector3) - (pbs["spine_03"] as PhysicalBone3D).global_position if pbs.has("spine_03") else Vector3.ZERO
+		var tw := off.cross(v).limit_length(4.0) * 1.6
+		for bn in ["pelvis", "spine_02", "spine_03"]:
+			if pbs.has(bn):
+				(pbs[bn] as PhysicalBone3D).angular_velocity = tw
+	_slacken(sim)
+	live.append([sim, sk, Time.get_ticks_msec(), slot])
 	while live.size() > LIVE:
 		freeze(live.pop_front())
 	return true
+
+static func _slacken(sim: PhysicalBoneSimulator3D) -> void:
+	for step in [[0.3, 3.2], [0.7, 1.1], [1.4, 0.7]]:
+		sim.get_tree().create_timer(step[0]).timeout.connect(func():
+			if is_instance_valid(sim):
+				for c in sim.get_children():
+					if c is PhysicalBone3D:
+						(c as PhysicalBone3D).angular_damp = step[1])
 
 # leave it lying as it is: its pose kept on the skeleton, the bodies let go
 static func freeze(e: Array) -> void:

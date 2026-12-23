@@ -54,7 +54,8 @@ func _wall_material() -> ShaderMaterial:
 		return wall_mat
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled;
+#include "res://scripts/surf.gdshaderinc"
 uniform vec3 paint : source_color = vec3(0.4, 0.45, 0.43);
 uniform float floor_y = -60.0;
 uniform vec3 door_c = vec3(0.0, -1000.0, 0.0);
@@ -82,8 +83,26 @@ void fragment(){
 	c = mix(c, paint * 0.42, seam);
 	float rivet = 1.0 - step(0.022, length(vec2(abs(fract(p.x) - 0.5) - 0.44, abs(fract(p.y) - 0.5) - 0.42) * vec2(1.5, 1.2)));
 	c = mix(c, paint * 0.6, rivet * (1.0 - smoothstep(0.01, 0.03, aw)));
+	// (build 105) seventy years of hands, trolleys and damp on it: a scan of worn paint, chipped through to rusting plate low
+	// down and along the seams, every panel cut from a different bit of it
+	vec3 ax = abs(wn.x) > abs(wn.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+	vec3 nw;
+	float ro;
+	vec2 suv = vec2(u, wp.y) / 1.9 + vec2(n * 7.0, n * 3.0) * step(0.5, 1.0);
+	vec3 sc = surf(9, suv, wn, ax, vec3(0.0, 1.0, 0.0), 0.7, nw, ro);
+	float wear = sc.r / WALL_MEAN[9].r;
+	float low = 1.0 - smoothstep(0.1, 1.5, y);
+	float bare = smoothstep(0.55, 0.4, wear + 0.2 - low * 0.32 - seam * 0.25);
+	c *= mix(0.72, 1.12, smoothstep(0.3, 1.4, wear));
+	vec3 rst = texture(scan_wa, vec3(suv * 1.7, 10.0)).rgb;
+	rst = mix(vec3(dot(rst, vec3(0.333))), rst, 0.62) * 0.9;
+	c = mix(c, rst, bare * 0.85);
 	ALBEDO = c * 0.92;
-	ROUGHNESS = 0.65 + n * 0.15;
+	ROUGHNESS = clamp(mix(ro * 0.6 + 0.22, 0.9, bare), 0.36, 1.0);
+	SPECULAR = 0.4;
+	METALLIC = 0.0;
+	vec3 vn_ = normalize((VIEW_MATRIX * vec4(normalize(nw + vec3(0.0, 1.0, 0.0) * 0.0), 0.0)).xyz);
+	NORMAL = FRONT_FACING ? vn_ : -vn_;
 }"""
 	wall_mat = ShaderMaterial.new()
 	wall_mat.shader = sh
@@ -101,16 +120,29 @@ func _cut_material(src: StandardMaterial3D) -> ShaderMaterial:
 		return cut_mat
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled;
+#include "res://scripts/surf.gdshaderinc"
 uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 base : source_color = vec4(1.0);
 uniform vec3 door_c;
 varying vec3 wp;
-void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying vec3 wn;
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 void fragment(){
 	if (length(wp.xy - door_c.xy) < 3.5 && wp.z > door_c.z - 0.3) discard;
-	ALBEDO = texture(tex, UV).rgb * COLOR.rgb * base.rgb;
-	ROUGHNESS = 0.85;
+	vec3 own = textureLod(tex, UV, 6.0).rgb * COLOR.rgb * base.rgb;
+	vec2 uv;
+	vec3 ax;
+	vec3 bx;
+	surf_axes(wp, wn, uv, ax, bx);
+	vec3 nw;
+	float ro;
+	vec3 c = surf(5, uv / 3.0, wn, ax, bx, 1.0, nw, ro);
+	ALBEDO = c * mix(vec3(1.0), own / WALL_MEAN[5], 0.55);
+	ROUGHNESS = clamp(ro, 0.4, 1.0);
+	SPECULAR = 0.35;
+	vec3 vn_ = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	NORMAL = FRONT_FACING ? vn_ : -vn_;
 }"""
 	cut_mat = ShaderMaterial.new()
 	cut_mat.shader = sh
@@ -150,6 +182,7 @@ func _ceilings() -> void:
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://scripts/surf.gdshaderinc"
 uniform vec3 base : source_color = vec3(0.3, 0.32, 0.33);
 uniform vec3 org = vec3(0.0);
 varying vec3 wp;
@@ -163,6 +196,10 @@ void fragment(){
 	vec3 c = base * (0.92 + n * 0.12);
 	c = mix(c, base * 0.45, seam);
 	float rivet = step(length(f - vec2(0.44, 0.44)), 0.025) * (1.0 - smoothstep(0.01, 0.03, aw));
+	float wear = texture(scan_wa, vec3(wp.xz / 2.6 + n * 5.0, 9.0)).r / WALL_MEAN[9].r;
+	float drip = texture(scan_wa, vec3(wp.xz / 4.3, 5.0)).g / WALL_MEAN[5].g;
+	c *= mix(0.7, 1.1, smoothstep(0.3, 1.4, wear));
+	c = mix(c, vec3(0.13, 0.075, 0.04), smoothstep(0.75, 0.45, drip) * (0.25 + seam * 0.5));
 	ALBEDO = mix(c, base * 0.7, rivet) * 0.92;
 	ROUGHNESS = 0.6;
 }"""
@@ -171,7 +208,7 @@ void fragment(){
 	# a linoleum tile floor laid over the bare slab (the painted stripes and rugs stay on top)
 	var fsh := Shader.new()
 	fsh.code = """shader_type spatial;
-render_mode specular_disabled;
+#include "res://scripts/surf.gdshaderinc"
 uniform vec3 org = vec3(0.0);
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - org; }
@@ -183,8 +220,15 @@ void fragment(){
 	float n = fract((fract(vec3(floor(p).xyx) * 0.1137).x + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)) * (fract(vec3(floor(p).xyx) * 0.1137).z + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)));
 	float chk = mod(floor(p.x) + floor(p.y), 2.0);
 	vec3 c = mix(vec3(0.25, 0.26, 0.26), vec3(0.19, 0.21, 0.22), chk) * (0.94 + n * 0.08);
-	ALBEDO = mix(c, vec3(0.2), seam);
-	ROUGHNESS = 0.7;
+	// (build 105) lino with a polish on it still, scuffed dull where people walk, stained where things stood
+	vec4 st = texture(scan_wa, vec3(wp.xz / 3.7 + n * 0.02, 6.0));
+	float sc = st.g / WALL_MEAN[6].g;
+	vec3 nr = texture(scan_wn, vec3(wp.xz / 1.3, 16.0)).rgb;
+	c *= mix(0.6, 1.15, smoothstep(0.45, 1.35, sc));
+	ALBEDO = mix(c, c * 0.45, seam);
+	ROUGHNESS = clamp(0.34 + 0.4 * smoothstep(1.2, 0.7, sc) + seam * 0.3 + (nr.b - 0.6) * 0.3, 0.34, 1.0);
+	SPECULAR = 0.45;
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3((nr.r - 0.5) * 0.12 + (n - 0.5) * 0.02, 1.0, (nr.g - 0.5) * 0.12)), 0.0)).xyz);
 }"""
 	var fm := ShaderMaterial.new()
 	fm.shader = fsh
@@ -231,8 +275,9 @@ func _lights() -> void:
 const DOORWAYS := [[-2, 10], [-2, 21], [-2, 32], [-2, 44], [-2, 56], [-2, 68], [2, 28], [2, 42], [2, 56], [2, 68]]
 
 func _doors() -> void:
-	var leaf := mat(Color(0.36, 0.5, 0.5), 0.45, 0.45)
-	var stripe := mat(Color(0.85, 0.68, 0.2), 0.2, 0.6)
+	# (build 105) worn paint on them, like everything else down here
+	var leaf := Weathering.material_for(mat(Color(0.3, 0.42, 0.42), 0.45, 0.45), 0.6, false, true)
+	var stripe := Weathering.material_for(mat(Color(0.8, 0.6, 0.16), 0.2, 0.6), 0.6, false, true)
 	var dark := mat(Color(0.16, 0.17, 0.18), 0.5, 0.5)
 	var dark_leaf := mat(Color(0.24, 0.32, 0.32), 0.45, 0.5)
 	var glass := mat(Color(0.05, 0.08, 0.09), 0.2, 0.15)
@@ -331,6 +376,9 @@ func _atrium_walls() -> void:
 		# the yellow-brown cap rail the other walls carry, on both faces
 		for f in [-1.0, 1.0]:
 			box(Vector3(x1 - x0, 0.1, 0.03), P((x0 + x1) * 0.5, 2.06, 74.8 + f * 0.125), mat(Color(0.55, 0.42, 0.16), 0.2, 0.6))
+
+	# (build 105) and above the rooms' ceiling to the atrium's own: that stretch was open, and showed the bare shell
+	box(Vector3(24.4, 7.14 - WH, 0.22), P(0, (7.14 + WH) * 0.5, 74.87), wm).name = "AtriumWallTop"
 
 # a closed shell just outside the whole shelter, painted the walls' colour: wherever two exported wall slabs don't
 # quite meet, the crack shows wall-coloured shadow instead of the black underside of the ground 60 m above

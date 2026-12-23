@@ -136,6 +136,38 @@ static func _part_of(mesh_name: String, outfit: String) -> String:
 		return "Legs"
 	return cat
 
+# (build 105) the old mesh without its head: every triangle wholly above the neck's cut goes (HeadHD's comes down past it)
+static var _beheaded := {}
+static func _behead(src: Mesh, female: bool, cut: float) -> Mesh:
+	if _beheaded.has(src):
+		return _beheaded[src]
+	var im := ImporterMesh.new()
+	for si in src.get_surface_count():
+		var arr := src.surface_get_arrays(si)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			if v[idx[t]].y > cut and v[idx[t + 1]].y > cut and v[idx[t + 2]].y > cut:
+				continue
+			keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
+		arr[Mesh.ARRAY_INDEX] = keep
+		# the chest that shows in a shirt's open neck, drawn in under it: it stood out through the cloth along its edge
+		var nr: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		for i in v.size():
+			if v[i].y < cut - 0.02 and absf(v[i].x) < 0.2:
+				v[i] -= nr[i] * 0.012 * smoothstep(cut - 0.02, cut - 0.07, v[i].y)
+		arr[Mesh.ARRAY_VERTEX] = v
+		for c in [Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+			arr[c] = null
+		arr[Mesh.ARRAY_CUSTOM0] = _rest_of(v)
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, src.surface_get_material(si), "", (src.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) | REST_FMT)
+	im.generate_lods(25.0, 60.0, [])
+	var out := im.get_mesh()
+	out.set_meta("rest", true)
+	_beheaded[src] = out
+	return out
+
 static var _trimmed := {}
 static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 	if src == null or not (src is ArrayMesh):
@@ -165,7 +197,7 @@ static func _skin_trim(src: Mesh, female: bool) -> Mesh:
 				# under the shirt: below the neck and inside the shoulders' reach, but not the front of the collar
 				# (build 66) out to the elbows: the skin of the shoulders and upper arms, kept before past 0.3 m out, came up
 				# through the tops of the sleeves as torn-looking patches when the arms moved (Ian: "make the npcs ... clothing")
-				var under := p.y < neck and absf(p.x) < reach and not (p.z > 0.03 and absf(p.x) < 0.11)
+				var under := p.y < neck and absf(p.x) < reach and not (p.z > 0.03 and absf(p.x) < (0.11 if p.y > neck - 0.05 else 0.035))
 				# and the tops of the shoulders either side of the neck, which rise above the collar line and came up
 				# through the shoulder seams as bare patches
 				if not under and absf(p.x) > 0.085 and absf(p.x) < reach and p.y < neck + 0.05:
@@ -374,7 +406,8 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 		for s in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(s)
 			if src and String(src.resource_name).begins_with("MI_Regular"):
-				m.set_surface_override_material(s, skin_mat)
+				# (build 105: the patch of chest in a shirt's neck stood out through the shirt along its lower edge: drawn in)
+				m.set_surface_override_material(s, skin_mat if ghoul or opts.get("oldhead", false) or not HeadHD.has() else HeadHD.body_mat(female, skin, 0.007 if cat == "Body" else 0.0))
 			elif src is StandardMaterial3D:
 				var grime := float(opts.get("grime", 0.0))
 				# the knight's tabard keeps its folds but loses the cross on its front (build 24)
@@ -394,6 +427,9 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 	Prof.add("hb_mats_headinst", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
 	var hskel: Node = null if tpl else head.find_child("Skeleton3D", true, false)
 	var hood := outfit.ends_with("Ranger")
+	# (build 105) the head proper is one of HeadHD's; the old mesh keeps only the hands, and the skin below the collar.
+	# "oldhead" is for those whose head is covered or painted over whole (the greys, the shades, your own arms)
+	var hd: bool = HeadHD.has() and tpl and not opts.get("oldhead", false)
 	for mi in (H.order if tpl else hskel.find_children("*", "MeshInstance3D", false, false)):
 		var m: MeshInstance3D
 		if tpl:
@@ -405,6 +441,10 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 			skel.add_child(m)
 			m.skeleton = NodePath("..")
 		var nm := String(m.name)
+		if hd and (nm in ["Eyes", "Eyebrows", "Face"]):
+			skel.remove_child(m)
+			m.free()
+			continue
 		if nm == "Eyes":
 			m.material_override = _mat("eyes", func():
 				var e := StandardMaterial3D.new()
@@ -422,6 +462,12 @@ static func build(outfit: String, cloth: Color, skin: Color, quality_lod := true
 			if nm.to_lower().begins_with("superhero") and not ghoul:
 				m.mesh = _skin_trim(m.mesh, female)
 			m.material_override = skin_mat
+			if hd and nm.to_lower().begins_with("superhero"):
+				var hid: String = opts.get("face", HeadHD.pick(female, skin, int(opts.get("seed", hash(outfit + cloth.to_html() + skin.to_html())))))
+				m.mesh = _behead(m.mesh, female, float(HeadHD.mesh(hid).get_meta("cut")))
+				HeadHD.put(skel, m, hid, female, skin, ghoul)
+				if not ghoul:
+					m.material_override = HeadHD.body_mat(female, skin)
 	if head:
 		head.free()
 	Prof.add("hb_head", Time.get_ticks_usec() - _hb); _hb = Time.get_ticks_usec()
@@ -670,10 +716,14 @@ static func add_hair(root: Node3D, style: String, col: Color, hat := "") -> void
 		var src: Material = null
 		for mi in hs.find_children("*", "MeshInstance3D", false, false):
 			src = (mi as MeshInstance3D).mesh.surface_get_material(0)
-		var c := (src as StandardMaterial3D).duplicate() as StandardMaterial3D if src is StandardMaterial3D else StandardMaterial3D.new()
-		c.albedo_color = col * 2.2
-		c.roughness = 0.75
-		c.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# (build 105) hair as hair: strands along the lock, a band of light that slides over it, dark at the roots
+		var c := ShaderMaterial.new()
+		c.shader = preload("res://scripts/hair.gdshader")
+		if src is StandardMaterial3D:
+			c.set_shader_parameter("tex", (src as StandardMaterial3D).albedo_texture)
+			if (src as StandardMaterial3D).normal_texture:
+				c.set_shader_parameter("nrm", (src as StandardMaterial3D).normal_texture)
+		c.set_shader_parameter("col", col)
 		return c)
 	for mi in hs.find_children("*", "MeshInstance3D", false, false):
 		hs.remove_child(mi)
@@ -955,6 +1005,11 @@ uniform vec4 tint : source_color;
 uniform float grime = 0.5;
 uniform float flatten = 0.0;
 uniform float use_vc = 0.0;
+uniform sampler2D nrm : hint_normal, filter_linear_mipmap_anisotropic;
+uniform bool has_nrm = false;
+uniform sampler2D orm : filter_linear_mipmap;
+uniform bool has_orm = false;
+global uniform sampler2DArray scan_wn : filter_linear_mipmap, repeat_enable;
 varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 #include "res://scripts/noise.gdshaderinc"
@@ -981,11 +1036,31 @@ void fragment(){
 	// oil and old blood
 	float st = smoothstep(0.8, 0.92, vn(lp.yz * 21.0 + 3.1));
 	c = mix(c, vec3(0.2, 0.14, 0.1), st * 0.35 * grime);
+	// (build 105) the outfit's own folds and seams, which were never used, and close to, the weave of the cloth: a scan of
+	// hessian drawn small, its threads in the light and the shade both
+	float ro = 0.92;
+	float ao = 1.0;
+	if (has_orm) { vec3 o = texture(orm, UV).rgb; ao = o.r; ro = mix(0.95, o.g, 0.75); }
+	vec3 nm = has_nrm ? texture(nrm, UV).rgb : vec3(0.5, 0.5, 1.0);
+	vec3 w = texture(scan_wn, vec3((abs(lp.x) > 0.24 ? lp.yx : lp.xy + lp.zz) * 9.0, 3.0)).rgb;
+	nm.xy += (w.rg - 0.5) * 0.7;
+	c *= 0.8 + 0.4 * smoothstep(0.3, 0.75, w.b) ;
+	c *= mix(0.45, 1.0, ao);
 	ALBEDO = c;
-	ROUGHNESS = 0.92;
+	NORMAL_MAP = nm;
+	NORMAL_MAP_DEPTH = 1.15;
+	ROUGHNESS = clamp(ro, 0.45, 1.0);
+	SPECULAR = 0.3;
 }"""
 	var m := ShaderMaterial.new()
 	m.shader = _grimy_sh
+	if src.normal_texture:
+		m.set_shader_parameter("nrm", src.normal_texture)
+		m.set_shader_parameter("has_nrm", true)
+	var ot: Texture2D = src.roughness_texture if src.roughness_texture else src.ao_texture
+	if ot and "ORM" in ot.resource_path:
+		m.set_shader_parameter("orm", ot)
+		m.set_shader_parameter("has_orm", true)
 	m.set_shader_parameter("tex", src.albedo_texture if src.albedo_texture else _white())
 	m.set_shader_parameter("use_vc", 1.0 if src.vertex_color_use_as_albedo else 0.0)
 	m.set_shader_parameter("tint", tint * src.albedo_color if not src.vertex_color_use_as_albedo else tint)
@@ -1074,6 +1149,7 @@ static func person(look: Dictionary, seed: int, role := "") -> Node3D:
 	elif hat != null and String(hat) != "":
 		spec["nohood"] = true
 	spec["grime"] = 0.35
+	spec["seed"] = seed
 	# townsfolk and guards don't wear the horned helm (build 26)
 	spec["horns"] = false
 	var m := build(outfit, cloth, cols[1], true, spec)
@@ -1425,7 +1501,9 @@ static func face(root: Node3D, rng: RandomNumberGenerator, hair_col: Color, town
 	var eye_t: Color = EYE_TINTS[rng.randi() % EYE_TINTS.size()]
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):
 		var m := mi as MeshInstance3D
-		if m.name == "Eyes":
+		if m.name == "HeadHD":
+			HeadHD.style(m, rng, hair_col, false)
+		elif m.name == "Eyes":
 			m.material_override = _mat("eyes_" + eye_t.to_html(), func():
 				var e := StandardMaterial3D.new()
 				e.albedo_texture = load("res://chars/T_Eye_Brown.png")
@@ -1440,7 +1518,9 @@ static func face(root: Node3D, rng: RandomNumberGenerator, hair_col: Color, town
 	var hp := _on_bone(root, "Head", H.o)
 	if hp == null:
 		return
-	if rng.randf() < 0.22:
+	# (build 105: the boxes that stood for a scar and a taped nose sat on the old, flat face)
+	var hd := skel.has_node("HeadHD")
+	if rng.randf() < 0.22 and not hd:
 		# a scar across a cheek or through a brow
 		var scar := _flat(Color(0.55, 0.3, 0.28), 0.6)
 		var sx := rng.randf_range(-0.05, 0.05)
@@ -1456,7 +1536,7 @@ static func face(root: Node3D, rng: RandomNumberGenerator, hair_col: Color, town
 			t.ring_segments = 4
 			_piece(hp, t, wire, Vector3(sx, 0.084, 0.092) * k, Vector3(PI * 0.5, 0, 0))
 		_piece(hp, _box(Vector3(0.016, 0.003, 0.003) * k), wire, Vector3(0, 0.088, 0.094) * k)
-	if not townsfolk and rng.randf() < 0.15:
+	if not townsfolk and rng.randf() < 0.15 and not hd:
 		# tape over a broken nose
 		_piece(hp, _box(Vector3(0.035, 0.012, 0.006) * k), _flat(Color(0.78, 0.74, 0.62), 0.9), Vector3(0, 0.068, 0.103) * k)
 
@@ -1467,7 +1547,7 @@ static func face(root: Node3D, rng: RandomNumberGenerator, hair_col: Color, town
 static func alien(seed: int, armoured := false) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var root := build("Male_Peasant", Color(0.5, 0.52, 0.55), Color(0.62, 0.68, 0.62), true, {"nohood": true, "acc": []})
+	var root := build("Male_Peasant", Color(0.5, 0.52, 0.55), Color(0.62, 0.68, 0.62), true, {"nohood": true, "acc": [], "oldhead": true})
 	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
 	var skin := _mat("alien_skin", func():
 		var m := StandardMaterial3D.new()
@@ -1572,7 +1652,7 @@ void fragment(){
 static func umbral(seed: int) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
-	var root := build("Male_Peasant", Color(0.03, 0.03, 0.035), Color(0.03, 0.03, 0.035), true, {"nohood": true, "acc": [], "ghoul": true})
+	var root := build("Male_Peasant", Color(0.03, 0.03, 0.035), Color(0.03, 0.03, 0.035), true, {"nohood": true, "acc": [], "ghoul": true, "oldhead": true})
 	var skel := root.find_child("Skeleton3D", true, false) as Skeleton3D
 	var flesh := _mat("umbral_flesh", func():
 		var s := Shader.new()

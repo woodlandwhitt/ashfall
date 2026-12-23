@@ -20,8 +20,6 @@ static func material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
 		_mat.shader = load("res://scripts/roads.gdshader")
-		_mat.set_shader_parameter("t_road", load("res://tex/asphalt.webp"))
-		_mat.set_shader_parameter("t_dirt", load("res://tex/dirt.webp"))
 	return _mat
 
 static func lines() -> Array:

@@ -25,6 +25,7 @@ func _process(d: float) -> void:
 		return
 	check_t = 1.0
 	var pp: Vector3 = Game.player.global_position
+	_wind(pp)
 	_unwedge(pp)
 	for k in Frontier.SITES:
 		var s: Array = Frontier.SITES[k]
@@ -38,6 +39,18 @@ func _process(d: float) -> void:
 				if is_instance_valid(b):
 					b.queue_free()
 			live.erase(k)
+
+# (build 105) a storm shifts what's light: cans and cones and buckets bowl along with the gusts
+func _wind(pp: Vector3) -> void:
+	var w: float = float(main.atmos.cur.wind) if main and main.atmos else 0.0
+	if w < 1.3:
+		return
+	var to := Vector3(0.95, 0.0, 0.32) * (w - 1.0)
+	for k in live:
+		for b in live[k]:
+			if is_instance_valid(b) and (b as RigidBody3D).mass < 3.0 and b.global_position.distance_squared_to(pp) < 900.0 and randf() < 0.45:
+				(b as RigidBody3D).sleeping = false
+				(b as RigidBody3D).apply_impulse(to * b.mass * randf_range(0.8, 2.4), Vector3(0, 0.1, 0))
 
 # ---------------------------------------------------------------- what's lying about, and where
 var _room := BoxShape3D.new()
@@ -110,8 +123,8 @@ func _scatter(site: String, s: Array) -> Array:
 			rq.collision_mask = 1
 			if (i == 0 or kind == "cone") and not space.intersect_shape(rq, 1).is_empty():
 				continue
-				if rng.randf() < 0.2:
-					rot = Vector3(PI * 0.5, yaw, 0)   # one knocked over already
+			if kind == "cone" and rng.randf() < 0.2:
+				rot = Vector3(PI * 0.5, yaw, 0)   # one knocked over already
 			elif kind == "tyre":
 				if i > 0:
 					at.y += 0.24 * i                      # stacked flat
@@ -174,13 +187,13 @@ func _mi(parent: Node3D, mesh: Mesh, mat: Material, pos := Vector3.ZERO, rot := 
 	return mi
 
 func make(kind: String, rng: RandomNumberGenerator) -> RigidBody3D:
-	var b := RigidBody3D.new()
+	var b := HavocBody.new()
+	b.kind = kind
 	b.name = "Havoc_" + kind
 	b.collision_layer = 1
 	b.collision_mask = 1
 	b.can_sleep = true
 	b.sleeping = true
-	b.continuous_cd = false
 	b.add_to_group("havoc")
 	b.set_meta("kind", kind)
 	var cs := CollisionShape3D.new()
@@ -407,33 +420,97 @@ func make(kind: String, rng: RandomNumberGenerator) -> RigidBody3D:
 			cs.shape = sh7
 	b.physics_material_override = pm
 	b.add_child(cs)
-	b.linear_damp = 0.15
-	b.angular_damp = 0.4
-	b.body_entered.connect(func(_o): _clunk(b))
+	# (build 105) what each is really like: where its weight sits (a cone's in its foot, so it rocks and stands up again;
+	# a crate's a little off, by what's in it), how it turns, what a hit does to it
+	b.linear_damp = 0.05
+	b.angular_damp = 0.18
+	var P: Array = STUFF.get(kind, [0.0, 1e9])
+	if float(P[0]) != 0.0 or kind == "crate":
+		b.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+		b.center_of_mass = Vector3(rng.randf_range(-0.07, 0.07) if kind == "crate" else 0.0, float(P[0]), rng.randf_range(-0.07, 0.07) if kind == "crate" else 0.0)
+	b.tough = float(P[1])
+	if kind == "tyre":
+		# its weight is all out at the rim: once it's rolling it goes on
+		b.inertia = Vector3(0.32, 0.62, 0.32)
+	# (a bottle dropped from head height moves its own width in a step, and went through the ground unfelt)
+	b.continuous_cd = b.mass < 3.0
 	b.contact_monitor = true
-	b.max_contacts_reported = 1
+	b.max_contacts_reported = 4
 	return b
+
+# kind: [how far below its middle its weight sits, the change of speed that breaks it (m/s; 1e9 never)]
+const STUFF := {"cone": [-0.27, 1e9], "bucket": [-0.05, 1e9], "bottle": [-0.05, 4.6], "crate": [-0.04, 8.5], "drum": [-0.12, 1e9],
+	"block": [0.0, 7.0], "plank": [0.0, 11.0], "paint": [-0.03, 8.0], "fuelcan": [-0.06, 1e9]}
 
 static func _box(s: Vector3) -> BoxMesh:
 	var bm := BoxMesh.new()
 	bm.size = s
 	return bm
 
-func _clunk(b: RigidBody3D) -> void:
-	if not is_instance_valid(b):
+const RING := {"can": ["x_metall0", 1.7], "bucket": ["x_metall0", 1.15], "fuelcan": ["x_metall0", 0.95], "drum": ["x_metall0", 0.5], "hubcap": ["x_metall0", 1.45], "paint": ["x_metall0", 1.3],
+	"crate": ["land_wood3", 0.75], "block": ["x_rock0", 0.8], "plank": ["land_wood1", 1.1], "bottle": ["o_glass", 1.7], "tyre": ["p_thud2", 0.8], "cone": ["p_thud3", 1.2]}
+
+# it struck something, this hard (the change in its speed, m/s)
+static func hit(b, dv: float, at: Vector3, up: Vector3) -> void:
+	if not is_instance_valid(b) or not (b as Node).is_inside_tree():
 		return
-	var v := b.linear_velocity.length()
-	if v < 1.5 or b.get_meta("clunk_t", 0.0) > Time.get_ticks_msec() * 0.001:
+	var k: String = b.kind
+	if dv > b.tough:
+		break_up(b, at, b.linear_velocity)
 		return
-	b.set_meta("clunk_t", Time.get_ticks_msec() * 0.001 + 0.25)
-	var k := String(b.get_meta("kind", ""))
-	# (build 66) a bottle thrown hard enough against something smashes
-	if k == "bottle" and v > 5.5:
-		shatter(b)
+	var r: Array = RING.get(k, ["p_thud1", 1.0])
+	Sfx.play_at(r[0], b.global_position, clampf(-26.0 + 11.0 * log(1.0 + dv) + log(maxf(0.3, b.mass)) * 2.0, -26.0, 1.0) - (7.0 if k == "bottle" else 0.0), float(r[1]) * randf_range(0.92, 1.09))
+	if dv > 3.0 and b.mass > 1.0 and up.y > 0.5 and Game.main:
+		Game.main._puff(at, Vector3.UP, Color(0.5, 0.42, 0.33, 0.5), int(clampf(dv * b.mass * 0.25, 3.0, 12.0)), 1.0 + dv * 0.15)
+	# what it lands on gets the blow too: a drum rolled into a crate stoves it in
+	if dv * b.mass > 60.0:
+		for o in b.get_colliding_bodies():
+			if o is HavocBody and o != b and dv * b.mass / o.mass > o.tough:
+				break_up(o, at, b.linear_velocity * 0.5)
+
+static func rattle(b, sp: float) -> void:
+	if not is_instance_valid(b) or not (b as Node).is_inside_tree() or b.kind in ["cone", "tyre"]:
 		return
-	var snd := "x_metall0" if k in ["can", "bucket", "fuelcan", "drum", "hubcap", "paint"] else ("x_rock0" if k in ["crate", "block"] else ("land_wood1" if k == "plank" else ("o_glass" if k == "bottle" else "p_thud1")))
-	var pitch := 0.55 if k == "drum" else (1.6 if k == "bottle" else 1.0)
-	Sfx.play_at(snd, b.global_position, clampf(-14.0 + v * 1.5, -14.0, -2.0) - (8.0 if k == "bottle" else 0.0), randf_range(0.8, 1.15) * pitch)
+	var r: Array = RING.get(b.kind, ["p_thud1", 1.0])
+	Sfx.play_at(r[0], b.global_position, clampf(-30.0 + sp * 1.6, -30.0, -17.0), float(r[1]) * randf_range(1.05, 1.25))
+
+# whatever it's made of, broken the way that breaks
+static func break_up(b: RigidBody3D, at: Vector3, vel: Vector3) -> void:
+	if not is_instance_valid(b) or b.has_meta("broken"):
+		return
+	match String(b.get_meta("kind", "")):
+		"bottle": shatter(b)
+		"crate": splinter(b, vel)
+		"block":
+			b.set_meta("broken", true)
+			Fracture.burst(b.get_parent(), b.global_transform, Vector3(0.4, 0.2, 0.2), randi_range(4, 7), at, b.mass, inst._mat("cinder", Color(0.52, 0.5, 0.47), 0.97), vel, 1.6)
+			_dust(b.global_position, Color(0.62, 0.6, 0.56, 0.8), 14)
+			Sfx.play_at("x_rock1", b.global_position, -3.0, randf_range(0.9, 1.1))
+			b.queue_free()
+		"plank":
+			b.set_meta("broken", true)
+			var sz: Vector3 = (b.find_children("*", "CollisionShape3D", true, false)[0].shape as BoxShape3D).size
+			var pm: Material = (b.get_child(0) as MeshInstance3D).material_override
+			Fracture.burst(b.get_parent(), b.global_transform, Vector3(sz.x, 0.03, sz.z), randi_range(3, 6), at, b.mass, pm, vel, 2.2, Vector3.RIGHT)
+			_dust(at, Color(0.55, 0.45, 0.32, 0.7), 8)
+			Sfx.play_at("land_wood2", b.global_position, 0.0, randf_range(1.25, 1.5))
+			b.queue_free()
+		"paint":
+			# the lid goes and so does what's in it
+			b.set_meta("kind", "bucket")
+			b.set("kind", "bucket")
+			b.set("tough", 1e9)
+			var pc := Color(0.8, 0.8, 0.75)
+			for mi in b.find_children("*", "MeshInstance3D", true, false):
+				if mi.mesh is BoxMesh and mi.material_override is ShaderMaterial:
+					pc = mi.material_override.get_shader_parameter("tint")
+			if Game.main:
+				Game.main._puff(at, (vel.normalized() + Vector3.UP).normalized(), Color(pc.r, pc.g, pc.b, 0.95), 22, 3.0)
+			Sfx.play_at("o_splash", b.global_position, -8.0, 1.5)
+
+static func _dust(at: Vector3, col: Color, n: int) -> void:
+	if Game.main:
+		Game.main._puff(at, Vector3.UP, col, n, 2.2)
 
 # ---------------------------------------------------------------- pushes from the world
 # a bullet: a shove at the point it hit, along the shot
@@ -442,25 +519,26 @@ static func shot(c: Object, at: Vector3, dir: Vector3, force := 1.0) -> bool:
 		return false
 	var b := c as RigidBody3D
 	b.sleeping = false
-	# enough to see: a can leaps away, a cone goes over and skids, a tyre lurches and rolls
-	# (build 32: a thing that had settled and gone to sleep only twitched, half a metre at most: woken, it's now
-	# given a speed of its own as well as the spin from where the round went in, so a cone or a bucket really goes)
-	# a speed set by how light it is (a can flies, a cone skids and tumbles, a tyre lurches), lifted off the ground so
-	# friction doesn't kill it on the spot, and a tumble about the line across the shot
+	# (build 105) a round's own momentum, given at the place it struck: what it does from there is the thing's weight and
+	# where it was hit. High on a cone tips it; off-centre a can spins away; low on a drum it only rocks. (Twice what a
+	# real one carries, which is about what it looks like it ought to be, and kept from burying a thing in the ground)
 	var dn := dir.normalized()
-	var sp := clampf(8.0 / sqrt(maxf(0.2, b.mass)) * force, 1.5, 10.0)
-	# (along the ground: a round fired down at a cone would otherwise drive it into the dirt)
-	var dh := Vector3(dn.x, 0.0, dn.z).normalized() if Vector2(dn.x, dn.z).length() > 0.1 else dn
-	b.linear_velocity += dh * sp + Vector3.UP * sp * 0.4
-	var ax := dn.cross(Vector3.UP)
-	if ax.length() > 0.01:
-		b.angular_velocity += ax.normalized() * -sp * 1.6 + Vector3(randf_range(-1, 1), randf_range(-2, 2), randf_range(-1, 1))
+	if dn.y < -0.25:
+		dn = Vector3(dn.x, -0.25, dn.z).normalized()
+	# (and a thing the weight of a tyre is given enough to be seen to jump; past that, weight tells: a drum rocks)
+	var j := 8.0 * force * (1.0 + minf(b.mass, 9.0) * 0.36)
+	var most := 9.0 * b.mass
+	b.apply_impulse(dn * minf(j, most) + Vector3.UP * minf(j * 0.22, b.mass * 2.2), (at - b.global_position).limit_length(0.5))
 	# (build 66) a bottle goes to pieces at the first round; a hubcap spins off flat
 	if String(b.get_meta("kind", "")) == "bottle":
 		shatter(b)
 		return true
 	if String(b.get_meta("kind", "")) == "hubcap":
 		b.angular_velocity = b.global_transform.basis.y * 25.0 * force
+	var kn := String(b.get_meta("kind", ""))
+	if (kn == "block" and force > 1.4) or (kn == "plank" and randf() < 0.35 * force) or (kn == "paint" and randf() < 0.6):
+		break_up(b, at, dn * 2.5 * force)
+		return true
 	# build 31: a crate takes three or four rounds and comes apart
 	if String(b.get_meta("kind", "")) == "crate":
 		b.set_meta("hp", float(b.get_meta("hp", 3.5)) - force)
@@ -542,7 +620,7 @@ static func splinter(b: RigidBody3D, vel: Vector3) -> void:
 					p.queue_free())
 	if Game.main:
 		Game.main._puff(at.origin, Vector3.UP, Color(0.55, 0.45, 0.32, 0.8), 14, 2.5)
-	Sfx.play_at("x_rock0", at.origin, -2.0, randf_range(1.3, 1.6))
+	Sfx.play_at("land_wood2", at.origin, 1.0, randf_range(1.1, 1.3))
 	Sfx.play_at("p_thud1", at.origin, -4.0, 1.3)
 	b.queue_free()
 
@@ -596,14 +674,19 @@ static func blast(at: Vector3, r: float, force := 1.0) -> void:
 		if dd > r * 1.4:
 			continue
 		var k := (1.0 - dd / (r * 1.4)) * force
-		if String(rb.get_meta("kind", "")) == "bottle" and dd < r:
-			shatter(rb)
+		# (build 105) what's behind a wall is behind a wall; what isn't is pushed by how much of it faces the blast, not by its
+		# weight, so the light and the broad (a cone, a crate) go a long way and a cinder block hardly at all
+		if dd > 1.2 and Soundscape.walled(at + Vector3.UP * 0.4, rb.global_position + Vector3.UP * 0.1):
 			continue
-		if String(rb.get_meta("kind", "")) == "crate" and dd < r * 0.7:
-			splinter(rb, (dv.normalized() + Vector3.UP) * 6.0 * k)
+		var kn := String(rb.get_meta("kind", ""))
+		if (kn == "bottle" and dd < r) or (kn in ["crate", "plank", "paint"] and dd < r * 0.6) or (kn == "block" and dd < r * 0.35):
+			break_up(rb, at, (dv.normalized() + Vector3.UP * 0.7) * 7.0 * k)
 			continue
 		rb.sleeping = false
-		rb.apply_impulse((dv.normalized() + Vector3.UP * 0.9) * rb.mass * 9.0 * k, Vector3(randf_range(-0.1, 0.1), 0.1, randf_range(-0.1, 0.1)))
+		rb.continuous_cd = true
+		var wide: float = {"tyre": 0.16, "cone": 0.14, "bucket": 0.09, "can": 0.013, "crate": 0.3, "fuelcan": 0.11, "drum": 0.5, "block": 0.08, "plank": 0.25, "hubcap": 0.11, "paint": 0.036}.get(kn, 0.1)
+		var push := (dv + Vector3.UP * (0.5 + dd * 0.35)).normalized() * minf(wide * 620.0 * k, rb.mass * 17.0)
+		rb.apply_impulse(push, Vector3(randf_range(-0.12, 0.12), randf_range(-0.05, 0.15), randf_range(-0.12, 0.12)))
 
 # a body walking (or driving) into one: it's shoved along the way it was going
 static func bump(c: Object, push: Vector3) -> void:
@@ -611,7 +694,8 @@ static func bump(c: Object, push: Vector3) -> void:
 		return
 	var b := c as RigidBody3D
 	b.sleeping = false
-	b.apply_central_impulse(push * minf(b.mass, 6.0) * 0.35 + Vector3.UP * 0.4)
+	# (build 105) as much as a leg can shove, down where the leg is: a can skitters, a cone goes over, a drum hardly stirs
+	b.apply_impulse(push * minf(b.mass, 4.0) * 0.55 + Vector3.UP * minf(b.mass, 2.0) * 0.25, Vector3(0, -0.08, 0))
 
 # (build 37: "weathered props aren't able to move"): a thing put down before the old map's boxes round it had loaded
 # could find itself inside one once they did, and never move again however it was shot. Each one near you is looked

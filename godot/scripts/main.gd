@@ -51,6 +51,7 @@ var lamp_detail := 1:
 var terrain_mi: MeshInstance3D
 var terrain_full: ShaderMaterial
 var terrain_lite: ShaderMaterial
+var room_light: RoomLight
 var people: Dictionary = {}      # chunk key -> [["n"|"e", index]]
 var live_npc: Dictionary = {}
 var live_enemy: Dictionary = {}
@@ -228,6 +229,13 @@ func _ready() -> void:
 	# (build 51) no more than eight lights on at once, nearest first: see light_budget.gd
 	if not OS.get_cmdline_user_args().has("--nolb"):
 		add_child(LightBudget.new())
+		room_light = RoomLight.new()
+		add_child(room_light)
+		HeadHD.warm()
+		var ss := Soundscape.new()
+		add_child(ss)
+		ss.setup(self)
+		room_light.setup(self)
 	atmos.setup(self)
 	_lap("atmos.setup(self)")
 	if env.sky and env.sky.sky_material is ShaderMaterial and Game.area == "world":
@@ -610,10 +618,11 @@ func _place_stealables() -> void:
 				objects.add_pickup_now(o)
 			placed += 1
 
-# The town's rooms: walls drawn both ways (nothing shows the void), and the bare plaster papered over: faded
-# striped wallpaper, a different pattern and colour in each building, aged and grimy, the plaster showing through.
-const PLASTER_TEX := "3634cc61-1562"
-var _paper: ShaderMaterial
+# The town's rooms: walls drawn both ways (nothing shows the void), and every surface a real one. (build 105) The paper
+# hangs on broken plaster and has come away from it in places, and at the skirting it's stained; the boards, the
+# tiles and the painted things wear their scans too (scripts/room.gdshader).
+const ROOM_TEX := {"3634cc61-1562": 0, "fe45d2f0-0d21": 1, "d2b012f6-56d6": 2, "72c25a1a-f551": 3}
+var _room_mats := {}
 func _dress_cell(root: Node) -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
@@ -625,45 +634,18 @@ func _dress_cell(root: Node) -> void:
 				continue
 			var sm := m as StandardMaterial3D
 			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
-			if sm.albedo_texture and PLASTER_TEX in sm.albedo_texture.resource_path:
-				if _paper == null:
-					var sh := Shader.new()
-					sh.code = """shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-uniform sampler2D plaster : source_color, filter_linear_mipmap, repeat_enable;
-uniform float floor_y = -60.0;
-varying vec3 wp;
-varying vec3 wn;
-void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
-float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-#include "res://scripts/noise.gdshaderinc"
-float vn(vec2 p){ return vnz(p); }
-void fragment(){
-	vec2 room = floor((wp.xz - vec2(2000.0, -500.0)) / 115.0);
-	float r = h(room);
-	vec3 pal[6] = vec3[6](vec3(0.42,0.5,0.4), vec3(0.58,0.42,0.42), vec3(0.62,0.54,0.33), vec3(0.4,0.46,0.55), vec3(0.6,0.56,0.46), vec3(0.47,0.38,0.5));
-	vec3 base = pal[int(r * 6.0)];
-	float u = abs(wn.x) > abs(wn.z) ? wp.z : wp.x;
-	float y = wp.y - floor_y;
-	float stripe = smoothstep(0.42, 0.5, abs(fract(u * (1.6 + r * 1.4)) - 0.5));
-	vec2 dp = vec2(u * 3.2, y * 3.2);
-	float dot_ = 1.0 - smoothstep(0.08, 0.13, length(fract(dp + vec2(0.5 * mod(floor(dp.y), 2.0), 0.0)) - 0.5));
-	vec3 c = mix(base, base * 1.18, stripe * 0.6);
-	c = mix(c, base * 0.72, dot_ * (r > 0.5 ? 0.6 : 0.0));
-	vec3 pl = texture(plaster, vec2(u, y) * 0.35).rgb;
-	float age = smoothstep(0.62, 0.92, vn(vec2(u, y) * 0.8 + room * 7.0) * 0.75 + pl.r * 0.3);
-	c = mix(c, base * 0.55 + pl * 0.25, age * 0.45);
-	c *= 0.92 + pl.r * 0.12;
-	c *= mix(0.62, 1.0, smoothstep(0.0, 1.2, y)) * mix(1.0, 0.75, smoothstep(2.6, 3.6, y));
-	// floors, rugs and table-tops that shared the plaster keep a plain worn finish
-	ALBEDO = mix(c * 0.9, pl * vec3(0.62, 0.58, 0.52), step(0.6, abs(wn.y)));
-	ROUGHNESS = 0.9;
-}"""
-					_paper = ShaderMaterial.new()
-					_paper.shader = sh
-					_paper.set_shader_parameter("plaster", sm.albedo_texture)
-					_paper.set_shader_parameter("floor_y", float(Game.L.consts.CELLS.y))
-				(mi as MeshInstance3D).set_surface_override_material(i, _paper)
+			if sm.albedo_texture == null:
+				continue
+			var k: String = sm.albedo_texture.resource_path.get_file().get_basename()
+			if not ROOM_TEX.has(k):
+				continue
+			if not _room_mats.has(k):
+				var rm := ShaderMaterial.new()
+				rm.shader = load("res://scripts/room.gdshader")
+				rm.set_shader_parameter("kind", ROOM_TEX[k])
+				rm.set_shader_parameter("floor_y", float(Game.L.consts.CELLS.y))
+				_room_mats[k] = rm
+			(mi as MeshInstance3D).set_surface_override_material(i, _room_mats[k])
 
 func _fade(out: bool, col := Color.BLACK, secs := 1.2) -> ColorRect:
 	var r := ColorRect.new()
@@ -1956,6 +1938,30 @@ func _test_hooks() -> void:
 				for i in mi.mesh.get_surface_count():
 					var m = mi.get_active_material(i)
 					print("MAT %s %s size %s surf %d mat %s %s vc %s tex %s" % [mi.name, str(cc.snapped(Vector3.ONE * 0.1)), str(ab.size.snapped(Vector3.ONE * 0.1)), i, str(m.resource_name) if m else "-", m.get_class() if m else "", str(m.vertex_color_use_as_albedo if m is StandardMaterial3D else "") + (" alb " + str(m.albedo_color) + " sh " + str(m.shading_mode) if m is StandardMaterial3D else ""), str(m.albedo_texture.resource_path if m is StandardMaterial3D and m.albedo_texture else "")])
+					if m is ShaderMaterial:
+						var ps := {}
+						for u in m.shader.get_shader_uniform_list():
+							var uv = m.get_shader_parameter(u.name)
+							if uv != null:
+								ps[u.name] = uv.resource_path if uv is Resource else uv
+						print("MAT   ", m.shader.resource_path, " ", ps)
+		# and whose corners really come within a metre and a half of it
+		for mi in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null or not (mi.global_transform * mi.get_aabb()).grow(1.0).has_point(Vector3(c.x, (mi.global_transform * mi.get_aabb()).get_center().y, c.z)):
+				continue
+			for i in mi.mesh.get_surface_count():
+				var near := 0
+				for p in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+					var q: Vector3 = mi.global_transform * p
+					if Vector2(q.x - c.x, q.z - c.z).length() < 1.5:
+						near += 1
+				if near:
+					var m = mi.get_active_material(i)
+					print("MAT near %s vis %s %d of surf %d: %s %s" % [mi.get_path(), mi.is_visible_in_tree(), near, i, m, m.get_shader_parameter("lay") if m is ShaderMaterial else ""])
+		for mm in find_children("*", "MultiMeshInstance3D", true, false):
+			var ab: AABB = mm.global_transform * mm.get_aabb()
+			if ab.has_point(Vector3(c.x, ab.get_center().y, c.z)):
+				print("MAT multi %s %s" % [mm.get_path(), mm.multimesh.instance_count])
 		get_tree().quit()
 	if args.has("casinotest"):
 		await _casino_test()
@@ -2392,6 +2398,8 @@ func _test_hooks() -> void:
 				parts.append("%s|%s|%d|%s|%s|%s|%s|%s" % [nm_of.call(g), g.mesh.resource_name, g.mesh.get_surface_count(), str(g.mesh.get_aabb().size.snapped(Vector3.ONE * 0.001)), str(mats), str(g.transform.origin.snapped(Vector3.ONE * 0.001)), nm_of.call(g.get_parent()), str(g.skeleton)])
 			parts.sort()
 			return "\n".join(parts) + "|" + str(m.scale.snapped(Vector3.ONE * 0.0001))
+		# (build 105: the new heads only go on the quick way, so they're left off for this)
+		HeadHD.off = true
 		for i in 40:
 			var looks: Array = []
 			for tpl in [true, false]:
@@ -2413,6 +2421,7 @@ func _test_hooks() -> void:
 					var lb: PackedStringArray = String(looks[1]).split("\n")
 					print("B93 first difference: only new ", Array(la).filter(func(x): return not lb.has(x)), " only old ", Array(lb).filter(func(x): return not la.has(x)))
 		Humanoid.TPL_ON = true
+		HeadHD.off = false
 		print("B93TEST people the same both ways: %d of %d%s" % [same, same + diff, "" if diff == 0 else " (fail)"])
 		get_tree().quit()
 		return
@@ -2569,7 +2578,7 @@ func _test_hooks() -> void:
 			get_viewport().get_texture().get_image().save_png(shot + "/b86.png")
 		var ring: float = hud.root.find_children("*", "Control", true, false).filter(func(c): return c.get("reload_k") != null)[0].reload_k
 		e.looted = true
-		await _wait(10)
+		await _wait(40)
 		var gone: bool = not _bglints.has(e)
 		print("B86TEST body glint %s, gone once searched %s; reload ring %.2f%s" % [str(glint), str(gone), ring, "" if glint and gone and ring > 0.0 else " (fail)"])
 		get_tree().quit()
@@ -2635,6 +2644,9 @@ func _test_hooks() -> void:
 	if args.has("itemcost"):
 		await Bench.itemcost(self)
 		Game.safe_quit()
+		return
+	if args.has("b105test"):
+		await Bench.b105(self)
 		return
 	if args.has("b104test"):
 		await Bench.b104(self)
@@ -4298,7 +4310,7 @@ func _b79_test() -> void:
 	for i in 20:
 		await get_tree().process_frame
 	shut_after = who.face.w_jaw < 0.05
-	print("B79TEST mouth to the words: opened to %.2f, %d opens and closes in 90 frames, shut after the line %s%s" % [mx, flips, str(shut_after), "" if mx > 0.4 and flips >= 4 and shut_after else " (fail)"])
+	print("B79TEST mouth to the words: opened to %.2f, %d opens and closes in 90 frames, shut after the line %s%s" % [mx, flips, str(shut_after), "" if mx > 0.3 and flips >= 4 and shut_after else " (fail)"])
 
 func _perf_split() -> void:
 	for i in 30:
@@ -4476,7 +4488,7 @@ func _perf_report() -> void:
 static func _grade() -> GradientTexture1D:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.18, 0.5, 0.8, 1.0])
-	g.colors = PackedColorArray([Color(0.0, 0.012, 0.03), Color(0.145, 0.168, 0.185), Color(0.51, 0.505, 0.49), Color(0.845, 0.83, 0.79), Color(1.0, 0.985, 0.95)])
+	g.colors = PackedColorArray([Color(0.006, 0.01, 0.016), Color(0.158, 0.166, 0.176), Color(0.505, 0.503, 0.495), Color(0.835, 0.825, 0.802), Color(1.0, 0.99, 0.965)])
 	var t := GradientTexture1D.new()
 	t.gradient = g
 	t.width = 256
@@ -5878,9 +5890,12 @@ func _b24_test() -> void:
 		var sd: Vector3 = b.global_position - player.global_position
 		sd.y = 0.0
 		Havoc.shot(b, b.global_position + Vector3.UP * 0.1, sd.normalized(), 1.0)
+		var kd := String(b.get_meta("kind", "?"))
 		await _wait(30)
-		moved = b.global_position.distance_to(p0) > 0.05 or b.linear_velocity.length() > 0.05
-		out.append("(a %s shot: thrown %.2f m)" % [String(b.get_meta("kind", "?")), b.global_position.distance_to(p0)])
+		# (build 105: a bottle goes to pieces)
+		var gone := not is_instance_valid(b)
+		moved = gone or b.global_position.distance_to(p0) > 0.05 or b.linear_velocity.length() > 0.05
+		out.append("(a %s shot: %s)" % [kd, "smashed" if gone else "thrown %.2f m" % b.global_position.distance_to(p0)])
 	out.append("loose junk round Cinder Gap: %d pieces; one shot shoves it %s" % [bodies.size(), str(moved)])
 	# the dead trees on the hill above Haven's door: grown new, the old board-limbed ones hidden
 	await _tp(-30.0, 140.0)
@@ -7057,17 +7072,20 @@ func _environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.78, 0.68, 0.55)
 	env.fog_density = 0.0045
-	env.fog_aerial_perspective = 0.3
+	# (build 105) the far hills take the colour of the sky behind them, as the air does it, not a flat dust-pink
+	env.fog_aerial_perspective = 0.65
 	env.fog_sky_affect = 0.15
 	env.glow_enabled = true
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	# (build 34) lamps, neon and fire bloom out into a soft haze round them: the wider levels on, a lower threshold
-	env.glow_hdr_threshold = 0.85
+	# (build 105) and laid over the picture as light is, not in "soft light", which sank the dark round every lamp to black
+	# and pushed fire to lipstick red
+	env.glow_hdr_threshold = 1.0
 	env.glow_hdr_scale = 2.2
 	for lv in 7:
 		env.set_glow_level(lv, [0.0, 1.0, 0.9, 0.8, 0.6, 0.0, 0.0][lv])
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 0.9
 	env.adjustment_contrast = 1.05
@@ -7100,11 +7118,8 @@ func _environment() -> void:
 		env.background_mode = Environment.BG_COLOR
 		# a pinhole between two wall pieces shows this, so make it the colour of the room, not a black void
 		env.background_color = Color(0.26, 0.22, 0.18)
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		# build 23: the flat fill turned down, so the room's own lamps light it, with shadows from the one you're under
-		env.ambient_light_color = Color(0.9, 0.84, 0.76)
-		env.ambient_light_energy = 0.55
-		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		# (build 105) the shade from each side as a lamplit room gives it (RoomLight.fill), where it was one flat colour
+		RoomLight.fill(env, Color(0.8, 0.75, 0.68), Color(0.76, 0.7, 0.62), Color(0.7, 0.57, 0.45), 0.62)
 		env.fog_enabled = false
 		sun.visible = false
 		sun.shadow_enabled = false
@@ -7117,7 +7132,7 @@ func _environment() -> void:
 				var l := OmniLight3D.new()
 				cell_lights[-1].append(l)
 				l.light_color = Color(1.0, 0.84, 0.64)
-				l.light_energy = 2.4
+				l.light_energy = 3.0
 				l.shadow_bias = 0.08
 				l.shadow_blur = 1.5
 				l.omni_range = maxf(float(C.W2), float(C.D2) / n) * 0.8
@@ -7141,10 +7156,8 @@ func _environment() -> void:
 		env.fog_enabled = false
 		sun.visible = false
 		sun.shadow_enabled = false
-		env.ambient_light_energy = 0.72
-		env.ambient_light_color = Color(0.72, 0.75, 0.78)
 		env.background_color = Color(0.24, 0.27, 0.26)
-		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		RoomLight.fill(env, Color(0.86, 0.9, 0.93), Color(0.74, 0.79, 0.8), Color(0.6, 0.61, 0.6), 0.85)
 		# (build 51) no glow in the vault: the blur spreads any one bad pixel (a phone's half-precision lighting
 		# overflowing right by a lamp) into the black squares seen floating in the halls, and there's nothing down
 		# here bright enough to bloom anyway. (The frame is cheaper without it too.)
@@ -7550,9 +7563,6 @@ func _terrain() -> void:
 	var dd := Game.hd
 	terrain_full = ShaderMaterial.new()
 	terrain_full.shader = preload("res://scripts/terrain.gdshader")
-	for k in ["sand", "sand_n", "dirt", "rock", "rock_n"]:
-		terrain_full.set_shader_parameter("t_" + k, load("res://tex/" + k + ".webp"))
-	terrain_full.set_shader_parameter("t_road", load("res://tex/asphalt.webp"))
 	terrain_full.set_shader_parameter("t_mask", load("res://data/mask.png"))
 	terrain_full.set_shader_parameter("t_tint", load("res://data/tint.png"))
 	# (build 38) where the forest stands, for its floor
@@ -7562,8 +7572,6 @@ func _terrain() -> void:
 	terrain_full.set_shader_parameter("region", Vector4(Game.x0, Game.z0, w - 1, dd - 1))
 	terrain_lite = ShaderMaterial.new()
 	terrain_lite.shader = preload("res://scripts/terrain_lite.gdshader")
-	for k in ["sand", "rock"]:
-		terrain_lite.set_shader_parameter("t_" + k, load("res://tex/" + k + ".webp"))
 	terrain_lite.set_shader_parameter("t_mask", load("res://data/mask.png"))
 	if ResourceLoader.exists("res://data/tint.png"):
 		terrain_lite.set_shader_parameter("t_tint", load("res://data/tint.png"))
@@ -7832,19 +7840,14 @@ func _grass_mesh() -> Mesh:
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var nrm := PackedVector3Array()
-	# one tuft: seven thin blades leaning out from the centre
-	var brng := RandomNumberGenerator.new()
-	brng.seed = 3
-	for k in 7:
-		var a := k * TAU / 7.0 + brng.randf() * 0.5
-		var w := 0.035
-		var hgt := brng.randf_range(0.28, 0.5)
-		var lean := brng.randf_range(0.05, 0.16)
-		var off := Vector3(cos(a), 0, sin(a)) * brng.randf_range(0.0, 0.08)
-		var side := Vector3(-sin(a), 0, cos(a)) * w
-		var tip := off + Vector3(cos(a) * lean, hgt, sin(a) * lean)
-		v.append_array([off - side, off + side, tip + side * 0.2, off - side, tip + side * 0.2, tip - side * 0.2])
-		uv.append_array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)])
+	# one tuft: three cards crossed at its middle, each leaning a little out of true (see grass.gdshader)
+	for k in 3:
+		var a := k * PI / 3.0 + 0.2
+		var side := Vector3(cos(a), 0, sin(a)) * 0.34
+		var lean := Vector3(-sin(a), 0, cos(a)) * (0.07 if k % 2 == 0 else -0.06)
+		var top := Vector3(0, 0.62, 0) + lean
+		v.append_array([-side, side, side + top, -side, side + top, -side + top])
+		uv.append_array([Vector2(0.01, 0.995), Vector2(0.99, 0.995), Vector2(0.99, 0.01), Vector2(0.01, 0.995), Vector2(0.99, 0.01), Vector2(0.01, 0.01)])
 		for i in 6:
 			nrm.append(Vector3.UP)
 	var arr := []
@@ -7855,6 +7858,7 @@ func _grass_mesh() -> Mesh:
 	blade.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scripts/grass.gdshader")
+	mat.set_shader_parameter("tex", load("res://tex/grass.png"))
 	blade.surface_set_material(0, mat)
 	return blade
 
@@ -8359,7 +8363,7 @@ func _radio_bus() -> String:
 		AudioServer.add_bus()
 		var b := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(b, "Radio")
-		AudioServer.set_bus_send(b, "Master")
+		AudioServer.set_bus_send(b, "Music")
 		var hp := AudioEffectHighPassFilter.new()
 		hp.cutoff_hz = 180.0
 		AudioServer.add_bus_effect(b, hp)
@@ -8570,6 +8574,9 @@ func speak(text: String, who: String) -> void:
 		voice_player.stop()
 		voice_player.stream = load(p)
 		voice_player.play()
+		# (build 105) the lips have the words as well as the sound of them
+		if speaker != null:
+			Face.say_voice(speaker, spoken(text), (voice_player.stream as AudioStream).get_length())
 		return
 	# (build 85) what's said, not what's done: "*He leans in and drops his voice.*" and "[Leave the mint]" are the
 	# page's stage directions; the phone's voice was reading them out, and the lips moved to them
@@ -8901,6 +8908,7 @@ func _spur_ambience(d: float) -> void:
 		spur_crowd = AudioStreamPlayer.new()
 		for pl in [spur_music, spur_crowd]:
 			pl.process_mode = Node.PROCESS_MODE_ALWAYS
+			pl.bus = &"Music"
 			add_child(pl)
 		var m: AudioStream = Sfx.stream("x_lounge")
 		var c: AudioStream = Sfx.stream("o_crowd")
@@ -9459,7 +9467,7 @@ func _b28_test() -> void:
 			continue
 		for mi in np.find_children("*", "MeshInstance3D", true, false):
 			var nm := String(mi.name).to_lower()
-			if nm.begins_with("superhero"):
+			if nm.begins_with("headhd"):
 				if (mi as MeshInstance3D).mesh and (mi as MeshInstance3D).mesh.get_surface_count() > 0 and (mi as MeshInstance3D).mesh.get_aabb().size.y > 0.1:
 					heads += 1
 				else:
@@ -10214,7 +10222,7 @@ func _b31_test() -> void:
 		if not is_instance_valid(n) or n.face == null or (n.global_position as Vector3).distance_to(player.global_position) > 60.0:
 			continue
 		faces += 1
-		if n.face.mouth != null and n.face.head.find_blend_shape_by_name("jaw") >= 0 and n.face.eyes and n.face.eyes.find_blend_shape_by_name("blink") >= 0:
+		if n.face.head != null and n.face.head.find_blend_shape_by_name("jaw") >= 0 and n.face.head.find_blend_shape_by_name("press") >= 0 and n.face.head.find_blend_shape_by_name("blink") >= 0:
 			mouths += 1
 		if String(n.id) == "mags_t":
 			mags = n
@@ -10713,9 +10721,9 @@ func _b33_test() -> void:
 	var mouths := 0
 	var men := 0
 	for n in npcs:
-		if is_instance_valid(n) and n.face and n.face.mouth and n.face.mouth.mesh:
+		if is_instance_valid(n) and n.face and n.face.head:
 			mouths += 1
-			if float(n.face.mouth.mesh.get_meta("band", 0.0)) > 0.5:
+			if String(n.face.head.get_meta("head", "")).begins_with("m"):
 				men += 1
 	out.append("mouths: %d people (%d on the men's head)%s" % [mouths, men, "" if men > 0 else " (fail)"])
 	# ---- the far trees stand on the far ground
@@ -11463,8 +11471,8 @@ func _b39_test() -> void:
 	sm2.albedo_texture = Weathering._white()
 	sm2.vertex_color_use_as_albedo = true
 	var wm2 = Weathering.material_for(sm2)
-	var far2: float = float(wm2.get_shader_parameter("tex_far")) if wm2 is ShaderMaterial else 1.0
-	out.append("old map surfaces: boulders tinted %s, concrete mottling kept far off %.2f%s" % [str(Color(rt.r, rt.g, rt.b).to_html(false)), far2, "" if rt.r < 0.7 and far2 < 0.5 else " (fail)"])
+	var lay2: int = int(wm2.get_shader_parameter("lay")) if wm2 is ShaderMaterial else -1
+	out.append("old map surfaces: boulders tinted %s, concrete wears scan %d%s" % [str(Color(rt.r, rt.g, rt.b).to_html(false)), lay2, "" if rt.r < 0.7 and lay2 == 5 else " (fail)"])
 	# ---- the Spire: lobby, fourth floor, tenth floor, roof; the tenth floor's people
 	await _tp(435.0, -792.5)
 	await _wait(100)

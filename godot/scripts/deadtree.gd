@@ -4,11 +4,10 @@ class_name DeadTree
 # and up, forks at their ends, a snapped-off top, all in the same mossy bark, wrapped round rather than stretched.
 # Where they stand and how tall comes from the old meshes themselves (data/deadtrees.json, tools/trees/scan.gd).
 
-const BARK := "res://data/world/tex/a527a144-e699.webp"
 const VARIANTS := 5
 static var _meshes: Array = []
 static var _stump: Mesh
-static var _mat: StandardMaterial3D
+static var _mat: ShaderMaterial
 static var _data: Dictionary = {}
 static var _loaded := false
 static var moved := 0      # (build 37) trees set back down on the ground as it is now
@@ -22,14 +21,10 @@ static func data() -> Dictionary:
 				_data = j
 	return _data
 
-static func material() -> StandardMaterial3D:
+static func material() -> ShaderMaterial:
 	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.albedo_texture = load(BARK)
-		_mat.albedo_color = Color(0.86, 0.84, 0.8)
-		_mat.roughness = 0.95
-		_mat.vertex_color_use_as_albedo = true
-		_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_mat = ShaderMaterial.new()
+		_mat.shader = load("res://scripts/deadwood.gdshader")
 	return _mat
 
 # a tree 1 m tall (scaled to the old one's height where it's planted)

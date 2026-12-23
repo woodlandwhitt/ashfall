@@ -9,16 +9,20 @@ static var shader: Shader
 const CODE := """shader_type spatial;
 render_mode cull_disabled;
 #include "res://scripts/noise.gdshaderinc"
+#include "res://scripts/surf.gdshaderinc"
+// (build 105) the scanned surface it wears: a prop's paint takes the scan's scuffs and dents on its own colour
+// (over 0.5); a wall or roof of the old map wears it whole (over 1), tinted by the colour it had
+uniform int lay = 9;
+uniform float size = 1.1;
+uniform float over = 0.5;
+uniform float own_sat = 1.0;   // how much of its picture's own colour is kept
+uniform float rusts = 1.0;     // 0 for what doesn't (stone, dead wood)
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float wear = 1.0;
 uniform bool vcol = false;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool has_normal = false;
-// (build 39) how much of the texture's own mottling is kept close by and far off: the old map's concrete, roofing and
-// rock textures are loud, and tiled every couple of metres they turned roofs and decks into camouflage from afar
-uniform float tex_near = 1.0;
-uniform float tex_far = 1.0;
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){
@@ -28,62 +32,48 @@ void vertex(){
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment(){
-	vec3 c = texture(albedo_tex, UV).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
+	vec3 own = texture(albedo_tex, UV).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
+	own = mix(vec3(dot(own, vec3(0.3, 0.59, 0.11))) * tint.rgb / max(0.01, dot(tint.rgb, vec3(0.3, 0.59, 0.11))), own, own_sat);
 	float W = wear;
-	float px = max(length(dFdx(wp)), length(dFdy(wp)));
-	vec3 mean = textureLod(albedo_tex, UV, 9.0).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
-	c = mix(mean, c, mix(tex_near, tex_far, smoothstep(0.008, 0.05, px)));
-	float upf = smoothstep(0.5, 0.9, wn.y);
-	// sun-bleached: the loud colours fade most
-	float l = dot(c, vec3(0.3, 0.59, 0.11));
-	float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-	c = mix(vec3(l), c, mix(0.75, 0.5, sat) * W + (1.0 - W)) * mix(1.0, 0.8, W);
-	vec2 side = abs(wn.x) > abs(wn.z) ? wp.zy : wp.xy;
-	// patchy grime (build 35: gradient noise, warped, so the patches are organic, not stepped squares)
-	// (build 39: broader and softer on roofs and decks, where it read as camouflage from above)
-	vec2 gq = (side * 1.6 + wp.xz * 0.7) * mix(1.0, 0.3, upf);
-	gq += vec2(gn(gq * 0.5 + 2.1), gn(gq * 0.5 + 7.7)) * 0.8 - 0.4;
-	float g = gfbm(gq, gfx_oct_px(2, px, 1.6));
-	c *= mix(1.0, mix(mix(0.68, 0.84, upf), 1.02, smoothstep(0.25, 0.8, g)), W);
-	// rust and dirt running down from the top
-	float st = gfbm(vec2(side.x * 7.0, side.y * 0.6 + side.x * 0.3), gfx_oct_px(2, px, 7.0));
-	c = mix(c, vec3(0.3, 0.17, 0.08), smoothstep(0.6, 0.86, st) * 0.6 * W);
-	// chips and scratches showing bare, dark material
-	float ch = gn(side * 22.0 + wp.xz * 9.0);
-	c = mix(c, c * 0.45 + vec3(0.05, 0.045, 0.04), smoothstep(0.84, 0.9, ch) * 0.7 * wear * (1.0 - smoothstep(0.01, 0.04, px)));
-	// dust settled on everything that faces the sky
+	vec2 uv;
+	vec3 ax;
+	vec3 bx;
+	surf_axes(wp, wn, uv, ax, bx);
+	vec3 nw;
+	float ro;
+	vec3 sc = surf(lay, uv / size, wn, ax, bx, over, nw, ro);
+	vec3 rel = sc / WALL_MEAN[lay];
+	vec3 c;
+	float g = gfbm(uv * 0.55 + wp.xz * 0.23, 2);
+	if (over > 0.75) {
+		// an old wall: the scan, leaning to the colour the wall was
+		vec3 mean = textureLod(albedo_tex, UV, 9.0).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
+		c = sc * mix(vec3(1.0), mean * 0.9 / WALL_MEAN[lay], 0.45) * (0.72 + g * 0.55);
+	} else {
+		// sun-bleached: the loud colours fade most
+		float l = dot(own, vec3(0.3, 0.59, 0.11));
+		float sat = max(own.r, max(own.g, own.b)) - min(own.r, min(own.g, own.b));
+		c = mix(vec3(l), own, mix(0.8, 0.55, sat) * W + (1.0 - W)) * mix(1.0, 0.86, W);
+		// the scan's scuffs, and where they're worst (and the wear is), bare rusting metal
+		float worn = dot(rel, vec3(0.333));
+		c *= mix(1.0, worn, over * W) * mix(1.0, 0.72 + g * 0.5, W);
+		float bare = smoothstep(0.62, 0.4, worn) * smoothstep(0.42, 0.7, g) * W * rusts;
+		c = mix(c, vec3(0.15, 0.065, 0.028) * (0.6 + worn), bare * 0.8);
+		ro = mix(ro + 0.25, 0.92, bare);
+	}
+	// dust settled on everything that faces the sky, in drifts
 	float up = smoothstep(0.35, 0.9, wn.y);
-	// (build 39) in drifts a few metres across, thicker in the lee of edges, a fine powder over the rest
-	float drift = smoothstep(0.3, 0.8, gfbm(wp.xz * 0.35 + 3.7, gfx_oct(1)));
-	c = mix(c, vec3(0.6, 0.51, 0.39), up * (0.12 + drift * 0.33) * W);
-	// (build 35) High and Ultra: a fine grain over the texture (sharper than its pixels) and the surface's own
-	// small bumps from it, fading out far off
-	float fine = clamp(gfx_detail - 1.0, 0.0, 2.0) * 0.5 * (1.0 - smoothstep(0.004, 0.02, px));
-	float hgt = 0.0;
-	if (fine > 0.0) {
-		hgt = gfbm(side * 38.0 + wp.xz * 11.0, gfx_oct(0));
-		c *= 1.0 + (hgt - 0.5) * 0.16 * fine;
-	}
+	float dust = up * (0.1 + 0.4 * smoothstep(0.35, 0.75, g)) * W;
+	c = mix(c, vec3(0.36, 0.3, 0.23), dust);
 	ALBEDO = c;
-	if (has_normal) { NORMAL_MAP = texture(normal_tex, UV).rgb; }
-	if (fine > 0.0) {
-		// bump from the grain's slope across the pixel (derivative bump mapping)
-		vec3 dpx = dFdx(VERTEX);
-		vec3 dpy = dFdy(VERTEX);
-		float dhx = dFdx(hgt);
-		float dhy = dFdy(hgt);
-		vec3 r1 = cross(dpy, NORMAL);
-		vec3 r2 = cross(NORMAL, dpx);
-		float det = dot(dpx, r1);
-		vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-		// (build 51) guarded: edge-on, or with a phone's half floats, det and grad both underflow to zero and the
-		// normal became normalize(0) = NaN, a black pixel that the glow blew up into a black square
-		vec3 nn = abs(det) * NORMAL - grad * 0.012 * fine;
-		float nl = dot(nn, nn);
-		if (nl > 1e-12 && abs(det) > 1e-9) { NORMAL = nn * inversesqrt(nl); }
+	if (has_normal) {
+		NORMAL_MAP = texture(normal_tex, UV).rgb;
+	} else {
+		vec3 vn_ = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+		NORMAL = FRONT_FACING ? vn_ : -vn_;
 	}
-	ROUGHNESS = 0.88;
-	SPECULAR = 0.25;
+	ROUGHNESS = clamp(mix(ro, 0.95, dust), 0.35, 1.0);
+	SPECULAR = 0.35;
 }"""
 
 # a weathered stand-in for a palette-painted material, or the original if it isn't one
@@ -96,7 +86,8 @@ static func material_for(src: Material, wear := 1.0, palettes_only := false, any
 	var nm := String(sm.resource_name).to_lower()
 	# small props batched with their colours in the vertices (cones, crates, barrels, signs)
 	var by_vertex := sm.vertex_color_use_as_albedo and not palettes_only
-	var rock := ROCKS.has(String(sm.resource_name)) and not palettes_only
+	var rkey := _rock_key(String(sm.resource_name))
+	var rock := rkey != "" and not palettes_only
 	if not by_vertex and not any_texture and not rock and (sm.albedo_texture == null or not (nm.begins_with("atlas") or nm.begins_with("colormap") or nm.begins_with("q_") or nm.contains("palette"))):
 		return src
 	var key := str(sm.get_instance_id()) + ":" + str(wear)
@@ -116,20 +107,39 @@ static func material_for(src: Material, wear := 1.0, palettes_only := false, any
 	m.set_shader_parameter("wear", wear)
 	# (build 39) the old map's building surfaces keep their texture close up and lose its mottling far off; its
 	# boulders come down from bone-white to weathered grey-brown stone
-	var tn: Array = SURF.get(String(sm.resource_name), [1.0, 1.0])
-	m.set_shader_parameter("tex_near", tn[0])
-	m.set_shader_parameter("tex_far", tn[1])
+	if SURF.has(String(sm.resource_name)):
+		var tn: Array = SURF[String(sm.resource_name)]
+		m.set_shader_parameter("lay", tn[0])
+		m.set_shader_parameter("size", tn[1])
+		m.set_shader_parameter("over", 1.0)
 	if rock:
-		m.set_shader_parameter("tint", sm.albedo_color * ROCKS[String(sm.resource_name)])
+		# (build 105) the boulders and the bare trees: their own picture, its colour drawn down (the trees stood out bright
+		# yellow), with the grain of the scan over it
+		var rk: Array = ROCKS[rkey]
+		m.set_shader_parameter("tint", sm.albedo_color * rk[0])
+		m.set_shader_parameter("lay", rk[1])
+		m.set_shader_parameter("size", rk[2])
+		m.set_shader_parameter("over", rk[3])
+		m.set_shader_parameter("rusts", 0.0)
+		m.set_shader_parameter("own_sat", 0.6 if rkey == "MeshStandardMaterial_66" else 0.22)
 	cache[key] = m
 	return m
 
-# (build 39) the old map's surfaces by material: [texture kept close, kept far]: concrete, rusted sheet, corrugated
-# tin, boards, plaster, brick, asphalt, roof tiles, rock
-const SURF := {"MeshStandardMaterial_111": [0.6, 0.3], "MeshStandardMaterial_112": [0.85, 0.5], "MeshStandardMaterial_113": [0.85, 0.55],
-	"MeshStandardMaterial_114": [0.9, 0.6], "MeshStandardMaterial_115": [0.7, 0.4], "MeshStandardMaterial_116": [0.9, 0.6],
-	"MeshStandardMaterial_117": [0.6, 0.3], "MeshStandardMaterial_118": [0.85, 0.5], "MeshStandardMaterial_66": [0.9, 0.55]}
-const ROCKS := {"MeshStandardMaterial_66": Color(0.6, 0.55, 0.5)}
+# (build 39) the old map's surfaces by material: concrete, rusted sheet, corrugated tin, boards, plaster, brick,
+# asphalt, roof tiles, rock. (build 105) each the scan it wears (scripts/surf.gdshaderinc) and how many metres it covers
+const SURF := {"MeshStandardMaterial_111": [5, 2.8], "MeshStandardMaterial_112": [10, 1.8], "MeshStandardMaterial_113": [2, 2.2],
+	"MeshStandardMaterial_114": [0, 2.1], "MeshStandardMaterial_115": [7, 3.4], "MeshStandardMaterial_116": [8, 1.5],
+	"MeshStandardMaterial_117": [6, 3.2], "MeshStandardMaterial_118": [14, 1.8]}
+const ROCKS := {"MeshStandardMaterial_66": [Color(0.6, 0.55, 0.5), 5, 2.6, 0.4], "MeshStandardMaterial_65": [Color(0.47, 0.42, 0.38), 4, 1.3, 0.35],
+	"quiver_tree": [Color(0.55, 0.53, 0.56), 4, 1.1, 0.35], "dead_quiver": [Color(0.6, 0.58, 0.58), 4, 1.1, 0.35], "dead_tree": [Color(0.72, 0.68, 0.66), 4, 1.2, 0.3],
+	"dry_branches": [Color(0.72, 0.68, 0.64), 4, 0.8, 0.25], "root_cluster": [Color(0.72, 0.68, 0.64), 4, 1.0, 0.25]}
+static func _rock_key(n: String) -> String:
+	if ROCKS.has(n):
+		return n
+	for k in ROCKS:
+		if not k.begins_with("Mesh") and n.begins_with(k):
+			return k
+	return ""
 static var white_tex: ImageTexture
 static func _white() -> Texture2D:
 	if white_tex == null:

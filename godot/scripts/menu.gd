@@ -495,6 +495,8 @@ const CREDITS := [
 	["Guns and gear", "Quaternius Ultimate Guns and Ultimate Low Poly Guns (via zees-games), Kenney Blaster Kit, Survival Kit and Weapon Pack (CC0)."],
 	["Furniture and props", "Poly Haven photoscans (CC0); the wasteland kit from Quaternius and Kenney (CC0)."],
 	["Textures and world", "Poly Haven, ambientCG and Kenney (CC0)."],
+	["Faces", "Made from the MakeHuman base mesh and shapes (CC0)."],
+	["Gunshots", "The Free Firearm Sound Library (CC0)."],
 	["Voices", "Piper text-to-speech (MIT), en-us-libritts-high voice trained on LibriTTS (CC BY 4.0)."],
 	["Radio music", "Alexander Nakarada and Kevin MacLeod, filmmusic.io / incompetech.com (CC BY 4.0): Apocalypse Blues, Sunset Fields, The Northern Path, Horsemen Approach, Tavern Brawl, Teller of the Tales, Devonshire Waltz, Grand Dark Waltz, Adeste Fideles Waltz, Suonatore di Liuto, Waltz Primordial."],
 	["The Silver Spur", "Kenney Casino Audio and Music Loops (CC0); the crowd from the Oculus Audio Pack."],

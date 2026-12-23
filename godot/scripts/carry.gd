@@ -36,6 +36,8 @@ func pick(b: RigidBody3D) -> void:
 	if b == null or not is_instance_valid(b):
 		return
 	held = b
+	if b is HavocBody:
+		(b as HavocBody).held = true
 	b.sleeping = false
 	b.gravity_scale = 0.0
 	b.angular_damp = 6.0
@@ -64,6 +66,8 @@ func drop(throw := false) -> void:
 			b.body_entered.connect(_hit.bind(b))
 		_flying.append([b, Time.get_ticks_msec() + 2500])
 		Sfx.play(["k_cloth1", "k_cloth2"][randi() % 2], -6.0, 0.8)
+	if b is HavocBody:
+		(b as HavocBody).let_go()
 	# (let it clear you before it can touch you again)
 	get_tree().create_timer(0.6).timeout.connect(func():
 		if is_instance_valid(b) and Game.player:

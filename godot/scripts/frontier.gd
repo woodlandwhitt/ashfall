@@ -1366,8 +1366,8 @@ func _furnish(n: Node3D, d: Dictionary) -> void:
 	var hd := dd * 0.5 - 0.35
 	var fl := 0.16
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.78, 0.5)
-	l.light_energy = 1.25
+	l.light_color = Color(1.0, 0.8, 0.56)
+	l.light_energy = 1.7
 	l.omni_range = maxf(w, dd) * 1.05
 	l.omni_attenuation = 1.2
 	l.position = Vector3(0, float(d.get("h", 3.4 if d.k == "hall" else 2.7)) - 0.5, 0)
@@ -6753,29 +6753,47 @@ void fragment(){
 		_mats[k] = oz
 		return oz
 	var sh := preload("res://scripts/builds.gdshader")
+	# (build 105) each is a scanned surface (scripts/surf.gdshaderinc): [mode, which surface, metres a picture of it
+	# covers, the colour, how far that colour goes over the scan's own, {anything else}]
 	var spec := {
-		"plank": [0, Color(0.5, 0.39, 0.27), Color(0.36, 0.27, 0.19)], "plank_v": [1, Color(0.47, 0.36, 0.25), Color(0.34, 0.25, 0.17)],
-		"plank_dk": [0, Color(0.33, 0.25, 0.18), Color(0.24, 0.18, 0.13)],
+		"plank": [0, 0, 2.1, Color(0.5, 0.41, 0.31), 0.45], "plank_v": [0, 1, 1.7, Color(0.45, 0.37, 0.28), 0.4],
+		"plank_dk": [0, 0, 2.1, Color(0.33, 0.27, 0.21), 0.75],
+		"floor_wood": [0, 11, 2.4, Color(0.4, 0.31, 0.23), 0.5, {"shine": 0.45}],
 		# build 26: the doors
-		"door_wood": [1, Color(0.36, 0.25, 0.16), Color(0.27, 0.18, 0.11)], "door_panel": [0, Color(0.42, 0.3, 0.19), Color(0.34, 0.24, 0.15)],
-		"door_rail": [1, Color(0.22, 0.15, 0.09), Color(0.17, 0.11, 0.07)],
-		"door_steel": [2, Color(0.34, 0.37, 0.35), Color(), 0.55], "door_rib": [2, Color(0.27, 0.29, 0.28), Color(), 0.65],
-		"tin": [2, Color(0.58, 0.6, 0.61), Color(), 0.6], "tin_red": [2, Color(0.52, 0.2, 0.15), Color(), 0.5], "tin_teal": [2, Color(0.25, 0.44, 0.42), Color(), 0.45],
-		"canvas": [3, Color(0.62, 0.56, 0.43), Color(0.36, 0.3, 0.22)], "canvas_red": [3, Color(0.6, 0.26, 0.2), Color(0.35, 0.2, 0.15)],
-		"hide": [3, Color(0.56, 0.43, 0.31), Color(0.32, 0.23, 0.16)], "mattress": [3, Color(0.7, 0.66, 0.56), Color(0.5, 0.44, 0.36)],
-		"log": [4, Color(0.42, 0.32, 0.23), Color(0.23, 0.17, 0.12)], "burnt": [4, Color(0.11, 0.1, 0.09), Color(0.05, 0.05, 0.05)],
+		"door_wood": [0, 1, 1.3, Color(0.38, 0.28, 0.2), 0.7], "door_panel": [0, 0, 1.7, Color(0.42, 0.32, 0.23), 0.7],
+		"door_rail": [0, 1, 1.1, Color(0.24, 0.18, 0.13), 0.85],
+		"door_steel": [0, 9, 1.4, Color(0.4, 0.43, 0.41), 1.0, {"metalk": 0.35, "shine": 0.5}],
+		"door_rib": [0, 10, 1.4, Color(0.3, 0.28, 0.26), 0.7, {"metalk": 0.2}],
+		"tin": [2, 2, 2.2, Color(0.56, 0.58, 0.58), 1.0, {"rust": 0.6}], "tin_red": [2, 2, 2.2, Color(0.46, 0.2, 0.16), 1.0, {"rust": 0.55}],
+		"tin_teal": [2, 2, 2.2, Color(0.27, 0.42, 0.4), 1.0, {"rust": 0.5}],
+		"canvas": [0, 3, 0.5, Color(0.62, 0.57, 0.46), 1.0, {"bump": 0.5, "shine": 0.1}],
+		"canvas_red": [0, 3, 0.5, Color(0.52, 0.25, 0.2), 1.0, {"bump": 0.5, "shine": 0.1}],
+		"canvas_green": [0, 3, 0.5, Color(0.31, 0.37, 0.24), 1.0, {"bump": 0.5, "shine": 0.1}],
+		"hide": [0, 3, 0.35, Color(0.52, 0.42, 0.32), 1.0, {"bump": 0.6, "shine": 0.15}],
+		"mattress": [0, 3, 0.4, Color(0.66, 0.62, 0.54), 1.0, {"bump": 0.4, "shine": 0.1}],
+		"log": [0, 4, 1.2, Color(0.4, 0.33, 0.25), 0.5, {"bump": 1.4}], "burnt": [0, 4, 1.0, Color(0.13, 0.12, 0.11), 1.0, {"bump": 1.4}],
 		# (build 51) brick, in courses, for the Calloway house
-		"brick": [8, Color(0.52, 0.26, 0.17), Color(0.62, 0.58, 0.52)],
+		"brick": [0, 8, 1.5, Color(0.5, 0.31, 0.23), 0.35, {"bump": 1.2}],
 		# (build 52) Meridian, 1923: tan and dark brick, dressed stone, cream render, the asphalt and the cobbles
-		"brick_tan": [8, Color(0.62, 0.46, 0.33), Color(0.7, 0.66, 0.58)], "brick_dark": [8, Color(0.33, 0.19, 0.14), Color(0.55, 0.52, 0.47)],
-		"stone": [5, Color(0.74, 0.7, 0.62)], "cream": [5, Color(0.84, 0.8, 0.68)], "asphalt": [5, Color(0.17, 0.17, 0.18)],
-		"pavement": [5, Color(0.58, 0.56, 0.52)],
-		"facade": [6, Color(0.47, 0.45, 0.42)], "canvas_green": [3, Color(0.3, 0.42, 0.22), Color(0.2, 0.26, 0.15)],
-		"concrete": [5, Color(0.47, 0.45, 0.42)], "concrete_dk": [5, Color(0.33, 0.32, 0.3)],
+		"brick_tan": [0, 8, 1.5, Color(0.6, 0.48, 0.37), 0.8], "brick_dark": [0, 8, 1.5, Color(0.34, 0.24, 0.2), 0.75],
+		"stone": [0, 12, 2.3, Color(0.72, 0.68, 0.6), 0.5], "cream": [0, 16, 3.0, Color(0.82, 0.78, 0.68), 0.9],
+		"asphalt": [0, 6, 3.2, Color(0.2, 0.2, 0.2), 1.0], "pavement": [0, 6, 3.0, Color(0.56, 0.54, 0.5), 0.9],
+		"facade": [6, 5, 3.4, Color(0.47, 0.45, 0.42), 0.5],
+		"concrete": [0, 5, 2.8, Color(0.47, 0.45, 0.42), 0.4], "concrete_dk": [0, 5, 2.8, Color(0.33, 0.32, 0.3), 0.7],
+		"floor_conc": [0, 6, 3.2, Color(0.43, 0.4, 0.36), 0.35, {"shine": 0.45}],
 		# (build 74) the Spire's storeys inside: old plaster, nicotine-warm
-		"plaster": [5, Color(0.6, 0.55, 0.47)], "paint": [5, Color(0.72, 0.7, 0.65)],
+		"plaster": [0, 16, 3.4, Color(0.62, 0.57, 0.49), 0.85], "paint": [0, 16, 2.8, Color(0.7, 0.68, 0.63), 0.8],
+		"plaster_old": [0, 7, 3.4, Color(0.6, 0.55, 0.48), 0.3, {"bump": 1.2}],
+		"tiles_white": [0, 13, 1.2, Color(0.74, 0.74, 0.7), 0.4, {"shine": 0.5}], "tiles_floor": [0, 19, 1.9, Color(0.45, 0.4, 0.35), 0.4, {"shine": 0.5}],
+		"wallpaper": [0, 17, 2.6, Color(0.5, 0.45, 0.38), 0.4], "tread": [0, 18, 1.0, Color(0.34, 0.34, 0.33), 0.6, {"metalk": 0.4, "shine": 0.5}],
+		"shingle": [0, 14, 1.8, Color(0.34, 0.33, 0.31), 0.5],
 		# (build 49) the Hollowmouth's bark
-		"hbark": [7, Color(0.3, 0.27, 0.23), Color(0.06, 0.055, 0.05)],
+		"hbark": [0, 4, 1.7, Color(0.3, 0.27, 0.23), 0.6, {"bump": 1.8}],
+		# painted steel and girders, the lab's tiles
+		"green_paint": [0, 16, 2.4, Color(0.22, 0.32, 0.25), 1.0], "maroon": [0, 9, 1.6, Color(0.4, 0.14, 0.13), 1.0],
+		"navy": [0, 9, 1.6, Color(0.15, 0.18, 0.27), 1.0], "girder": [0, 10, 1.6, Color(0.4, 0.23, 0.15), 0.4, {"metalk": 0.2}],
+		"lab_white": [0, 16, 3.4, Color(0.8, 0.82, 0.8), 1.0], "lab_tile": [0, 13, 1.2, Color(0.64, 0.7, 0.68), 0.7, {"shine": 0.5}],
+		"bark": [0, 4, 1.2, Color(0.27, 0.25, 0.22), 0.6, {"bump": 1.4}],
 	}
 	var m: Material
 	if spec.has(k):
@@ -6783,11 +6801,13 @@ void fragment(){
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
 		sm.set_shader_parameter("mode", s[0])
-		sm.set_shader_parameter("base", s[1])
-		if s.size() > 2:
-			sm.set_shader_parameter("alt", s[2])
-		if s.size() > 3:
-			sm.set_shader_parameter("rust", s[3])
+		sm.set_shader_parameter("lay", s[1])
+		sm.set_shader_parameter("size", s[2])
+		sm.set_shader_parameter("base", s[3])
+		sm.set_shader_parameter("tintk", s[4])
+		if s.size() > 5:
+			for u in s[5]:
+				sm.set_shader_parameter(u, s[5][u])
 		m = sm
 	elif k == "dflora":
 		# (build 64) 1923 Meridian's flowers and leaves (DreamFlora): their own colours, both sides of a petal lit,
@@ -6880,6 +6900,11 @@ void fragment(){
 		if k in ["metal", "metal_dk", "army", "army_dk", "brass", "steel_blue", "paint_white", "cloth_red", "cloth_white", "red", "ochre", "rock", "bone", "rust"]:
 			# (build 35) these weather like everything else: bleached, grimed, rust run down them, dust on top
 			_mats[k] = Weathering.material_for(st, 0.85, false, true)
+			# (build 105) rust wears the scan of rust, stone of stone, cloth of cloth
+			var wl: Array = {"rust": [10, 1.4, 0.8], "rock": [5, 2.0, 0.9], "cloth_red": [3, 0.4, 0.45], "cloth_white": [3, 0.4, 0.45], "bone": [16, 0.9, 0.35]}.get(k, [])
+			if not wl.is_empty() and _mats[k] is ShaderMaterial:
+				for wi in 3:
+					(_mats[k] as ShaderMaterial).set_shader_parameter(["lay", "size", "over"][wi], wl[wi])
 			return _mats[k]
 		if k == "crystal":
 			st.albedo_color = Color(0.45, 0.95, 0.85, 0.8)
