@@ -26,7 +26,12 @@ All third-party assets are free and need no sign-up.
 - **Scanned surfaces** (tex/ground_*, tex/wall_*, build 105): photographs and measurements of real ones by Poly Haven
   (polyhaven.com) and ambientCG (ambientcg.com), all CC0 1.0, obtained via two CC0 collections on GitHub:
   Papyszoo/cc0-public-domain-textures and petroulacl/fps-asset-kit; put together by tools/tex/scans.py, which lists each.
-  The dry grass and the pines (tex/grass.png, tex/pine.png) were drawn for this game (tools/tex/grass.py, pine.py).
+  The pines (tex/pine.png) were drawn for this game (tools/tex/pine.py). Since build 106 the grass and the leaves, fern
+  and twigs on the ground (tex/grass.png, tex/litter.png) are cut from CC0 photographs by ambientCG and TextureCan, and the
+  guns' wood and steel (tex/gun_d.png, gun_n.png) from CC0 scans, by way of the same collections (tools/tex/plants.py, gun.py).
+- **Scanned things** (props/ph/, build 106): models by Poly Haven (polyhaven.com), all CC0 1.0, from their own site, made
+  lighter for a phone by tools/scans/polyhaven.py (with gltfpack, MIT). The loose drums, crates, tyres and tins, loot boxes,
+  the axe, pickaxe, spade, sledge and machete, and what has fallen in the woods: machete, sledgehammer_01, picke_dirty_01, rusted_spade_01, wooden_axe, old_tyre, wooden_bucket_01, can_rusted, wooden_crate_02, wooden_crate_01, russian_food_cans_01, metal_jerrycan, metal_jerrycan_green, Barrel_01, Barrel_02, barrel_03, oil_tin, trashbag, ammo_box, metal_toolbox, medical_box, vintage_suitcase, old_military_crate, circuit_board, alarm_clock_01, food_apple_01, small_oil_can_01, Camera_01, vintage_pocket_watch, mantel_clock_01, old_gas_mask, tree_stump_01, tree_stump_02, dead_tree_trunk, dead_tree_trunk_02, namaqualand_boulder_02, namaqualand_boulder_04, namaqualand_boulder_06, concrete_road_barrier_02, covered_car, barrel_stove, portable_generator, cardboard_box_01, metal_trash_can, propane_tank, cement_bag.
 - **People's heads** (chars/heads/, tex/face_*.png, build 105): made from the MakeHuman base mesh, its shape files and
   facial expression units, released CC0 1.0 by the MakeHuman project (github.com/makehumancommunity/makehuman,
   LICENSE.ASSETS.md; copyright holders Data Collection AB, Joel Palmius, Jonas Hauquier). Fitted, painted and packed by
@@ -34,6 +39,12 @@ All third-party assets are free and need no sign-up.
 - **Gunshots** (sfx/pistol, pistol45, revolver, ak, carbine, rifle, sniper, smg, smg2, shotgun, shotgun2 and the _far ones,
   build 105): The Free Firearm Sound Library, CC0 1.0 (opengameart.org/content/the-free-firearm-sound-library), obtained via
   petroulacl/fps-asset-kit on GitHub; cut and levelled by tools/sfx/guns.py.
+- **The sounds of a fight** (sfx/m_*, b_*, body_fall*, shell_*, v_effort*, build 106): put together by tools/sfx/combat.py,
+  which names each, from CC0 1.0 recordings on OpenGameArt.org, among them "37 hits/punches", "40 wet towel club/pound/hit/
+  attack sounds", "12 wet towel hitting/falling/punching floor sounds", "8 wet squish/slurp impacts", "5 break/crunch
+  impacts", "35 wooden cracks/hits/destructions", "15 vocal male strain/hurt/pain/jump sounds" (Independent.nu), "Swish -
+  bamboo stick weapon swhoshes", "Swishes Sound Pack" and "100 CC0 metal and wood SFX", obtained via
+  zuujis-cc0/opengameart-sound-effect* on GitHub, and from petroulacl/fps-asset-kit (CC0).
 - **Voices:** generated offline with Piper (github.com/rhasspy/piper, MIT licence) using its "en-us-libritts-high"
   voice from the Piper GitHub release v0.0.2. That voice was trained on LibriTTS (Zen et al., 2019,
   openslr.org/60), CC BY 4.0. Each character speaks with one of its 904 speakers. See tools/voice/.

@@ -162,7 +162,6 @@ class Drum extends StaticBody3D:
 
 	func _ready() -> void:
 		collision_layer = 1
-		var M := Barrels.mats()
 		var cs := CollisionShape3D.new()
 		var sh := CylinderShape3D.new()
 		sh.radius = 0.37
@@ -170,32 +169,13 @@ class Drum extends StaticBody3D:
 		cs.shape = sh
 		cs.position.y = 0.525
 		add_child(cs)
-		var body := CylinderMesh.new()
-		body.top_radius = 0.36
-		body.bottom_radius = 0.36
-		body.height = 1.05
-		body.radial_segments = 18
-		body.material = M[0]
-		_mi(body, Vector3(0, 0.525, 0))
-		for yy in [0.3, 0.75, 1.03]:
-			var r := CylinderMesh.new()
-			r.top_radius = 0.375
-			r.bottom_radius = 0.375
-			r.height = 0.045
-			r.radial_segments = 18
-			r.material = M[1]
-			_mi(r, Vector3(0, yy, 0))
-		# the bung on the lid, and a worn stencilled flame stripe (no glow: build 17 report)
-		var bung := CylinderMesh.new()
-		bung.top_radius = 0.045
-		bung.bottom_radius = 0.05
-		bung.height = 0.04
-		bung.material = M[1]
-		_mi(bung, Vector3(0.18, 1.06, 0.0))
-		var st := BoxMesh.new()
-		st.size = Vector3(0.2, 0.05, 0.01)
-		st.material = M[2]
-		_mi(st, Vector3(0, 0.52, 0.362))
+		# (build 106) a real one, its warning plate and all (Poly Haven); its red left strong, so you know it for what it is
+		var am := Scans.stand("Barrel_01", {"grime": 0.45, "rust": 0.3, "fade": 0.05, "dust": 0.4})
+		var ab := am.get_aabb().size
+		_mi(am, Vector3.ZERO)
+		var it := get_child(get_child_count() - 1) as Node3D
+		it.scale = Vector3(0.7 / ab.x, 1.03 / ab.y, 0.7 / ab.z)
+		it.rotation.y = float(absi(hash(global_position if is_inside_tree() else position)) % 628) * 0.01
 
 	func _mi(m: Mesh, at: Vector3) -> void:
 		var mi := MeshInstance3D.new()

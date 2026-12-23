@@ -87,6 +87,8 @@ static func apply(main: Node, l: int) -> void:
 	var td := int(q.get("tex", 1))
 	RenderingServer.global_shader_parameter_set("gfx_detail", float(td))
 	detail = td
+	if GroundCover.inst != null and is_instance_valid(GroundCover.inst):
+		GroundCover.inst.apply_quality()
 	haze = [0.6, 1.0, 1.6][int(q.get("fog", 1))]
 	main.env.fog_density = 0.0045 * haze
 	# (build 42: "interiors with doors that require loading in: keep these loaded separately in a cell") the

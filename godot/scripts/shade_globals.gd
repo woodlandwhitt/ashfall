@@ -22,6 +22,10 @@ static func ensure() -> void:
 			print("SHADEGLOBALS added ", k)
 			_keep.append(a)
 			RenderingServer.global_shader_parameter_add(k, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2DARRAY, a)
+	# (build 106) the room you're in, corner to corner (room_light.gd)
+	for k in ["room_lo", "room_hi"]:
+		if not StringName(k) in have:
+			RenderingServer.global_shader_parameter_add(k, RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
 	# a slow frame is caught up on by at most four of the sixty steps a second, not eight (each one makes the next frame
 	# slower still); and the steps keep to the clock, since the view goes smoothly between them (player._smooth_off)
 	Engine.max_physics_steps_per_frame = 4

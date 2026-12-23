@@ -37,6 +37,12 @@ func _make_rig() -> void:
 			var fade := func(src: Material) -> Material:
 				if not src is StandardMaterial3D:
 					return src
+				# (build 106) your own skin is skin, as everyone else's is
+				var at := (src as StandardMaterial3D).albedo_texture
+				if at != null and "T_Regular" in at.resource_path:
+					var sk := HeadHD.body_mat(false, SKIN).duplicate() as ShaderMaterial
+					sk.set_shader_parameter("lens", 1.0)
+					return sk
 				var mm := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
 				mm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
 				mm.distance_fade_min_distance = 0.04
@@ -344,6 +350,8 @@ func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	m0 = mount.transform
 	_hands()
 	_find_parts()
+	# (build 106) its edges turned, its grip chequered under the palm (only the look of it: nothing moves)
+	GunPaint.dress(gun, hold_glb, r_tgt.global_transform * Vector3(-0.03, 0.075, 0.0) if r_tgt != null and is_inside_tree() else null)
 	state = "aim"
 
 # melee: a blade or club (or a bare fist) held out in front, right hand pinned to the handle with IK. The weapon and the
@@ -492,7 +500,14 @@ func setup_melee(armed: bool, id: String) -> void:
 	melee_hand = skel.find_bone("hand_r")
 	skel.skeleton_updated.connect(_follow_hand)
 	# (build 68) the fit --gripsolve found for this weapon: the handle's place in the hand and every finger joint
-	var mfx: Dictionary = grip_fix().get(melee_kind, {})
+	var mfx: Dictionary = grip_fix().get(MeleeKit.fit(melee_kind), {})
+	# (build 106) held in one hand: the handle runs through the hollow of the fist, closed to fit it. The old fits had
+	# moved each handle out of the hand until nothing touched: a knife rested on the knuckles
+	if MeleeKit.THICK.has(melee_kind):
+		mfx = {}
+		var H := MeleeKit.hold(skel, "r", float(MeleeKit.THICK[melee_kind]))
+		r_curl.setup(skel, "r", H[0])
+		melee_off = H[1]
 	if mfx.has("m"):
 		melee_adj = _v3(mfx.m)
 	if mfx.has("mlo") and two:
@@ -538,6 +553,14 @@ func _melee_mesh(k: String) -> Node3D:
 		c.radial_segments = 10
 		return c
 	var it := Game.item(k)
+	if MeleeKit.has(k):
+		# (build 106) made for it: scripts/melee_kit.gd
+		var mk := MeshInstance3D.new()
+		mk.mesh = MeleeKit.mesh(k)
+		if k == "piston_fist":
+			mk.rotation.y = PI      # (its rams look the way the knuckles do)
+		root.add_child(mk)
+		return root
 	if it.has("mglb"):
 		# a modelled tool or blade (built along +Y with the handle at the origin), held a hand's width up the handle
 		var w := (load("res://guns/" + String(it.mglb) + ".glb") as PackedScene).instantiate() as Node3D
@@ -549,7 +572,7 @@ func _melee_mesh(k: String) -> Node3D:
 		# (build 66) worn in the weapon's own space: the world's weathering (laid out by where a thing stands) slid
 		# over a blade or haft as you walked, and its chipped spots, meant for a wall seen from metres off, came out as
 		# black blotches across a head held at arm's length
-		MeleeWear.apply(w)
+		GunPaint.tool(w)
 		root.add_child(w)
 		return root
 	match k:

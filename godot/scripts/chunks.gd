@@ -917,23 +917,27 @@ func _settle_slabs(root: Node3D, fname: String) -> void:
 					if piece.get("all", false):
 						idx = PackedInt32Array(range(V.size()))
 					else:
+						# (build 106: looked for inside its own box, with the rounding's hair either side put in the list
+						# instead of being asked for seven times a corner)
 						var want := {}
 						var P: Array = piece.get("p", [])
+						var lo := Vector3.INF
+						var hi := -Vector3.INF
 						for pi in range(0, P.size() - 2, 3):
-							want[Vector3i(roundi(float(P[pi]) * 1000.0), roundi(float(P[pi + 1]) * 1000.0), roundi(float(P[pi + 2]) * 1000.0))] = true
+							var pv := Vector3(float(P[pi]), float(P[pi + 1]), float(P[pi + 2]))
+							lo = lo.min(pv)
+							hi = hi.max(pv)
+							var q := Vector3i(roundi(pv.x * 1000.0), roundi(pv.y * 1000.0), roundi(pv.z * 1000.0))
+							want[q] = true
+							for dq in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+								want[q + dq] = true
+						var bx := AABB(lo, hi - lo).grow(0.003)
 						var hit := PackedByteArray()
 						hit.resize(V.size())
 						for i in V.size():
 							var v := V[i]
-							var q := Vector3i(roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0))
-							if want.has(q):
+							if bx.has_point(v) and want.has(Vector3i(roundi(v.x * 1000.0), roundi(v.y * 1000.0), roundi(v.z * 1000.0))):
 								hit[i] = 1
-								continue
-							# a hair either side of the rounding
-							for dq in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
-								if want.has(q + dq):
-									hit[i] = 1
-									break
 						# only whole triangles of the piece: a neighbour that merely shares a corner with it stays put
 						var I = arr[Mesh.ARRAY_INDEX]
 						var tri: PackedInt32Array = I if I != null and (I as PackedInt32Array).size() > 0 else PackedInt32Array(range(V.size()))
@@ -988,6 +992,10 @@ func _tune(n: Node) -> void:
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
 		if mi.name == "Ground":
+			continue
+		# (build 106) the old map's tumbleweeds were drawn as wires there; here they came out as flat brown discs
+		if mi.mesh and mi.mesh.get_surface_count() == 1 and mi.mesh.surface_get_material(0) != null and String(mi.mesh.surface_get_material(0).resource_name) in ["MeshBasicMaterial_208", "MeshBasicMaterial_209"]:
+			mi.visible = false
 			continue
 		var small := mi.name.begins_with("s_")
 		mi.visibility_range_end = small_range if small else big_range

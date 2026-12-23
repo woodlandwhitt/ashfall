@@ -9,6 +9,7 @@ uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
 varying float h;
 varying vec2 at;
 varying vec3 tone;
+uniform float near_r = 0.0;      // over 0: the low grass near you (ground_cover.gd), shrinking away at that far
 void vertex() {
 	h = 1.0 - UV.y;
 	vec3 w = (MODEL_MATRIX * vec4(0, 0, 0, 1)).xyz;
@@ -19,6 +20,7 @@ void vertex() {
 	at = (UV + vec2(floor(r * 2.0), floor(fract(r * 7.3) * 2.0))) * 0.5;
 	tone = COLOR.rgb * mix(vec3(0.72, 0.68, 0.62), vec3(1.12, 1.08, 1.0), fract(r * 13.7));
 	float gust = sin(TIME * 0.7 + w.x * 0.05 + w.z * 0.03) * 0.5 + 0.5;
+	if (near_r > 0.0) VERTEX *= smoothstep(near_r, near_r - 5.0, distance(w.xz, CAMERA_POSITION_WORLD.xz));
 	float sway = sin(TIME * 1.6 + w.x * 0.21 + w.z * 0.17) * (0.05 + 0.09 * gust) + sin(TIME * 4.3 + w.x * 1.7 + VERTEX.x * 3.0) * 0.018;
 	VERTEX.x += sway * h * h * 0.9;
 	VERTEX.z += sway * 0.6 * h * h;
@@ -27,7 +29,9 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(tex, at);
-	if (t.a < 0.42) { discard; }
+	// (far off, a tuft is a few pixels and its blades and gaps have run together: asked for more, or it's a brown box)
+	float far_ = clamp(max(fwidth(at.x), fwidth(at.y)) * 60.0, 0.0, 1.0);
+	if (t.a < mix(0.4, 0.8, far_)) { discard; }
 	vec3 gc = t.rgb * tone;
 	ALBEDO = mix(vec3(dot(gc, vec3(0.3, 0.59, 0.11))), gc, 0.68) * (0.45 + 0.6 * h);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

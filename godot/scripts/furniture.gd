@@ -33,12 +33,33 @@ const LIGHTS := {"industrial_wall_lamp": [Color(1.0, 0.82, 0.6), 1.4, 5.0, Vecto
 	"vintage_oil_lamp": [Color(1.0, 0.68, 0.35), 0.9, 4.0, Vector3(0, 0.45, 0)], "wooden_lantern_01": [Color(1.0, 0.7, 0.4), 0.8, 4.0, Vector3(0, 0.3, 0)],
 	"Lantern_01": [Color(1.0, 0.7, 0.4), 0.6, 3.0, Vector3(0, 0.15, 0)]}
 
+# kit piece: [scan, how long (m), how worn, how many one on another, turned]
+const SCAN := {"k:q_Barrel": ["barrel_03", 0.9, {"grime": 0.8, "rust": 0.85, "fade": 0.5}, 1, Vector3.ZERO], "k:s_barrel-open": ["barrel_stove", 0.88, {"grime": 0.5, "fade": 0.1}, 1, Vector3.ZERO],
+	"k:s_box-large": ["wooden_crate_02", 0.95, {"grime": 0.6, "fade": 0.35}, 1, Vector3.ZERO], "k:q_Wheels_Stack": ["old_tyre", 0.68, {"dust": 0.7, "fade": 0.0}, 4, Vector3(PI * 0.5, 0, 0)],
+	"k:q_TrashBag_1": ["trashbag", 0.6, {"dust": 0.45, "fade": 0.0, "grime": 0.2}, 1, Vector3.ZERO], "k:q_TrashBag_2": ["trashbag", 0.75, {"dust": 0.45, "fade": 0.0, "grime": 0.2}, 1, Vector3(0, 1.3, 0)],
+	"k:g_trunk": ["dead_tree_trunk_02", 4.0, {"grime": 0.2, "dust": 0.2, "fade": 0.1}, 1, Vector3.ZERO], "k:q_TrafficBarrier_1": ["concrete_road_barrier_02", 1.6, {"grime": 0.6, "dust": 0.4}, 1, Vector3.ZERO]}
 static var scenes: Dictionary = {}
 static var bounds: Dictionary = {}
 
 static var kit: Node3D
 static func scene(id: String) -> PackedScene:
 	if id.begins_with("k:"):
+		if not scenes.has(id) and SCAN.has(id):
+			# (build 106) a scan in its place, to the size of what stood there
+			var q: Array = SCAN[id]
+			var hold := Node3D.new()
+			for n in int(q[3]):
+				var sm := MeshInstance3D.new()
+				sm.mesh = Scans.stand(q[0], q[2], q[1], q[4])
+				sm.position = Vector3(sin(n * 2.4) * 0.03, sm.mesh.get_aabb().size.y * n, cos(n * 2.4) * 0.03)
+				sm.rotation.y = n * 0.8
+				sm.set_meta("scan", true)
+				hold.add_child(sm)
+				sm.owner = hold
+			var sp := PackedScene.new()
+			sp.pack(hold)
+			hold.free()
+			scenes[id] = sp
 		if not scenes.has(id):
 			if kit == null:
 				var ks := load("res://props/wasteland_kit.glb") as PackedScene

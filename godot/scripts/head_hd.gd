@@ -10,7 +10,7 @@ const MEN := ["m0", "m1", "m3", "m4", "m5"]
 const MEN_DARK := ["m2", "m6", "m4"]
 const WOMEN := ["f0", "f1", "f3", "f5"]
 const WOMEN_DARK := ["f2", "f4"]
-const EYES := [Color(0.3, 0.18, 0.09), Color(0.24, 0.36, 0.5), Color(0.26, 0.36, 0.2), Color(0.42, 0.45, 0.48), Color(0.45, 0.29, 0.12), Color(0.2, 0.12, 0.07)]
+const EYES := [Color(0.33, 0.2, 0.11), Color(0.36, 0.44, 0.5), Color(0.36, 0.38, 0.25), Color(0.44, 0.46, 0.47), Color(0.45, 0.31, 0.16), Color(0.22, 0.14, 0.09)]
 # the old skin picture's colour at the neck, as light: a head's tone is this times the person's skin, as the hands' is
 const NECK := {true: Vector3(0.380, 0.174, 0.079), false: Vector3(0.368, 0.161, 0.074)}
 static var _sh: Shader
@@ -79,7 +79,7 @@ void fragment() {
 	float px = fwidth(u);
 	float k = abs(fract(u + UV.y * 0.6) - 0.5) * 2.0;
 	float one = smoothstep(wide + px, wide - px, k) * step(0.01, wide);
-	ALPHA = mix(one, wide * 0.8, smoothstep(0.35, 1.0, px)) * (low ? 0.6 : 0.9);
+	ALPHA = mix(one, clamp(wide * 1.5, 0.0, 1.0), smoothstep(0.35, 1.0, px)) * (low ? 0.5 : 0.95);
 	ALBEDO = vec3(0.012, 0.01, 0.009);
 	ROUGHNESS = 0.8;
 }"""
@@ -126,6 +126,7 @@ static func body_mat(female: bool, skin: Color, inset := 0.0) -> ShaderMaterial:
 	if not _bodies.has(key):
 		var m := material(female, skin, false, 0.2)
 		m.set_shader_parameter("t_body", load("res://chars/T_Regular_%s_Dark_BaseColor.png" % ("Female" if female else "Male")))
+		m.set_shader_parameter("t_bn", load("res://chars/T_Regular_%s_Normal.png" % ("Female" if female else "Male")))
 		var s := skin.srgb_to_linear()
 		m.set_shader_parameter("body", Vector3(s.r, s.g, s.b))
 		m.set_shader_parameter("inset", inset)

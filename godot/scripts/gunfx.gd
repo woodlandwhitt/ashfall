@@ -327,6 +327,7 @@ static func muzzle_at(world: Node, pos: Vector3, dir: Vector3, size: float) -> v
 
 # a brass case thrown out to the right and a little back, tumbling, bouncing once
 static func _case(world: Node, at: Vector3, fwd: Vector3, size: float) -> void:
+	Fight.shell(world, at, size > 1.7)
 	var c := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.0045 * size
@@ -404,18 +405,17 @@ static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String, on:
 			_burst(world, pos + nrm * 0.08, up, 4, 1.6, Vector2(0.3, 1.0), 30.0, Vector3(0, 0.15, 0), Vector2(0.14, 0.26),
 				Color(0.82, 0.75, 0.64, 0.6), Color(0.8, 0.75, 0.65, 0.0), smk, 2.0, 1.5)
 			_chunks(world, pos, up, 7, Color(0.36, 0.29, 0.2))
-			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -9.0, randf_range(0.8, 0.95))
+			Fight.surface("dirt", pos)
 		"metal":
 			_sparks(world, pos + nrm * 0.02, nrm, 16, 9.0, 55.0)
 			_burst(world, pos + nrm * 0.04, nrm, 3, 0.6, Vector2(0.2, 0.8), 30.0, Vector3(0, 0.3, 0), Vector2(0.08, 0.14),
 				Color(0.6, 0.6, 0.62, 0.35), Color(0.6, 0.6, 0.6, 0.0), smk, 2.0)
-			Sfx.play_at("k_click", pos, -6.0, randf_range(1.7, 2.3))
-			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -10.0, randf_range(1.4, 1.7))
+			Fight.surface("metal", pos)
 		"wood":
 			_chunks(world, pos, nrm, 7, Color(0.55, 0.4, 0.25), Vector3(0.012, 0.012, 0.07))
 			_burst(world, pos + nrm * 0.04, nrm, 6, 0.8, Vector2(0.5, 2.0), 30.0, Vector3(0, -2, 0), Vector2(0.06, 0.12),
 				Color(0.6, 0.5, 0.38, 0.6), Color(0.6, 0.5, 0.4, 0.0), dust, 2.0)
-			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -8.0, randf_range(1.1, 1.3))
+			Fight.surface("wood", pos)
 		_:
 			_sparks(world, pos + nrm * 0.02, nrm, 5, 6.0, 50.0)
 			_burst(world, pos + nrm * 0.04, nrm, 10, 1.0, Vector2(0.8, 3.0), 28.0, Vector3(0, -3, 0), Vector2(0.08, 0.18),
@@ -423,7 +423,7 @@ static func impact(world: Node, pos: Vector3, normal: Vector3, kind: String, on:
 			_burst(world, pos + nrm * 0.05, nrm, 4, 1.6, Vector2(0.2, 0.7), 40.0, Vector3(0, 0.15, 0), Vector2(0.22, 0.36),
 				Color(0.82, 0.8, 0.76, 0.45), Color(0.8, 0.8, 0.8, 0.0), smk, 2.2)
 			_chunks(world, pos, nrm, 4, Color(0.45, 0.43, 0.4))
-			Sfx.play_at(["x_rock0", "x_rock1"][randi() % 2], pos, -7.0, randf_range(1.0, 1.2))
+			Fight.surface("stone", pos)
 	_decal(world, pos, nrm, kind, on)
 
 # (build 38) a round into water: a column of spray thrown up and falling back, droplets, a ring spreading on the

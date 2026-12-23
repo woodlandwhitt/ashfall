@@ -157,7 +157,7 @@ static func warm(ids: Array) -> void:
 	for b in ItemHD.BOXES:
 		for v in 3:
 			jobs.append(["box_%s:%d" % [b, v], b, v, true])
-	jobs = jobs.filter(func(j): return not made.has(j[0]))
+	jobs = jobs.filter(func(j): return not made.has(j[0]) and not (LYING.has(j[1]) or MeleeKit.has(j[1]) or BOX_SCAN.has(j[1])))
 	_stop = false
 	_tid = WorkerThreadPool.add_task(func() -> void:
 		for j in jobs:
@@ -185,8 +185,40 @@ static func _ready_kit(key: String) -> ItemKit:
 	_mx.unlock()
 	return k
 
+# (build 106) what there's a scan of: [model, how long (m), how worn, how it lies]
+const WORN := {"grime": 0.45, "dust": 0.35, "fade": 0.2, "rust": 0.2}
+const LYING := {"circuit": ["circuit_board", 0.24], "d23_alarm_clock": ["alarm_clock_01", 0.17, {"grime": 0.1, "dust": 0.0, "fade": 0.0}],
+	"d23_apple": ["food_apple_01", 0.095, {"grime": 0.0, "dust": 0.0, "fade": 0.0}], "d23_oil_can": ["small_oil_can_01", 0.25, {"grime": 0.2, "dust": 0.0, "fade": 0.0}],
+	"d23_camera": ["Camera_01", 0.26, {"grime": 0.0, "dust": 0.0, "fade": 0.0}], "d23_mantel_clock": ["mantel_clock_01", 0.34, {"grime": 0.1, "dust": 0.0, "fade": 0.0}],
+	"d23_pocket_watch": ["vintage_pocket_watch", 0.085, {"grime": 0.0, "dust": 0.0, "fade": 0.0}, Vector3(-PI * 0.5, 0, 0)], "d23q_watch": ["vintage_pocket_watch", 0.085, {"grime": 0.0, "dust": 0.0, "fade": 0.0}, Vector3(-PI * 0.5, 0, 0)],
+	"coyne_watch": ["vintage_pocket_watch", 0.085, {"grime": 0.4, "dust": 0.1}, Vector3(-PI * 0.5, 0, 0)], "arden_watch": ["vintage_pocket_watch", 0.085, {"grime": 0.4, "dust": 0.1}, Vector3(-PI * 0.5, 0, 0)],
+	"fuel_can": ["metal_jerrycan", 0.46]}
+# loot boxes: [model, how long, how worn, turned (y), the parts to take, the parts to leave]
+const BOX_SCAN := {
+	"ammo_can": [["ammo_box", 0.34, {"grime": 0.5, "dust": 0.5, "rust": 0.45, "fade": 0.1}, PI * 0.5, "", []]],
+	"toolbox": [["metal_toolbox", 0.5, {"grime": 0.6, "dust": 0.4, "rust": 0.5, "fade": 0.1, "tint": Vector3(0.95, 0.4, 0.32)}, 0.0, "", []],
+		["metal_toolbox", 0.5, {"grime": 0.6, "dust": 0.4, "rust": 0.55, "fade": 0.1}, 0.0, "", []]],
+	"medcase": [["medical_box", 0.42, {"grime": 0.45, "dust": 0.35, "rust": 0.3, "fade": 0.15}, 0.0, "", []]],
+	"ration": [["old_military_crate", 0.72, {"grime": 0.45, "dust": 0.5, "fade": 0.1}, 0.0, "", ["_a"]], ["wooden_crate_02", 0.62, {"grime": 0.6, "dust": 0.5, "fade": 0.3}, 0.0, "", []]],
+}
+
 static func build(id: String, sd := 0) -> Node3D:
 	var root := Node3D.new()
+	if LYING.has(id):
+		var q: Array = LYING[id]
+		_show(root, Scans.stand(q[0], q[2] if q.size() > 2 else WORN, q[1], q[3] if q.size() > 3 else Vector3.ZERO))
+		return root
+	if MeleeKit.has(id):
+		# (build 106) the same thing you'll have in your hand, lying flat
+		var mk := MeshInstance3D.new()
+		mk.mesh = MeleeKit.mesh(id)
+		mk.rotation = Vector3(0, 0, -PI * 0.5) if id != "piston_fist" else Vector3.ZERO
+		var bb: AABB = mk.transform * mk.mesh.get_aabb()
+		mk.position = Vector3(-bb.get_center().x, -bb.position.y + 0.002, -bb.get_center().z)
+		mk.visibility_range_end = SIGHT
+		mk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mk)
+		return root
 	var ver := absi(sd) % int(VARIANTS.get(id, 1))
 	var key := "%s:%d" % [id, ver]
 	if made.has(key):
@@ -216,6 +248,10 @@ static func container(kind: String, sd := 0) -> Node3D:
 	var root := Node3D.new()
 	var ver := absi(sd) % 3
 	var key := "box_%s:%d" % [kind, ver]
+	if not made.has(key) and BOX_SCAN.has(kind):
+		var q: Array = BOX_SCAN[kind]
+		var q2: Array = q[ver % q.size()]
+		made[key] = Scans.stand(q2[0], q2[2], q2[1], Vector3(0, q2[3], 0), q2[4], q2[5])
 	if not made.has(key):
 		var kit := _ready_kit(key)
 		if kit == null:

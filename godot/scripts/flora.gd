@@ -112,6 +112,7 @@ static func plant(root: Node3D, i: int, j: int, size: float, mask: Image) -> voi
 				mmi.visibility_range_end = 900.0
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mmi)
+	_deadfall(node, sp, centre, i, j, size, mask)
 	var body := StaticBody3D.new()
 	body.name = "TreeBody"
 	body.collision_layer = 1
@@ -152,6 +153,60 @@ static func plant(root: Node3D, i: int, j: int, size: float, mask: Image) -> voi
 		cs.shape = cyl
 		cs.position = Vector3(float(s[0]), Game.height(float(s[0]), float(s[1])) + 2.0, float(s[1])) - centre
 		body.add_child(cs)
+
+# (build 106) what has come down in the wood: trunks, the root mounds of trees long gone, stones with their feet in the
+# ground (scans by Poly Haven). A few to a chunk, in the clear between the trees; what's higher than your shin is solid
+# [model, how big, how deep its foot is in the ground, solid, how often]
+const DOWN := [["dead_tree_trunk_02", 1.0, 0.12, true, 0.24], ["dead_tree_trunk", 1.15, 0.03, false, 0.3], ["tree_stump_01", 1.0, 0.1, true, 0.18], ["tree_stump_02", 1.0, 0.12, true, 0.14],
+	["namaqualand_boulder_06", 1.0, 0.16, true, 0.08], ["namaqualand_boulder_04", 0.8, 0.3, true, 0.06]]
+static func _deadfall(node: Node3D, sp: Array, centre: Vector3, i: int, j: int, size: float, mask: Image) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = i * 7121 + j * 40503 + 106
+	var body: StaticBody3D = null
+	for k in int(size * size / 420.0):
+		var x := centre.x + (rng.randf() - 0.5) * size
+		var z := centre.z + (rng.randf() - 0.5) * size
+		var yaw := rng.randf() * TAU
+		var w := rng.randf()
+		var sc := rng.randf_range(0.8, 1.2)
+		if at(x, z).r < 0.3:
+			continue
+		if mask and mask.get_pixel(clampi(int(x - Game.x0), 0, mask.get_width() - 1), clampi(int(z - Game.z0), 0, mask.get_height() - 1)).r > 0.02:
+			continue
+		if sp.any(func(s): return absf(float(s[0]) - x) < 1.5 and absf(float(s[1]) - z) < 1.5) or Frontier.blocked(x, z):
+			continue
+		var n := Vector3(Game.height(x - 1.0, z) - Game.height(x + 1.0, z), 2.0, Game.height(x, z - 1.0) - Game.height(x, z + 1.0)).normalized()
+		if n.y < 0.88:
+			continue
+		var q: Array = DOWN[0]
+		for d in DOWN:
+			q = d
+			w -= float(d[4])
+			if w <= 0.0:
+				break
+		var mi := Scans.whole(q[0], {"grime": 0.25, "dust": 0.12, "fade": 0.12, "tint": Vector3(1.15, 1.08, 1.0)})
+		var f := Vector3(sin(yaw), 0, cos(yaw))
+		f = (f - n * f.dot(n)).normalized()
+		mi.transform = Transform3D(Basis(n.cross(f).normalized(), n, f) * (float(q[1]) * sc), Vector3(x, Game.height(x, z), z) - centre - n * float(q[2]) * sc)
+		mi.visibility_range_end = 34.0      # (past that the trunks and the slope hide it)
+		mi.visibility_range_end_margin = 4.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # (it lies in the pines' own)
+		mi.lod_bias = 0.5
+		node.add_child(mi)
+		if q[3]:
+			if body == null:
+				body = StaticBody3D.new()
+				body.name = "Deadfall"
+				body.collision_layer = 1
+				body.set_meta("surf_wood", true)
+				node.add_child(body)
+			if not _hull.has(q[0]):
+				_hull[q[0]] = mi.mesh.create_convex_shape(true, true)
+			var cs := CollisionShape3D.new()
+			cs.shape = _hull[q[0]]
+			cs.transform = mi.transform
+			body.add_child(cs)
+static var _hull := {}
 
 # the sparse far forest on a coarse chunk (hidden with it when the chunk's detail streams in)
 static func far(mi: MeshInstance3D, i: int, j: int, size: float, mask: Image) -> void:
@@ -245,7 +300,10 @@ static func _mesh(kind: int, cheap: bool, v := 0) -> Mesh:
 			[8.5, 4, 0.26, 0.33, 0.38, 0.08, Color(0.16, 0.22, 0.1), Color(0.29, 0.36, 0.16), 0.9, 0.05],
 			[11.0, 4, 0.27, 0.24, 0.26, 0.22, Color(0.17, 0.19, 0.1), Color(0.3, 0.3, 0.16), 0.85, 0.35]][v % 4]
 		var H: float = P[0]
-		_cone(st, Vector3.ZERO, 0.3, 0.07, H * float(P[8]), 4 if cheap else 6, bark, bark.darkened(0.2), false)
+		_cone(st, Vector3.ZERO, 0.3, 0.07, H * float(P[8]), 4 if cheap else 8, bark, bark.darkened(0.2), false)
+		if not cheap:      # (build 106) the foot of it spreads into the ground
+			_cone(st, Vector3(0, -0.12, 0), 0.52, 0.355, 0.42, 8, bark.darkened(0.25), bark, false, 0.0, 0.16)
+			_cone(st, Vector3(0, 0.3, 0), 0.355, 0.27, 0.8, 8, bark, bark, false)
 		if cards():
 			_boughs(st, P, v % 4, cheap, rng)
 			st.index()
