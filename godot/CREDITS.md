@@ -101,3 +101,6 @@ All third-party assets are free and need no sign-up.
 - **The scuttler** (chars/fauna/Crawler.glb, build 69): the Mire Crawler from WaySel's Moonlit Moat
   (github.com/WaySel-org/moonlit-moat), MIT licence (chars/fauna/LICENSE_WaySel_MoonlitMoat_MIT.txt), its own rig and
   idle, walk, attack, hurt and death; repainted in the game as dusty chitin (scripts/fauna.gd, CHITIN).
+- **1923** (build 107): the ship, the fronts, the clothes, the shops, tex/cityleaf.png (tools/tex/cityleaf.py) and the
+  harbour's sounds (sfx/d_ship, d_noon, d_lap, d_gull*; tools/sfx/harbour.py) are made by the project's own code. The Noon
+  Boat's voices are Kokoro's (Apache 2.0), as the rest are.

@@ -1679,3 +1679,29 @@ Keep every existing quest and line, then deepen them:
    deep in the pines 5-10% more, about 4% of it what has fallen there (flora.gd DOWN and its range: the first place to look
    if a phone drops in the forest). Textures held: 68 MB more. A place visited once is no measure: the first look is half as
    slow again. Not measured on a phone.
+102. Build 107 (Ian: "focus on 1923. Fix npcs hats and enemies hats, make the water actual water and the boat look like a
+   ship not blocky. Fix plain shapes and awnings. Improve textures. Buildings look too bland, add real doors and windows
+   and make the story better"):
+   - Hats, everywhere: hats.gd `fit()` brings each hat to the measured heads (build 105's are 5 cm narrower than the doll's
+     head the hats were made for). Boater, peaked cap and sun hat are new. Spectacles are made to each face
+     (HeadHD.spectacles): the old rings sat inside the cheeks. tools/looks/hats.tscn lines everybody up.
+   - 1923's clothes (dream_dress.gd, dream_cloth.gdshader): six cuts turned round the skeleton, one mesh and one draw, with
+     LODs made at load. `_at_ease` stands them like townspeople. The Wardens: grey suits and no face (HeadHD.faceless).
+   - Fronts (dream_facade.gd, facade.gdshader): a window or door is one quad, and the shader finds the reveal, the sashes,
+     the blind and the room behind. `style_for` picks a building's dress from its own number. Small trim is its own kit
+     (`_fine`), drawn to 62 m. city.gdshader is 1923's materials (stone, setts, flags, paint, papered rooms, marble);
+     Dream.KEPT renames the valley's to them.
+   - Shops, houses, the Heron and the station's hall: dream_fit.gd. Stock is made once a trade and copied (Kit.stamp).
+   - S.S. Constance and the sea: dream_ship.gd, hull.gdshader, sea.gdshader (the ship, wharf and pier are found again in the
+     water as boxes; a new thing standing in it needs one too). There's a gangway, and she can be walked over.
+   - The ground (tools/dream/gen.py floor_at): it was level with the road, so everyone had walked 15 cm deep in the
+     pavements, and 25 in the wharf, since build 52.
+   - The Noon Boat (tools/story/story107.mjs, Dream._board and noon_sail): the ward roster's eleven, eight of them already in
+     the crowd under their own names, and a third way out. 68 lines voiced (tools/voice/kgen.py).
+     Whoever's sent to the ship is moved in the region's own list (main.relocate_npc), or they unload with their old street.
+   - Trees: leaf cards round a dark solid heart, three weights. As cards alone they were a third of the plaza's frame.
+   Tests: `--b107test` plays the quest to its end; `--dream --sailshots=DIR` pictures it; `--dreamtris` counts triangles;
+   `--gpusplit --cut=Tree*,Lawn*` times what each thing costs.
+   Time to draw a frame in 1923 against 106, software renderer, best of two visits, seven places: 5% less in all of them
+   together. The streets 20% less, the plaza 17% more, the wharf 30% and the pier 70% more (still half the plaza's). Not
+   measured on a phone.

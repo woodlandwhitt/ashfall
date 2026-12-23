@@ -18,7 +18,26 @@ def height(x, z):
     # the harbour: the wharf's edge at z 150, the water beyond
     if z > 152.0:
         return -3.5
-    return 0.0
+    return floor_at(x, z)
+# (build 107) what's laid on the ground: pavements a kerb high, the plaza, its lawns, the wharf's timbers, the floors of
+# Market Street's shops, the station. It was all level with the road, so everyone walked ankle deep in the pavements.
+# (On the very edge of a kerb, half: the grid's a metre, and a slope half in and half out of the stone shows least.)
+AVES = [3880.0, 3920.0, 3960.0, 4000.0, 4040.0, 4080.0, 4120.0]
+ROWS = [(-114, -86), (-74, -46), (-34, 34), (46, 74), (86, 114)]
+RECTS = [(3964.0, 4036.0, -36.0, 36.0, 0.2), (3900.0, 4100.0, 130.0, 151.0, 0.25), (3955.0, 4045.0, -160.0, -128.0, 0.1), (3940.0, 4060.0, -178.0, -160.0, 0.1)]
+for i in range(6):
+    for a, b in ROWS:
+        if not (abs((AVES[i] + AVES[i + 1]) / 2 - CX) < 40 and a == -34):
+            RECTS.append((AVES[i] + 4.0, AVES[i + 1] - 4.0, a - 2.0, b + 2.0, 0.145))
+LAWNS = [(CX + sx * 20 - 11, CX + sx * 20 + 11, sz * 20 - 11, sz * 20 + 11, 0.25) for sx in (-1, 1) for sz in (-1, 1)]
+SHOPS = [(a, b, 46.0, 60.0, 0.25) for a, b in ((3926, 3939), (3940, 3954), (3966, 3978.5), (3980, 3994), (4006, 4022), (4023, 4034))] + [(3966, 3994, 60.0, 74.0, 0.25)]
+def floor_at(x, z):
+    h = 0.0
+    for L in (RECTS, LAWNS, SHOPS):
+        for x0, x1, z0, z1, y in L:
+            if x0 <= x <= x1 and z0 <= z <= z1:
+                h = (h + y) / 2 if x in (x0, x1) or z in (z0, z1) else y
+    return h
 hs = bytearray()
 for iz in range(D):
     for ix in range(W):
@@ -62,6 +81,8 @@ for i in range(30):
     fem = rng.random() < 0.45
     hat = rng.choice(["cloche", "cloche", None]) if fem else rng.choice(["fedora", "fedora", "bowler", "flatcap", None])
     N("dr_folk%d" % i, "Passer-by", sx + rng.uniform(-6, 6), sz + rng.uniform(-6, 6), rng.uniform(-3.1, 3.1), look(fem, hat), wander=r)
+# (build 107) the master of the Constance, at the foot of the gangway (after the crowd, so nobody in it changes)
+N("dr_captain", "Captain Solheim", 3985.2, 142.6, 3.0, {"body": "#141a2c", "skin": "#b98c6c", "fem": False, "bulk": 1.05, "hat": "cap", "cut": "uniform", "coat": "#141a2c", "hair": "#d8d4c8", "beard": True, "brass": 0.8})
 region = {"region": {"x0": X0, "x1": X1, "z0": Z0, "z1": Z1}, "chunk": 64, "heightSize": [W, D], "solids": [], "pools": [], "points": [],
     "locs": {}, "npcs": npcs, "enemies": [], "etypes": {}, "lamps": [], "start": {"x": 4000.0, "z": -168.0}, "dialogue": {}}
 json.dump(region, open(os.path.join(OUT, "region.json"), "w"))

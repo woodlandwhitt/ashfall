@@ -22,8 +22,8 @@ static func make(w: float, h: float, style := "steel", hinge_left := true, dark 
 func _build(w: float, h: float, style: String, hinge_left: bool, dark := true) -> void:
 	name = "PassDoor"
 	side = 1.0 if hinge_left else -1.0
-	var leaf_mat: String = {"steel": "door_steel", "wood": "door_wood", "green": "green_paint"}.get(style, "door_steel")
-	var frame_mat := "metal_dk" if style != "wood" else "plank_dk"
+	var leaf_mat: String = {"steel": "door_steel", "wood": "door_wood", "city": "oak", "green": "green_paint"}.get(style, "door_steel")
+	var frame_mat := "limestone" if style == "city" else ("metal_dk" if style != "wood" else "plank_dk")
 	var k := Frontier.Kit.new()
 	k.box(frame_mat, Vector3(-w * 0.5 - 0.07, h * 0.5, 0), Vector3(0.14, h + 0.1, 0.24), 2)
 	k.box(frame_mat, Vector3(w * 0.5 + 0.07, h * 0.5, 0), Vector3(0.14, h + 0.1, 0.24), 2)
@@ -44,16 +44,22 @@ func _build(w: float, h: float, style: String, hinge_left: bool, dark := true) -
 	add_child(pivot)
 	var lk := Frontier.Kit.new()
 	var cx := side * w * 0.5
-	lk.box(leaf_mat, Vector3(cx, h * 0.5, 0), Vector3(w - 0.02, h - 0.02, 0.06), 0)
-	if style == "steel" or style == "green":
-		lk.box("metal_dk", Vector3(cx, h * 0.5, 0.035), Vector3(w * 0.8, h * 0.82, 0.01), 0)
-		lk.box("glass", Vector3(cx, h * 0.72, 0.04), Vector3(w * 0.34, h * 0.18, 0.01), 0)
+	if style == "city":
+		# (build 107) 1923's own: panelled oak
+		lk = Dream.kit()
+		lk.cell = 0.0
+		DreamFit.leaf(lk, w - 0.02, h - 0.02, "oak", false, side)
 	else:
-		for i in 3:
-			lk.box("door_rail", Vector3(cx, h * (0.2 + i * 0.3), 0.035), Vector3(w - 0.12, 0.1, 0.02), 0)
-	# the handle, on the side away from the hinges
-	lk.box("brass" if style == "wood" else "metal", Vector3(cx + side * (w * 0.5 - 0.12), h * 0.47, 0.08), Vector3(0.04, 0.16, 0.05), 0)
-	lk.box("brass" if style == "wood" else "metal", Vector3(cx + side * (w * 0.5 - 0.12), h * 0.47, 0.11), Vector3(0.14, 0.035, 0.035), 0)
+		lk.box(leaf_mat, Vector3(cx, h * 0.5, 0), Vector3(w - 0.02, h - 0.02, 0.06), 0)
+		if style == "steel" or style == "green":
+			lk.box("metal_dk", Vector3(cx, h * 0.5, 0.035), Vector3(w * 0.8, h * 0.82, 0.01), 0)
+			lk.box("glass", Vector3(cx, h * 0.72, 0.04), Vector3(w * 0.34, h * 0.18, 0.01), 0)
+		else:
+			for i in 3:
+				lk.box("door_rail", Vector3(cx, h * (0.2 + i * 0.3), 0.035), Vector3(w - 0.12, 0.1, 0.02), 0)
+		# the handle, on the side away from the hinges
+		lk.box("brass" if style == "wood" else "metal", Vector3(cx + side * (w * 0.5 - 0.12), h * 0.47, 0.08), Vector3(0.04, 0.16, 0.05), 0)
+		lk.box("brass" if style == "wood" else "metal", Vector3(cx + side * (w * 0.5 - 0.12), h * 0.47, 0.11), Vector3(0.14, 0.035, 0.035), 0)
 	var lf := Node3D.new()
 	pivot.add_child(lf)
 	lk.commit(lf)

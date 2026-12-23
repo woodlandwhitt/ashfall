@@ -144,6 +144,24 @@ static func split(main: Node) -> void:
 		main.player.yaw = s[2]
 		await main._wait(12)
 		print("GPUSPLIT ", s[3])
+		# (--cut=Tree,Lawn: only those kept out one at a time, by the names of their nodes, three times round)
+		var cuts := ""
+		for a in OS.get_cmdline_user_args():
+			if String(a).begins_with("--cut="):
+				cuts = String(a).trim_prefix("--cut=")
+		if cuts != "":
+			for lap in 3:
+				await sh.call("as it is")
+				for c in cuts.split(","):
+					var gone: Array = []
+					for gn in main.get_tree().root.find_children(c, "Node3D", true, false):
+						if (gn as Node3D).visible:
+							(gn as Node3D).visible = false
+							gone.append(gn)
+					await sh.call("no " + c)
+					for gn in gone:
+						(gn as Node3D).visible = true
+			continue
 		await sh.call("as it is")
 		vp.scaling_3d_scale = 0.5
 		await sh.call("half resolution")
@@ -162,6 +180,25 @@ static func split(main: Node) -> void:
 		main.chunks.visible = false
 		await sh.call("no chunks")
 		main.chunks.visible = true
+		# (build 107) 1923: what each kind of thing costs, by leaving it out
+		if Game.area == "dream":
+			for q in [["Tree", "trees"], ["Lawn", "grass"], ["Hedge", "hedges"], ["_plain", "windows"], ["_cut", "stonework"], ["_cloth", "awnings"], ["Sea", "sea"], ["Constance", "ship"], ["Goods", "goods"], ["Flowers", "flowers"], ["Ground", "ground"], ["Block_", "blocks"], ["Plaza", "plaza"]]:
+				var hid: Array = []
+				for gn in Dream.inst.find_children("*%s*" % q[0], "Node3D", true, false):
+					if (gn as Node3D).visible:
+						(gn as Node3D).visible = false
+						hid.append(gn)
+				await sh.call("no " + String(q[1]))
+				for gn in hid:
+					(gn as Node3D).visible = true
+			var hid2: Array = []
+			for m in main.npcs + [Dream.inst.find_child("DreamLife", true, false)]:
+				if m is Node3D and m.visible:
+					m.visible = false
+					hid2.append(m)
+			await sh.call("no townspeople")
+			for m in hid2:
+				m.visible = true
 
 # what the renderer holds and has compiled (Vulkan): pipelines by why they were made; draw = a hitch as you play
 static func pipes(tag: String) -> void:
@@ -1329,3 +1366,36 @@ static func b106(main: Node) -> void:
 	for l in out:
 		print("B106TEST ", l)
 	Game.safe_quit()
+
+# --dreamtris (build 107): what 1923 is made of, by the triangle: its heaviest pieces, by kind
+static func dream_tris(main: Node) -> void:
+	await main._wait(60)
+	var by := {}
+	var tot := 0
+	for g in Dream.inst.find_children("*", "GeometryInstance3D", true, false):
+		var m: Mesh = null
+		var n := 1
+		if g is MeshInstance3D:
+			m = g.mesh
+		elif g is MultiMeshInstance3D and g.multimesh:
+			m = g.multimesh.mesh
+			n = maxi(1, g.multimesh.instance_count)
+		if m == null:
+			continue
+		var t := 0
+		for s in m.get_surface_count():
+			var a := m.surface_get_arrays(s)
+			t += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+		var p: Node = g
+		while p.get_parent() != Dream.inst and p.get_parent() != null:
+			p = p.get_parent()
+		var rx := RegEx.create_from_string("[0-9_@-]+")
+		var key := rx.sub(String(p.name), "", true) + "/" + rx.sub(String(g.name), "", true)
+		var e: Array = by.get(key, [0, 0])
+		by[key] = [int(e[0]) + t * n, int(e[1]) + 1]
+		tot += t * n
+	var ks := by.keys()
+	ks.sort_custom(func(a, b): return by[a][0] > by[b][0])
+	print("DREAMTRIS all %dk" % (tot / 1000))
+	for k in ks.slice(0, 40):
+		print("DREAMTRIS %-44s %6dk in %d" % [k, by[k][0] / 1000, by[k][1]])

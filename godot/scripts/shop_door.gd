@@ -10,22 +10,16 @@ var ang := 0.0
 var near := false
 var was_open := false
 
-static func make(w: float, h: float) -> ShopDoor:
+static func make(w: float, h: float, mat := "enam_green") -> ShopDoor:
 	var d := ShopDoor.new()
 	d.name = "ShopDoor"
 	d.pivot = Node3D.new()
 	d.pivot.position = Vector3(-w * 0.5, 0, 0)
 	d.add_child(d.pivot)
-	var k := Frontier.Kit.new()
-	var cx := w * 0.5
-	k.box("door_wood", Vector3(cx, h * 0.25, 0), Vector3(w - 0.04, h * 0.5, 0.05), 0)
-	k.box("door_wood", Vector3(cx, h - 0.06, 0), Vector3(w - 0.04, 0.12, 0.05), 0)
-	for sx: float in [0.06, w - 0.06]:
-		k.box("door_wood", Vector3(sx, h * 0.75, 0), Vector3(0.12, h * 0.5, 0.05), 0)
-	k.box("glass_clear", Vector3(cx, h * 0.74, 0), Vector3(w - 0.2, h * 0.46, 0.02), 0)
-	k.box("door_wood", Vector3(cx, h * 0.25, 0.03), Vector3(w - 0.3, h * 0.3, 0.02), 0)
-	k.box("door_wood", Vector3(w - 0.12, h * 0.42, 0.06), Vector3(0.06, 0.06, 0.08), 0)
-	k.box("door_wood", Vector3(w - 0.12, h * 0.42, -0.06), Vector3(0.06, 0.06, 0.08), 0)
+	# (build 107) a joiner's door, in the shopfront's own paint: raised panels under glass, a knob, a kick plate
+	var k := Dream.kit()
+	k.cell = 0.0
+	DreamFit.leaf(k, w - 0.03, h, mat, true)
 	var lf := Node3D.new()
 	d.pivot.add_child(lf)
 	k.commit(lf)
