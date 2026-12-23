@@ -230,7 +230,24 @@ func view_fov(v: float) -> float:
 	var cap := rad_to_deg(2.0 * atan(tan(deg_to_rad(WIDE_FOV * 0.5)) / asp))
 	return minf(v, cap)
 
+# (build 101, stutter) you're moved sixty times a second, and the picture is drawn when it's ready: at 45 a second some
+# frames had one of those steps in them and some two, and the view lurched along however steady the frame rate was. The
+# view now sits between the last two steps by how far the drawn moment is between them (a sixtieth of a second behind).
+var _ph0 := Vector3.ZERO
+var _ph_n := -9
+static var smooth_view := not OS.get_cmdline_user_args().has("--nosmooth")
+func _smooth_off() -> Vector3:
+	if not smooth_view or Engine.get_physics_frames() - _ph_n > 1:
+		return Vector3.ZERO
+	var w := _ph0 - global_position
+	# (further than a step could take you: you were put there, not walked)
+	if w.length_squared() > 0.36:
+		return Vector3.ZERO
+	return w * (1.0 - clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+
 func _physics_process(d: float) -> void:
+	_ph0 = global_position
+	_ph_n = Engine.get_physics_frames()
 	if Game.hp <= 0 or Game.paused:
 		velocity = Vector3.ZERO
 		return
@@ -467,7 +484,8 @@ func _process(d: float) -> void:
 	cam.rotation = Vector3(pitch + recoil * 0.06 + sh.y, kick_x, sh.x)
 	rotation.y = yaw
 	eye_h = lerpf(eye_h, (float(seat.seat_h) + 0.72) if not seat.is_empty() else EYE * (0.62 if crouch else 1.0), 1.0 - exp(-10.0 * d))
-	cam.position.y = eye_h + sin(bob * 2.0) * 0.025
+	var so := _smooth_off()
+	cam.position = global_basis.inverse() * so + Vector3(0, eye_h + sin(bob * 2.0) * 0.025, 0)
 	var hs := Vector2(velocity.x, velocity.z).length()
 	var target := Vector3(sin(bob) * 0.008 * hs * 0.2, absf(cos(bob)) * 0.006 * hs * 0.2, recoil * 0.025)
 	if reload_t > 0.0:
@@ -517,6 +535,10 @@ func _process(d: float) -> void:
 		flash_q.visible = flash.light_energy > 0.5
 	if tp:
 		tp.update(d)
+		if tp.on:
+			var bo: Vector3 = global_basis.inverse() * so
+			tp.body.position = Vector3(bo.x, tp.body.position.y + bo.y, bo.z)
+			cam.global_position += so
 
 func toggle_view() -> void:
 	tp.set_on(not tp.on)

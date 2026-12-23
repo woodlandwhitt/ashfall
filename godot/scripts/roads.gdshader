@@ -40,10 +40,8 @@ void fragment() {
 	float patch = (ph > 0.9 && pf.x > 0.2 && pf.x < 0.2 + 0.25 + (ph - 0.9) * 2.0 && pf.y > 0.15 && pf.y < 0.85) ? 1.0 : 0.0;
 	asp = mix(asp, asp * 0.7 + vec3(0.015), patch * 0.8);
 	// cracks: thin dark lines where a slow noise crosses its middle, and the long one down the joint
-	float cn = gn(wp.xz * 0.9 + 3.7);
-	float crack = (1.0 - smoothstep(0.0, 0.006, abs(cn - 0.5))) * smoothstep(0.5, 0.75, gn(wp.xz * 0.08 + 9.0));
-	float cn2 = gn(wp.xz * 2.4 + 11.0);
-	crack = max(crack, (1.0 - smoothstep(0.0, 0.005, abs(cn2 - 0.5))) * smoothstep(0.6, 0.8, big));
+	float crack = gn_line(wp.xz * 0.9 + 3.7, 0.006) * smoothstep(0.5, 0.75, gn(wp.xz * 0.08 + 9.0));
+	crack = max(crack, gn_line(wp.xz * 2.4 + 11.0, 0.005) * smoothstep(0.6, 0.8, big));
 	crack *= (1.0 - patch) * 0.65;
 	// potholes: dark, with a lip of loose stone
 	float pot = gn(wp.xz * 0.9 + 40.0) * smoothstep(0.62, 0.8, gn(wp.xz * 0.13 + 5.0));

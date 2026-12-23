@@ -1531,3 +1531,66 @@ Keep every existing quest and line, then deepen them:
    lower the resolution), a low chip time with a low frame rate is the game's own work. Builds 91 to 100 in short:
    world setup 10.4 to 2.4 s; 1923 setup 4.5 to 2.2 s; a 300 m walk with drawing off from 12 frames over 33 ms to
    2; a kill no longer stalls the frame for 20 ms; Steady frame rate on by default.
+
+96. Build 101 (frame rate, stutter: "a smooth 30+ fps at Ultra"): Ultra was the one preset with no steady frame rate and
+   no cap, so a slow spot fell to whatever the phone could draw, unevenly. It now holds a rate the screen divides
+   evenly: 60, or 30 where 60 can't be kept (40 as well on a 120 Hz screen); the picture stays at full resolution
+   until 30 itself is in danger, and then goes no lower than 60%. The other presets lower the resolution first, as
+   before (floor 50%). `dyn_res.gd` acts on frames that come late, whatever held them up; it jumps to what's needed
+   in one step and tries the next step up after 5 s of calm, waiting twice as long each time that fails, so it doesn't
+   seesaw. A choice saved in the Graphics menu still wins over the preset.
+   The view moved only on the sixty physics steps a second, so at 40 to 45 fps it went 7 cm, 15 cm, 7 cm; it's drawn
+   between the last two steps now, on foot and in the buggy: the wobble in walking speed at 45 fps from 31% to 0 (as
+   worked out by `--b101test`). `--nosmooth` for the old way. A slow frame is caught up on by at most four physics
+   steps, not eight.
+   Shaders look their noise up in two pictures (`tex/gnoise.png`, `tex/gfbm.png`, from `tools/tex/gnoise.py`) in place
+   of working out up to two dozen layers a pixel, and skip the layers that don't show. On the software renderer here
+   that's 3 to 10% less, near the edge of what it can tell apart; it hasn't been timed on a phone.
+   The pictures are listed in the project's settings, which an in-game update can't change, so `shade_globals.gd` adds
+   them at start-up when the installed APK's settings lack them.
+   Fixes: a doorway cut still in hand when its chunk was let go logged an error, stack and all (`Doors._cut_apply`),
+   and three more places had the same slip (a freed node put in a typed variable before asking whether it's valid; in
+   frontier.gd it also stopped that pass over the raised floors short).
+   The APK keeps the debug engine. The release engine does the game's own work 5 to 30% faster, but turns a script
+   error like those, which the debug engine logs and steps over, into a crash: worth doing once the script errors
+   are cleared. `Game._exit_tree` already frees the spare parts that brought it down on quitting.
+   The FPS counter's second line also gives the CPU's time and the rate being held. `--gpubench[=DIR]`, `--cpubench`,
+   `--gpusplit` (bench.gd), `--b101test`.
+
+97. Build 102 (guns in hand): Ian, with a screenshot of the Frontier Battle Rifle: "Make guns look perfectly natural in
+   hand." The support hand was a clenched fist laid over the side of the gun: build 68's fits, brought back in build 74,
+   move a hand off the gun until nothing clips and then close its fingers on air (about 38 guns had every support finger
+   at its limit), and gun hands sat beneath or beside their grips. The two things in build 72 are apart now: its hands
+   (worked out from each gun's own shape, `data/holds.json`, `tools/hold`) and its reload, where the gun's own magazine
+   comes out in the hand, are back; its view (the gun up across the middle, side on, squeezed), which Ian had reverted,
+   is not. `Viewmodel._frame` puts every gun where build 101 had it (a handgun up to 5 cm higher where its hands were
+   off the bottom of a phone's screen).
+   New: all 12 handgun models' grips (`tools/hold/pistol.py`); the support thumb along 30 handguards instead of hooked
+   or in the air (`thumbs.py`); a revolver's speed loader held in the fingers; the arms' skin less orange.
+   `--b102test`: at rest no hand in any of 54 guns; through a reload 53 of 54 (the Plasma Carbine's fingers touch its
+   fore-end as they close, 7 points for one step of 40). The shoulder under a stock, behind the eye, isn't counted.
+   Not used any more: grip_fix.json's gun entries (melee's are), `--rltune`, `--rlfix`, `--b74test`.
+   (From the same screenshot, build 100: 18 fps with the graphics chip at 35 ms, so that spot is held up by the game's
+   own work, about 55 ms a frame, which lowering the resolution won't mend.)
+
+98. Build 103 (frame rate where the game's own work is the slow part): Ian's screenshot in 97, 18 fps with the graphics
+   chip at 35 ms, among cattle by Haven 12's door. Measured with `--who` (every node's own work, each frame, with the
+   slowest frames taken apart), `--herd` and `--draws` (bench.gd). On this machine, build 102 to 103: script time a frame
+   4.8 to 3.3 ms there, 5.4 to 3.6 and 6.0 to 4.1 in Dustwell, 7.2 to 5.1 in a fight with five raiders; the slowest
+   frames in the fight from 25-31 ms to 15-22. Not measured on a phone.
+   - Creatures measured themselves against every other one about, each step, to keep apart (most of what the cattle cost):
+     who's near is looked up four times a second. Those standing about or far off think a few times a second (`_doze`
+     in enemy.gd, npc.gd), strolling ones past 18 m move every other step.
+   - One new route worked out a step (`Game.path_turn`), and none while where it's going has hardly moved;
+     `TownLife.ready_at` and `closest` ask the pieces of the map round a point, not every polygon in it (4-8 ms).
+   - `shot_ray` made a list of all the valley's old boxes for every ray: kept, until a piece of the map comes or goes.
+   - A piece of the map coming in: loose loot looked through all 5,600 solids twice (`_solids_in`); the shapes shots hit
+     are read, sliced and cleaned on the worker thread, 900 triangles a slice, a body each; their files were let go
+     from a cache of 24 before their turn (49 pieces are in at once). The collision blocks are made on a worker too.
+   - The once-a-second chores take turns; walls you might be stuck in are looked through 200 a frame; the prompt is laid
+     out again only when it changes.
+   - Holding 30 with the game's work over 20 ms a frame, the world moves in thirty steps a second (`dyn_res._pace`).
+   - A shot steps past a hidden piece of the map with all its slices at once (it has five goes; a piece can be 27).
+   `--b103test`: the shortcuts give what the long way gives. All 83 tests run: failing are the eight known since build
+   100 (b28, b32, b33, b36, b37, b44, b61 twice) and b43's tap on a list, one time in four, as on build 101. Sixteen of
+   them run again with the world held at thirty steps: nothing new.

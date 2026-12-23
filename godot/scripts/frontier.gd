@@ -910,7 +910,7 @@ func _process(dt: float) -> void:
 	_upper_t = 0.3
 	var pp: Vector3 = Game.player.global_position
 	for u in _below:
-		var bn: Node3D = u[0]
+		var bn = u[0]          # (untyped: a freed one can be asked about)
 		if not is_instance_valid(bn):
 			continue
 		var bat: Vector3 = u[1]
@@ -919,7 +919,7 @@ func _process(dt: float) -> void:
 			bn.visible = bon
 	var in_spire: bool = absf(pp.x - SPIRE_C.x) < 11.8 and absf(pp.z - SPIRE_C.y) < 9.8 and pp.y > spire_ground() + 2.5
 	for u in _upper:
-		var n: Node3D = u[0]
+		var n = u[0]
 		if not is_instance_valid(n):
 			continue
 		var at: Vector3 = u[1]
@@ -5473,8 +5473,8 @@ const SCORCH_SH := """shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
 varying vec3 lp;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 float fbm(vec2 p){ return vn(p) * 0.5 + vn(p * 2.3 + 7.0) * 0.3 + vn(p * 5.1 + 3.0) * 0.2; }
 void vertex(){ lp = VERTEX; }
 void fragment(){
@@ -6588,8 +6588,8 @@ const ALIEN_SH := """shader_type spatial;
 varying vec3 lp;
 varying vec3 ln;
 float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 float fbm(vec2 p){ return vn(p) * 0.5 + vn(p * 2.2 + 5.0) * 0.3 + vn(p * 4.9 + 1.0) * 0.2; }
 void vertex(){ lp = VERTEX; ln = NORMAL; }
 void fragment(){

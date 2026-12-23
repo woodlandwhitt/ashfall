@@ -41,10 +41,8 @@ uniform float front_flash = 0.0;      // real seconds, for the twinkling
 
 float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vn(vec2 p){
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h12(i), h12(i + vec2(1.0, 0.0)), f.x), mix(h12(i + vec2(0.0, 1.0)), h12(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+#include "res://scripts/noise.gdshaderinc"
+float vn(vec2 p){ return vnz(p); }
 float fbm(vec2 p, int n){
 	float a = 0.5; float s = 0.0; float w = 0.0;
 	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
@@ -222,18 +220,17 @@ void sky(){
 	// clouds: a deck of cumulus on the wind, and a high veil of cirrus
 	if (d.y > 0.0){
 		vec2 uv = d.xz / (d.y + 0.09) * 0.85 + wind * drift;
-		int oc = AT_CUBEMAP_PASS ? 3 : octaves;
 		// heaped cumulus: big masses (where the clouds are) built up with billows (their cauliflower edges)
-		vec2 wq = vec2(fbm(uv * 0.5 + 3.0, 3), fbm(uv * 0.5 + 8.0, 3)) - 0.5;
+		vec2 wq = vec2(vfbm(uv * 0.5 + 3.0), vfbm(uv * 0.5 + 8.0)) - 0.5;
 		float mass = fbm(uv * 0.35 + wq * 0.6, 3);
-		float bill = fbm(uv * 1.3 + wq * 1.2, oc);
+		float bill = vfbm(uv * 1.3 + wq * 1.2);
 		float n = mass * 0.62 + bill * 0.48 - 0.05;
 		float lo = 1.0 - cover;
 		float den = smoothstep(lo - 0.06, lo + 0.16, n);
 		if (den > 0.001){
 			// towards the sun through the cloud: how much of it is in its own shadow
 			vec2 tow = normalize(s.xz + vec2(1e-4)) * 0.12;
-			float n2 = mass * 0.62 + fbm(uv * 1.3 + wq * 1.2 + tow * 1.3, max(oc - 1, 2)) * 0.48 - 0.05;
+			float n2 = mass * 0.62 + vfbm(uv * 1.3 + wq * 1.2 + tow * 1.3) * 0.48 - 0.05;
 			n2 = max(n2, fbm(uv * 0.35 + wq * 0.6 + tow * 0.35, 3) * 0.62 + bill * 0.48 - 0.05);
 			float sh = smoothstep(lo - 0.06, lo + 0.3, n2);
 			// thick in the middle: lit on the sun's side, grey in the core and underneath
@@ -260,7 +257,7 @@ void sky(){
 		}
 		// cirrus: long thin streaks high up
 		vec2 cu = d.xz / (d.y + 0.25) * vec2(0.35, 2.4) * 0.6 + wind * drift * 0.4 + 30.0;
-		float ci = smoothstep(0.55, 0.85, fbm(cu, max(oc - 2, 2))) * (0.25 + cover * 0.5) * smoothstep(0.02, 0.3, d.y);
+		float ci = smoothstep(0.55, 0.85, fbm(cu, 2)) * (0.25 + cover * 0.5) * smoothstep(0.02, 0.3, d.y);
 		vec3 cic = mix(vec3(0.05, 0.05, 0.07), vec3(1.0, 0.9, 0.82) * mix(vec3(1.0, 0.6, 0.4), vec3(1.0), smoothstep(0.05, 0.4, s.y)), day) * dk;
 		c = mix(c, cic, ci * 0.5);
 	}

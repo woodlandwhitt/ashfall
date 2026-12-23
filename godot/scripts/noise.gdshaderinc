@@ -18,30 +18,35 @@ float nz_hash1(vec2 p) {
 	return fract((p3.x + p3.y) * p3.z);
 }
 // gradient noise, 0..1
+// (build 101, frame rate) read from a picture of it (tex/gnoise.png, tools/tex/gnoise.py: the same noise, worked out
+// once, 128 cells a side and tiling) in place of being worked out: four hashes and a curve, some seventy sums, at
+// every one of the ten to twenty places a wall's or the ground's pixel asks for it. Its smaller versions average it
+// out as it shrinks under a pixel, so far-off walls and ground no longer crawl; half a step sharper than the
+// hardware would choose, to keep the grain.
+global uniform sampler2D gfx_noise : filter_linear_mipmap, repeat_enable;
 float gn(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	float a = dot(nz_hash2(i), f);
-	float b = dot(nz_hash2(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
-	float c = dot(nz_hash2(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
-	float d = dot(nz_hash2(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 0.75 + 0.5;
+	return texture(gfx_noise, p * (1.0 / 128.0), -0.5).r;
 }
-// a fractal sum of n octaves (n from 1 to 6), 0..1
+// value noise, 0..1, from the picture's second channel (the clouds, skin and cloth, water)
+float vnz(vec2 p) {
+	return texture(gfx_noise, p * (1.0 / 128.0), -0.5).a;
+}
+// a thin line wherever the noise crosses its middle, w wide (cracks, washes); gone where a line would be finer than a
+// pixel, since the noise's own average is its middle and all the far ground would be crack
+float gn_line(vec2 p, float w) {
+	float fw = max(length(dFdx(p)), length(dFdy(p))) * 16.0;
+	return smoothstep(w, 0.0, abs(gn(p) - 0.5)) * (1.0 - smoothstep(2.0, 8.0, fw));
+}
+// a fractal sum of octaves, 0..1: (build 101) all five of them in one look at a picture of the sum (tex/gfbm.png), where
+// each was worked out on its own. The finest fade out as they shrink under a pixel, by the picture's smaller versions,
+// so the count asked for (n) no longer matters: every graphics setting has the fine detail, for less than Low paid.
+global uniform sampler2D gfx_fbm : filter_linear_mipmap, repeat_enable;
 float gfbm(vec2 p, int n) {
-	float s = 0.0;
-	float a = 0.5;
-	float t = 0.0;
-	mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));
-	for (int i = 0; i < 6; i++) {
-		if (i >= n) break;
-		s += gn(p) * a;
-		t += a;
-		p = r * p * 2.03 + vec2(1.7, 9.2);
-		a *= 0.5;
-	}
-	return s / t;
+	return texture(gfx_fbm, p * (1.0 / 16.0), -0.5).r;
+}
+// the same of value noise (the clouds)
+float vfbm(vec2 p) {
+	return texture(gfx_fbm, p * (1.0 / 16.0)).a;
 }
 // how many octaves the setting allows on top of the 'base' a surface needs
 int gfx_oct(int b0) {

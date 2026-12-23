@@ -1,0 +1,657 @@
+# (build 101) Benchmarks for the frame rate, run from the command line only:
+#   --gpubench[=DIR] [--spots=x:z:yaw;...] [--reps=n]: stands at each spot at the quality given (--quality=3) and
+#     reports the graphics chip's own time for the 3D picture, draws and triangles; with DIR, a picture of each
+#   --cpubench [--spots=...]: the same spots, the time of a whole frame with nothing holding it (run with --headless
+#     so that only the game's own work is left), and how evenly the camera moves while walking
+class_name Bench
+extends RefCounted
+
+const SPOTS := [[-140.0, 108.0, -1.57, "dustwell_street"], [-95.0, 108.0, 0.6, "dustwell_square"], [0.0, 160.0, 0.0, "open_ground"], [50.2, 235.0, -1.57, "snake_den"]]
+
+static func spots() -> Array:
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--spots="):
+			var out: Array = []
+			for s in String(a).trim_prefix("--spots=").split(";"):
+				var v := s.split(":")
+				out.append([float(v[0]), float(v[1]), float(v[2]) if v.size() > 2 else 0.0, "spot_%s_%s" % [v[0], v[1]]])
+			return out
+	return SPOTS
+
+static func _ready_up(main: Node) -> void:
+	# (--noaa: without the anti-aliasing, which the software renderer here can't do at any speed)
+	if OS.get_cmdline_user_args().has("--noaa"):
+		main.get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	pipes("at start")
+	for i in 2:
+		await main.get_tree().process_frame
+		pipes("frame %d" % i)
+	Game.booted = true
+	Game.flags["leftVault"] = 1
+	Game.dev["god"] = true
+	Game.dev["peace"] = true
+	await main._wait(20)
+	if main.hud.screens.is_open():
+		main.hud.screens.close()
+	main.get_tree().paused = false
+	Game.paused = false
+
+static func gpu(main: Node, dir: String) -> void:
+	await _ready_up(main)
+	var tree := main.get_tree()
+	var rid := main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var tot := 0.0
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--time="):
+			Game.time = float(String(a).trim_prefix("--time="))
+	var at := spots()
+	# (--folk=n: and n people of the place, from arm's length)
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--folk="):
+			for n in int(String(a).trim_prefix("--folk=")):
+				at.append([0.0, 0.0, 0.0, "folk_%d" % n, n])
+	for s in at:
+		if (s as Array).size() > 4:
+			var who: Node3D = main.npcs[int(s[4]) * 5 % main.npcs.size()]
+			var f := who.global_position + Vector3(0, 0, 1.7)
+			s = [f.x, f.z, 0.0, s[3]]
+		await main._tp(s[0], s[1])
+		main.player.yaw = s[2]
+		main.player.pitch = 0.0
+		await main._wait(25)
+		pipes(String(s[3]))
+		seed(7)
+		var ms: Array = []
+		for i in 9:
+			await tree.process_frame
+			ms.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		ms.sort()
+		var med: float = ms[ms.size() / 2]
+		tot += med
+		print("GPUBENCH %-18s %.1f ms (least %.1f) draws %d tris %dk" % [s[3], med, ms[0], int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)])
+		if dir != "":
+			await RenderingServer.frame_post_draw
+			main.get_viewport().get_texture().get_image().save_png(dir.path_join(String(s[3]) + ".png"))
+	print("GPUBENCH total %.1f ms" % tot)
+
+# (the game's own work in a frame: from its first physics step, or its process, to the last _process of all)
+class Work extends Node:
+	var t0 := 0
+	var steps := 0
+	var plain: Array = []      # frames with no physics step in them (ms)
+	var stepped: Array = []    # frames with one
+	func _ready() -> void:
+		process_priority = 100000
+		get_tree().physics_frame.connect(func():
+			steps += 1
+			if t0 == 0:
+				t0 = Time.get_ticks_usec())
+		get_tree().process_frame.connect(func():
+			if t0 == 0:
+				t0 = Time.get_ticks_usec())
+	func _process(_d: float) -> void:
+		var ms := (Time.get_ticks_usec() - t0) / 1000.0
+		if steps == 0:
+			plain.append(ms)
+		elif steps == 1:
+			stepped.append(ms)
+		t0 = 0
+		steps = 0
+
+static func cpu(main: Node) -> void:
+	await _ready_up(main)
+	Engine.max_fps = 0
+	main.dyn_res.on = false
+	var mean := func(a: Array) -> float: return a.reduce(func(x, y): return x + y, 0.0) / maxf(1.0, a.size())
+	for s in spots():
+		await main._tp(s[0], s[1])
+		main.player.yaw = s[2]
+		await main._wait(240)
+		seed(7)
+		var w := Work.new()
+		main.add_child(w)
+		await main._wait(1500)
+		var a: float = mean.call(w.plain)
+		var b: float = mean.call(w.stepped)
+		print("CPUBENCH %-18s drawn frame %.2f ms, a physics step %.2f ms: at 30 fps %.2f ms a frame (%d and %d frames)" % [s[3], a, b - a, a + 2.0 * (b - a), w.plain.size(), w.stepped.size()])
+		w.queue_free()
+
+# --gpusplit: at each spot, the frame's graphics time with one thing at a time turned off or down
+static func split(main: Node) -> void:
+	await _ready_up(main)
+	var tree := main.get_tree()
+	var vp := main.get_viewport()
+	var rid := vp.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var sun: DirectionalLight3D = main.sun
+	var sh := func(nm: String) -> void:
+		for i in 4:
+			await tree.process_frame
+		var ms: Array = []
+		for i in 9:
+			await tree.process_frame
+			ms.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		ms.sort()
+		var P := RenderingServer
+		print("GPUSPLIT   %-16s %.0f ms (least %.0f) | drawn %d calls %dk tris, shadows %d calls %dk tris" % [nm, ms[4], ms[0],
+			P.viewport_get_render_info(rid, P.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, P.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			P.viewport_get_render_info(rid, P.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, P.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1000,
+			P.viewport_get_render_info(rid, P.VIEWPORT_RENDER_INFO_TYPE_SHADOW, P.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			P.viewport_get_render_info(rid, P.VIEWPORT_RENDER_INFO_TYPE_SHADOW, P.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1000])
+	for s in spots():
+		await main._tp(s[0], s[1])
+		main.player.yaw = s[2]
+		await main._wait(12)
+		print("GPUSPLIT ", s[3])
+		await sh.call("as it is")
+		vp.scaling_3d_scale = 0.5
+		await sh.call("half resolution")
+		vp.scaling_3d_scale = 1.0
+		sun.shadow_enabled = false
+		await sh.call("no sun shadow")
+		sun.shadow_enabled = true
+		var g: bool = main.env.glow_enabled
+		main.env.glow_enabled = false
+		await sh.call("no glow")
+		main.env.glow_enabled = g
+		var bm: int = main.env.background_mode
+		main.env.background_mode = Environment.BG_COLOR
+		await sh.call("no sky")
+		main.env.background_mode = bm
+		main.chunks.visible = false
+		await sh.call("no chunks")
+		main.chunks.visible = true
+
+# what the renderer holds and has compiled (Vulkan): pipelines by why they were made; draw = a hitch as you play
+static func pipes(tag: String) -> void:
+	var P := Performance
+	print("PIPES %s canvas %d mesh %d surface %d draw %d special %d | textures %d MB buffers %d MB, %d objects, %d nodes, static %d MB, t %d" % [tag,
+		P.get_monitor(P.PIPELINE_COMPILATIONS_CANVAS), P.get_monitor(P.PIPELINE_COMPILATIONS_MESH), P.get_monitor(P.PIPELINE_COMPILATIONS_SURFACE),
+		P.get_monitor(P.PIPELINE_COMPILATIONS_DRAW), P.get_monitor(P.PIPELINE_COMPILATIONS_SPECIALIZATION),
+		P.get_monitor(P.RENDER_TEXTURE_MEM_USED) / 1048576.0, P.get_monitor(P.RENDER_BUFFER_MEM_USED) / 1048576.0, P.get_monitor(P.OBJECT_COUNT), P.get_monitor(P.OBJECT_NODE_COUNT), P.get_monitor(P.MEMORY_STATIC) / 1048576.0, Time.get_ticks_msec()])
+
+# ---------------------------------------------------------------- --b101test
+# a phone made of numbers: its screen's refresh, the chip's time for a full-resolution frame, the game's own work (ms);
+# it shows a frame at the first refresh after it's done, no sooner than the rate held, and like a real one it slows its
+# chip down to fill the time it's given. Runs secs of it; returns [late share in the last 20 s, changes in them]
+static func _phone(dr: Node, hz: float, gpu: float, cpu: float, secs: float, hitch := 0.0) -> Array:
+	var vs := 1000.0 / hz
+	var t := 0.0
+	var next := hitch
+	var n := 0
+	var late := 0
+	var ch := 0
+	while t < secs * 1000.0:
+		var g: float = gpu * dr.scale * dr.scale
+		var c := cpu
+		if hitch > 0.0 and t > next * 1000.0:
+			next += hitch
+			c = 120.0
+		var want: float = 1000.0 / dr.rate()
+		var gap := maxf(want, ceilf((maxf(g, c) - 0.01) / vs) * vs)
+		if hz / float(dr.rate()) - roundf(hz / float(dr.rate())) > 0.05:
+			gap = ceilf((gap - 0.01) / vs) * vs
+		var c0: int = dr.changes
+		dr.feed(maxf(g, minf(gap * 0.8, g * 2.0)), c, gap)
+		t += gap
+		if t > (secs - 20.0) * 1000.0:
+			n += 1
+			ch += dr.changes - c0
+			if gap > 1000.0 / dr.rate() * 1.3 and c < 100.0:
+				late += 1
+	return [float(late) / maxf(1.0, n), ch]
+
+static func steady_test(main: Node) -> void:
+	await main._wait(10)
+	var bad := 0
+	var dr: Node = preload("res://scripts/dyn_res.gd").new()
+	dr.apply_on = false
+	# [what, Ultra?, resolution, Hz, chip ms, game ms, hitch every s, rate wanted, resolution at least, at most]
+	for c in [["fast phone", true, 1.0, 60.0, 12.0, 8.0, 0.0, 60, 1.0, 1.0],
+			["chip 22 ms", true, 1.0, 60.0, 22.0, 9.0, 0.0, 30, 1.0, 1.0],
+			["chip 22 ms, 120 Hz", true, 1.0, 120.0, 22.0, 9.0, 0.0, 40, 1.0, 1.0],
+			["chip 45 ms", true, 1.0, 60.0, 45.0, 9.0, 0.0, 30, 0.7, 0.85],
+			["chip 80 ms", true, 1.0, 60.0, 80.0, 9.0, 0.0, 30, 0.6, 0.65],
+			["game 25 ms", true, 1.0, 60.0, 9.0, 25.0, 0.0, 30, 1.0, 1.0],
+			["a hitch every 2 s", true, 1.0, 60.0, 12.0, 8.0, 2.0, 60, 1.0, 1.0],
+			["Medium, chip 38 ms", false, 0.78, 60.0, 38.0, 8.0, 0.0, 60, 0.55, 0.65]]:
+		dr.configure(true, c[2], 60, c[1], c[3])
+		var r := _phone(dr, c[3], c[4], c[5], 120.0, c[6])
+		var ok: bool = dr.rate() == int(c[7]) and dr.scale >= float(c[8]) - 0.01 and dr.scale <= float(c[9]) + 0.01 and float(r[0]) < 0.08
+		bad += 0 if ok else 1
+		print("B101TEST %-20s holds %d at %d%%, %.0f%% of frames late, %d changes in the last 20 s%s" % [c[0], dr.rate(), roundi(dr.scale * 100.0), float(r[0]) * 100.0, r[1], "" if ok else " (fail)"])
+	# a heavy minute, then an easy one: back up
+	dr.configure(true, 1.0, 60, true, 60.0)
+	_phone(dr, 60.0, 45.0, 9.0, 60.0)
+	var low := "%d at %d%%" % [dr.rate(), roundi(dr.scale * 100.0)]
+	_phone(dr, 60.0, 11.0, 8.0, 400.0)
+	var back: bool = dr.rate() == 60 and is_equal_approx(dr.scale, 1.0)
+	bad += 0 if back else 1
+	print("B101TEST heavy %s, then easy: %d at %d%%%s" % [low, dr.rate(), roundi(dr.scale * 100.0), "" if back else " (fail)"])
+	dr.free()
+	# Ultra has it on, with a cap; off in the menu lets go of the cap's steps
+	var q0: int = main.quality
+	var cu: Dictionary = Quality.custom.duplicate()
+	Quality.custom = {}
+	main.set_quality(3)
+	var u: bool = main.dyn_res.on and main.dyn_res.keep_look and Engine.max_fps == 60
+	Quality.custom = {"dyn": 0, "fps": 0}
+	main.set_quality(3)
+	var off: bool = not main.dyn_res.on and Engine.max_fps == 0
+	Quality.custom = cu
+	main.set_quality(q0)
+	bad += 0 if u and off else 1
+	print("B101TEST Ultra steady from 60 %s, off in the menu %s%s" % [str(u), str(off), "" if u and off else " (fail)"])
+	# walking: how evenly the view goes by at rates that don't fit the sixty steps a second
+	await _ready_up(main)
+	main.dyn_res.on = false
+	for sm in [false, true]:
+		main.player.smooth_view = sm
+		var said: Array = []
+		for fps in [45, 40, 60]:
+			await main._tp(0.0, 160.0)
+			main.player.yaw = 0.0
+			Engine.max_fps = fps
+			Game.touch_move = Vector2(0, -1)
+			await main._wait(50)
+			var sp: Array = []
+			var at := Vector2.INF
+			for i in 150:
+				await main.get_tree().process_frame
+				# (the steps are done, the view not yet set: where this frame will put it)
+				var v3: Vector3 = main.player.global_position + main.player._smooth_off()
+				var p := Vector2(v3.x, v3.z)
+				if at != Vector2.INF:
+					sp.append(p.distance_to(at) / maxf(0.001, main.get_process_delta_time()))
+				at = p
+			Game.touch_move = Vector2.ZERO
+			var mean := 0.0
+			for v in sp:
+				mean += v / sp.size()
+			var dev := 0.0
+			for v in sp:
+				dev += (v - mean) * (v - mean) / sp.size()
+			said.append("%d fps %.0f%%" % [fps, sqrt(dev) / maxf(mean, 0.01) * 100.0])
+			if sm and fps < 60 and sqrt(dev) / maxf(mean, 0.01) > 0.2:
+				bad += 1
+		print("B101TEST the view's speed wobbles by (walking, %s): %s" % ["smoothed" if sm else "as before", ", ".join(said)])
+	print("B101TEST %s" % ("all as wanted" if bad == 0 else "%d (fail)" % bad))
+
+# --who [--spots=..] [--fight]: every node's own work by script, timed on every frame: its average a frame, its worst
+# frame, and how many ran; main.gd's part by part ("main:..."), from the marks it leaves when Bench.marks is set. With
+# --fight, five raiders are put round you at each spot and you're hurt but can't die.
+static var marks = null
+class Who extends Node:
+	var stat := {}         # name -> [sum ms, worst ms, frames, calls]
+	var frame := {}
+	var frames := 0
+	var worst: Array = []  # [ms, {name: ms}]
+	var held := {}         # node id -> [node, has _process, has _physics_process]
+	var on := false
+	func _ready() -> void:
+		process_priority = -100000
+		process_physics_priority = -100000
+	func take() -> void:
+		for n in get_tree().root.find_children("*", "", true, false):
+			var id := n.get_instance_id()
+			if held.has(id) or n == self or n.get_script() == null or n is SkeletonModifier3D:
+				continue
+			var a := n.is_processing()
+			var b := n.is_physics_processing()
+			if (a and n.has_method("_process")) or (b and n.has_method("_physics_process")):
+				held[id] = [n, a and n.has_method("_process"), b and n.has_method("_physics_process"), String((n.get_script() as Script).resource_path).get_file().get_basename()]
+				n.set_process(false)
+				n.set_physics_process(false)
+	func add(k: String, ms: float) -> void:
+		frame[k] = float(frame.get(k, 0.0)) + ms
+	func _run(which: int, d: float) -> void:
+		for id in held.keys():
+			var h: Array = held[id]
+			if not is_instance_valid(h[0]) or not (h[0] as Node).is_inside_tree():
+				held.erase(id)
+				continue
+			if not h[which] or not (h[0] as Node).can_process():
+				continue
+			var t := Time.get_ticks_usec()
+			h[0].call("_process" if which == 1 else "_physics_process", d)
+			add(String(h[3]) + ("" if which == 1 else " (physics)"), (Time.get_ticks_usec() - t) / 1000.0)
+	func _physics_process(d: float) -> void:
+		if on:
+			_run(2, d)
+	func _process(d: float) -> void:
+		if not on:
+			return
+		_run(1, d)
+		if Engine.get_process_frames() % 30 == 0:
+			take()
+		var pf := Prof.take()
+		for k in pf:
+			add("part:" + String(k), float(pf[k]) / 1000.0)
+		if Bench.marks is Dictionary:
+			for k in Bench.marks:
+				add("main:" + String(k), Bench.marks[k])
+			Bench.marks.clear()
+		var tot := 0.0
+		for k in frame:
+			if not String(k).contains(":"):
+				tot += float(frame[k])
+			var s: Array = stat.get_or_add(k, [0.0, 0.0, 0])
+			s[0] += float(frame[k])
+			s[1] = maxf(s[1], frame[k])
+			s[2] += 1
+		worst.append([tot, frame])
+		if worst.size() > 60:
+			worst.sort_custom(func(a, b): return a[0] > b[0])
+			worst.resize(12)
+		frame = {}
+		frames += 1
+
+static func who(main: Node) -> void:
+	await _ready_up(main)
+	var fight := OS.get_cmdline_user_args().has("--fight")
+	Engine.max_fps = 30
+	main.dyn_res.on = false
+	if OS.get_cmdline_user_args().has("--slip"):
+		Engine.time_scale = 0.93      # (once-a-second work out of step with the once-a-second profiler)
+	for s in spots():
+		await main._tp(s[0], s[1])
+		main.player.yaw = s[2]
+		if fight:
+			Game.dev["peace"] = false
+			for i in 5:
+				var a := TAU * i / 5.0
+				var e = load("res://scripts/enemy.gd").new()
+				main.add_child(e)
+				e.setup({"type": "raider", "id": "bench%d" % i, "x": float(s[0]) + cos(a) * 14.0, "z": float(s[1]) + sin(a) * 14.0, "hostile": true}, Game.region.etypes["raider"])
+				e.hostile = true
+				main.enemies.append(e)
+				e.alert()
+				e.state = "chase"
+		await main._wait(120)
+		var w := Who.new()
+		main.get_tree().root.add_child(w)
+		marks = {}
+		Prof.on = true
+		Prof.take()
+		w.take()
+		w.on = true
+		var rid: RID = main.get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		var rc := 0.0
+		var pr := 0.0
+		var ph := 0.0
+		var N := 900
+		for a in OS.get_cmdline_user_args():
+			if String(a).begins_with("--frames="):
+				N = int(String(a).trim_prefix("--frames="))
+		for i in N:
+			await main.get_tree().process_frame
+			rc += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
+			pr += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		w.on = false
+		var tot := 0.0
+		for k in w.stat:
+			if not String(k).contains(":"):
+				tot += float(w.stat[k][0])
+		print("WHO %s: %d frames at 30; scripts %.2f ms a frame; engine says process %.2f, a physics step %.2f; drawing's CPU side %.2f ms; draws %d, objects %d, nodes %d" % [s[3], w.frames, tot / w.frames, pr / N, ph / N, rc / N,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+		var ks: Array = w.stat.keys()
+		ks.sort_custom(func(a, b): return w.stat[a][0] > w.stat[b][0])
+		for k in ks.slice(0, 60):
+			print("WHO   %-34s avg %.3f  worst %.2f ms" % [k, w.stat[k][0] / w.frames, w.stat[k][1]])
+		w.worst.sort_custom(func(a, b): return a[0] > b[0])
+		for x in w.worst.slice(0, 9):
+			var f: Dictionary = x[1]
+			var kk: Array = f.keys()
+			kk.sort_custom(func(a, b): return f[a] > f[b])
+			var t := ""
+			for k in kk.slice(0, 10):
+				t += " %s %.1f;" % [k, f[k]]
+			print("WHO   slow frame %.1f ms:%s" % [x[0], t])
+		for id in w.held:
+			var h: Array = w.held[id]
+			if is_instance_valid(h[0]):
+				(h[0] as Node).set_process(h[1])
+				(h[0] as Node).set_physics_process(h[2])
+		w.queue_free()
+		marks = null
+
+# --herd [--spots=..]: which enemies and people are awake, how far off, and what each kind costs a step
+static func herd(main: Node) -> void:
+	await _ready_up(main)
+	for s in spots():
+		await main._tp(s[0], s[1])
+		await main._wait(200)
+		var rows: Array = []
+		for arr in [main.enemies, main.npcs]:
+			for e in arr:
+				if not is_instance_valid(e) or not e.is_physics_processing():
+					continue
+				e.set_physics_process(false)
+				var us := 0
+				for i in 60:
+					var t := Time.get_ticks_usec()
+					e._physics_process(1.0 / 60.0)
+					us += Time.get_ticks_usec() - t
+				e.set_physics_process(true)
+				rows.append([us / 60.0, "%s %s %.0f m, %s, dead %s, floor %s, anim %s" % [e.get("type") if e.get("type") else "npc", e.get("eid") if e.get("eid") else e.get("id"), e.global_position.distance_to(main.player.global_position), e.get("state") if e.get("state") else e.get("life"), e.get("dead"), e.is_on_floor(), e.get("near")]])
+		rows.sort_custom(func(a, b): return a[0] > b[0])
+		var tot := 0.0
+		for r in rows:
+			tot += r[0]
+		print("HERD %s: %d of them, %.2f ms a step" % [s[3], rows.size(), tot / 1000.0])
+		for r in rows.slice(0, 24):
+			print("HERD   %.0f us  %s" % r)
+
+# --draws [--spots=..]: how many draws and how much CPU time each kind of thing takes, by hiding one kind at a time
+static func draws(main: Node) -> void:
+	await _ready_up(main)
+	main.dyn_res.on = false
+	main.get_viewport().scaling_3d_scale = 0.3
+	var rid: RID = main.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	for s in spots():
+		await main._tp(s[0], s[1])
+		main.player.yaw = s[2]
+		await main._wait(90)
+		main.get_tree().paused = true
+		var m := func() -> Array:
+			for i in 4:
+				await main.get_tree().process_frame
+			var c := 0.0
+			for i in 8:
+				await main.get_tree().process_frame
+				c += RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
+			return [c / 8.0, RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+				RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+				RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)]
+		var b: Array = await m.call()
+		print("DRAWS %s: cpu %.2f ms; seen %d, shadow %d, screen %d" % [s[3], b[0], b[1], b[2], b[3]])
+		var sun: DirectionalLight3D = main.atmos.sun
+		print("DRAWS   sun: mode %d, distance %.0f, splits %.2f %.2f %.2f" % [sun.directional_shadow_mode, sun.directional_shadow_max_distance, sun.directional_shadow_split_1, sun.directional_shadow_split_2, sun.directional_shadow_split_3])
+		var kinds := {"the hud": [main.hud], "people": main.npcs, "creatures": main.enemies, "loose things": [main.objects], "settlements": [main.frontier]}
+		var gr := []
+		var gl := []
+		var fl := []
+		for k in main.chunks.loaded:
+			for c in main.chunks.loaded[k].get_children():
+				if String(c.name).begins_with("Ground"): gr.append(c)
+				elif main.chunks.loaded[k].has_meta("glb") and c == main.chunks.loaded[k].get_meta("glb"): gl.append(c)
+				else: fl.append(c)
+		kinds["ground"] = gr
+		kinds["old map pieces"] = gl
+		kinds["grass, trees"] = fl
+		kinds["far ground"] = main.chunks.coarse.values().filter(func(x): return x.visible)
+		for k in kinds:
+			var was := []
+			for n in kinds[k]:
+				if is_instance_valid(n) and n.get("visible"):
+					was.append(n)
+					n.visible = false
+			var a: Array = await m.call()
+			for n in was:
+				n.visible = true
+			print("DRAWS   without %-16s cpu %+.2f ms; seen %+d, shadow %+d, screen %+d" % [k, a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]])
+		sun.shadow_enabled = false
+		var a: Array = await m.call()
+		sun.shadow_enabled = true
+		print("DRAWS   without %-16s cpu %+.2f ms; seen %+d, shadow %+d" % ["sun's shadows", a[0] - b[0], a[1] - b[1], a[2] - b[2]])
+		main.get_tree().paused = false
+
+# --b103test: what build 103 does in fewer steps comes out the same as the long way
+static func same_test(main: Node) -> void:
+	await _ready_up(main)
+	var out: Array = []
+	var P = main.player
+	await main._tp(-95.0, 108.0)
+	var tw := Time.get_ticks_msec()
+	while (not main.chunks.vis_q.is_empty() or Game.nav_inflight > 0) and Time.get_ticks_msec() - tw < 90000:
+		await main.get_tree().process_frame
+	await main._wait(90)
+	# rays: the list of old boxes kept, against the list made afresh
+	seed(3)
+	var bad := 0
+	var hits := 0
+	for i in 400:
+		var a: Vector3 = P.global_position + Vector3(randf_range(-40, 40), randf_range(0.5, 6.0), randf_range(-40, 40))
+		var b := a + Vector3(randf_range(-1, 1), randf_range(-0.5, 0.2), randf_range(-1, 1)).normalized() * 50.0
+		var h: Dictionary = main.shot_ray(a, b, 1)
+		main._ray_gen = -1
+		var h2: Dictionary = main.shot_ray(a, b, 1)
+		if h.is_empty() != h2.is_empty() or (not h.is_empty() and (h.position as Vector3).distance_to(h2.position) > 0.001):
+			bad += 1
+		if not h.is_empty():
+			hits += 1
+	out.append("400 shots traced with the kept list and a fresh one: %d hit something, %d differ%s" % [hits, bad, "" if bad == 0 and hits > 100 else " (fail)"])
+	# a piece of the map taken out of sight, in more slices than a shot has goes: what's behind it is still struck
+	var big: MeshInstance3D = null
+	var most := 0
+	for k in main.chunks.loaded:
+		for m in (main.chunks.loaded[k] as Node).find_children("*", "MeshInstance3D", true, false):
+			var c: int = m.get_children().filter(func(o): return o.has_meta("vis")).size()
+			if c > most and m.is_visible_in_tree():
+				most = c
+				big = m
+	if big:
+		var bb := big.global_transform * big.get_aabb()
+		var top := bb.position.y + bb.size.y + 5.0
+		var through := 0
+		var tried := 0
+		var stopped := 0
+		big.visible = false
+		var mine: Array = big.get_children().filter(func(o): return o.has_meta("vis")).map(func(o): return o.get_rid())
+		for i in 200:
+			var from := Vector3(bb.position.x + randf() * bb.size.x, top, bb.position.z + randf() * bb.size.z)
+			var to := from + Vector3.DOWN * (bb.size.y + 60.0)
+			# (what's struck with the piece's bodies left out by name is what ought to be struck)
+			var want: Dictionary = main.shot_ray(from, to, 1, mine)
+			var got: Dictionary = main.shot_ray(from, to, 1)
+			tried += 1
+			if want.is_empty() != got.is_empty() or (not want.is_empty() and (want.position as Vector3).distance_to(got.position) > 0.01):
+				through += 1
+			elif not want.is_empty():
+				stopped += 1
+		big.visible = true
+		out.append("a hidden piece of %d slices, 200 shots down through it: %d strike what's behind, %d go astray%s" % [most, stopped, through, "" if through == 0 and stopped > 50 and most > 5 else " (fail)"])
+	# walkable ground: the pieces round a point, against the whole map
+	var tl = main.town
+	var off := 0
+	var yes := 0
+	var far := 0.0
+	for i in 300:
+		var wide := 35.0 if i % 2 == 0 else 220.0
+		var p: Vector3 = P.global_position + Vector3(randf_range(-wide, wide), 0, randf_range(-wide, wide))
+		p.y = Game.height(p.x, p.z) + randf_range(0.0, 0.5)
+		var c := NavigationServer3D.map_get_closest_point(tl.map, p)
+		var want: bool = c.distance_to(p) < 1.2
+		if tl.ready_at(p) != want:
+			off += 1
+		if want:
+			yes += 1
+		far = maxf(far, absf(tl.closest(p).distance_to(p) - c.distance_to(p)))
+	out.append("300 places asked whether they can be walked on: %d can, %d answers differ, nearest walkable place off by %.3f m at most%s" % [yes, off, far, "" if off == 0 and yes > 80 and yes < 290 and far < 0.01 else " (fail)"])
+	# loose things: the index against going through every solid
+	var wrong := 0
+	var n := 0
+	for k in main.chunks.loaded:
+		var ij: PackedStringArray = String(k).split("_")
+		var x0: float = Game.x0 + int(ij[0]) * 64.0
+		var z0: float = Game.z0 + int(ij[1]) * 64.0
+		var slow: Array = []
+		for si in mini(Game.solids_orig, Game.region.solids.size()):
+			var s: Array = Game.region.solids[si]
+			var cx := (float(s[0]) + float(s[1])) * 0.5
+			var cz := (float(s[2]) + float(s[3])) * 0.5
+			if cx >= x0 and cx < x0 + 64.0 and cz >= z0 and cz < z0 + 64.0:
+				slow.append(s)
+		n += slow.size()
+		if slow != main.objects._solids_in(k):
+			wrong += 1
+	out.append("solids filed by piece of ground: %d over %d pieces, %d pieces differ%s" % [n, main.chunks.loaded.size(), wrong, "" if wrong == 0 and n > 50 else " (fail)"])
+	# the world in thirty steps a second: the same walk, the same jump, the view even
+	# (the frame-rate controller left out of it: it sets the steps back to its own choice in the middle of a walk)
+	main.dyn_res.on = false
+	var held := [true]
+	var walk := func(hz: int) -> Array:
+		Engine.physics_ticks_per_second = hz
+		await main._tp(0.0, 160.0)
+		P.yaw = 0.0
+		await main._wait(40)
+		var p0: Vector3 = P.global_position
+		Game.touch_move = Vector2(0, -1)
+		var t := 0.0
+		while t < 2.0:
+			await main.get_tree().physics_frame
+			t += 1.0 / hz
+		Game.touch_move = Vector2.ZERO
+		var d := Vector2(P.global_position.x - p0.x, P.global_position.z - p0.z).length()
+		t = 0.0
+		while t < 0.7:
+			await main.get_tree().physics_frame
+			t += 1.0 / hz
+		var y0: float = P.global_position.y
+		var top := 0.0
+		P.jump()
+		t = 0.0
+		while t < 1.2:
+			await main.get_tree().physics_frame
+			t += 1.0 / hz
+			top = maxf(top, P.global_position.y - y0)
+		held[0] = held[0] and Engine.physics_ticks_per_second == hz
+		return [d, top]
+	var w60: Array = await walk.call(60)
+	var w30: Array = await walk.call(30)
+	Engine.physics_ticks_per_second = 60
+	out.append("two seconds' walk %.2f m at sixty steps, %.2f m at thirty; a jump %.2f m and %.2f m%s" % [w60[0], w30[0], w60[1], w30[1], "" if absf(w60[0] - w30[0]) < 0.4 and absf(w60[1] - w30[1]) < 0.12 and w60[0] > 4.0 and held[0] else " (fail)"])
+	# when it changes over
+	var dr = load("res://scripts/dyn_res.gd").new()
+	dr.apply_on = false
+	var run := func(cpu: float, secs: float) -> int:
+		var t := 0.0
+		while t < secs:
+			var gap := maxf(1000.0 / dr.rate(), cpu)
+			dr.feed(8.0, cpu * (0.6 if dr.steps == 30 else 1.0), gap)
+			t += gap / 1000.0
+		return dr.steps
+	dr.configure(true, 1.0, 60, true, 60.0)
+	var s1: int = run.call(8.0, 20.0)
+	var s2: int = run.call(28.0, 20.0)
+	var s3: int = run.call(8.0, 60.0)
+	out.append("steps a second: %d with time to spare, %d when the game's work takes 28 ms, %d once it's light again%s" % [s1, s2, s3, "" if s1 == 60 and s2 == 30 and s3 == 60 else " (fail)"])
+	dr.free()
+	# those at rest wake: a far idle creature turned on you moves at once
+	var e = null
+	for x in main.enemies:
+		if is_instance_valid(x) and not x.dead and not x.fly and not x.caged and x.state == "idle" and (e == null or x.global_position.distance_to(P.global_position) < e.global_position.distance_to(P.global_position)):
+			e = x
+	if e:
+		await main._wait(30)
+		e._doze = 14
+		e.state = "chase"
+		await main.get_tree().physics_frame
+		await main.get_tree().physics_frame
+		out.append("a resting %s set on you is awake in a step: %s%s" % [e.type, str(e._doze == 0), "" if e._doze == 0 else " (fail)"])
+	for l in out:
+		print("B103TEST ", l)

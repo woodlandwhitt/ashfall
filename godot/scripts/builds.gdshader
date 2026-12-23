@@ -124,7 +124,7 @@ void fragment() {
 		vec2 jf = abs(fract(wp.xz / 2.4) - 0.5);
 		float joint = smoothstep(0.484, 0.494, max(jf.x, jf.y)) * (1.0 - smoothstep(0.01, 0.04, px));
 		col *= 1.0 - joint * 0.28 * step(0.5, wn.y);
-		float crack = smoothstep(0.008 + px * 0.5, 0.0, abs(vn(uv * 1.7) - 0.5)) * smoothstep(0.62, 0.74, vn(uv * 0.23 + 4.0));
+		float crack = gn_line(uv * 1.7, 0.008 + px * 0.5) * smoothstep(0.62, 0.74, vn(uv * 0.23 + 4.0));
 		col *= 1.0 - crack * 0.3 * mid;
 		rough = 0.95;
 	}

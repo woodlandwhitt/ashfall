@@ -21,8 +21,11 @@ const OFFSET := Vector3(0.0, 0.0, 0.0)
 # turn the arms about the eye: down and to the right, so you look over the gun instead of at the back of your hands
 const TILT := Vector3(-0.04, -0.07, 0.0)
 
+# (build 102: a skin less red than it was, 0.9 0.78 0.7: under the valley's low orange sun it came out the colour of
+# a traffic cone, next to people whose faces didn't)
+const SKIN := Color(0.88, 0.90, 0.93)
 func _make_rig() -> void:
-	rig = Humanoid.build("Male_Peasant", Color(0.42, 0.55, 0.95), Color(0.9, 0.78, 0.7))
+	rig = Humanoid.build("Male_Peasant", Color(0.42, 0.55, 0.95), SKIN)
 	add_child(rig)
 	skel = rig.find_child("Skeleton3D", true, false)
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):
@@ -66,234 +69,150 @@ func _place() -> void:
 	rotation = TILT
 	state = "aim"
 
-# turn and move the whole rig (arms and gun together) so the gun points straight at the crosshair and sits where the
-# WebView build put it: centred 0.2 m right of the eye, its top at 'sight' over and its back at 'rear' behind the
-# hip-fire spot (0.2, -0.17, -0.5) in camera space (entities.js makeGun / GUNFIT). The hands keep their grip.
-func _align(fit: Basis, bb: AABB, gf: Dictionary) -> void:
-	skel.force_update_all_bone_transforms()
-	var hb := skel.get_bone_global_pose(skel.find_bone("hand_r"))
-	var sk := Transform3D.IDENTITY
-	var n: Node = skel
-	while n != rig and n is Node3D:
-		sk = (n as Node3D).transform * sk
-		n = n.get_parent()
-	var g_vm: Transform3D = rig.transform * sk * hb * gun.transform
-	var inv := fit.orthonormalized().inverse()
-	var fwd_m := (inv * Vector3(0, 0, -1)).normalized()
-	var up_m := (inv * Vector3.UP).normalized()
-	var f := (g_vm.basis * fwd_m).normalized()
-	var u := (g_vm.basis * up_m).normalized()
-	u = (u - f * u.dot(f)).normalized()
-	var zc := -f
-	var xc := u.cross(zc).normalized()
-	var R := Basis(xc, u, zc).transposed()
-	rig.transform = Transform3D(R, Vector3.ZERO) * rig.transform
-	g_vm = Transform3D(R, Vector3.ZERO) * g_vm
-	var c := bb.get_center()
-	var half_len := absf(fwd_m.dot(bb.size)) * 0.5
-	var half_h := absf(up_m.dot(bb.size)) * 0.5
-	var rear_top: Vector3 = g_vm * (c - fwd_m * half_len + up_m * half_h)
-	var centre: Vector3 = g_vm * c
-	var long: bool = not gf.get("pistol", false)
-	# long guns sit a little higher and closer than they did, so the hand on the grip stays in view
-	var want := Vector3(0.19, -0.15 + float(gf.get("sight", 0.07)), -0.47 + float(gf.get("rear", 0.07)))
-	if not long:
-		# a handgun is held out at arm's length, a little lower, so you see along the top of the slide
-		want += Vector3(0.01, -0.05, -0.13)
-	rig.position += Vector3(want.x - centre.x, want.y - rear_top.y, want.z - rear_top.z)
-	# tip the muzzle down a touch about the back of the gun: held level, a gun below the eye looks to point up
-	var pivot := want
-	var tip := Basis(Vector3.RIGHT, -0.06 if long else -0.14)
-	rig.transform = Transform3D(tip, pivot - tip * pivot) * rig.transform
-	base_pos = rig.position
-	rotation = Vector3.ZERO
-	_mount(sk, long, bb, fit, gf)
-
-# The gun comes off the hand bone onto a mount fixed in front of the camera, and both hands are pinned to it with IK
-# (the right on the grip, the left on the handguard or wrapped round the right), so animations can't pull the hands
-# off the gun. Recoil and reloading move the mount; the arms follow.
+# (build 72) A gun is held as tools/hold/solve.py worked out from its own shape (data/holds.json): each hand's bone set
+# in the gun's fitted frame (metres, muzzle down -Z, top up +Y), the gun hand round the grip with its index on the
+# trigger, the other under the handguard (or round a foregrip, or round the gun hand on a handgun), and every finger
+# joint closed until it meets the gun, nothing of either hand inside it. The gun sits on a mount in the camera's space
+# and both hand targets are children of the mount, so recoil and a reload carry the hands with the gun. (Builds 22-71
+# set both hands at fixed angles for every gun and nudged them about per gun; the support hand ended palm-down with
+# its fingers closed on air under some guns and palm-up with straight fingers beside others.)
 var mount: Node3D
 var kick: Node3D
 var k_back := Vector3.BACK
 var k_up := Vector3.UP
 var k_right := Vector3.RIGHT
 var guard_t: Node3D
+var hold: Dictionary = {}
+var fit_b := Basis()
+var gf0: Dictionary = {}
+var ikr: ArmIK
+var ikl: ArmIK
+static var _holds = null
 
-func _mount(sk: Transform3D, long: bool, bb: AABB, fit: Basis, gf: Dictionary) -> void:
-	skel.force_update_all_bone_transforms()
-	var hb0 := skel.get_bone_global_pose(skel.find_bone("hand_r"))
-	if OS.get_cmdline_user_args().has("--ikdbg"):
-		var hr := skel.find_bone("hand_r")
-		for i in skel.get_bone_count():
-			if skel.get_bone_parent(i) == hr:
-				print("IKDBG child ", skel.get_bone_name(i), " local ", hb0.affine_inverse() * skel.get_bone_global_pose(i).origin)
-	var hl0 := skel.get_bone_global_pose(skel.find_bone("hand_l"))
-	var mg: Transform3D = hb0 * gun.transform
-	gun.get_parent().remove_child(gun)
-	kick = Node3D.new()
-	skel.add_child(kick)
-	mount = Node3D.new()
-	kick.add_child(mount)
-	mount.transform = Transform3D(mg.basis.orthonormalized(), mg.origin)
-	mount.add_child(gun)
-	gun.transform = mount.transform.affine_inverse() * mg
-	# camera-space directions in the skeleton's space
-	var sk_from_vm: Transform3D = (rig.transform * sk).affine_inverse()
-	var unit := (sk_from_vm.basis * Vector3(0, 0, 1)).length()
-	k_back = sk_from_vm.basis * Vector3(0, 0, 1)
-	k_up = sk_from_vm.basis * Vector3(0, 1, 0)
-	k_right = sk_from_vm.basis * Vector3(1, 0, 0)
-	# the right hand closes round the grip: back of the hand to the right, knuckles forward, thumb up (hand bones:
-	# fingers along +Y, thumb side +Z, palm towards -X), the palm's centre on the grip point
-	var vm_from_sk: Transform3D = rig.transform * sk
-	var grip_vm: Vector3 = vm_from_sk * (mg * Humanoid.grip_fit(bb, fit, gf))
-	grip_g = Humanoid.grip_fit(bb, fit, gf)
-	gun_bb = bb
-	var hy := Vector3(-0.22, 0.12 if long else 0.18, -1.0).normalized()
-	var hx := Vector3(1.0, 0.0, -0.15)
-	hx = (hx - hy * hx.dot(hy)).normalized()
-	var hand_vm := Basis(hx, hy, hx.cross(hy).normalized())
-	# (build 38) a straight-wristed stock (no pistol grip: a marksman's or hunter's rifle, a lever gun, a double
-	# barrel) is held with the hand turned forward and down along the wrist of the stock, the thumb over the top and
-	# the fingers curled up under it: grip_fix's "tilt" (radians about the hand's own side) turns it so
-	var tilt := float(grip_fix().get(String(gf.get("id", Game.weapon)), {}).get("tilt", 0.0))
+static func holds() -> Dictionary:
+	if _holds == null:
+		_holds = {}
+		var src := "res://data/holds.json"
+		for a in OS.get_cmdline_user_args():
+			if String(a).begins_with("--holdfile="):
+				src = String(a).substr(11)
+		if FileAccess.file_exists(src):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(src))
+			if d is Dictionary:
+				_holds = d
+	return _holds
+
+static func xf12(a: Array) -> Transform3D:
+	return Transform3D(Basis(Vector3(a[0], a[1], a[2]), Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8])), Vector3(a[9], a[10], a[11]))
+
+# the middle of each palm, in its hand bone's frame
+const PALM_R := Vector3(-0.035, 0.075, 0.0)
+const PALM_L := Vector3(0.035, 0.075, 0.0)
+const WHEEL_AT := Vector3(0.012, 0.065, 0.012)     # from the palm's middle to where the fingers hold a speed loader
+
+# (build 102) where the gun sits in the view: as builds 23 to 68 and 74 to 101 held it, low and to the right, pointing
+# into the scene (build 72 had it up across the middle, side on, and Ian hated it). Its middle 0.19 m right of the eye,
+# its top at the model's "sight" and its back at its "rear", the muzzle tipped a touch down; a long gun then brought
+# back to the shoulder as far as keeps the grip in front of you.
+func _frame(_muz: Vector3) -> Transform3D:
+	var fb: AABB = Transform3D(fit_b, Vector3.ZERO) * gun_bb
+	var want := Vector3(0.19, -0.15 + float(gf0.get("sight", 0.07)), -0.47 + float(gf0.get("rear", 0.07)))
+	if not l_long:
+		want += Vector3(0.01, -0.05, -0.13)
+	var o := Vector3(want.x - fb.get_center().x, want.y - fb.end.y, want.z - fb.end.z)
+	var tip := Basis(Vector3.RIGHT, -0.06 if l_long else -0.14)
+	var t := Transform3D(tip, want - tip * want) * Transform3D(Basis(), o)
+	if l_long:
+		var g: Vector3 = t * (fit_b * Humanoid.grip_fit(gun_bb, fit_b, gf0))
+		t.origin += Vector3(-0.04, 0.0, clampf(PULL_Z - g.z, -0.12, 0.2))
+	elif hold.has("r"):
+		# (a handgun with a tall grip comes up as far as shows the hands on it, 5 cm at most: they were off the bottom
+		# of a phone's wide, low screen)
+		var pr: Vector3 = t * (xf12(hold.r) * PALM_R)
+		t.origin.y += clampf(-0.44 * -pr.z - pr.y, 0.0, 0.05)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--rtilt="):
-			tilt = float(a.trim_prefix("--rtilt="))
-	if tilt != 0.0:
-		hand_vm = Basis(hand_vm.x.normalized(), tilt) * hand_vm
-	var wrist_vm := grip_vm - hand_vm * Vector3(-0.03, 0.065, 0.0)
+		if a.begins_with("--vmoff="):
+			var v := a.trim_prefix("--vmoff=").split(",")
+			t.origin += Vector3(float(v[0]), float(v[1]), float(v[2]))
+	return t
+
+# both hands onto the gun: targets on the mount, the arms reaching them by IK (the shoulders, out of sight, come with
+# them), every finger joint as solved
+func _hands() -> void:
 	var rt := Node3D.new()
+	rt.name = "GunHand"
 	mount.add_child(rt)
-	var want_sk: Transform3D = sk_from_vm * Transform3D(hand_vm, wrist_vm)
-	rt.transform = mount.transform.affine_inverse() * Transform3D(want_sk.basis.orthonormalized(), want_sk.origin)
-	var ikr := ArmIK.new()
+	var lt := Node3D.new()
+	lt.name = "SupportHand"
+	mount.add_child(lt)
+	if hold.has("r"):
+		rt.transform = xf12(hold.r)
+	else:
+		# (a model with no hold worked out: the hand at the back of the gun, as near as can be said)
+		rt.transform = Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, -0.3, -1).normalized(), Vector3(0, 1, -0.3).normalized()).orthonormalized(), Vector3(0.06, -0.06, 0.1))
+	if hold.has("l"):
+		lt.transform = xf12(hold.l)
+	else:
+		lt.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)), Vector3(-0.08, -0.12, -0.15))
+	var sk_from_vm: Transform3D = (rig.transform * _skel_xf()).affine_inverse()
+	ikr = ArmIK.new()
 	skel.add_child(ikr)
 	ikr.setup(skel, "r", rt)
 	ikr.pin_rotation = true
-	r_ik = ikr
-	var lt := Node3D.new()
-	if long:
-		# a long gun comes back to the shoulder, the support hand under the handguard
-		gun.add_child(lt)
-		# (worked out once a gun and kept: it reads the gun's every triangle)
-		var fk := "%s|%s|%s|%s" % [str(gf.get("glb", "")), str(fit), String(gf.get("id", Game.weapon)), str(Game.mods.get(String(gf.get("id", Game.weapon)), ""))]
-		if not _fits.has(fk):
-			_fits[fk] = _support_fit(Humanoid.guard_fit(bb, fit, gf), fit, bb)
-		lt.position = _fits[fk]
-		lt.rotation = Vector3.ZERO
-		if OS.get_cmdline_user_args().has("--gripdbg"):
-			var cmx: Transform3D = get_viewport().get_camera_3d().global_transform.affine_inverse()
-			print("GRIPDBG2 guard_fit %s support %s grip %s muzzle %s" % [str(cmx * gun.to_global(Humanoid.guard_fit(bb, fit, gf))), str(cmx * gun.to_global(_fits[fk])), str(cmx * gun.to_global(Humanoid.grip_fit(bb, fit, gf))), str(cmx * muzzle.global_position) if muzzle else "-"])
-		# (build 32) brought back only as far as leaves the hand on the grip in view: a fixed 0.2 m put the grip of a
-		# short gun (a sawed-off, a compact SMG) beside your cheek, and you saw only the support hand
-		var pull := clampf(PULL_Z - grip_vm.z, -0.12, 0.2)
-		mount.position += sk_from_vm.basis * Vector3(-0.04, 0.0, pull)
-		if OS.get_cmdline_user_args().has("--gripdbg"):
-			print("GRIPDBG3 grip_vm %s pull %.3f" % [str(grip_vm), pull])
-	else:
-		# a handgun is held two-handed: the left hand cups the right from below
-		mount.add_child(lt)
-		var cup: Vector3 = sk_from_vm * (grip_vm + Vector3(-0.05, -0.045, 0.02))
-		lt.transform = mount.transform.affine_inverse() * Transform3D(Basis(), cup)
-	var ikl := ArmIK.new()
+	ikr.stretch = true
+	ikl = ArmIK.new()
 	skel.add_child(ikl)
 	ikl.setup(skel, "l", lt)
-	ikl.pin_rotation = long
-	# (build 26) the support hand's fingers close round the handguard (or the other hand) instead of hanging open
-	var fcl := FingerCurl.new()
-	skel.add_child(fcl)
-	fcl.setup(skel, "l", 1.0 if long else 0.85)
-	if long:
-		# palm up against the underside of the handguard, fingers wrapping round its far side
-		var sgn := -1.0
-		for a in OS.get_cmdline_user_args():
-			if a.begins_with("--lpalm="):
-				sgn = float(a.trim_prefix("--lpalm="))
-		var fy := Vector3(0.55, 0.45, -0.7).normalized()
-		var palm := Vector3(0.45, 0.9, 0.0)
-		for a in OS.get_cmdline_user_args():
-			if a.begins_with("--lfy="):
-				var v := a.trim_prefix("--lfy=").split(",")
-				fy = Vector3(float(v[0]), float(v[1]), float(v[2])).normalized()
-			if a.begins_with("--lpv="):
-				var v := a.trim_prefix("--lpv=").split(",")
-				palm = Vector3(float(v[0]), float(v[1]), float(v[2]))
-		palm = (palm - fy * palm.dot(fy)).normalized()
-		var lhx := palm * sgn
-		var lb_vm := Basis(lhx, fy, lhx.cross(fy).normalized())
-		var lw: Transform3D = sk_from_vm * Transform3D(lb_vm, Vector3.ZERO)
-		var gb: Basis = (mount.transform * gun.transform).basis
-		lt.basis = (gb.inverse() * lw.basis.orthonormalized()).orthonormalized()
-		# the wrist sits back from where the palm meets the gun
-		lt.position -= (gb.inverse() * (sk_from_vm.basis * (lb_vm * Vector3(0, 0.07, 0)))) 
-	# the support hand reaches the handguard however far forward it is: the shoulder (out of sight) comes with it
-	ikl.stretch = long
-	ikl.dbg = OS.get_cmdline_user_args().has("--ikdbg2")
-	ikr.dbg = ikl.dbg
-	# elbows down and out, as you'd hold a rifle (build 24: the support arm came in flat from the left with its
-	# elbow up, its sleeve across the bottom of the view); a handgun's arms reach straight out, elbows a little down
-	if long:
-		ikl.use_pole = true
-		ikl.pole = sk_from_vm * Vector3(-0.3, -1.0, 0.25)
-		ikr.use_pole = true
-		ikr.pole = sk_from_vm * Vector3(0.4, -1.0, 0.3)
-		ikl.shoulder = sk_from_vm.basis * Vector3(-0.06, -0.22, 0.08)
-		ikr.shoulder = sk_from_vm.basis * Vector3(0.03, -0.14, 0.07)
-		# and what's left of the upper arms near the eye dissolves (the long energy guns are held low and close,
-		# which brought a dark lump of sleeve into the corner of the view)
-		# (build 26: closer than it was, 0.34 to 0.43 m, which speckled the hand on the grip of a rifle brought back to the
-		# shoulder: only the sleeve right by the eye goes now)
-		_arm_fade(0.2, 0.27)
-	guard_t = lt
-	ik_tgt = lt
-	if unit < 1e-6:
-		k_back = Vector3.BACK
-	# build 30: where each hand's target sits, and how a nudge in camera space reads in its parent's space, so a gun's
-	# entry in data/grip_fix.json (found by --clipaudit) can move a hand out of the gun
+	ikl.pin_rotation = true
+	ikl.stretch = true
+	# elbows down and out, as you'd hold a rifle; a handgun's arms reach out with the elbows a little down
+	ikr.use_pole = true
+	ikl.use_pole = true
+	if l_long:
+		# (a gun hand on a stock's wrist, its elbow further out: the forearm went through a sporter stock's butt)
+		var pr := Vector3(0.45, -1.0, 0.25)
+		if hold.has("pole_r"):
+			pr = Vector3(float(hold.pole_r[0]), float(hold.pole_r[1]), float(hold.pole_r[2]))
+		var rp := _arg("rpole", "")
+		if rp != "":
+			var v := rp.split(",")
+			pr = Vector3(float(v[0]), float(v[1]), float(v[2]))
+		ikr.pole = sk_from_vm * pr
+		ikl.pole = sk_from_vm * Vector3(-0.45, -1.0, 0.1)
+	else:
+		ikr.pole = sk_from_vm * (Vector3(float(hold.pole_r[0]), float(hold.pole_r[1]), float(hold.pole_r[2])) if hold.has("pole_r") else Vector3(0.35, -1.0, 0.2))
+		ikl.pole = sk_from_vm * Vector3(-0.35, -1.0, 0.2)
+	# (a support arm's own elbow, where its forearm went into the gun: tools HoldTool.fix)
+	if hold.has("pole_l"):
+		ikl.pole = sk_from_vm * Vector3(float(hold.pole_l[0]), float(hold.pole_l[1]), float(hold.pole_l[2]))
+	r_curl = FingerCurl.new()
+	skel.add_child(r_curl)
+	r_curl.setup_joints(skel, "r", hold.get("jr", [0.6, 0.8, 0.6, 1.2, 1.4, 1.0, 1.2, 1.4, 1.0, 1.2, 1.4, 1.0, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0]))
+	l_curl = FingerCurl.new()
+	skel.add_child(l_curl)
+	l_curl.setup_joints(skel, "l", hold.get("jl", [1.0, 1.2, 0.8, 1.0, 1.2, 0.8, 1.0, 1.2, 0.8, 1.0, 1.2, 0.8, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0]))
 	r_tgt = rt
 	r_tgt0 = rt.position
+	guard_t = lt
+	ik_tgt = lt
 	l_tgt0 = lt.position
-	l_rest = lt.position
-	_rl_ug = {}
-	_rl_lg = {}
-	l_curl = fcl
-	l_long = long
-	var lpb: Basis = (mount.transform * gun.transform).basis if long else mount.transform.basis
-	vm2l = lpb.inverse() * sk_from_vm.basis
-	vm2r = mount.transform.basis.inverse() * sk_from_vm.basis
-	var fx: Dictionary = grip_fix().get(String(gf.get("id", Game.weapon)), {})
-	rl_par = fx.get("rl", RL_DEF)
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--rlpar="):
-			rl_par = Array(a.trim_prefix("--rlpar=").split(",")).map(func(v): return float(v))
-	# (build 36) --rn=x,y,z / --fr=i,m,r,p,t[,tz,ty,isw]: try the gun hand somewhere else, its fingers closed otherwise
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--rn="):
-			var v := a.trim_prefix("--rn=").split(",")
-			fx = fx.duplicate()
-			fx["r"] = [float(v[0]), float(v[1]), float(v[2])]
-		if a.begins_with("--fr="):
-			fx = fx.duplicate()
-			fx["fr"] = Array(a.trim_prefix("--fr=").split(",")).map(func(s): return float(s))
-	if not fx.is_empty():
-		# (build 68) a fit with every joint set ("jl"/"jr", from --gripsolve) is used just as it was measured: the
-		# thumbs aren't forced round afterwards (that put them back in the grip on the pistols)
-		if fx.has("jl") or fx.has("jr"):
-			nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)))
-			joints(fx.get("jl", []), fx.get("jr", []))
-		else:
-			nudge(_v3(fx.get("l")), _v3(fx.get("r")), float(fx.get("c", -1.0)), fx.get("fl", []), fx.get("fr", []))
+	l_rest = lt.transform
+	vm2l = mount.transform.basis.inverse()
+	vm2r = vm2l
+	# only what's right by the eye dissolves
+	_arm_fade(0.1, 0.16)
+
+func _skel_xf() -> Transform3D:
+	var sk := Transform3D.IDENTITY
+	var n: Node = skel
+	while n != rig and n is Node3D:
+		sk = (n as Node3D).transform * sk
+		n = n.get_parent()
+	return sk
 
 var r_tgt: Node3D
-# (build 74) the gun arm's IK (the gun hand's place is often a little out of the arm's reach, and the hand stops
-# short of it, out of the grip: stretching the arm to it puts the fingers in the grip)
-var r_ik: ArmIK
 var r_tgt0 := Vector3.ZERO
 var l_tgt0 := Vector3.ZERO
-# (build 74) where the support hand is fitted to sit (l_tgt0 and its grip_fix nudge): build 68's reload brought it
-# back to l_tgt0, the place before the fit, and it stayed there in the gun until you changed weapons
-var l_rest := Vector3.ZERO
 var l_curl: FingerCurl
 var l_long := false
 var vm2l := Basis()
@@ -325,7 +244,6 @@ var r_curl: FingerCurl
 func nudge(l: Vector3, r: Vector3, curl := -1.0, fl: Array = [], fr: Array = []) -> void:
 	if is_instance_valid(guard_t):
 		guard_t.position = l_tgt0 + vm2l * l
-		l_rest = guard_t.position
 	if is_instance_valid(r_tgt):
 		r_tgt.position = r_tgt0 + vm2r * r
 	if curl >= 0.0 and is_instance_valid(l_curl):
@@ -361,72 +279,6 @@ func joints(jl: Array, jr: Array) -> void:
 			skel.add_child(r_curl)
 		r_curl.setup_joints(skel, "r", jr)
 
-# build 26 ("fix all guns with hand clipping"): the support hand went where a fraction of the gun's bounds said, which
-# on some guns was inside the handguard (fingers through the stock, the palm buried in it). It's set against the gun's
-# actual shape now: the underside of the handguard where the hand closes on it, found from the model's own vertices,
-# with the palm a hand's thickness below that surface
-static var _fits := {}
-func _support_fit(p: Vector3, fit: Basis, bb := AABB()) -> Vector3:
-	var s := maxf(0.0001, fit.get_scale().x)
-	var inv := fit.orthonormalized().inverse()
-	var fwd := (inv * Vector3(0, 0, -1)).normalized()
-	var up := (inv * Vector3.UP).normalized()
-	var side := fwd.cross(up).normalized()
-	# the gun's triangles, in its own space (a blocky model has no vertices in the middle of a long face)
-	var tris := PackedVector3Array()
-	for mi in gun.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		if m.mesh == null or not m.is_visible_in_tree():
-			continue
-		var xf := Transform3D.IDENTITY
-		var pn: Node = m
-		while pn != gun and pn != null:
-			xf = (pn as Node3D).transform * xf
-			pn = pn.get_parent()
-		for si in m.mesh.get_surface_count():
-			var arr := m.mesh.surface_get_arrays(si)
-			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-			var n := idx.size() if not idx.is_empty() else verts.size()
-			for k in n:
-				tris.append(xf * verts[idx[k] if not idx.is_empty() else k])
-	# only the gun's lower half counts: a scope or a carry handle over the hand is not what it holds
-	var mid := bb.get_center().dot(up) if bb.size != Vector3.ZERO else INF
-	var cast := func(o: Vector3) -> Array:
-		var out: Array = []
-		for t in tris.size() / 3:
-			var hit = Geometry3D.ray_intersects_triangle(o - up * 2.0, up, tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2])
-			if hit != null and (hit as Vector3).dot(up) <= mid:
-				out.append((hit as Vector3).dot(up))
-		return out
-	# straight up through the hand's spot, and a little either side (a thin barrel can slip between); a little back or
-	# forward if nothing's there
-	var bottom := INF
-	var at := p
-	for df in [0.0, -0.03, 0.03, -0.06, 0.06, -0.1]:
-		for dl in [0.0, 0.01, -0.01, 0.02, -0.02]:
-			var o: Vector3 = p + fwd * (float(df) / s) + side * (float(dl) / s)
-			var h: Array = cast.call(o)
-			if not h.is_empty() and float(h.min()) < bottom:
-				bottom = h.min()
-				at = o
-		if bottom != INF:
-			break
-	if bottom == INF:
-		return p
-	# something narrow hangs below the handguard here (a vertical foregrip, a magazine): the hand closes round its
-	# lower part; otherwise the palm up against the handguard's underside, the fingers round its side
-	var side_lo := INF
-	for sg in [1.0, -1.0]:
-		var h2: Array = cast.call(at + side * (0.02 / s) * sg)
-		if not h2.is_empty():
-			side_lo = minf(side_lo, float(h2.min()))
-	var narrow := side_lo != INF and side_lo - bottom > 0.05 / s
-	var want := bottom + 0.035 / s if narrow else bottom + 0.012 / s
-	if OS.get_cmdline_user_args().has("--gripdbg"):
-		print("GRIPDBG s=%.3f p.up=%.3f bottom=%.3f side_lo=%.3f narrow=%s want=%.3f mid=%.3f" % [s, p.dot(up), bottom, side_lo, str(narrow), want, mid])
-	return at + up * (want - at.dot(up))
-
 func _arm_fade(near: float, far: float) -> void:
 	for mi in skel.find_children("*", "MeshInstance3D", false, false):
 		var m := mi as MeshInstance3D
@@ -447,22 +299,35 @@ func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	_make_rig()
 	ap.play("Pistol_Aim_Neutral")
 	ap.seek(0.0, true)
-	gun = Humanoid.hold_gun(rig, gun_scene, fit, gf)
-	GunMods.attach(gun, fit, String(gf.get("id", Game.weapon)))
+	var id := String(gf.get("id", Game.weapon))
+	hold_glb = String(gf.get("glb", ""))
+	hold = holds().get(hold_glb, {})
+	l_long = not gf.get("pistol", false)
+	fit_b = fit
+	gf0 = gf
+	idle_anim = "Pistol_Aim_Neutral"
+	attack_anim = "Pistol_Shoot"
+	_place()
+	rotation = Vector3.ZERO
+	# the aiming pose leaves the shoulders well behind the eye: the body comes forward under it (none of it but the
+	# arms is drawn), so the arms reach the gun with their elbows bent
+	rig.position += Vector3(0.0, -0.02, -0.17)
+	base_pos = rig.position
+	kick = Node3D.new()
+	kick.name = "Kick"
+	add_child(kick)
+	mount = Node3D.new()
+	mount.name = "Mount"
+	kick.add_child(mount)
+	gun = gun_scene.instantiate() as Node3D
+	mount.add_child(gun)
+	gun.transform = Transform3D(fit, Vector3.ZERO)
+	GunPaint.apply(gun, gf)
+	GunMods.attach(gun, fit, id)
 	_no_shadow(gun)
 	# the muzzle is the front of the model's bounds along its own forward axis, near the top
-	var bb := AABB()
-	var first := true
-	for c in gun.find_children("*", "MeshInstance3D", true, false):
-		var mi := c as MeshInstance3D
-		var xf := Transform3D.IDENTITY
-		var p: Node = mi
-		while p != gun:
-			xf = (p as Node3D).transform * xf
-			p = p.get_parent()
-		var b: AABB = xf * mi.get_aabb()
-		bb = b if first else bb.merge(b)
-		first = false
+	var bb := Humanoid.gun_bounds(gun)
+	gun_bb = bb
 	muzzle = Node3D.new()
 	var fwd := (fit.inverse() * Vector3(0, 0, -1)).normalized()
 	var c := bb.get_center()
@@ -475,10 +340,11 @@ func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 		muzzle.position = c
 	muzzle.scale = Vector3.ONE / maxf(0.001, fit.get_scale().x)
 	gun.add_child(muzzle)
-	idle_anim = "Pistol_Aim_Neutral"
-	attack_anim = "Pistol_Shoot"
-	_place()
-	_align(fit, bb, gf)
+	mount.transform = _frame(gun.transform * muzzle.position)
+	m0 = mount.transform
+	_hands()
+	_find_parts()
+	state = "aim"
 
 # melee: a blade or club (or a bare fist) held out in front, right hand pinned to the handle with IK. The weapon and the
 # hand share a pivot at the grip, so a swing (or a jab) moves both together.
@@ -560,7 +426,6 @@ func setup_melee(armed: bool, id: String) -> void:
 	skel.add_child(ikr)
 	ikr.setup(skel, "r", rt)
 	ikr.pin_rotation = true
-	r_ik = ikr
 	var lt := Node3D.new()
 	var ikl := ArmIK.new()
 	if melee_kind == "fist":
@@ -772,16 +637,225 @@ var grip_g := Vector3.ZERO     # (build 35) the grip, in the gun's own space
 var gun_bb := AABB()
 var rl_tw: Tween
 var rl_m0 := Transform3D()
+var m0 := Transform3D()        # (build 72) where the mount sits
+var l_rest := Transform3D()    # the support hand's target on the gun
 var rl_kind := ""
 var rl_prop: MeshInstance3D    # what the support hand brings: a magazine, a shell, a cell
 var rl_n := 1
 var rl_axis := Vector3(0, 0, -1)
+var rl_way: Array = []         # (build 72) [time, the support hand's target (mount space), curl, prop shown, seat]
+var rl_q := Vector3.ZERO       # where the round goes in (mount space)
+# (build 72) a magazine (or a pump) that is a part of the gun's own model, moved by the hand in a reload: a node of
+# its own (the blaster kit's) or a bone of the gun's skeleton (the Quaternius guns')
+var mag_node: Node3D
+var mag_rest := Transform3D()
+var mag_skel: Skeleton3D
+var mag_bone := -1
+var pump_skel: Skeleton3D
+var pump_bone := -1
 
-# (build 35) a reload as it's done: the gun tips over to show its side, the support hand leaves it, strips the empty
-# magazine and stows it, comes back with a full one, seats it with the heel of the hand and works the action, and
-# goes back to its place; a shotgun is fed shell by shell into the loading port and pumped; a revolver takes a
-# speed loader into its cylinder; an energy gun has its cell pulled and a fresh one pushed home. The right hand never
-# leaves the grip. (The old reload only dipped the gun with both hands stuck to it.)
+func _find_parts() -> void:
+	for n in gun.find_children("*", "Skeleton3D", true, false):
+		var s := n as Skeleton3D
+		var b := s.find_bone("Magazine")
+		if b >= 0 and mag_bone < 0:
+			mag_skel = s
+			mag_bone = b
+		var pb := s.find_bone("Pump")
+		if pb >= 0 and pump_bone < 0:
+			pump_skel = s
+			pump_bone = pb
+	if mag_bone < 0:
+		for n in gun.find_children("*", "Node3D", true, false):
+			if String(n.name).to_lower() == "magazine" and n != gun:
+				mag_node = n as Node3D
+				mag_rest = mag_node.transform
+				break
+	if mag_bone < 0 and mag_node == null:
+		_split_mag()
+
+# (build 72) a magazine that is only a part of the gun's one mesh (most of the low-poly kits'): the mesh's connected
+# pieces nearest the points holds.json "mp" gives (the gun's fitted frame, tools/hold/mags.py) cut out into a mesh of
+# their own, so the reload takes out the gun's own magazine and puts it back instead of bringing a second one up
+# beside it. Which triangles are the magazine's is worked out once per model.
+static var _mag_cut := {}
+var hold_glb := ""
+func _split_mag() -> void:
+	var mp: Array = hold.get("mp", [])
+	if mp.is_empty():
+		return
+	# the mesh (of the model's own, not a mod's) with the triangle nearest the first point
+	var best_d := INF
+	var mi: MeshInstance3D
+	for n in gun.find_children("*", "MeshInstance3D", true, false):
+		var m := n as MeshInstance3D
+		if m.mesh == null or not (m.mesh is ArrayMesh):
+			continue
+		var xf := _in_mount(m)
+		for s in m.mesh.get_surface_count():
+			var a := m.mesh.surface_get_arrays(s)
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var nt := ix.size() / 3 if ix.size() > 0 else v.size() / 3
+			var p0 := Vector3(float(mp[0][0]), float(mp[0][1]), float(mp[0][2]))
+			for t in nt:
+				var i0 := ix[t * 3] if ix.size() > 0 else t * 3
+				var i1 := ix[t * 3 + 1] if ix.size() > 0 else t * 3 + 1
+				var i2 := ix[t * 3 + 2] if ix.size() > 0 else t * 3 + 2
+				var d := (xf * ((v[i0] + v[i1] + v[i2]) / 3.0)).distance_squared_to(p0)
+				if d < best_d:
+					best_d = d
+					mi = m
+	if mi == null or best_d > 0.0001:
+		return
+	var key := hold_glb + ":" + str(mi.mesh.get_rid())
+	var cut: Array = _mag_cut.get(key, [])
+	if cut.is_empty():
+		cut = _mag_find(mi, mp)
+		_mag_cut[key] = cut
+	if cut.is_empty():
+		return
+	# the gun's mesh without the magazine (every surface kept, so its paint stays on the same surfaces), and the
+	# magazine's own, painted as the gun is
+	var src: ArrayMesh = mi.mesh
+	var rest := ArrayMesh.new()
+	var mag := ArrayMesh.new()
+	for s in src.get_surface_count():
+		var a := src.surface_get_arrays(s)
+		var keep: PackedInt32Array = cut[s][0]
+		var take: PackedInt32Array = cut[s][1]
+		var ar := a.duplicate()
+		ar[Mesh.ARRAY_INDEX] = keep if keep.size() > 0 else PackedInt32Array([0, 0, 0])
+		rest.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ar)
+		rest.surface_set_material(s, src.surface_get_material(s))
+		if take.size() > 0:
+			var am := a.duplicate()
+			am[Mesh.ARRAY_INDEX] = take
+			mag.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, am)
+			mag.surface_set_material(mag.get_surface_count() - 1, mi.get_active_material(s))
+	if mag.get_surface_count() == 0:
+		return
+	mi.mesh = rest
+	var mn := MeshInstance3D.new()
+	mn.name = "magazine"
+	mn.mesh = mag
+	mn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.get_parent().add_child(mn)
+	mn.transform = mi.transform
+	mag_node = mn
+	mag_rest = mn.transform
+
+# per surface [the triangles kept, the magazine's] as index lists: the triangles joined (by shared corners, welded by
+# place) to those nearest each point
+func _mag_find(mi: MeshInstance3D, mp: Array) -> Array:
+	var xf := _in_mount(mi)
+	var mesh: ArrayMesh = mi.mesh
+	var weld := {}
+	var parent: Array[int] = []
+	var tris := []      # per surface: [corner ids (welded), indices]
+	for s in mesh.get_surface_count():
+		var a := mesh.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if ix.is_empty():
+			ix.resize(v.size())
+			for i in v.size():
+				ix[i] = i
+		var vid := PackedInt32Array()
+		vid.resize(v.size())
+		for i in v.size():
+			var k := Vector3i(roundi(v[i].x * 100000.0), roundi(v[i].y * 100000.0), roundi(v[i].z * 100000.0))
+			if not weld.has(k):
+				weld[k] = parent.size()
+				parent.append(parent.size())
+			vid[i] = int(weld[k])
+		tris.append([vid, ix, v])
+	for st in tris:
+		var vid: PackedInt32Array = st[0]
+		var ix: PackedInt32Array = st[1]
+		for t in ix.size() / 3:
+			var r0 := _uf(parent, vid[ix[t * 3]])
+			for c in [1, 2]:
+				var r1 := _uf(parent, vid[ix[t * 3 + c]])
+				if r1 != r0:
+					parent[r1] = r0
+	# the pieces: the one each point lies nearest
+	var pick := {}
+	for q in mp:
+		var p := Vector3(float(q[0]), float(q[1]), float(q[2]))
+		var bd := INF
+		var br := -1
+		for st in tris:
+			var vid: PackedInt32Array = st[0]
+			var ix: PackedInt32Array = st[1]
+			var v: PackedVector3Array = st[2]
+			for t in ix.size() / 3:
+				var d := (xf * ((v[ix[t * 3]] + v[ix[t * 3 + 1]] + v[ix[t * 3 + 2]]) / 3.0)).distance_squared_to(p)
+				if d < bd:
+					bd = d
+					br = _uf(parent, vid[ix[t * 3]])
+		if br >= 0 and bd < 0.0001:
+			pick[br] = true
+	if pick.is_empty():
+		return []
+	var out := []
+	for st in tris:
+		var vid: PackedInt32Array = st[0]
+		var ix: PackedInt32Array = st[1]
+		var keep := PackedInt32Array()
+		var take := PackedInt32Array()
+		for t in ix.size() / 3:
+			if pick.has(_uf(parent, vid[ix[t * 3]])):
+				take.append_array([ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]])
+			else:
+				keep.append_array([ix[t * 3], ix[t * 3 + 1], ix[t * 3 + 2]])
+		out.append([keep, take])
+	return out
+
+static func _uf(parent: Array[int], x: int) -> int:
+	var r := x
+	while parent[r] != r:
+		r = parent[r]
+	while parent[x] != r:
+		var nx := parent[x]
+		parent[x] = r
+		x = nx
+	return r
+
+# a node's (or the gun's) transform in the mount's space
+func _in_mount(n: Node) -> Transform3D:
+	var x := Transform3D.IDENTITY
+	var p: Node = n
+	while p != mount and p is Node3D:
+		x = (p as Node3D).transform * x
+		p = p.get_parent()
+	return x
+
+# the gun's own magazine moved by d (mount space), or hidden
+func _mag_move(d: Vector3, shown: bool) -> void:
+	if mag_node:
+		var pm := _in_mount(mag_node.get_parent())
+		var r := pm * mag_rest
+		mag_node.transform = pm.affine_inverse() * Transform3D(r.basis, r.origin + d)
+		mag_node.visible = shown
+	elif mag_skel and mag_bone >= 0:
+		_bone_move(mag_skel, mag_bone, d)
+		mag_skel.set_bone_pose_scale(mag_bone, Vector3.ONE if shown else Vector3.ONE * 0.001)
+
+func _bone_move(s: Skeleton3D, b: int, d: Vector3) -> void:
+	var sm := _in_mount(s)
+	var rest := s.get_bone_rest(b)
+	var par := s.get_bone_parent(b)
+	var pg: Transform3D = s.get_bone_global_rest(par) if par >= 0 else Transform3D.IDENTITY
+	var dl: Vector3 = (pg.basis.inverse() * (sm.basis.inverse() * d))
+	s.set_bone_pose_position(b, rest.origin + dl)
+
+# (build 72) a reload as it's done: the gun canted a little toward the support hand, which leaves the handguard, goes
+# down to the belt, comes back with a full magazine (a shell, a cell, a speed loader, a rocket) and seats it from below
+# where the gun takes it (data/holds.json "m", read off each model), heels it home and goes back to its place on the
+# handguard; a shotgun is fed shell by shell and pumped. The gun hand never leaves the grip: both hands' targets ride
+# the mount, and the support hand's way there and back stays clear of the gun (below it and to the left). (Build 35's
+# reload moved the support hand's target in straight lines through the gun and the gun hand slid on the grip.)
 func reload(dur: float) -> void:
 	if not can_reload:
 		return
@@ -795,29 +869,153 @@ func reload(dur: float) -> void:
 	if rl_tw:
 		rl_tw.kill()
 		_rl_end()
-	rl_m0 = mount.transform
-	_rl_keys = {}
-	# the barrel's line in the gun's own space (grip to muzzle)
-	rl_axis = (muzzle.position - grip_g).normalized() if muzzle and muzzle.get_parent() == gun else Vector3(0, 0, -1)
+	rl_m0 = m0
 	var it := Game.item(Game.weapon)
 	var ammo := String(it.get("ammo", ""))
-	rl_kind = "shells" if ammo == "shells" else ("cell" if ammo == "cell" else ("wheel" if ammo == "ammo_44" and not l_long else "mag"))
-	if ammo == "ammo_44" and l_long:
-		rl_kind = "shells"      # a lever gun is fed through its gate like a shotgun
+	var mk: Array = hold.get("m", [])
+	rl_kind = String(mk[0]) if mk.size() >= 3 else ("shells" if ammo == "shells" else ("cell" if ammo == "cell" else "mag"))
+	rl_q = Vector3(float(hold.get("xc", 0.0)), float(mk[2]) / 100.0, -float(mk[1]) / 100.0) if mk.size() >= 3 else (l_rest * PALM_L + Vector3(0, -0.04, 0.12))
 	rl_n = clampi(Game.mag_size - Game.mag, 1, 4) if rl_kind == "shells" else 1
 	if rl_prop == null:
 		rl_prop = MeshInstance3D.new()
 		rl_prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(rl_prop)
-	# (build 36) what the hand brings is shaped like the real thing: a curved, ribbed rifle magazine with its
-	# baseplate, a pistol's slim raked one with a round showing at the lips, a submachine gun's long stick, a
-	# shell with its brass head, a cell with its glowing band, a speed-loader's cylinder of rounds, a rocket
+	var pk := rl_kind
+	if pk in ["break", "shells"]:
+		pk = "shells"
+	elif pk in ["drum", "rocket"]:
+		pk = "mag"
 	rl_prop.material_override = null
-	rl_prop.mesh = _rl_mesh(rl_kind, ammo)
+	rl_prop.mesh = _rl_mesh(pk, ammo)
 	rl_prop.visible = false
+	rl_way = _rl_path()
+	rl_grab = Vector3.INF
+	for wp in rl_way:
+		if int(wp[5]) == 1:
+			rl_grab = (wp[1] as Transform3D) * PALM_L
+			break
 	rl_tw = create_tween()
 	rl_tw.tween_method(_rl, 0.0, 1.0, dur)
 	rl_tw.tween_callback(_rl_end)
+
+# the support hand's target with its palm's middle at q (mount space), turned as b
+func _palm_at(q: Vector3, b: Basis) -> Transform3D:
+	return Transform3D(b, q - b * PALM_L)
+
+# the support hand's way through a reload: [time, target, curl, prop shown, seated, the gun's own magazine: 0 in it,
+# 1 in the hand, 2 gone]
+func _rl_path() -> Array:
+	var rest := l_rest
+	var pr: Vector3 = rest * PALM_L
+	var q := rl_q
+	# palm up under whatever it brings, thumb toward the muzzle: the support hand's own turn on a handguard, a set one
+	# for a hand that holds a foregrip or a handle or cups the gun hand (turned as it holds those, the back of the
+	# hand came up into the gun under the magazine well)
+	var s_kind := String(hold.get("s", "under"))
+	var b_up := rest.basis if s_kind in ["under", "pump"] else Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)).rotated(Vector3(0, 0, -1), -0.35)
+	# low enough to pass under the magazine and the gun hand
+	var low := minf(q.y, pr.y) - 0.13
+	# (the palm backs off the gun the way that's clear as the hand opens, and closes on it only as it gets back)
+	var lv: Array = hold.get("leave", [])
+	var away := Transform3D(rest.basis, rest.origin + (Vector3(float(lv[0]), float(lv[1]), float(lv[2])) * 0.06 if lv.size() >= 3 else -rest.basis.x * 0.035))
+	# (per gun, where the way down from the gun went through its magazine or fore-end: holds.json "rl_off", the
+	# palm's first move off [x, y, z], and "rl_ddx", how far left it goes down; HoldTool.paths tries them in the game)
+	var o3: Array = hold.get("rl_off", [-0.18, 0.06, 0.0] if s_kind == "over" else [-0.05, -0.12, 0.0])
+	var ddx := float(hold.get("rl_ddx", -0.17 if s_kind == "over" else -0.05))
+	# (a hand over a top handle leaves up and out to the side, not down through the gun)
+	var off := _palm_at(pr + Vector3(float(o3[0]), float(o3[1]), float(o3[2])), rest.basis)
+	var down := _palm_at(Vector3(pr.x + ddx, low, pr.z), b_up)
+	var belt := _palm_at(q + Vector3(-0.2, -0.34, 0.12), b_up)
+	var own := (mag_node != null or mag_bone >= 0) and rl_kind in ["mag", "cell", "drum"]
+	# (how the hand comes off its hold, holds.json "leave"[4]: 0 opening as it backs off, 1 opening where it is and
+	# then backing off, 2 backing off as it holds and then opening; and back on the same way round)
+	var lm := int(lv[4]) if lv.size() >= 5 else 0
+	var w: Array = []
+	w.append([0.0, rest, 1.0, false, 0.0, 0])
+	if lm == 1:
+		w.append([0.03, rest, 1.0, false, 0.0, 0])
+	elif lm == 2:
+		w.append([0.04, away, 1.0, false, 0.0, 0])
+	w.append([0.06, away, 1.0, false, 0.0, 0])
+	w.append([0.11, off, 0.45, false, 0.0, 0])
+	w.append([0.16, down, 0.45, false, 0.0, 0])
+	match rl_kind:
+		"shells":
+			var below_q := _palm_at(Vector3(q.x - 0.01, q.y - 0.11, q.z), b_up)
+			var at_q := _palm_at(q + Vector3(0.0, -0.045, 0.0), b_up)
+			var span := 0.6 / float(rl_n)
+			var t := 0.16
+			for i in rl_n:
+				w.append([t + span * 0.25, belt, 0.6, false, 0.0, 0])
+				w.append([t + span * 0.55, below_q, 0.5, true, 0.0, 0])
+				w.append([t + span * 0.8, at_q, 0.45, true, 1.0, 0])
+				w.append([t + span * 0.95, below_q, 0.45, false, 0.0, 0])
+				t += span
+			w.append([0.76, down, 0.45, false, 0.0, 0])
+			w.append([0.8, off, 0.45, false, 0.0, 0])
+			w.append([0.84, away, 1.0, false, 0.0, 0])
+			if lm == 2:
+				w.append([0.86, away, 1.0, false, 0.0, 0])
+			elif lm == 1:
+				w.append([0.865, rest, 1.0, false, 0.0, 0])
+			w.append([0.89, rest, 1.0, false, 0.0, 0])
+			# and pumped: back along the fore-end and forward again (a pump that's a part of its own goes with it); a
+			# lever gun's fore-end isn't a pump (build 72: the hand slid back along it into the receiver)
+			w.append([0.94, Transform3D(rest.basis, rest.origin + (Vector3(0, 0, 0.045) if s_kind == "pump" else Vector3.ZERO)), 1.0, false, 0.0, 0])
+			w.append([1.0, rest, 1.0, false, 0.0, 0])
+			return w
+		_:
+			pass
+	# a magazine (a cell, a drum, a rocket, a speed loader) from the belt up into the gun from below, or into the
+	# cylinder / breech / tube from the left; a magazine that is a part of the gun's own model is pulled out first and
+	# is the one that goes back in. The hand holds it by its foot, fingers half closed, not wrapped up the gun's sides
+	var side := rl_kind in ["wheel", "break", "rocket"]
+	var app := q + (Vector3(-0.12, -0.02, 0.0) if side else Vector3(0.0, -0.14, 0.0))
+	var seat := q + (Vector3(-0.06, 0.0, 0.0) if side else Vector3(0.0, -0.03 if l_long else -0.04, 0.0))
+	var b_q := b_up
+	if side:
+		# palm toward the gun's left side, fingers up
+		b_q = Basis(Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)).rotated(Vector3(1, 0, 0), -0.4)
+	# (build 102: a speed loader is held in the fingers, not on the heel of the hand: the hand comes that much lower)
+	if rl_kind == "wheel":
+		var dn: Vector3 = b_q * WHEEL_AT + Vector3(0.012, 0.0, 0.0)
+		q -= dn
+		app -= dn
+		seat -= dn
+	var near_q := _palm_at(q + (Vector3(-0.1, -0.02, 0) if side else Vector3(0, -0.1, 0)), b_q)
+	var hc := (1.15 if rl_kind == "wheel" else 0.4) if side else 0.45
+	if own:
+		w.append([0.2, near_q, 0.4, false, 0.0, 0])
+		w.append([0.24, _palm_at(seat, b_q), 0.4, false, 0.0, 0])
+		w.append([0.27, _palm_at(seat, b_q), hc, false, 0.0, 1])
+		w.append([0.34, _palm_at(app, b_q), 0.6, false, 0.0, 1])
+		w.append([0.43, belt, 0.6, false, 0.0, 1])
+		w.append([0.48, belt, 0.6, false, 0.0, 1])
+		w.append([0.6, _palm_at(app, b_q), 0.6, false, 0.0, 1])
+		w.append([0.69, _palm_at(seat, b_q), hc, false, 1.0, 1])
+	else:
+		w.append([0.3, belt, 0.6, false, 0.0, 0])
+		var cc := 1.15 if rl_kind == "wheel" else 0.6
+		w.append([0.34, belt, cc, true, 0.0, 0])
+		w.append([0.5, _palm_at(app, b_q), cc, true, 0.0, 0])
+		w.append([0.66, _palm_at(seat, b_q), hc, true, 1.0, 0])
+	w.append([0.72, _palm_at(seat + (Vector3(0, 0.006, 0) if not side else Vector3.ZERO), b_q), hc, false, 1.0, 0])
+	w.append([0.75, _palm_at(seat, b_q), 0.4, false, 0.0, 0])
+	w.append([0.8, near_q, 0.4, false, 0.0, 0])
+	# (from the gun's side, out further to the left before going down: holds.json "rl_out", where the way down cut
+	# through a launcher's tube or a sawn-off's barrels)
+	var rl_out := float(hold.get("rl_out", 0.0))
+	if side and rl_out > 0.0:
+		w.append([0.815, Transform3D(near_q.basis, near_q.origin + Vector3(-rl_out, -0.02, 0.0)), 0.4, false, 0.0, 0])
+	w.append([0.83, down, 0.45, false, 0.0, 0])
+	w.append([0.88, off, 0.45, false, 0.0, 0])
+	w.append([0.93, away, 1.0, false, 0.0, 0])
+	if lm == 2:
+		w.append([0.95, away, 1.0, false, 0.0, 0])
+	elif lm == 1:
+		w.append([0.97, rest, 1.0, false, 0.0, 0])
+	w.append([1.0, rest, 1.0, false, 0.0, 0])
+	return w
 
 static var _rl_cache := {}
 static func _rl_mat(col: Color, metal: float, rough: float, glow := Color.BLACK) -> StandardMaterial3D:
@@ -917,370 +1115,186 @@ func _rl_mesh(kind: String, ammo: String) -> ArrayMesh:
 
 # the support hand's target back where it lives, the gun back on its mount
 func _rl_end() -> void:
-	if ik_tgt:
-		ik_tgt.position = l_rest
+	if ik_tgt and l_rest != Transform3D():
+		ik_tgt.transform = l_rest
+	elif ik_tgt:
+		ik_tgt.position = l_tgt0
 	if mount:
-		mount.transform = rl_m0
+		mount.transform = rl_m0 if rl_m0 != Transform3D() else m0
 	if rl_prop:
 		rl_prop.visible = false
 	if l_curl:
 		l_curl.scale_k = 1.0
+	_rl_hand(0.0)
+	rl_open = []
+	if mag_node or mag_bone >= 0:
+		_mag_move(Vector3.ZERO, true)
+	if pump_bone >= 0:
+		_bone_move(pump_skel, pump_bone, Vector3.ZERO)
+	rl_grab = Vector3.INF
 
 # camera-space offset to the support hand's target space
 func _lv(v: Vector3) -> Vector3:
 	return vm2l * v
 
-# (build 74) the reload's way round the gun. Build 68's support hand went in straight lines from the handguard to
-# the magazine well, up through the receiver to the charging handle and back, and every gun had the hand through
-# it for most of the reload (hundreds of points of it more than 2.5 mm in, --b74test). The same reload, the same
-# moments, but the hand opens before it leaves, drops away from the gun first, takes the magazine from below its
-# bottom (found from the gun's own vertices, not a fraction of its box), works the action from the gun's left side,
-# and comes back from below and the left, closing only once it's there. Each gun's numbers can be set in grip_fix's
-# "rl": [away x, y, z, gap under, gap beside, tip, held, rack] (camera space, metres: the gaps between the gun and
-# the nearest joint of the hand; tip scales how far the gun tips over; held 1: the hand leaves and comes back
-# closed, and opens and closes away from the gun, for a hand that opening on the gun would put into it, a handgun's
-# cupping one; rack: how far a pump gun's fore-end hand slides back to rack it; open: how far the hand opens to
-# leave (1 stays closed); drop: how far under the magazine's seat it travels; lift: how far the hand first comes
-# straight off what its palm rests on, before it goes, and last goes straight on to it when it comes back).
-const RL_DEF := [-0.03, -0.09, 0.06, 0.03, 0.03, 1.0, 0.0, 0.05, 0.35, 0.09, 0.0]
-var rl_par: Array = RL_DEF
+var rl_grab := Vector3.INF    # where the palm took hold of the gun's own magazine (mount space)
+var rl_t := 0.0
+# (the support hand away from its hold, it takes a hand of its own: fingers half bent, the thumb swung out to the
+# side, level with the palm (as set on the handguard, the thumb rose into the gun over a magazine it held from below))
+const RL_HAND := [0.5, 0.7, 0.5, 0.5, 0.7, 0.5, 0.5, 0.7, 0.5, 0.5, 0.7, 0.5, 0.2, 0.2, 0.1, -1.0, 0.8, 0.0]
+var rl_cupped := false
+var rl_blend := -1.0
+var rl_open: Array = []
+# the support hand's way of opening off its hold (tools/hold/leave.py: the set whose way off stays clear of the gun)
+func _open_set() -> Array:
+	var jl: Array = hold.get("jl", RL_HAND)
+	var lv: Array = hold.get("leave", [0.0, -1.0, 0.0, 0])
+	var o: Array = []
+	match int(lv[3]) if lv.size() > 3 else 0:
+		1:
+			o = RL_HAND.duplicate()
+		2:
+			for i in 15:
+				o.append(float(jl[i]) * 0.3)
+			o.append_array([RL_HAND[15], RL_HAND[16], float(jl[17]) if jl.size() > 17 else 0.0])
+		3:
+			o = jl.duplicate()
+		_:
+			for i in jl.size():
+				o.append(float(jl[i]) * 0.3 if i < 15 else float(jl[i]))
+	# (build 102) a thumb laid along the gun's side lifts off it its own way (holds.json "tho", tools/hold/thumbs.py:
+	# clear all along the hand's way off): opened like the rest, it swung through the handguard for a frame
+	var tho: Array = hold.get("tho", [])
+	if tho.size() == 5 and o.size() >= 17:
+		for i in 5:
+			o[12 + i] = float(tho[i])
+	return o
 
-const RL_CELL := 0.015
-var _rl_ug := {}       # the gun's underside: (x, z) cell -> lowest y there (camera-aligned target space)
-var _rl_lg := {}       # its left side: (y, z) cell -> leftmost x there
-static var _rl_grids := {}
-var rl_shape_ms := 0
-
-func _rl_shape(gun_at: Transform3D, Ki: Basis) -> void:
-	var t0 := Time.get_ticks_msec()
-	# (worked out once a gun and tip, as it's held: it reads every face)
-	var key := "%s|%s|%s|%s|%s" % [Game.weapon, str(Game.mods.get(Game.weapon, "")), rl_kind, str(gun_at), str(Ki)]
-	if _rl_grids.has(key):
-		_rl_ug = _rl_grids[key][0]
-		_rl_lg = _rl_grids[key][1]
+# the support hand's joints through a reload: the hold's, opening (as it backs off the way that's clear) into the
+# reload's own hand, and back the same way
+func _rl_hand(t: float) -> void:
+	if l_curl == null:
 		return
-	var inv: Transform3D = skel.global_transform.affine_inverse()
-	var to_cam: Basis = Ki
-	_rl_ug = {}
-	_rl_lg = {}
-	for mi in gun.find_children("*", "MeshInstance3D", true, false):
-		var m := mi as MeshInstance3D
-		if m.mesh == null or not m.is_visible_in_tree():
-			continue
-		# (the mesh's place in the gun, the gun where gun_at puts the mount)
-		var x: Transform3D = gun_at * gun.transform * (gun.global_transform.affine_inverse() * m.global_transform)
-		for si in m.mesh.get_surface_count():
-			var arr := m.mesh.surface_get_arrays(si)
-			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var ids: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
-			var nt := ids.size() / 3 if ids.size() > 0 else vs.size() / 3
-			# every face sampled about every cell (a blocky model has no vertices in the middle of a long face)
-			for ti in nt:
-				var a: Vector3 = to_cam * (x * vs[ids[ti * 3] if ids.size() > 0 else ti * 3])
-				var b: Vector3 = to_cam * (x * vs[ids[ti * 3 + 1] if ids.size() > 0 else ti * 3 + 1])
-				var c: Vector3 = to_cam * (x * vs[ids[ti * 3 + 2] if ids.size() > 0 else ti * 3 + 2])
-				var n := clampi(int(ceil(maxf(a.distance_to(b), maxf(b.distance_to(c), c.distance_to(a))) / RL_CELL)), 1, 40)
-				for u in n + 1:
-					for v in n + 1 - u:
-						var p: Vector3 = a + (b - a) * (float(u) / n) + (c - a) * (float(v) / n)
-						var ku := Vector2i(floori(p.x / RL_CELL), floori(p.z / RL_CELL))
-						if p.y < float(_rl_ug.get(ku, INF)):
-							_rl_ug[ku] = p.y
-						var kl := Vector2i(floori(p.y / RL_CELL), floori(p.z / RL_CELL))
-						if p.x < float(_rl_lg.get(kl, INF)):
-							_rl_lg[kl] = p.x
-	_rl_grids[key] = [_rl_ug, _rl_lg]
-	rl_shape_ms = Time.get_ticks_msec() - t0
-
-# the gun's lowest point round (x, z), and its leftmost round (y, z), within r cells
-func _rl_low_at(x: float, z: float, r := 1) -> float:
-	var lo := INF
-	var ix := floori(x / RL_CELL)
-	var iz := floori(z / RL_CELL)
-	for a in range(-r, r + 1):
-		for b in range(-r, r + 1):
-			lo = minf(lo, float(_rl_ug.get(Vector2i(ix + a, iz + b), INF)))
-	return lo
-func _rl_left_at(y: float, z: float, r := 1) -> float:
-	var lo := INF
-	var iy := floori(y / RL_CELL)
-	var iz := floori(z / RL_CELL)
-	for a in range(-r, r + 1):
-		for b in range(-r, r + 1):
-			lo = minf(lo, float(_rl_lg.get(Vector2i(iy + a, iz + b), INF)))
-	return lo
-
-# the support hand's joints from its target, camera-aligned
-func _rl_hand_pts(Ki: Basis) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	var tg: Vector3 = skel.global_transform.affine_inverse() * ik_tgt.global_position
-	for b in skel.get_bone_count():
-		var nm := skel.get_bone_name(b)
-		if not nm.ends_with("_l") or not (nm.begins_with("hand") or nm.begins_with("index") or nm.begins_with("middle") or nm.begins_with("ring") or nm.begins_with("pinky") or nm.begins_with("thumb")):
-			continue
-		out.append(Ki * (skel.get_bone_global_pose(b).origin - tg))
-	return out
-
-# how high the hand's target can go with every joint of it below the gun at q (the gun's underside over each joint)
-func _rl_under(q: Vector3, hp: PackedVector3Array) -> float:
-	var best := INF
-	for d in hp:
-		var lo := _rl_low_at(q.x + d.x, q.z + d.z)
-		if lo != INF:
-			best = minf(best, lo - d.y)
-	if best == INF:
-		best = _rl_low_at(q.x, q.z, 4)
-	return best if best != INF else q.y
-
-# how far right the hand's target can go with every joint of it left of the gun at q
-func _rl_leftof(q: Vector3, hp: PackedVector3Array) -> float:
-	var best := INF
-	for d in hp:
-		var lo := _rl_left_at(q.y + d.y, q.z + d.z)
-		if lo != INF:
-			best = minf(best, lo - d.x)
-	if best == INF:
-		best = _rl_left_at(q.y, q.z, 4)
-	return best if best != INF else q.x
-
-# a move from a to b that bows out by bow (camera space) in its middle
-func _rl_bow(a: Vector3, b: Vector3, k: float, bow := Vector3.ZERO) -> Vector3:
-	var s := smoothstep(0.0, 1.0, clampf(k, 0.0, 1.0))
-	return a.lerp(b, s) + bow * sin(PI * s)
-
-# the mount tipped over by tip (0 to 1 of the full tip): rolled about the gun's own barrel, through the grip, so its
-# underside and the magazine well turn to you; the muzzle up a little; the whole gun lifted toward the middle of the
-# view, where you can see your hands work
-func _rl_tipped(tip: float) -> Transform3D:
-	var roll := 0.6 if rl_kind != "shells" else -0.7
-	var pitch := 0.22 if rl_kind != "wheel" else 0.45
-	var gx: Transform3D = rl_m0 * gun.transform
-	var gp: Vector3 = gx * grip_g
-	var ax: Vector3 = (gx.basis * rl_axis).normalized()
-	var rot := Basis(k_right.normalized(), pitch * tip) * Basis(ax, roll * tip)
-	var tipped := Transform3D(rot, gp - rot * gp) * rl_m0
-	tipped.origin += (k_up * 0.045 - k_right * 0.07 - k_back * 0.01) * tip
-	return tipped
-
-var _rl_keys := {}
-func _rl(t: float) -> void:
-	if mount == null or ik_tgt == null:
-		return
-	var P: Array = rl_par if rl_par.size() >= 6 else RL_DEF
-	var held := rl_par.size() > 6 and float(rl_par[6]) > 0.5
-	# the gun: tipped over (top toward the left, muzzle up a touch) and brought in, then back
-	var tip := smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.86, 1.0, t)) * float(P[5])
-	mount.transform = _rl_tipped(tip)
-	# where the support hand goes: worked out in the camera's terms (x right, y up, z back, metres; the hand keeps
-	# its turn to the camera while the gun tips under it) against the gun's shape as it is when tipped right over,
-	# and put into its target's space (the gun's, or the mount's) as that is this frame
-	var K := Basis(k_right, k_up, k_back)
-	var Ki := K.inverse()
-	var par_now: Transform3D = kick.transform * mount.transform * (gun.transform if l_long else Transform3D.IDENTITY)
-	var gc: Vector3 = Ki * (par_now * l_rest)
-	var gap := float(P[3])
-	var side := float(P[4])
-	# (worked out once a reload: they read the whole gun)
-	if _rl_keys.is_empty():
-		var full: Transform3D = kick.transform * _rl_tipped(float(P[5]))
-		_rl_shape(full, Ki)
-		var par_full: Transform3D = full * (gun.transform if l_long else Transform3D.IDENTITY)
-		var g_full: Vector3 = Ki * (par_full * l_rest)
-		var grip_c: Vector3 = Ki * (full * (gun.transform * grip_g))
-		var wc: Vector3
-		match rl_kind:
-			"shells":
-				wc = grip_c.lerp(g_full, 0.3)
-			"wheel":
-				wc = grip_c + Vector3(-0.03, 0.05, -0.07)
-			"cell":
-				wc = grip_c.lerp(g_full, 0.45) if l_long else grip_c
-			_:
-				wc = grip_c.lerp(g_full, 0.3) if l_long else grip_c + Vector3(0.0, 0.0, 0.015)
-		# the hand's own shape round its target (its joints, in the camera's terms), as it is at rest: each joint must
-		# be below the gun's underside where it is (the magazine), or left of its side (the action), by the gap
-		var hp := _rl_hand_pts(Ki)
-		# the magazine (the port, the cell) is taken and put in from below the gun's own bottom there; a revolver's
-		# cylinder from its left
-		var ic := Vector3(wc.x, _rl_under(wc, hp) - gap, wc.z)
-		if rl_kind == "wheel":
-			ic = Vector3(_rl_leftof(wc, hp) - side, wc.y, wc.z)
-		# the action: the charging handle on a rifle, the slide's rear on a pistol, worked from the gun's left side
-		var ac := (grip_c.lerp(g_full, 0.12) if l_long else grip_c) + Vector3(0.0, 0.06 if l_long else 0.07, 0.0 if l_long else 0.05)
-		ac.x = _rl_leftof(ac, hp) - side
-		# (the way out of the palm, at rest: a left palm faces its bone's +X)
-		var hb: Basis = skel.get_bone_global_pose(skel.find_bone("hand_l")).basis
-		var pn: Vector3 = (Ki * (hb * Vector3.RIGHT)).normalized()
-		_rl_keys = {"ins": ic, "act": ac, "g": g_full, "pn": pn}
-	var ins_c: Vector3 = _rl_keys.ins
-	var drop := float(P[9]) if P.size() > 9 else 0.09
-	var below_c := ins_c + (Vector3(-0.05, 0.0, 0.03) if rl_kind == "wheel" else Vector3(0.0, -drop, 0.02))
-	var act_c: Vector3 = _rl_keys.act
-	var pull_c := act_c + Vector3(0.0, 0.0, 0.06)
-	# (a lift of 0 keeps the leave's and the return's first timing, the one most guns were fitted with)
-	var lifts := P.size() > 10 and float(P[10]) > 0.0
-	var lift_c: Vector3 = gc - (_rl_keys.pn as Vector3) * (float(P[10]) if lifts else 0.0)
-	var away := lift_c + Vector3(float(P[0]), float(P[1]), float(P[2]))
-	var stow_c := gc + Vector3(-0.18, -0.42, 0.12)
-	# the way back: in from below and the left of the hand's place, most of the way it left by
-	var back_c := lift_c + Vector3(float(P[0]), float(P[1]), float(P[2])) * 0.75
-	var at_c := gc
-	var prop_on := false
-	var curl := 1.0
-	# the fingers open before the hand leaves and close only once it's back
-	var open := float(P[8]) if P.size() > 8 else 0.35
-	if rl_kind == "shells":
-		# shell after shell from the belt into the port, then a pump
-		var span := 0.7 / float(rl_n)
-		if t < 0.14 and held:
-			if not lifts:
-				at_c = gc.lerp(away, smoothstep(0.0, 0.1, t))
-			else:
-				at_c = gc.lerp(lift_c, smoothstep(0.0, 0.04, t)) if t < 0.04 else lift_c.lerp(away, smoothstep(0.04, 0.1, t))
-			curl = lerpf(1.0, open, smoothstep(0.1, 0.14, t))
-		elif t < 0.04:
-			curl = lerpf(1.0, open, t / 0.04)
-		elif t < 0.12:
-			if not lifts:
-				at_c = gc.lerp(away, smoothstep(0.04, 0.12, t))
-			else:
-				at_c = gc.lerp(lift_c, smoothstep(0.04, 0.07, t)) if t < 0.07 else lift_c.lerp(away, smoothstep(0.07, 0.12, t))
-			curl = open
-		elif t < 0.14:
-			at_c = away
-			curl = open
-		elif t < 0.14 + span * rl_n:
-			var k := fposmod((t - 0.14) / span, 1.0)
-			var dn3 := Vector3(below_c.x, stow_c.y, below_c.z)
-			var from_c: Vector3 = away if t - 0.14 < span else stow_c
-			if k < 0.2:
-				at_c = from_c.lerp(dn3, smoothstep(0.0, 0.2, k))
-			elif k < 0.4:
-				at_c = dn3.lerp(below_c, smoothstep(0.2, 0.4, k))
-			elif k < 0.6:
-				at_c = below_c.lerp(ins_c, smoothstep(0.4, 0.6, k))
-			elif k < 0.8:
-				at_c = ins_c.lerp(dn3, smoothstep(0.6, 0.8, k))
-			else:
-				at_c = dn3.lerp(stow_c, smoothstep(0.8, 1.0, k))
-			prop_on = k < 0.58
-			curl = 0.7
-		else:
-			# back to the fore-end and rack it (along the underside, by a hand's width)
-			var k2 := (t - (0.14 + span * rl_n)) / maxf(0.01, 1.0 - (0.14 + span * rl_n))
-			var rack := gc + Vector3(0.0, 0.0, float(P[7]) if P.size() > 7 else 0.05)
-			if k2 < 0.45:
-				at_c = _rl_bow(stow_c, back_c, k2 / 0.45)
-				curl = open if not held else lerpf(open, 1.0, smoothstep(0.3, 0.45, k2))
-			elif k2 < 0.6:
-				if not lifts:
-					at_c = back_c.lerp(gc, smoothstep(0.45, 0.6, k2))
-				else:
-					at_c = back_c.lerp(lift_c, smoothstep(0.45, 0.53, k2)) if k2 < 0.53 else lift_c.lerp(gc, smoothstep(0.53, 0.6, k2))
-				curl = 1.0 if held else lerpf(open, 1.0, smoothstep(0.5, 0.6, k2))
-			elif k2 < 0.8:
-				at_c = gc.lerp(rack, smoothstep(0.6, 0.7, k2)) if k2 < 0.7 else rack.lerp(gc, smoothstep(0.7, 0.8, k2))
-			else:
-				at_c = gc
+	var jl: Array = hold.get("jl", RL_HAND)
+	if rl_open.is_empty():
+		rl_open = _open_set()
+	var t_back := 0.78 if rl_kind == "shells" else 0.86
+	var t_home := 0.89 if rl_kind == "shells" else 1.0
+	# (build 72) closing on the hold in step with the palm's last move back onto it from "away" (the waypoint at 0.84
+	# or 0.93), the leave run backwards as tools/hold/leave.py checked it; closing a little after it, the fingers were
+	# still half open with the palm 2 cm off and caught the drum shotgun's fore-end)
+	var t_mid := 0.84 if rl_kind == "shells" else 0.93
+	var lv: Array = hold.get("leave", [])
+	var lm := int(lv[4]) if lv.size() >= 5 else 0
+	var t_open := 0.06
+	var t_open0 := 0.0
+	if lm == 1:
+		t_open = 0.03
+	elif lm == 2:
+		t_open0 = 0.04
+	var t_close0 := t_mid
+	var t_close1 := t_home
+	if lm == 1:
+		t_close0 = t_home - 0.025
+	elif lm == 2:
+		t_close1 = t_mid + 0.02
+	var j0: Array
+	var j1: Array
+	var b := 0.0
+	if t <= 0.0 or t >= t_home:
+		j0 = jl
+		j1 = jl
+	elif t < 0.06:
+		j0 = jl
+		j1 = rl_open
+		b = smoothstep(t_open0, t_open, t)
+	elif t < 0.14:
+		j0 = rl_open
+		j1 = RL_HAND
+		b = smoothstep(0.06, 0.14, t)
+	elif t < t_back:
+		j0 = RL_HAND
+		j1 = RL_HAND
+	elif t < t_mid:
+		j0 = RL_HAND
+		j1 = rl_open
+		b = smoothstep(t_back, t_mid, t)
 	else:
-		# 0-.04 open the hand; .04-.14 away from the gun; .14-.22 under the old magazine; .22-.3 strip it and stow it;
-		# .3-.42 a fresh one from the belt; .42-.6 up under the well; .6-.68 seat it; .68-.86 the action from the
-		# left; .86-1 back to its place from below and the left, closing on the handguard at the end
-		if t < 0.14 and held:
-			if not lifts:
-				at_c = gc.lerp(away, smoothstep(0.0, 0.1, t))
-			else:
-				at_c = gc.lerp(lift_c, smoothstep(0.0, 0.04, t)) if t < 0.04 else lift_c.lerp(away, smoothstep(0.04, 0.1, t))
-			curl = lerpf(1.0, open, smoothstep(0.1, 0.14, t))
-		elif t < 0.04:
-			curl = lerpf(1.0, open, t / 0.04)
-		elif t < 0.14:
-			if not lifts:
-				at_c = gc.lerp(away, smoothstep(0.04, 0.14, t))
-			else:
-				at_c = gc.lerp(lift_c, smoothstep(0.04, 0.08, t)) if t < 0.08 else lift_c.lerp(away, smoothstep(0.08, 0.14, t))
-			curl = open
-		elif t < 0.22:
-			# (straight down first, to the depth under the magazine, then back under it: a long magazine hangs
-			# between the handguard and the well)
-			var dn0 := Vector3(away.x, minf(away.y, below_c.y), away.z)
-			var k7 := (t - 0.14) / 0.08
-			at_c = away.lerp(dn0, smoothstep(0.0, 0.5, k7)) if k7 < 0.5 else dn0.lerp(below_c, smoothstep(0.5, 1.0, k7))
-			curl = open
-		elif t < 0.3:
-			# (straight down from under the gun first, then out to the belt: never across under it)
-			var dn := Vector3(below_c.x, stow_c.y, below_c.z)
-			var k5 := (t - 0.22) / 0.08
-			at_c = below_c.lerp(dn, smoothstep(0.0, 0.5, k5)) if k5 < 0.5 else dn.lerp(stow_c, smoothstep(0.5, 1.0, k5))
-			prop_on = rl_kind != "wheel"
-			curl = 0.6
-		elif t < 0.42:
-			at_c = stow_c
-			prop_on = true
-			curl = 0.6
-		elif t < 0.6:
-			var dn2 := Vector3(below_c.x, stow_c.y, below_c.z)
-			var k6 := (t - 0.42) / 0.18
-			at_c = stow_c.lerp(dn2, smoothstep(0.0, 0.5, k6)) if k6 < 0.5 else dn2.lerp(below_c, smoothstep(0.5, 1.0, k6))
-			prop_on = true
-			curl = 0.6
-		elif t < 0.68:
-			at_c = below_c.lerp(ins_c, smoothstep(0.6, 0.66, t))
-			prop_on = t < 0.66
-			curl = 0.6
-			# the heel of the hand slapping it home: a jolt through the gun
-			if t > 0.64:
-				mount.transform.origin += k_up * 0.012 * (1.0 - smoothstep(0.64, 0.68, t))
-		elif t < 0.86:
-			var k3 := (t - 0.68) / 0.18
-			if rl_kind == "mag":
-				# straight down off the magazine, out to the left below the gun, up its side to the handle, a pull, and
-				# back off it
-				var drop_c := ins_c + Vector3(0.0, -0.08, 0.0)
-				var low_c := Vector3(minf(drop_c.x, act_c.x), drop_c.y, act_c.z)
-				if k3 < 0.15:
-					at_c = ins_c.lerp(drop_c, smoothstep(0.0, 0.15, k3))
-				elif k3 < 0.3:
-					at_c = drop_c.lerp(low_c, smoothstep(0.15, 0.3, k3))
-				elif k3 < 0.55:
-					at_c = _rl_bow(low_c, act_c, (k3 - 0.3) / 0.25, Vector3(-0.03, 0.0, 0.0))
-				elif k3 < 0.75:
-					at_c = act_c.lerp(pull_c, smoothstep(0.55, 0.75, k3))
-				else:
-					at_c = pull_c.lerp(act_c, smoothstep(0.75, 1.0, k3))
-				curl = 0.5
-			else:
-				at_c = _rl_bow(ins_c, back_c, k3, Vector3(-0.03, -0.03, 0.0))
-				curl = open
-		else:
-			var from := act_c if rl_kind == "mag" else back_c
-			var k4 := (t - 0.86) / 0.14
-			if k4 < 0.6:
-				at_c = _rl_bow(from, back_c, k4 / 0.6, Vector3(-0.03, -0.02, 0.0))
-				curl = open if not held else lerpf(open, 1.0, smoothstep(0.35, 0.6, k4))
-			elif held:
-				if not lifts:
-					at_c = back_c.lerp(gc, smoothstep(0.6, 0.95, k4))
-				else:
-					at_c = back_c.lerp(lift_c, smoothstep(0.6, 0.8, k4)) if k4 < 0.8 else lift_c.lerp(gc, smoothstep(0.8, 0.95, k4))
-				curl = 1.0
-			else:
-				if not lifts:
-					at_c = back_c.lerp(gc, smoothstep(0.6, 0.85, k4))
-				else:
-					at_c = back_c.lerp(lift_c, smoothstep(0.6, 0.75, k4)) if k4 < 0.75 else lift_c.lerp(gc, smoothstep(0.75, 0.85, k4))
-				curl = lerpf(open, 1.0, smoothstep(0.85, 1.0, k4))
-	ik_tgt.position = par_now.affine_inverse() * (K * at_c)
+		j0 = rl_open
+		j1 = jl
+		b = smoothstep(t_close0, t_close1, t)
+	var key := b + (0.0 if j0 == jl else 1.0) + (0.0 if j1 == jl else 2.0) + (4.0 if j1 == RL_HAND else 0.0)
+	if absf(key - rl_blend) < 0.005:
+		return
+	rl_blend = key
+	rl_cupped = t > 0.1 and t < t_back
+	var j: Array = []
+	for i in RL_HAND.size():
+		j.append(lerpf(float(j0[i]) if i < j0.size() else 0.0, float(j1[i]) if i < j1.size() else 0.0, b))
+	l_curl.setup_joints(skel, "l", j)
+func _rl(t: float) -> void:
+	rl_t = t
+	if mount == null or ik_tgt == null or rl_way.is_empty():
+		return
+	# the gun canted toward the support hand, raised and brought in toward the middle of the view so the hands' work
+	# shows, turned about the gun hand's palm (which never leaves the grip); then back
+	# (holds.json "rl_tip": less of a turn where the gun hand's wrist went into the gun as it turned)
+	var tip := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.84, 1.0, t)) * float(hold.get("rl_tip", 1.0))
+	var piv: Vector3 = rl_m0 * (r_tgt.transform * PALM_R) if r_tgt else rl_m0.origin
+	var ax_f: Vector3 = (rl_m0.basis * Vector3(0, 0, -1)).normalized()
+	# (canted clockwise as you see it, top to the right: the left side and the magazine well turn up toward the eye and
+	# down toward the support hand)
+	var rot := Basis(Vector3(1, 0, 0), (0.12 if l_long else 0.18) * tip) * Basis(ax_f, 0.42 * tip)
+	var tipped := Transform3D(rot, piv - rot * piv) * rl_m0
+	var qc: Vector3 = tipped * rl_q
+	var kk := tan(deg_to_rad(29.0))
+	var dq := -qc.z
+	var tgt := Vector3(0.22 * kk * dq, -0.55 * kk * dq, qc.z)
+	tipped.origin += (tgt - qc).limit_length(0.09) * tip
+	mount.transform = tipped
+	# where the support hand is: between the two waypoints either side of t
+	var i := 0
+	while i < rl_way.size() - 2 and float(rl_way[i + 1][0]) <= t:
+		i += 1
+	var a: Array = rl_way[i]
+	var b: Array = rl_way[mini(i + 1, rl_way.size() - 1)]
+	var span := maxf(1e-4, float(b[0]) - float(a[0]))
+	var k := smoothstep(0.0, 1.0, clampf((t - float(a[0])) / span, 0.0, 1.0))
+	ik_tgt.transform = (a[1] as Transform3D).interpolate_with(b[1] as Transform3D, k)
 	if l_curl:
-		l_curl.scale_k = curl if not (t <= 0.0 or t >= 1.0) else 1.0
-	# what the hand holds rides in the palm
-	rl_prop.visible = prop_on
-	if prop_on:
-		# (the hand's target, where the arm's IK puts the wrist this frame: the bone's own pose isn't solved yet here)
-		var hb: Transform3D = ik_tgt.global_transform
-		var gb: Basis = (skel.global_transform * Transform3D(mount.transform.basis * gun.transform.basis, Vector3.ZERO)).basis.orthonormalized()
-		var palm := hb.origin + hb.basis.orthonormalized() * Vector3(0.0, 0.075, 0.0)
-		rl_prop.global_transform = Transform3D(gb, palm)
+		l_curl.scale_k = lerpf(float(a[2]), float(b[2]), k)
+	_rl_hand(t)
+	var palm_m: Vector3 = ik_tgt.transform * PALM_L
+	# the gun's own magazine: in the gun, in the hand (carried as the palm moves from where it took hold), or gone
+	# (build 72: held from where the palm is at the waypoint that takes hold of it, rl_grab, set with the way; it had
+	# been caught from the palm in the first frame after, a frame's travel late, which at a phone's frame rate left
+	# the magazine centimetres from the hand)
+	var ms := int(a[5]) if int(b[5]) == int(a[5]) else 0
+	if mag_node or mag_bone >= 0:
+		if ms == 1:
+			_mag_move(palm_m - rl_grab, true)
+		else:
+			_mag_move(Vector3.ZERO, true)
+	# a pump that's a part of its own rides back with the hand
+	if pump_bone >= 0 and rl_kind == "shells":
+		var back := clampf((palm_m - l_rest * PALM_L).z, 0.0, 0.05) if t > 0.86 else 0.0
+		_bone_move(pump_skel, pump_bone, Vector3(0, 0, back))
+	# the heel of the hand slapping a magazine home: a jolt through the gun
+	if float(a[4]) < 0.5 and float(b[4]) >= 0.5 and k > 0.85:
+		mount.transform.origin += Vector3(0, 0.01, 0) * (k - 0.85) / 0.15
+	# what the hand brings (when the gun's own magazine isn't the one) rides in its palm, upright in the gun's frame;
+	# it goes into the gun as it's seated
+	var on: bool = bool(a[3]) and (bool(b[3]) or k < 0.5)
+	rl_prop.visible = on
+	if on:
+		# (in the viewmodel's own space: the view's squeeze (player.gd) applies to it as to the gun)
+		var km: Transform3D = kick.transform * mount.transform
+		if rl_kind == "wheel":
+			palm_m = ik_tgt.transform * (PALM_L + WHEEL_AT)
+		var palm: Vector3 = km * palm_m
+		var gb: Basis = km.basis.orthonormalized()
+		var lift := 0.05 if rl_kind in ["mag", "cell", "drum"] else 0.02
+		rl_prop.transform = Transform3D(gb, palm + gb * Vector3(0, lift, 0))
 
 var dbg_t := 0
 var ik_tgt: Node3D

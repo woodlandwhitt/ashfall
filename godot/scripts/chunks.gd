@@ -313,7 +313,10 @@ func _prep(k: String) -> void:
 	var i := int(ij[0])
 	var j := int(ij[1])
 	var want_grass := grass_range > 0.0
+	var vis_base := _vis_path(String(files[k]).get_file().get_basename()) if files.has(k) else ""
 	_prep_task[k] = WorkerThreadPool.add_task(func():
+		if vis_base != "":
+			_vis_file(vis_base)
 		var r := [_ground_data(i, j, 1), _grass_data(i, j) if want_grass else null]
 		_prep_mx.lock()
 		_prep_done[k] = r
@@ -427,14 +430,14 @@ const VIS_LAYER := 1 << 9
 # piles, rocks, boards): only the player meets it (tools/block/blockgen.py)
 const BLOCK_LAYER := 1 << 10
 var block_tris := 0
-func _block(root: Node3D, k: String) -> void:
+# (build 103) in two halves: this one finds the doorways and what's been taken down, and sends a worker thread to read
+# the file and leave out what's in them (up to 7,000 triangles gone through one by one, 8 ms in a frame); _block_in puts
+# the shape in when it's ready. Gives back the job, [its task, what it makes], or [] when there's nothing to block
+var _block_tid := {}
+func _block(root: Node3D, k: String) -> Array:
 	var path: String = Game.dir() + "block/" + String(files[k]).get_file().get_basename() + ".f32"
 	if not FileAccess.file_exists(path):
-		return
-	var raw := FileAccess.get_file_as_bytes(path).to_float32_array()
-	var n := raw.size() / 9
-	if n == 0:
-		return
+		return []
 	# not in a doorway (the slab there is cut away at runtime) and not where a piece of the old map was taken down
 	var away: Array = []
 	if Doors.inst:
@@ -455,6 +458,14 @@ func _block(root: Node3D, k: String) -> void:
 	for b in away:
 		if absf((b as AABB).get_center().x - cx.x) < SIZE and absf((b as AABB).get_center().z - cx.z) < SIZE:
 			near.append(b)
+	var out := {}
+	var tid := WorkerThreadPool.add_task(func(): out["f"] = _block_faces(path, near), false, "block " + k)
+	_block_tid[tid] = true
+	return [tid, out]
+
+static func _block_faces(path: String, near: Array) -> PackedVector3Array:
+	var raw := FileAccess.get_file_as_bytes(path).to_float32_array()
+	var n := raw.size() / 9
 	var f := PackedVector3Array()
 	f.resize(n * 3)
 	var w := 0
@@ -477,6 +488,10 @@ func _block(root: Node3D, k: String) -> void:
 		f[w + 2] = c
 		w += 3
 	f.resize(w)
+	return f
+
+func _block_in(root: Node3D, f: PackedVector3Array) -> void:
+	var w := f.size()
 	if w == 0:
 		return
 	var sh := ConcavePolygonShape3D.new()
@@ -496,6 +511,7 @@ func _block(root: Node3D, k: String) -> void:
 var vis_q: Array = []
 var kit_q: Array = []
 var vis_left: Dictionary = {}
+var vis_gen := 0         # (build 103) goes up whenever a chunk's vis_ready() may have changed
 var on_vis: Callable     # chunk key -> its pieces still waiting for their shapes
 # whether a chunk's drawn pieces all have their shapes yet (until then a round stops at the old boxes, as before)
 func vis_ready(k: String) -> bool:
@@ -512,12 +528,14 @@ static func _shootable(m: MeshInstance3D) -> bool:
 	return true
 
 # (a big merged piece of the map is thousands of triangles: its shape goes in in slices, one or two a frame)
-const VIS_SLICE := 2400
+# (build 103: 900, from 2,400: handing one of those to the physics was up to 5 ms, and a slice can't be cut short)
+const VIS_SLICE := 900
 static func vis_shape(m: MeshInstance3D) -> void:
-	var old: Node = m.get_node_or_null("Vis")
-	if old:
-		old.free()
+	for old in m.get_children():
+		if old.has_meta("vis"):
+			old.free()
 	m.remove_meta("vis_faces")
+	m.remove_meta("vis_slices")
 	var ch = Game.main.chunks if Game.main else null
 	if ch:
 		for e in ch.vis_q:
@@ -534,22 +552,66 @@ static func vis_shape(m: MeshInstance3D) -> void:
 # of it) still reads its mesh.
 static var vis_cache := {}
 static var vis_order: Array = []
+static var _vis_mx := Mutex.new()
+static func _vis_path(base: String) -> String:
+	return Game.dir() + "vis/" + base + ".vis"
+
 static func _vis_file(base: String) -> Dictionary:
-	if vis_cache.has(base):
-		return vis_cache[base]
+	_vis_mx.lock()
+	var got = vis_cache.get(base)
+	_vis_mx.unlock()
+	if got != null:
+		return got
 	var d := {}
-	var path: String = Game.dir() + "vis/" + base + ".vis"
+	var path := base
 	if not OS.get_cmdline_user_args().has("--novisbake") and FileAccess.file_exists(path):
 		var fa := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 		if fa:
 			var v = fa.get_var()
 			if v is Dictionary:
 				d = v
-	vis_cache[base] = d
-	vis_order.append(base)
-	while vis_order.size() > 24:
-		vis_cache.erase(vis_order.pop_front())
+	# (build 103) and cut into its slices here, the slivers left out: on the worker thread that gets the chunk ready
+	# (_prep), not in the frame it's wanted
+	for key in d:
+		var e = d[key]
+		if e is Array and e.size() == 2 and e[1] is PackedVector3Array:
+			d[key] = [e[0], e[1], _slices(e[1])]
+	_vis_mx.lock()
+	if not vis_cache.has(base):
+		vis_cache[base] = d
+		vis_order.append(base)
+		# (build 103: 24 was fewer than are round you at once, so a file read ahead was let go before its turn and read
+		# again, in the frame; a chunk's goes as soon as its shapes are in, see _vis_done)
+		while vis_order.size() > 90:
+			vis_cache.erase(vis_order.pop_front())
+	_vis_mx.unlock()
 	return d
+
+static func _vis_done(base: String) -> void:
+	_vis_mx.lock()
+	vis_cache.erase(base)
+	vis_order.erase(base)
+	_vis_mx.unlock()
+
+# (build 43) slivers too small for the physics to keep (a wire, a nail head) are left out: a slice of nothing
+# but those was an error every time
+static func _slices(f: PackedVector3Array) -> Array:
+	var out: Array = []
+	var at := 0
+	while at < f.size():
+		var end := mini(f.size(), at + VIS_SLICE * 3)
+		var keep := PackedVector3Array()
+		var i := at
+		while i + 2 < end:
+			if (f[i + 1] - f[i]).cross(f[i + 2] - f[i]).length_squared() > 1e-6:
+				keep.append(f[i])
+				keep.append(f[i + 1])
+				keep.append(f[i + 2])
+			i += 3
+		if not keep.is_empty():
+			out.append(keep)
+		at = end
+	return out
 
 var vis_baked_n := 0
 var vis_read_n := 0
@@ -568,14 +630,31 @@ static func _vis_lookup(m: MeshInstance3D) -> bool:
 	m.remove_meta("vis_key")
 	if not vk is Array or m.mesh.resource_path == "" or m.get_meta("door_cut", false):
 		return false
-	var e = _vis_file(String(vk[0])).get(String(vk[1]))
+	var e = _vis_file(_vis_path(String(vk[0]))).get(String(vk[1]))
 	if e is Array and (e[0] as AABB).is_equal_approx(m.get_aabb()):
+		if e.size() > 2:
+			m.set_meta("vis_slices", e[2])
 		m.set_meta("vis_faces", e[1])
 		m.set_meta("vis_at", 0)
 		if Game.main and Game.main.chunks:
 			Game.main.chunks.vis_baked_n += 1
 		return true
 	return false
+
+# (build 103) a body to a slice: put in the one body, each new slice had the engine put all of them together again
+# (4 to 5 ms by the last ones of a big piece)
+static func _vis_body(m: MeshInstance3D, tris: PackedVector3Array) -> void:
+	var sh := ConcavePolygonShape3D.new()
+	sh.set_faces(tris)
+	var cs := CollisionShape3D.new()
+	cs.shape = sh
+	var sb := StaticBody3D.new()
+	sb.name = "Vis"
+	sb.collision_layer = VIS_LAYER
+	sb.collision_mask = 0
+	sb.set_meta("vis", true)
+	sb.add_child(cs)
+	m.add_child(sb)
 
 static func _vis_step(m: MeshInstance3D) -> bool:
 	if m.mesh == null or not m.is_inside_tree():
@@ -592,14 +671,16 @@ static func _vis_step(m: MeshInstance3D) -> bool:
 		return false
 	var f: PackedVector3Array = m.get_meta("vis_faces")
 	var at: int = m.get_meta("vis_at")
-	var sb := m.get_node_or_null("Vis") as StaticBody3D
-	if sb == null:
-		sb = StaticBody3D.new()
-		sb.name = "Vis"
-		sb.collision_layer = VIS_LAYER
-		sb.collision_mask = 0
-		sb.set_meta("vis", true)
-		m.add_child(sb)
+	if m.has_meta("vis_slices"):
+		var sl: Array = m.get_meta("vis_slices")
+		if at < sl.size():
+			_vis_body(m, sl[at])
+		if at + 1 >= sl.size():
+			for mk in ["vis_slices", "vis_faces", "vis_at"]:
+				m.remove_meta(mk)
+			return true
+		m.set_meta("vis_at", at + 1)
+		return false
 	var end := mini(f.size(), at + VIS_SLICE * 3)
 	if end > at:
 		# (build 43) slivers too small for the physics to keep (a wire, a nail head) are left out: a slice of nothing
@@ -615,11 +696,7 @@ static func _vis_step(m: MeshInstance3D) -> bool:
 		if keep.is_empty():
 			m.set_meta("vis_at", end)
 			return end >= f.size()
-		var sh := ConcavePolygonShape3D.new()
-		sh.set_faces(keep)
-		var cs := CollisionShape3D.new()
-		cs.shape = sh
-		sb.add_child(cs)
+		_vis_body(m, keep)
 	if end >= f.size():
 		m.remove_meta("vis_faces")
 		m.remove_meta("vis_at")
@@ -682,6 +759,7 @@ func _build(k: String, ps: PackedScene) -> void:
 		Prof.add("cs_deadtree", Time.get_ticks_usec() - st0)
 		st0 = Time.get_ticks_usec()
 	loaded[k] = root
+	vis_gen += 1
 	coarse[k].visible = false
 	# build 26: a doorway's old slab is cut out of the room; its door swings in its place
 	Doors.cut(root)
@@ -692,6 +770,7 @@ func _build(k: String, ps: PackedScene) -> void:
 				_vis_baked(mi as MeshInstance3D, root, k)
 				vis_q.append([mi, k])
 				vis_left[k] = int(vis_left.get(k, 0)) + 1
+		vis_gen += 1
 		if int(vis_left.get(k, 0)) == 0 and on_vis.is_valid():
 			on_vis.call_deferred(k)
 		if files.has(k):
@@ -925,10 +1004,13 @@ func _remember(k: String, ps: PackedScene) -> void:
 
 func _unload(k: String) -> void:
 	vis_left.erase(k)
+	if files.has(k):
+		_vis_done(_vis_path(String(files[k]).get_file().get_basename()))
 	if on_leave.is_valid():
 		on_leave.call(k)
 	loaded[k].queue_free()
 	loaded.erase(k)
+	vis_gen += 1
 	coarse[k].visible = true
 
 func _process(d: float) -> void:
@@ -941,25 +1023,41 @@ func _process(d: float) -> void:
 		build_coarse(Game.player.global_position if Game.player else Vector3.ZERO, 24 if behind else 5)
 	# (build 34) the shapes bullets strike, a few a frame
 	var vt0 := Time.get_ticks_usec()
-	while not vis_q.is_empty() and Time.get_ticks_usec() - vt0 < 2000:
+	while not vis_q.is_empty() and Time.get_ticks_usec() - vt0 < 1500:
 		var ve: Array = vis_q[0]
 		var vm = ve[0]
 		if ve.size() > 2:
 			vis_q.pop_front()
-			if is_instance_valid(vm) and loaded.has(ve[3]):
-				_block(vm, String(ve[3]))
+			if ve.size() > 4:
+				var job: Array = ve[4]
+				if not WorkerThreadPool.is_task_completed(job[0]):
+					vis_q.append(ve)      # (not ready: its turn comes round again)
+					if vis_q[0].size() > 4:
+						break
+					continue
+				WorkerThreadPool.wait_for_task_completion(job[0])
+				_block_tid.erase(job[0])
+				if is_instance_valid(vm) and loaded.has(ve[3]):
+					_block_in(vm, job[1].f)
+			elif is_instance_valid(vm) and loaded.has(ve[3]):
+				var nj := _block(vm, String(ve[3]))
+				if not nj.is_empty():
+					vis_q.append([vm, "", "block", ve[3], nj])
 			continue
 		if not is_instance_valid(vm) or _vis_step(vm):
 			vis_q.pop_front()
 			if String(ve[1]) != "":
 				vis_left[ve[1]] = int(vis_left.get(ve[1], 1)) - 1
+				vis_gen += 1
+				if int(vis_left[ve[1]]) <= 0:
+					_vis_done(_vis_path(String(files.get(ve[1], "")).get_file().get_basename()))
 				if int(vis_left[ve[1]]) <= 0 and loaded.has(ve[1]) and on_vis.is_valid():
 					on_vis.call(String(ve[1]))
 	# then the settlements' boards and tin, those near you first (far ones wait till you come)
 	if vis_q.is_empty() and not kit_q.is_empty() and Game.player:
 		var pp: Vector3 = Game.player.global_position
 		var tries := mini(24, kit_q.size())
-		while tries > 0 and Time.get_ticks_usec() - vt0 < 2000:
+		while tries > 0 and Time.get_ticks_usec() - vt0 < 1500:
 			tries -= 1
 			var km = kit_q.pop_front()
 			if not is_instance_valid(km) or not km.is_inside_tree():
@@ -1031,6 +1129,9 @@ func _exit_tree() -> void:
 	pending.clear()
 	for k in _prep_task.keys():
 		_drop_prep(k)
+	for tid in _block_tid:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_block_tid.clear()
 	if OS.get_cmdline_user_args().has("--exitlog"):
 		print("EXITLOG chunks: prep tasks done, cut jobs ", Doors.cut_jobs.size())
 	Doors.cut_poll(true)

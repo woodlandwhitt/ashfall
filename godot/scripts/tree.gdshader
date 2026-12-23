@@ -44,18 +44,22 @@ void fragment() {
 	// running through; and a bump that catches the light along each tier. Bark gets ridges running up the trunk.
 	bool green = COLOR.g > COLOR.r * 1.12;
 	float fade = 1.0 - smoothstep(0.03, 0.12, px);
-	if (green) {
+	// (build 101) past where the clumps have faded out, only the warm and cool patches are left to work out: it's most
+	// of the trees in a forest, and a forest is the most a phone has to draw anywhere
+	if (green && fade > 0.0) {
 		float cl = gfbm(wp.xz * 2.2 + vec2(wp.y * 1.3, -wp.y * 0.9), gfx_oct(3));
 		float gap = smoothstep(0.25, -0.15, cl);
 		base *= mix(1.0, 0.82 + cl * 0.45, fade) * (1.0 - gap * 0.45 * fade);
-		base = mix(base, base * vec3(1.06, 1.0, 0.85), smoothstep(0.1, 0.5, gn(wp.xz * 0.15)) * 0.4);
 		float e = 0.08;
 		float dx = gfbm((wp.xz + vec2(e, 0.0)) * 2.2 + vec2(wp.y * 1.3, -wp.y * 0.9), 2) - cl;
 		float dz = gfbm((wp.xz + vec2(0.0, e)) * 2.2 + vec2(wp.y * 1.3, -wp.y * 0.9), 2) - cl;
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(-dx * 2.2, 0.0, -dz * 2.2, 0.0)).xyz * fade);
-	} else {
+	} else if (!green && fade > 0.0) {
 		float ridge = abs(fract(atan(wp.z - floor(wp.z), wp.x - floor(wp.x)) * 1.9 + gn(wp.xz * 9.0) * 0.6) - 0.5) * 2.0;
 		base *= mix(1.0, 0.78 + ridge * 0.3 + gn(vec2(wp.y * 6.0, wp.x * 3.0)) * 0.12, fade);
+	}
+	if (green) {
+		base = mix(base, base * vec3(1.06, 1.0, 0.85), smoothstep(0.1, 0.5, gn(wp.xz * 0.15)) * 0.4);
 	}
 	ALBEDO = base;
 	ROUGHNESS = 0.92;

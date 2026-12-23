@@ -260,17 +260,33 @@ func _anim_lod(a: AnimationPlayer, far_sq: float, d: float) -> void:
 	if mid:
 		anim_acc += d
 		anim_n += 1
-		if anim_n >= 3:
+		if anim_n >= 3 or anim_acc >= 0.05:
 			a.advance(anim_acc)
 			anim_acc = 0.0
 			anim_n = 0
 
+# (build 103) far off, or standing about past 20 m with nothing going on, they think a few times a second, not sixty
+# (see enemy.gd's _doze); talking, walking, fighting, following or hurt, every step
+var _doze := 0
+var _dd := 0.0
 func _physics_process(d: float) -> void:
-	t += d
-	_gun_carry()
 	if follow:
+		_doze = 0
+		_dd = 0.0
+		t += d
+		_gun_carry()
 		_companion(d)
 		return
+	if _doze > 0:
+		if not talking and not hostile and tgt == null and down <= 0.0 and life != "go" and life != "back":
+			_doze -= 1
+			_dd += d
+			return
+		_doze = 0
+	d += _dd
+	_dd = 0.0
+	t += d
+	_gun_carry()
 	var pd := 1e9
 	if Game.player:
 		pd = global_position.distance_squared_to(Game.player.global_position)
@@ -291,11 +307,14 @@ func _physics_process(d: float) -> void:
 			if not av:
 				safe_v = Vector3.ZERO
 	if pd > 8100.0:
+		_doze = 12 + get_instance_id() % 5
 		return
 	if not talking and _defend(d):
 		return
 	# (build 51) past 40 m the townsfolk keep to where they are: their way-finding was most of every frame in a town
 	if agent and pd >= 1600.0 and not talking:
+		if tgt == null and is_on_floor():
+			_doze = 7
 		return
 	var spd := 0.0
 	if talking and Game.player:
@@ -331,6 +350,8 @@ func _physics_process(d: float) -> void:
 		velocity.y = -6.0 if not is_on_floor() else -0.5
 		move_and_slide()
 	model.rotation.y = face_yaw
+	if not moving and not talking and pd > 400.0 and is_on_floor():
+		_doze = 2
 	if not near:
 		return
 	_attend(d)
@@ -392,14 +413,18 @@ func _life(d: float) -> float:
 						mate.invite(cs[1])
 						spot = cs[0]
 				if spot.is_empty():
+					var _pnpc_pick := Time.get_ticks_usec()
 					spot = Game.main.town.pick(self, home, r, recent)
+					Prof.add("npc_pick", Time.get_ticks_usec() - _pnpc_pick)
 				if spot.is_empty():
 					# nothing to do nearby: stretch the legs somewhere close
 					var a := randf() * TAU
 					var p: Vector3 = Game.main.town.closest(home + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 5.0))
 					spot = {"kind": "stand", "p": p, "at": p, "yaw": randf() * TAU, "anim": ["Idle_FoldArms", "Idle", "Idle"][randi() % 3], "who": self}
 				_agent_gate(true)
+				var _pnpc_closest := Time.get_ticks_usec()
 				agent.target_position = Game.main.town.closest(spot.p)
+				Prof.add("npc_closest", Time.get_ticks_usec() - _pnpc_closest)
 				life = "go"
 				stuck_t = 0.0
 				last_p = global_position
@@ -436,7 +461,9 @@ func _life(d: float) -> float:
 					stuck_n = 0
 					life_t = randf_range(20.0, 50.0)
 				return 0.0
+			var _pnpc_next := Time.get_ticks_usec()
 			var nxt := agent.get_next_path_position()
+			Prof.add("npc_next", Time.get_ticks_usec() - _pnpc_next)
 			var to := nxt - global_position
 			to.y = 0
 			if to.length() > 0.01:
@@ -478,19 +505,34 @@ func _life(d: float) -> float:
 # the way toward a goal round walls and furniture, where the townspeople's map has been baked; straight otherwise
 var _repath := 0.0
 var path_used_t := -9.0
+# (build 103) whether the ground here has been mapped for walking: asked twice a second at most, and one person a step
+# (the engine looks through the whole map for it: up to 4 ms, and everyone running from a fight asked on every step)
+var _rdy := false
+var _rdy_t := -9.0
 func _path_dir(goal: Vector3, straight: Vector3) -> Vector3:
-	if agent == null or Game.main == null or Game.main.town == null or not Game.main.town.ready_at(global_position):
+	if agent == null or Game.main == null or Game.main.town == null:
+		return straight
+	if t - _rdy_t > (0.5 if not _rdy else 2.0) and Game.path_turn():
+		_rdy_t = t
+		var _pnpc_ready := Time.get_ticks_usec()
+		_rdy = Game.main.town.ready_at(global_position)
+		Prof.add("npc_ready", Time.get_ticks_usec() - _pnpc_ready)
+	if not _rdy:
 		return straight
 	path_used_t = t
 	if not agent_on:
 		_agent_gate(true)
 	_repath -= get_physics_process_delta_time()
-	if _repath <= 0.0:
+	if _repath <= 0.0 and goal.distance_squared_to(agent.target_position) < 0.64 and not agent.is_navigation_finished():
+		_repath = 0.35
+	elif _repath <= 0.0 and Game.path_turn():
 		agent.target_position = goal
 		_repath = 0.35
 	if agent.is_navigation_finished():
 		return straight
+	var _pnpc_next := Time.get_ticks_usec()
 	var nxt := agent.get_next_path_position() - global_position
+	Prof.add("npc_next", Time.get_ticks_usec() - _pnpc_next)
 	nxt.y = 0
 	return nxt.normalized() if nxt.length() > 0.05 else straight
 

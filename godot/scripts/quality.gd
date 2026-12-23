@@ -9,7 +9,7 @@ const P := [
 	{"scale": 0.6, "shadow": 0, "grass": 0.0, "small": 45.0, "radius": 1, "glow": false, "aa": 0, "big": 180.0, "fog": 1, "fps": 60, "lights": 0, "sharpen": 0, "tex": 0, "dyn": 1},
 	{"scale": 0.78, "shadow": 1, "grass": 38.0, "small": 65.0, "radius": 2, "glow": true, "aa": 1, "big": 260.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 1, "dyn": 1},
 	{"scale": 1.0, "shadow": 2, "grass": 55.0, "small": 95.0, "radius": 2, "glow": true, "aa": 2, "big": 340.0, "fog": 1, "fps": 60, "lights": 1, "sharpen": 1, "tex": 2, "dyn": 1},
-	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 0, "lights": 2, "sharpen": 1, "tex": 3, "dyn": 0},
+	{"scale": 1.0, "shadow": 3, "grass": 75.0, "small": 130.0, "radius": 3, "glow": true, "aa": 3, "big": 450.0, "fog": 1, "fps": 60, "lights": 2, "sharpen": 1, "tex": 3, "dyn": 1},
 ]
 # every adjustable setting: [key, label, values, how each value reads]
 const OPTS := [
@@ -97,8 +97,10 @@ static func apply(main: Node, l: int) -> void:
 		main.chunks.configure(int(q.radius), float(q.small), float(q.big), float(q.grass))
 	main.cam_far(float(q.big))
 	Engine.max_fps = int(q.get("fps", 60))
-	# (build 96) the steady frame rate keeps to the resolution set here as its ceiling
+	# (build 96) the steady frame rate keeps to the resolution set here as its ceiling, (build 101) and to the cap as its
+	# highest rate; on Ultra the picture is kept and the rate gives way first, to 30 at the least. Ultra had it off and no
+	# cap at all: every phone ran flat out until it was hot, then slowed, and nothing took up the slack.
 	var dr = main.get("dyn_res")
 	if dr:
-		dr.configure(int(q.get("dyn", 1)) == 1 and not OS.get_cmdline_user_args().has("--nodynres"), float(q.scale), int(q.get("fps", 60)))
+		dr.configure(int(q.get("dyn", 1)) == 1 and not OS.get_cmdline_user_args().has("--nodynres"), float(q.scale), int(q.get("fps", 60)), l == 3)
 	main.lamp_detail = int(q.get("lights", 1))
