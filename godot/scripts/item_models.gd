@@ -4,93 +4,90 @@
 # rust, grime), so every item reads at a glance and none of them is a grey box.
 class_name ItemModels
 
+# (build 104) what each is made of is kept as numbers now, not a material apiece: the shapes are bevelled, worn and
+# merged into a single mesh by ItemKit, one draw an item, and kept, so ten tins share one
 static var mats: Dictionary = {}
-static var shader: Shader
+static var made: Dictionary = {}      # "id:version" -> ArrayMesh
+const VARIANTS := {"scrap_metal": 4, "cram": 3, "stew": 3, "canned_beans": 3, "hunter_stew": 3, "fuel_can": 3, "ammo_9": 2, "ammo_rifle": 2, "shells": 2, "rad_tabs": 2, "painkiller": 2}
+const SIGHT := 45.0                   # how far off anything this small is drawn
 
-const CODE := """shader_type spatial;
-uniform vec4 base : source_color = vec4(0.6, 0.6, 0.6, 1.0);
-uniform vec4 band : source_color = vec4(0.8, 0.2, 0.1, 1.0);
-uniform vec2 band_y = vec2(-1.0, -1.0);   // a printed label between these local heights
-uniform float metal = 0.0;
-uniform float rough = 0.7;
-uniform float rust = 0.3;
-uniform float stripe = 0.0;               // a second, thin stripe inside the label
-uniform vec4 glow : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-uniform float alpha = 1.0;
-varying vec3 lp;
-varying vec3 wp;
-#include "res://scripts/noise.gdshaderinc"
-float vn(vec2 p){ return gn(p); }
-void vertex(){ lp = VERTEX; wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - floor(MODEL_MATRIX[3].xyz / 64.0) * 64.0; }
-void fragment(){
-	vec3 c = base.rgb;
-	float lab = step(band_y.x, lp.y) * step(lp.y, band_y.y);
-	vec3 lc = band.rgb;
-	if (stripe > 0.0) {
-		float mid = (band_y.x + band_y.y) * 0.5;
-		lc = mix(lc, vec3(0.92, 0.86, 0.6), step(abs(lp.y - mid), stripe));
-	}
-	// the label is sun-faded and scuffed, with a torn edge
-	float tear = vn(vec2(atan(lp.z, lp.x) * 6.0, lp.y * 40.0));
-	c = mix(c, lc * mix(0.75, 1.0, vn(lp.xy * 60.0)), lab * step(0.18, tear));
-	float n = vn(wp.xz * 40.0 + lp.y * 30.0);
-	c = mix(c, vec3(0.32, 0.18, 0.08), smoothstep(0.62, 0.92, n) * rust);
-	c *= mix(0.78, 1.04, vn(lp.xz * 25.0 + 3.0));
-	ALBEDO = c;
-	METALLIC = metal * (1.0 - lab);
-	ROUGHNESS = mix(rough, 0.95, smoothstep(0.62, 0.92, n) * rust);
-	EMISSION = glow.rgb;
-	if (alpha < 1.0) { ALPHA = alpha; }
-}"""
+static func _m(key: String, p: Dictionary) -> Dictionary:
+	if not mats.has(key):
+		mats[key] = p
+	return mats[key]
 
-static func _m(key: String, p: Dictionary) -> Material:
-	if mats.has(key):
-		return mats[key]
-	if shader == null:
-		shader = Shader.new()
-		shader.code = CODE
-	var m := ShaderMaterial.new()
-	m.shader = shader
-	for k in p:
-		m.set_shader_parameter(k, p[k])
-	if float(p.get("alpha", 1.0)) < 1.0:
-		var sh2 := Shader.new()
-		sh2.code = CODE.replace("shader_type spatial;", "shader_type spatial;\nrender_mode blend_mix, depth_draw_opaque, cull_back;")
-		m.shader = sh2
-	mats[key] = m
-	return m
+# a piece of the thing being built: only a note of the shape, till _merge
+static func _mesh(root: Node3D, shape: Dictionary, at: Vector3, m: Dictionary, rot := Vector3.ZERO) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	n.rotation = rot
+	n.set_meta("shape", shape)
+	n.set_meta("m", m)
+	root.add_child(n)
+	return n
 
-static func _mesh(root: Node3D, mesh: Mesh, at: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = m
-	mi.position = at
-	mi.rotation = rot
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
-	return mi
+static func _cyl(r: float, hgt: float, top := -1.0, seg := 14) -> Dictionary:
+	return {"k": "cyl", "r": r, "h": hgt, "t": r if top < 0.0 else top, "s": seg if seg < 14 else maxi(22, seg)}
 
-static func _cyl(r: float, hgt: float, top := -1.0, seg := 14) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = r if top < 0.0 else top
-	c.bottom_radius = r
-	c.height = hgt
-	c.radial_segments = seg
-	c.rings = 1
-	return c
+static func _box(s: Vector3) -> Dictionary:
+	return {"k": "box", "s": s}
 
-static func _box(s: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = s
-	return b
+static func _sph(r: float, hgt := -1.0, half := false) -> Dictionary:
+	return {"k": "sph", "r": r, "h": r * 2.0 if hgt < 0.0 else hgt, "half": half}
 
-static func _sph(r: float, hgt := -1.0) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0 if hgt < 0.0 else hgt
-	s.radial_segments = 12
-	s.rings = 6
-	return s
+# every noted shape under `root` into the kit (what isn't one, a gun's own model, is left as it is)
+static func _merge(root: Node3D) -> ArrayMesh:
+	var kit := ItemKit.new()
+	var gone: Array = []
+	_gather(root, Transform3D.IDENTITY, kit, gone)
+	for n in gone:
+		(n as Node).free()
+	return kit.mesh() if not (kit.solid.i.is_empty() and kit.clear.i.is_empty()) else null
+
+static func _gather(n: Node, xf: Transform3D, kit: ItemKit, gone: Array) -> void:
+	for c in n.get_children():
+		if not c is Node3D or c is VisualInstance3D:
+			continue
+		var x := xf * (c as Node3D).transform
+		if c.has_meta("shape"):
+			_shape_in(kit, c.get_meta("shape"), c.get_meta("m"), x)
+			gone.append(c)
+		else:
+			_gather(c, x, kit, gone)
+
+static func _shape_in(kit: ItemKit, s: Dictionary, p: Dictionary, x: Transform3D) -> void:
+	var base: Color = p.get("base", Color(0.6, 0.6, 0.6))
+	var gl: Color = p.get("glow", Color.BLACK)
+	var g := maxf(gl.r, maxf(gl.g, gl.b))
+	var rust := float(p.get("rust", 0.3))
+	var m := ItemKit.mt(base if g < 0.05 else base.lerp(gl / maxf(g, 0.001), 0.2) * 0.7, float(p.get("metal", 0.0)), float(p.get("rough", 0.7)), rust, clampf(0.2 + rust + float(p.get("metal", 0.0)) * 0.3, 0.0, 1.0), g * 0.35, float(p.get("alpha", 1.0)) < 1.0)
+	var by: Vector2 = p.get("band_y", Vector2(-1, -1))
+	var bm := ItemKit.mt((p.get("band", base) as Color).lerp(Color(0.4, 0.33, 0.24), 0.3), 0.0, 0.8, rust * 0.5, 0.5)
+	kit.at = x
+	match String(s.k):
+		"cyl":
+			var h: float = s.h
+			var r: float = s.r
+			var t: float = s.t
+			kit.cyl(r, h, m, ItemKit.put_at(Vector3(0, -h * 0.5, 0)), t, s.s)
+			if by.y > by.x and by.y <= h * 0.5 + 0.001:
+				var r0 := lerpf(r, t, by.x / h + 0.5)
+				kit.sleeve(r0, by.x, by.y, "", bm, Transform3D.IDENTITY, 1.0, lerpf(r, t, by.y / h + 0.5))
+		"box":
+			var z: Vector3 = s.s
+			kit.box(Vector3.ZERO, z, m)
+			if by.y > by.x and by.y <= z.y * 0.5 + 0.001:
+				kit.box(Vector3(0, (by.x + by.y) * 0.5, 0), Vector3(z.x + 0.0008, by.y - by.x, z.z + 0.0008), bm, Transform3D.IDENTITY, 0.0004)
+		"sph":
+			var pr: Array = []
+			var n := 11
+			for i in n + 1:
+				var a := lerpf(0.0 if s.half else -PI * 0.5, PI * 0.5, float(i) / n)
+				pr.append(Vector2(maxf(cos(a) * float(s.r), 0.0), sin(a) * float(s.h) * (1.0 if s.half else 0.5)))
+			kit.lathe(pr, m, Transform3D.IDENTITY, 20)
+		"torus":
+			kit.ring((float(s.i) + float(s.o)) * 0.5, (float(s.o) - float(s.i)) * 0.5, m, Transform3D.IDENTITY, 26)
+	kit.at = Transform3D.IDENTITY
 
 const TIN := {"base": Color(0.62, 0.62, 0.6), "metal": 0.7, "rough": 0.45, "rust": 0.55}
 
@@ -141,16 +138,103 @@ static func _scrap(root: Node3D, rng: RandomNumberGenerator) -> void:
 	_mesh(root, _cyl(0.012, 0.2), Vector3(0, 0.03, 0), m, Vector3(0, rng.randf() * TAU, PI * 0.5))
 
 static func _torus(root: Node3D, inner: float, outer: float, col: Dictionary, key: String) -> void:
-	var t := TorusMesh.new()
-	t.inner_radius = inner
-	t.outer_radius = outer
-	t.rings = 18
-	t.ring_segments = 8
-	_mesh(root, t, Vector3(0, (outer - inner) * 0.5, 0), _m(key, col))
+	_mesh(root, _torus_mesh(inner, outer), Vector3(0, (outer - inner) * 0.5, 0), _m(key, col))
 
 # the model for an item id (lying flat, origin on the ground)
-static func build(id: String) -> Node3D:
+# Turning one out takes up to 12 ms, a stutter each the first time you came near it: what the map's strewn with is worked
+# out on a worker thread as the game loads (warm), and all that's left for the frame it's wanted in is handing it over
+static var _tid := -1
+static var _stop := false
+static var _mx := Mutex.new()
+static var _kits := {}
+static func warm(ids: Array) -> void:
+	if _tid != -1:
+		return
+	var jobs: Array = []
+	for id in ids:
+		for v in int(VARIANTS.get(id, 1)):
+			jobs.append(["%s:%d" % [id, v], id, v, false])
+	for b in ItemHD.BOXES:
+		for v in 3:
+			jobs.append(["box_%s:%d" % [b, v], b, v, true])
+	jobs = jobs.filter(func(j): return not made.has(j[0]))
+	_stop = false
+	_tid = WorkerThreadPool.add_task(func() -> void:
+		for j in jobs:
+			if _stop:
+				return
+			var kit := ItemKit.new()
+			if j[3]:
+				ItemHD.container(kit, j[1], j[2])
+			elif not ItemHD.put(kit, j[1], j[2]):
+				continue
+			_mx.lock()
+			_kits[j[0]] = kit
+			_mx.unlock(), false, "item models")
+
+static func rest() -> void:
+	if _tid != -1:
+		_stop = true
+		WorkerThreadPool.wait_for_task_completion(_tid)
+		_tid = -1
+
+static func _ready_kit(key: String) -> ItemKit:
+	_mx.lock()
+	var k: ItemKit = _kits.get(key)
+	_kits.erase(key)
+	_mx.unlock()
+	return k
+
+static func build(id: String, sd := 0) -> Node3D:
 	var root := Node3D.new()
+	var ver := absi(sd) % int(VARIANTS.get(id, 1))
+	var key := "%s:%d" % [id, ver]
+	if made.has(key):
+		_show(root, made[key])
+		return root
+	var kit := _ready_kit(key)
+	var done := kit != null
+	if not done:
+		kit = ItemKit.new()
+		done = ItemHD.put(kit, id, ver)
+	if done:
+		made[key] = kit.mesh()
+		_show(root, made[key])
+		return root
+	_shapes(root, id)
+	var am := _merge(root)
+	if am != null:
+		if root.find_children("*", "VisualInstance3D", true, false).is_empty():
+			made[key] = am
+		_show(root, am)
+	for g in root.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).visibility_range_end = SIGHT
+	return root
+
+# a loot box standing about (ItemHD.BOXES)
+static func container(kind: String, sd := 0) -> Node3D:
+	var root := Node3D.new()
+	var ver := absi(sd) % 3
+	var key := "box_%s:%d" % [kind, ver]
+	if not made.has(key):
+		var kit := _ready_kit(key)
+		if kit == null:
+			kit = ItemKit.new()
+			ItemHD.container(kit, kind, ver)
+		made[key] = kit.mesh()
+	_show(root, made[key], 90.0)
+	(root.get_child(0) as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return root
+
+static func _show(root: Node3D, am: ArrayMesh, sight := SIGHT) -> void:
+	var mi := MeshInstance3D.new()
+	mi.name = "Item"
+	mi.mesh = am
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = sight
+	root.add_child(mi)
+
+static func _shapes(root: Node3D, id: String) -> void:
 	var it: Dictionary = Game.item(id)
 	var t := String(it.get("t", ""))
 	var rng := RandomNumberGenerator.new()
@@ -223,12 +307,7 @@ static func build(id: String) -> Node3D:
 				var at := Vector3(cos(a) * rr, 0, sin(a) * rr)
 				var lean := Vector3(sin(a) * rr * 4.0, 0, -cos(a) * rr * 4.0)
 				var stalk := _mesh(root, _cyl(cr * 0.22, hh, cr * 0.17, 8), at + Vector3(0, hh * 0.5, 0), _m("fungus_stalk", {"base": Color(0.72, 0.78, 0.62), "rough": 0.7, "rust": 0.0, "glow": Color(0.08, 0.2, 0.06)}), lean)
-				var cap := SphereMesh.new()
-				cap.radius = cr
-				cap.height = cr * 0.9
-				cap.is_hemisphere = true
-				cap.radial_segments = 14
-				cap.rings = 5
+				var cap := _sph(cr, cr * 0.9, true)
 				var top := at + stalk.basis * Vector3(0, hh * 0.5, 0) + Vector3(0, hh * 0.5, 0)
 				_mesh(root, cap, top - Vector3(0, cr * 0.05, 0), _m("fungus", {"base": Color(0.45, 0.9, 0.35), "rough": 0.5, "rust": 0.0, "glow": Color(0.25, 0.85, 0.2)}), lean)
 				# the gills under the cap, brighter
@@ -246,12 +325,10 @@ static func build(id: String) -> Node3D:
 		_:
 			if not (id.begins_with("d23_") and _d23(root, id, rng)) and not _more(root, id, t, it, rng):
 				_generic(root, id, t, it, rng)
-	# (build 26: nothing see-through but glass itself, and that only a little; every piece casts its shadow)
-	return root
 
 # whether build() has its own case for an id (not the fallbacks)
 static func build_known(id: String) -> bool:
-	return id in KNOWN
+	return id in KNOWN or ItemHD.put(ItemKit.new(), id)
 
 const KNOWN := ["cram", "stew", "sun_pop", "k_fizz", "purified_water", "dirty_water", "moonshine", "rotgut", "glowshine", "lucky_sour",
 	"prickly_pop", "stimpak", "super_stim", "ketarad", "jolt", "stillwater", "brightsight", "radaway", "rad_tabs", "painkiller", "bonecrete",
@@ -316,7 +393,7 @@ static func _generic(root: Node3D, id: String, t: String, it: Dictionary, rng: R
 static func _p(base: Color, rough := 0.7, metal := 0.0, rust := 0.2, glow := Color.BLACK) -> Dictionary:
 	return {"base": base, "rough": rough, "metal": metal, "rust": rust, "glow": glow}
 
-static func _mm(key: String, base: Color, rough := 0.7, metal := 0.0, rust := 0.2, glow := Color.BLACK) -> Material:
+static func _mm(key: String, base: Color, rough := 0.7, metal := 0.0, rust := 0.2, glow := Color.BLACK) -> Dictionary:
 	return _m("x_" + key, _p(base, rough, metal, rust, glow))
 
 const STEEL := Color(0.62, 0.63, 0.65)
@@ -325,7 +402,7 @@ const WOOD := Color(0.42, 0.28, 0.16)
 const BRASS := Color(0.78, 0.6, 0.25)
 const PAPER := Color(0.82, 0.76, 0.6)
 
-static func _stick(root: Node3D, a: Vector3, b: Vector3, r: float, m: Material) -> void:
+static func _stick(root: Node3D, a: Vector3, b: Vector3, r: float, m: Dictionary) -> void:
 	var mi := _mesh(root, _cyl(r, a.distance_to(b)), (a + b) * 0.5, m)
 	var d := (b - a).normalized()
 	var ax := Vector3.UP.cross(d)
@@ -598,13 +675,8 @@ static func _keepsake(root: Node3D, id: String, t: String, it: Dictionary, rng: 
 		return false
 	return true
 
-static func _torus_mesh(inner: float, outer: float) -> TorusMesh:
-	var t := TorusMesh.new()
-	t.inner_radius = inner
-	t.outer_radius = outer
-	t.rings = 16
-	t.ring_segments = 6
-	return t
+static func _torus_mesh(inner: float, outer: float) -> Dictionary:
+	return {"k": "torus", "i": inner, "o": outer}
 
 # which items still fall back to a plain shape (for the tests)
 static func plain(id: String) -> bool:
