@@ -17,6 +17,7 @@ uniform vec3 base : source_color = vec3(0.52, 0.4, 0.28);
 uniform vec3 alt : source_color = vec3(0.38, 0.29, 0.2);
 uniform float rust = 0.5;
 uniform bool two_sided = false;
+uniform bool whole = false;      // (build 108) one sheet from end to end: a shipping container's side
 
 varying vec3 wp;
 varying vec3 wn;
@@ -27,6 +28,7 @@ uniform float wear_k = 0.8;
 
 #include "res://scripts/noise.gdshaderinc"
 #include "res://scripts/surf.gdshaderinc"
+#include "res://scripts/panel.gdshaderinc"
 
 void vertex() {
 	// world position, kept small (wrapped to the node's own 64 m tile) so the patterns keep their detail far out
@@ -69,6 +71,8 @@ void fragment() {
 	} else {
 		col = surf_tint(col, sl, base, tintk);
 	}
+	// (build 108) the sheets it's made of, or the pours
+	if (!whole && (mode == 2 || sl == 5 || sl == 8)) { col = put_up(sl, uv, wn, ax, bx, col, smoothstep(0.004, 0.016, length(fwidth(wp))), clamp(wear_k, 0.0, 1.0), nw, rough); }
 	// overhead nothing's been knocked or rained on: a ceiling keeps its stains and loses its scars
 	if (wn.y < -0.7 && mode != 2) { col = mix(col, mix(WALL_MEAN[sl], base, 0.7), 0.6); }
 	col *= 0.74 + mac * 0.52;
