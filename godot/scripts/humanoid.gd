@@ -868,7 +868,11 @@ void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	float n = vn(lp.xy * 14.0 + lp.z * 5.0) * 0.65 + vn(lp.xz * 30.0) * 0.35;
 	if (n > 0.66) { discard; }
-	vec3 c = texture(tex, UV).rgb * tint.rgb;
+	// (build 109) people went about black as coal at noon: these paints are dark already, and the dye and the folds' shade went on
+	// top. Each piece of an outfit is brought up to a cloth's brightness by its own average, so the dye is what colours it
+	float ml = dot(textureLod(tex, UV, 5.0).rgb, vec3(0.3, 0.59, 0.11));
+	float up = clamp(pow(0.8 / max(ml, 0.006), 0.72), 1.0, 11.0);
+	vec3 c = min(texture(tex, UV).rgb * mix(1.0, up, 0.7), vec3(1.0)) * tint.rgb;
 	c *= mix(0.45, 0.95, vn(lp.xy * 6.0));
 	c = mix(c, vec3(0.25, 0.2, 0.12), smoothstep(0.5, 0.66, n) * 0.7);
 	ALBEDO = c;
@@ -913,6 +917,14 @@ void vertex(){ lp = CUSTOM0.xyz; }
 void fragment(){
 	vec3 tx = texture(tex, UV).rgb;
 	vec3 t = tx * mix(vec3(1.0), COLOR.rgb, use_vc);
+	// (build 109) people went about black as coal at noon: these paints are dark already, and the dye and the folds' shade went on
+	// top. Each piece of an outfit is brought up to a cloth's brightness by its own average, so the dye is what colours it
+	float ml = dot(textureLod(tex, UV, 5.0).rgb * mix(vec3(1.0), COLOR.rgb, use_vc), vec3(0.3, 0.59, 0.11));
+	float up = clamp(pow(0.8 / max(ml, 0.006), 0.72), 1.0, 11.0);
+	t *= up;
+	// (sun-bleached: what was a bright paint comes up as an old cloth, not a new one)
+	float tl = dot(t, vec3(0.3, 0.59, 0.11));
+	t = min(mix(vec3(tl), t, 0.42) / (1.0 + 0.35 * tl), vec3(1.0));
 	// flatten: one plain cloth, keeping only the shading of the folds (the print, painted in the vertex colours, goes)
 	t = mix(t, vec3(0.62) * (0.82 + 0.22 * dot(tx, vec3(0.3, 0.59, 0.11))), flatten);
 	// (build 26) the outfits' pale yokes and linings, dyed, came out the colour of skin across the shoulders: they
@@ -940,7 +952,7 @@ void fragment(){
 	vec3 w = texture(scan_wn, vec3((abs(lp.x) > 0.24 ? lp.yx : lp.xy + lp.zz) * 9.0, 3.0)).rgb;
 	nm.xy += (w.rg - 0.5) * 0.7;
 	c *= 0.8 + 0.4 * smoothstep(0.3, 0.75, w.b) ;
-	c *= mix(0.45, 1.0, ao);
+	c *= mix(0.6, 1.0, ao);
 	ALBEDO = c;
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = 1.15;

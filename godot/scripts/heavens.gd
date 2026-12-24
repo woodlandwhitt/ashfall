@@ -31,6 +31,9 @@ var lunar := 0.0          # how deep the moon is in the shadow
 var kind := ""            # "solar", "lunar" or "" (an eclipse on now)
 var dark := 0.0           # how dark the eclipse has made it (0..1), for the light and the Umbrals
 var drift := 0.0
+var _sc_ms := -1000
+var _sc_dir := Vector3.ZERO
+var _sc_cover := -1.0
 var sun_cloud := 0.0
 var umbrals: Array = []
 var front_flash := 0.0
@@ -155,8 +158,14 @@ func tick(dt: float, cur: Dictionary) -> void:
 	elif kind == "lunar":
 		dark = lunar
 	# the cloud in front of the sun
-	sun_cloud = 0.0
-	if sun_dir.y > 0.0:
+	# (build 109, from Ian's Offshoot branch: five times a second, not every frame; they drift slowly. At once if the sun or the
+	# weather has jumped)
+	if sun_dir.y <= 0.0:
+		sun_cloud = 0.0
+	elif Time.get_ticks_msec() - _sc_ms > 200 or sun_dir.distance_squared_to(_sc_dir) > 0.0001 or absf(cover - _sc_cover) > 0.004:
+		_sc_ms = Time.get_ticks_msec()
+		_sc_dir = sun_dir
+		_sc_cover = cover
 		var uv := Vector2(sun_dir.x, sun_dir.z) / (sun_dir.y + 0.09) * 0.85 + Vector2(1.0, 0.35) * drift
 		var lo := 1.0 - cover
 		var wq := Vector2(_fbm(uv * 0.5 + Vector2(3, 3), 3), _fbm(uv * 0.5 + Vector2(8, 8), 3)) - Vector2(0.5, 0.5)

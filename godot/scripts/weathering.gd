@@ -43,15 +43,26 @@ void fragment(){
 	vec3 nw;
 	float far_ = smoothstep(0.004, 0.016, length(fwidth(wp)));
 	float ro;
-	vec3 sc = surf(lay, uv / size, wn, ax, bx, over, nw, ro);
-	vec3 rel = sc / WALL_MEAN[lay];
+	// (build 109: Saltreach's square is laid in the stuff its walls are, and wore their peeling plaster, bricks and all. Underfoot
+	// it's a poured slab)
+	bool slab = over > 0.75 && (lay == 7 || lay == 16) && wn.y > 0.7;
+	int ly = slab ? 6 : lay;
+	vec3 sc = surf(ly, uv / size, wn, ax, bx, over, nw, ro);
+	vec3 rel = sc / WALL_MEAN[ly];
 	vec3 c;
 	float g = gfbm(uv * 0.55 + wp.xz * 0.23, 2);
 	if (over > 0.75) {
 		// an old wall: the scan, leaning to the colour the wall was
 		vec3 mean = textureLod(albedo_tex, UV, 9.0).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
-		c = sc * mix(vec3(1.0), mean * 0.9 / WALL_MEAN[lay], 0.45) * (0.72 + g * 0.55);
+		c = sc * mix(vec3(1.0), mean * 0.9 / WALL_MEAN[ly], 0.45) * (0.72 + g * 0.55);
 		c = put_up(lay, uv, wn, ax, bx, c, far_, W, nw, ro);
+		if (slab) {
+			// the bays it was poured in, and salt blown over it and trodden thin
+			vec2 b = abs(fract(uv / 4.0) - 0.5) * 4.0;
+			c *= 1.0 - 0.45 * smoothstep(1.985, 1.997, max(b.x, b.y)) * (1.0 - far_);
+			float sa = gfbm(uv * 0.17 + 3.0, 3) + 0.25 * (gfbm(uv * 1.9, 2) - 0.5);
+			c = mix(c * 0.85, vec3(0.46, 0.43, 0.38) * (0.85 + 0.3 * vnz(uv * 14.0)), smoothstep(0.46, 0.66, sa) * 0.75);
+		}
 	} else {
 		// sun-bleached: the loud colours fade most
 		float l = dot(own, vec3(0.3, 0.59, 0.11));

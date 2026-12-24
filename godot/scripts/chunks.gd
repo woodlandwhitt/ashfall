@@ -1089,11 +1089,19 @@ func _process(d: float) -> void:
 	Prof.add("vis_shape", Time.get_ticks_usec() - vt0)
 	# one chunk is built per frame, so streaming never costs more than one chunk's work in a frame
 	if not queue.is_empty():
-		var k: String = queue.pop_front()
+		# (build 109, from Ian's Offshoot branch) the nearest that's ready: one still coming off the disk held up all the rest
+		var at := 0
+		for i in mini(queue.size(), 8):
+			var qk: String = queue[i]
+			if loaded.has(qk) or not files.has(qk) or ready_scenes.has(qk):
+				at = i
+				break
+		var k: String = queue.pop_at(at)
 		if not loaded.has(k):
 			if files.has(k) and not ready_scenes.has(k):
 				queue.push_front(k)   # its GLB is still loading
 				_poll()
+				_retire()
 				return
 			var pt0 := Time.get_ticks_usec()
 			_build(k, ready_scenes.get(k))
@@ -1105,13 +1113,24 @@ func _process(d: float) -> void:
 	var pp0 := Time.get_ticks_usec()
 	_poll()
 	Prof.add("chunk_poll", Time.get_ticks_usec() - pp0)
+	if queue.is_empty() or Engine.get_process_frames() % 3 == 0:
+		_retire()
 	Prof.add("chunks", Time.get_ticks_usec() - pc0)
 	check_t -= d
 	if check_t > 0.0 or Game.player == null:
 		return
 	check_t = 0.4
 	var p: Vector3 = Game.player.global_position
-	for k in wanted(p):
+	# (build 109, Offshoot's) what was asked for and is behind you now is let go before it's built, not after
+	var want := wanted(p)
+	for qk in queue.duplicate():
+		if not want.has(qk):
+			queue.erase(qk)
+			_drop_prep(qk)
+	for rk in ready_scenes.keys():
+		if not want.has(rk):
+			ready_scenes.erase(rk)
+	for k in want:
 		if loaded.has(k) or queue.has(k):
 			continue
 		if scene_cache.has(k) and not ready_scenes.has(k):
@@ -1122,11 +1141,26 @@ func _process(d: float) -> void:
 		queue.append(k)
 		_prep(k)
 	queue.sort_custom(func(x, y): return _dist(x, p) < _dist(y, p))
-	var c := _key_at(p)
 	for k in loaded.keys():
-		var ij: PackedStringArray = k.split("_")
-		if absi(int(ij[0]) - c.x) > load_r + 1 or absi(int(ij[1]) - c.y) > load_r + 1:
-			_unload(k)
+		if _far(k, p) and not leave_q.has(k):
+			leave_q.append(k)
+
+# (build 109, Offshoot's) land left behind goes a piece a frame: a row of five at once, with everybody on it, was a hitch each
+# time you crossed a line
+var leave_q: Array = []
+func _far(k: String, p: Vector3) -> bool:
+	var c := _key_at(p)
+	var ij: PackedStringArray = k.split("_")
+	return absi(int(ij[0]) - c.x) > load_r + 1 or absi(int(ij[1]) - c.y) > load_r + 1
+
+func _retire() -> void:
+	if leave_q.is_empty() or Game.player == null:
+		return
+	var k: String = leave_q.pop_front()
+	if loaded.has(k) and _far(k, Game.player.global_position):
+		var t0 := Time.get_ticks_usec()
+		_unload(k)
+		Prof.add("chunk_unload", Time.get_ticks_usec() - t0)
 
 func _poll() -> void:
 	for k in pending.keys():

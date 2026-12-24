@@ -93,6 +93,9 @@ static func vault(parent: Node3D, origin: Vector3) -> Node3D:
 	return all
 
 var no_lights := false
+var cell := {}               # (build 109) the town room this is, for its fittings
+var fitted: CellFit = null
+var fixed: Array = []        # floor the fittings stand on (Rect2)
 
 func _build(parent: Node3D, C: Dictionary) -> Node3D:
 	var w := float(C.W2)
@@ -104,6 +107,7 @@ func _build(parent: Node3D, C: Dictionary) -> Node3D:
 			doors.append(Vector2(float(p.x), float(p.z)))
 	if String(C.get("sign", "")) == "HANGAR 2":
 		hangar = true
+	cell = C
 	return _area(parent, r0, String(C.get("kind", "office")), float(Game.L.consts.CELLS.y), doors, "room" + str(C.i))
 
 # ---------------------------------------------------------------- Hangar 2 (build 17)
@@ -340,6 +344,9 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	_find_signs(parent.get_tree().current_scene if parent.get_tree() else parent, floor_y)
 	if hangar:
 		_hangar()
+	# (build 109) what the room's for: its bar, its cells, its benches (cell_fit.gd), before the loose furniture
+	elif not cell.is_empty():
+		fitted = CellFit.fit(self, cell)
 	# where you can walk in the bare room (build 23): checked again once it's furnished, so nothing cuts off a doorway
 	# (build 32) the old map's own loose pieces standing in each other (a stack of crates through a bookcase, two
 	# shelves in one spot): the smaller of the two is taken away, its solid with it
@@ -363,9 +370,10 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	_walk0(doors)
 	var t_grid := Time.get_ticks_usec() - t0
 	_walls(K)
-	if String(C.get("kind", "")) in ["storage", "workshop", "store"] and not hangar:
+	if String(C.get("kind", "")) in ["storage", "workshop", "store"] and not hangar and fitted == null:
 		_aisles(K, String(C.get("kind", "")))
-	_tables(K)
+	if fitted == null:
+		_tables(K)
 	if not no_lights or kind in ["storage", "workshop"]:
 		_junk(String(C.get("kind", "")))
 	var lost0 := _lost(_furnished()) if wg.has("r0") else -1.0
@@ -567,7 +575,7 @@ func _free(id: String, pos: Vector2, yaw: float, y: float, clear := true) -> boo
 			overlaps_refused += 1
 			return _no("taken")
 	# and against the old map's own boxes: a table of the old map's, a counter, a stack of crates
-	var mine := _obb(id, pos, yaw, -0.06, y + 0.08)
+	var mine := _obb(id, pos, yaw, -0.04, y + 0.08)
 	for s in ([] if OS.get_cmdline_user_args().has("--oldfurn") else room_solids):
 		if obb_hit(mine, s):
 			overlaps_refused += 1
@@ -858,6 +866,13 @@ func _walk0(doors: Array) -> void:
 			free[k] = 1 if (not wall and mine.is_empty()) else 0
 			if not wall and not mine.is_empty():
 				by_prop[k] = mine
+	# (build 109) the fittings are in no physics yet (they went in this frame): marked by hand
+	for fr: Rect2 in fixed:
+		var gr := fr.grow(0.3)
+		for i in range(maxi(0, int((gr.position.x - g.position.x) / GC)), mini(nx, int(ceil((gr.end.x - g.position.x) / GC)))):
+			for j in range(maxi(0, int((gr.position.y - g.position.y) / GC)), mini(nz, int(ceil((gr.end.y - g.position.y) / GC)))):
+				if gr.has_point(g.position + Vector2(i + 0.5, j + 0.5) * GC):
+					free_w[i * nz + j] = 0
 	wg = {"o": g.position, "nx": nx, "nz": nz, "free": free_w}
 	wg["seeds"] = _seeds(free_w, doors)
 	# the doorways, found from the walls alone; any of the old map's loose pieces standing in one is taken away
