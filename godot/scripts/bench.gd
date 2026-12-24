@@ -723,14 +723,18 @@ static func looks(main: Node, args: Dictionary) -> void:
 				var w := Frontier.spire_at(x, z)
 				return Vector3(w.x, Frontier.spire_ground() + float(v[i + 1]), w.y)
 			return Vector3(x, Game.height(x, z) + float(v[i + 1]) if v[i + 1].begins_with("+") else float(v[i + 1]), z)
+		if FileAccess.file_exists("%s/%s.png" % [dir, v[0]]):
+			continue
 		var a: Vector3 = pt.call(1)
 		var b: Vector3 = pt.call(4)
 		if Vector2(a.x - last.x, a.z - last.z).length() > 25.0 or last.x == INF:
+			main.get_viewport().disable_3d = true   # (nothing drawn while it loads: a minute a place without a GPU)
 			await main._tp(a.x, a.z)
 			var t0 := Time.get_ticks_msec()
-			while (not main.chunks.vis_q.is_empty() or Game.nav_inflight > 0) and Time.get_ticks_msec() - t0 < 40000:
+			while (not main.chunks.vis_q.is_empty() or Game.nav_inflight > 0 or main.frontier.owing(260.0) > 0) and Time.get_ticks_msec() - t0 < 40000:
 				await main.get_tree().process_frame
 			last = a
+			main.get_viewport().disable_3d = false
 		if args.has("hour"):
 			Game.time = float(args.hour) / 24.0
 		P.global_position = a - Vector3.UP * 1.6

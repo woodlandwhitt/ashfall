@@ -813,7 +813,7 @@ func setup(m) -> void:
 	# region's own solid list either way, so nothing walks through a place that isn't drawn yet.
 	stream = not _all_at_once()
 	var sp: Vector3 = m.start_pos if "start_pos" in m else Vector3.ZERO
-	for d in layout():
+	for d in layout() + ValleyDress.pieces():
 		if stream and Vector2(float(d.x) - sp.x, float(d.z) - sp.z).length() > NEAR_R:
 			_todo.append(d)
 			continue
@@ -871,6 +871,9 @@ func _stream(dt: float) -> void:
 	var pp: Vector3 = Game.player.global_position
 	var t0 := Time.get_ticks_usec()
 	_sort_t -= dt
+	if pp.distance_squared_to(_last_pp) > 900.0:
+		_sort_t = 0.0      # (you've been put down somewhere else)
+	_last_pp = pp
 	if _sort_t <= 0.0 and not _todo.is_empty():
 		_sort_t = 0.6
 		_todo.sort_custom(func(a, b): return Vector2(float(a.x) - pp.x, float(a.z) - pp.z).length_squared() < Vector2(float(b.x) - pp.x, float(b.z) - pp.z).length_squared())
@@ -901,6 +904,18 @@ func _stream(dt: float) -> void:
 				break
 	Prof.add("frontier_stream", Time.get_ticks_usec() - t0)
 
+var _last_pp := Vector3.ZERO
+# how much of what stands round you isn't up yet (the loading screen waits for it)
+func owing(r := 190.0) -> int:
+	if not stream or Game.player == null:
+		return 0
+	var pp: Vector3 = Game.player.global_position
+	var n := 0
+	for d in _todo:
+		if absf(float(d.x) - pp.x) < r and absf(float(d.z) - pp.z) < r:
+			n += 1
+	return n
+
 var built_n := 0
 var dropped_n := 0
 
@@ -917,6 +932,8 @@ func _process(dt: float) -> void:
 		_bed_t = 2.0
 		Gardens.tick()
 	_upper_t -= dt
+	if _upper_t <= 0.0 and Game.main and Game.main.get("atmos"):
+		ValleyDress.light(Game.main.atmos.night_f())
 	if _upper_t > 0.0 or (_upper.is_empty() and _below.is_empty()) or Game.player == null:
 		return
 	_upper_t = 0.3
@@ -1563,6 +1580,7 @@ func _cot(n: Node3D, at: Vector3, yaw: float) -> void:
 static func _shape(kit: Kit, d: Dictionary) -> void:
 	d["_sink"] = _sink(d)
 	match String(d.k):
+		"dress": ValleyDress.shape(kit, d)
 		"shack": _shack(kit, d, 2.7)
 		"townhouse": _townhouse(kit, d)
 		"hall": _shack(kit, d, 3.4)
@@ -1832,14 +1850,6 @@ static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 	if w >= 7:
 		front.append([door + (2.2 if door <= 0.0 else -2.2), 1.1, 1.05, 1.75])
 	_wall(kit, m, Vector3(-hw, 0, hd), Vector3(hw, 0, hd), h, front)
-	# window frames, a couple boarded over
-	for wx in [[Vector3(-hw, 1.4, 0), 0], [Vector3(hw, 1.4, 0), 0]]:
-		var p: Vector3 = wx[0]
-		kit.box("plank_dk", p + Vector3(0, -0.38, 0), Vector3(0.2, 0.06, 1.15), 0)
-		kit.box("plank_dk", p + Vector3(0, 0.38, 0), Vector3(0.2, 0.06, 1.15), 0)
-	if int(d.x + d.z) % 2 == 0:
-		kit.box("plank_v", Vector3(-hw - 0.07, 1.4, 0), Vector3(0.04, 0.16, 1.2), 0, Basis(Vector3.RIGHT, 0.5))
-		kit.box("plank_v", Vector3(-hw - 0.07, 1.4, 0), Vector3(0.04, 0.16, 1.2), 0, Basis(Vector3.RIGHT, -0.45))
 	# the roof: one slope, high at the front, eaves overhanging; a fascia board under its front edge
 	var drop := 0.55
 	var ang := atan2(drop, dd + 0.6)
@@ -1859,6 +1869,7 @@ static func _shack(kit: Kit, d: Dictionary, h: float) -> void:
 	kit.box(m, Vector3(0, h + drop * 0.5 + 0.05, -hd), Vector3(w, drop + 0.1, 0.12), 0)
 	for sx in [-hw, hw]:
 		kit.tri3(m, Vector3(sx, h, -hd), Vector3(sx, h, hd), Vector3(sx, h + drop + 0.1, -hd))
+	ValleyDress.shack(kit, d, h, front)
 	# the door, standing open
 	var dl := Basis(Vector3.UP, -1.9)
 	kit.box("plank_v", Vector3(door - 0.6, 0, hd) + dl * Vector3(0.52, 1.05, 0.03), Vector3(1.04, 2.08, 0.05), 0, dl)
@@ -2774,6 +2785,7 @@ static func _highrise(kit: Kit, d: Dictionary) -> void:
 	_wall(kit, "concrete", Vector3(-hw, 0, -hd), Vector3(hw, 0, -hd), g, [] if lobby else [[hw * 0.4, 1.6, 0.0, 2.4]], 0.35)
 	_wall(kit, "concrete", Vector3(-hw, 0, -hd + 0.17), Vector3(-hw, 0, hd - 0.17), g, [[0.0, 2.4, 0.9, 2.9]], 0.35)
 	_wall(kit, "concrete", Vector3(hw, 0, -hd + 0.17), Vector3(hw, 0, hd - 0.17), g, [] if lobby else [[1.0, 2.4, 0.9, 2.9]], 0.35)
+	ValleyDress.tower_foot(kit, w, dd, g, front, lobby, int(d.get("seed", 1)), d)
 	# the storeys above: one shell painted with windows, broken back at the top
 	var top := H
 	if bool(d.get("broken", false)):
@@ -4470,9 +4482,10 @@ const SPIRE_ROOMS2 := [
 ]
 # the open floor between the shacks, both halls: market tables, crates, a barrel, benches, a notice board, a planter
 const SPIRE_FLOOR := [["table", 0.0, 1.0, 0.2], ["bench", 0.0, 2.6, 0.0], ["crates", -2.6, 0.2, 0.0], ["kit", 2.8, 0.4, 0.0],
-	["board", -1.2, -1.4, PI], ["scrap", 3.0, 2.2, 0.0], ["seat", -2.4, 3.7, 0.9], ["generator", -10.6, 1.2, 0.0]]
+	["board", -1.2, -1.4, PI], ["scrap", 3.0, 2.2, 0.0], ["seat", -1.05, 1.75, 2.3], ["generator", -10.6, 1.2, 0.0]]
 # (build 74, from Ian's photo) the hall's school chair stood a metre from the workbench's middle, its legs in the
-# bench; it's drawn up clear of it now
+# bench; it's drawn up clear of it now. (build 108: which had stood it, since the hall was made into rooms, square in the
+# only doorway to the north half of both floors: nobody could get in there. It's at the table)
 static func _spire_hall(L: Array) -> void:
 	var hy := spire_hall_y()
 	_spire_rooms(L, SPIRE_ROOMS, hy)
@@ -5808,6 +5821,7 @@ static func _reactor_hall(kit: Kit) -> void:
 	kit.box("ochre", Vector3(-5.2, 3.75, 7.42), Vector3(3.2, 0.3, 0.04), 0)
 	kit.box("ochre", Vector3(5.2, 3.75, 7.42), Vector3(3.2, 0.3, 0.04), 0)
 	kit.box("concrete", Vector3(0, h + 0.15, 0), Vector3(16.4, 0.3, 14.6), 2)
+	ValleyDress.hall(kit)
 	# the pressure vessel, banded, with its dome and inspection ports
 	var vc := Vector3(1.0, 0, -2.4)
 	kit.cyl("concrete_dk", vc, 3.0, 3.0, 4.8, 24, 1)
@@ -6023,6 +6037,7 @@ static func _blockhouse(kit: Kit, d: Dictionary) -> void:
 	_wall(kit, "concrete", Vector3(hw, 0, -hd + 0.25), Vector3(hw, 0, hd - 0.25), h, [], 0.5)
 	_wall(kit, "concrete", Vector3(-hw, 0, hd), Vector3(hw, 0, hd), h, [[0.0, 1.8, 0.0, 2.3]], 0.5)
 	kit.box("concrete", Vector3(0, h + 0.25, 0), Vector3(w + 0.4, 0.5, dd + 0.4), 0)
+	ValleyDress.bunker(kit, d, hw + 0.25, hd + 0.25, h)
 	# the blast door, rolled aside on its track
 	kit.cyl("metal", Vector3(2.2, 0.05, hd + 0.4), 1.25, 1.25, 0.35, 16, 0, Basis(Vector3.RIGHT, PI * 0.5))
 	kit.box("metal", Vector3(0.6, 0.06, hd + 0.4), Vector3(4.0, 0.12, 0.3), 0)
@@ -6639,11 +6654,27 @@ static func _haven7_in(kit: Kit) -> void:
 static func _shards(kit: Kit, d: Dictionary, at := Vector3.ZERO, sc := 1.0) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(d.get("seed", 1)) * 13 + 5
-	for i in rng.randi_range(4, 8):
-		var p := at + Vector3(rng.randf_range(-1.2, 1.2), -0.2, rng.randf_range(-1.2, 1.2)) * sc
-		var h := rng.randf_range(0.8, 2.6) * sc
-		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.35)) * Basis(Vector3.BACK, rng.randf_range(-0.35, 0.35))
-		kit.cyl("glow", p, rng.randf_range(0.12, 0.3) * sc, 0.0, h, 5, 0, b)
+	# (build 108) clumps, leaning out from where the sand boiled up, each a six-sided blade with its point struck off slantwise,
+	# splinters round their feet and a crust they stand in
+	for i in rng.randi_range(4, 7):
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.1, 1.3)
+		var p := at + Vector3(cos(a) * r, -0.25, sin(a) * r) * sc
+		var h := rng.randf_range(0.7, 2.7) * sc * (1.15 - r * 0.35)
+		var b := Basis(Vector3(sin(a), 0, -cos(a)), -rng.randf_range(0.05, 0.5) * r) * Basis(Vector3.UP, rng.randf() * TAU)
+		var w := rng.randf_range(0.11, 0.26) * sc
+		var k := rng.randf_range(0.6, 0.85)
+		kit.cyl("trinite", p, w, w * 0.78, h * k, 6, 0, b)
+		var tip := b * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.35))
+		kit.cyl("trinite", p + b * Vector3(0, h * k - 0.03 * sc, 0), w * 0.8, w * 0.06, h * (1.0 - k), 6, 0, tip)
+		for q in rng.randi_range(1, 3):
+			var e := rng.randf() * TAU
+			var sb := Basis(Vector3(sin(e), 0, -cos(e)), -rng.randf_range(0.3, 0.9))
+			kit.cyl("trinite", p + Vector3(cos(e), 0.35, sin(e)) * w * 1.1, w * 0.4, 0.01, h * rng.randf_range(0.18, 0.4), 5, 0, sb)
+	for i in 5:
+		var a := rng.randf() * TAU
+		var p := at + Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.2, 1.4) * sc
+		kit.cyl("trinite", p - Vector3(0, 0.12, 0), rng.randf_range(0.3, 0.7) * sc, 0.12 * sc, rng.randf_range(0.14, 0.24), 7, 0, Basis(Vector3.UP, rng.randf() * TAU))
 
 # ---------------------------------------------------------------- materials
 const ALIEN_SH := """shader_type spatial;
@@ -6729,6 +6760,11 @@ void fragment(){
 		stn.shader = ssh
 		_mats[k] = stn
 		return stn
+	if k == "trinite":
+		var tm := ShaderMaterial.new()
+		tm.shader = load("res://scripts/shard.gdshader")
+		_mats[k] = tm
+		return tm
 	if k == "ooze":
 		var oz := ShaderMaterial.new()
 		var osh := Shader.new()
@@ -6770,6 +6806,9 @@ void fragment(){
 		"door_rib": [0, 10, 1.4, Color(0.3, 0.28, 0.26), 0.7, {"metalk": 0.2}],
 		"tin": [2, 2, 2.2, Color(0.56, 0.58, 0.58), 1.0, {"rust": 0.6}], "tin_red": [2, 2, 2.2, Color(0.46, 0.2, 0.16), 1.0, {"rust": 0.55}],
 		"tin_teal": [2, 2, 2.2, Color(0.27, 0.42, 0.4), 1.0, {"rust": 0.5}],
+		"can_blue": [2, 2, 2.6, Color(0.2, 0.28, 0.38), 1.0, {"rust": 0.42, "whole": true}], "can_ochre": [2, 2, 2.6, Color(0.55, 0.38, 0.16), 1.0, {"rust": 0.48, "whole": true}],
+		"can_red": [2, 2, 2.6, Color(0.45, 0.17, 0.12), 1.0, {"rust": 0.45, "whole": true}], "can_teal": [2, 2, 2.6, Color(0.22, 0.4, 0.37), 1.0, {"rust": 0.42, "whole": true}],
+		"can_grey": [2, 2, 2.6, Color(0.5, 0.51, 0.49), 1.0, {"rust": 0.5, "whole": true}],
 		"canvas": [0, 3, 0.5, Color(0.62, 0.57, 0.46), 1.0, {"bump": 0.5, "shine": 0.1}],
 		"canvas_red": [0, 3, 0.5, Color(0.52, 0.25, 0.2), 1.0, {"bump": 0.5, "shine": 0.1}],
 		"canvas_green": [0, 3, 0.5, Color(0.31, 0.37, 0.24), 1.0, {"bump": 0.5, "shine": 0.1}],
@@ -7093,6 +7132,23 @@ class Kit:
 	var subs: Array = []          # (build 44) [name, Kit]: parts that come and go on their own (a bed's crop)
 	var corpses: Array = []       # (build 53) [local position, yaw, sitting]: the long dead (Corpse), each one searchable
 	var heap: Array = []          # (build 35) the turned boxes of a pile laid so far: [centre, half size, yaw, bottom, top]
+	var reach := 0.0              # (build 108) small stuff: drawn this far and no further, no shadows, no rounds stopped
+	var far := 0.0                # (build 108) nothing of it drawn from further off than this
+	var front = null              # (build 108) windows and doors, flat pieces for valley_front.gdshader
+	func fronts() -> ValleyDress.Front:
+		if front == null:
+			front = ValleyDress.Front.new()
+		return front
+	func trim() -> Kit:
+		for e in subs:
+			if e[0] == "Trim":
+				return e[1]
+		var k := Kit.new()
+		k.reach = 58.0
+		k.wear = wear
+		k.solids_only = solids_only
+		subs.append(["Trim", k])
+		return k
 	var remap := {}               # (build 107) a material asked for by one name and given as another (1923 is kept up)
 	var cell := 0.0               # (build 78) cut what's built into squares this size (1923's city blocks), see split_cells
 
@@ -7412,6 +7468,8 @@ class Kit:
 		_t(_s(m), a, b, c, n, n, n, w, w, w)
 
 	func commit(root: Node3D) -> void:
+		if front:
+			front.commit(root)
 		for cp in corpses:
 			# (lying where they fell, all of them: a body sitting on a floor in a chair's pose put its feet through it)
 			var cn := Corpse.make(absi(hash(str(cp[0]) + str(cp[1]))), false)
@@ -7467,9 +7525,17 @@ class Kit:
 			# trim and fittings less, its small bright bits only close by (and those cast no sun shadows)
 			var ext: float = mi.get_aabb().size.length()
 			mi.visibility_range_end = big if ext > 10.0 else (big * 0.6 if ext > 4.0 else minf(big * 0.3, 90.0))
+			if far > 0.0:
+				mi.visibility_range_end = minf(mi.visibility_range_end, far)
 			mi.visibility_range_end_margin = 20.0
 			if ext < 2.5:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if reach > 0.0:
+				mi.visibility_range_end = reach
+				mi.visibility_range_end_margin = 6.0
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(mi)
+				continue
 			root.add_child(mi)
 			# (build 34) what a round strikes and the third-person camera stops at: the boards as built
 			if Game.main and Game.main.get("chunks") and not ("glow" in m or "neon" in m or "flame" in m or "glass" in m):

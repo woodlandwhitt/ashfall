@@ -370,6 +370,11 @@ func _process(d: float) -> void:
 		var left := 0
 		if ch:
 			left = (ch.queue as Array).size() + (ch.pending as Dictionary).size() + int((ch.coarse_todo as Array).size() / 12)
+			# (build 108) and what's built where you've arrived: the screen used to lift on the bare land, and Old Meridian's
+			# floors hung in the sky till the towers went up round them
+			var fr = Game.main.get("frontier")
+			if left == 0 and fr and is_instance_valid(fr) and Game.area == "world":
+				left = fr.owing()
 		chunk_total = maxi(chunk_total, left)
 		if OS.get_cmdline_user_args().has("--loadreal"):
 			_lr_frames += 1

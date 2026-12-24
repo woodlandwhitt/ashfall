@@ -1705,3 +1705,21 @@ Keep every existing quest and line, then deepen them:
    Time to draw a frame in 1923 against 106, software renderer, best of two visits, seven places: 5% less in all of them
    together. The streets 20% less, the plaza 17% more, the wharf 30% and the pier 70% more (still half the plaza's). Not
    measured on a phone.
+103. Build 108, released as 106 (Ian: "Continue building game and improving"). The whole valley walked through and looked at as a
+   critic would; what let it down was its buildings: 34 bare boxes, a dark pane in each wall.
+   - tools/dress/walls.py finds the old map's walls, windows, doorways, what hangs on them and its roofs, from the collision
+     list and the map's own meshes, and writes data/walls.json. Run it again if the old map's files ever change.
+   - valley_dress.gd (with valley_front.gdshader): windows (dusty, broken, boarded, kept; lit after dark), side doors, shutters,
+     vents, bills, gutters, pipes, water butts, gas bottles, wood, ladders, and roofs that are lived on. Streams as pieces of
+     Frontier's ("dress"). Small things are Kit.trim() (drawn to 58 m), flat ones Kit.fronts(). The settlements' shacks,
+     the towers' ground floors, the blockhouses, the reactor hall and the plant's wall use it too. Containers: CANS.
+   - panel.gdshaderinc: the sheets of a tin wall (laps, screws, rust from the foot) and the pours of a concrete one, over the
+     scans, in both building shaders. `whole` in builds.gdshader leaves it out.
+   - Bad water (water.gdshader) and bomb glass (shard.gdshader, "trinite").
+   - Arriving by fast travel: the screen lifted on the bare land, before the settlement's pieces were up (Old Meridian's floors
+     hung in the sky). LoadScreen waits on Frontier.owing().
+   - The Spire's 4th and 10th floors: a chair stood in the only doorway to the north rooms.
+   - b28, b33, b36, b37, b44 and b61 had failed for weeks: the Spire's was real, the rest were out-of-date checks. All pass.
+   Tests: `--b108test`. `--looks` loads with drawing off and skips pictures it has. `--b44test --reachmap` prints the floors.
+   Time to draw against 107, software renderer: Dustwell and Saltreach the same, within the noise; about 80 more draws.
+

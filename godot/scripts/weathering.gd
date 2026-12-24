@@ -10,6 +10,7 @@ const CODE := """shader_type spatial;
 render_mode cull_disabled;
 #include "res://scripts/noise.gdshaderinc"
 #include "res://scripts/surf.gdshaderinc"
+#include "res://scripts/panel.gdshaderinc"
 // (build 105) the scanned surface it wears: a prop's paint takes the scan's scuffs and dents on its own colour
 // (over 0.5); a wall or roof of the old map wears it whole (over 1), tinted by the colour it had
 uniform int lay = 9;
@@ -40,6 +41,7 @@ void fragment(){
 	vec3 bx;
 	surf_axes(wp, wn, uv, ax, bx);
 	vec3 nw;
+	float far_ = smoothstep(0.004, 0.016, length(fwidth(wp)));
 	float ro;
 	vec3 sc = surf(lay, uv / size, wn, ax, bx, over, nw, ro);
 	vec3 rel = sc / WALL_MEAN[lay];
@@ -49,6 +51,7 @@ void fragment(){
 		// an old wall: the scan, leaning to the colour the wall was
 		vec3 mean = textureLod(albedo_tex, UV, 9.0).rgb * (vcol ? COLOR.rgb : vec3(1.0)) * tint.rgb;
 		c = sc * mix(vec3(1.0), mean * 0.9 / WALL_MEAN[lay], 0.45) * (0.72 + g * 0.55);
+		c = put_up(lay, uv, wn, ax, bx, c, far_, W, nw, ro);
 	} else {
 		// sun-bleached: the loud colours fade most
 		float l = dot(own, vec3(0.3, 0.59, 0.11));
