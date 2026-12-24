@@ -6760,6 +6760,44 @@ void fragment(){
 		stn.shader = ssh
 		_mats[k] = stn
 		return stn
+	# (build 109) lights on a panel, a tube in a ceiling, a tube of something green, and the glass of a tank with somebody in it
+	const LIT := {"led_green": Color(0.1, 0.9, 0.25), "led_red": Color(1.0, 0.12, 0.06), "led_amber": Color(1.0, 0.55, 0.08), "lamp_white": Color(0.95, 0.97, 0.9),
+		"tox": Color(0.16, 0.42, 0.09), "screen_green": Color(0.12, 0.55, 0.22)}
+	if LIT.has(k):
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = (LIT[k] as Color) * 0.5
+		lm.emission_enabled = true
+		lm.emission = LIT[k]
+		lm.emission_energy_multiplier = 1.6 if k == "lamp_white" else (0.08 if k == "tox" else 0.9)
+		lm.roughness = 0.4
+		_mats[k] = lm
+		return lm
+	if k == "tankglass":
+		var tg := ShaderMaterial.new()
+		var tsh := Shader.new()
+		tsh.code = """shader_type spatial;
+render_mode cull_back, depth_draw_never;
+varying vec3 wp;
+void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment(){
+	float c = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+	float y = fract(wp.y * 0.5);
+	float bub = step(0.986, fract(sin(dot(floor(vec2(atan(NORMAL.x, NORMAL.z) * 9.0, wp.y * 26.0 - TIME * 6.0)), vec2(12.9, 78.2))) * 43758.5));
+	ALBEDO = vec3(0.05, 0.12, 0.05);
+	EMISSION = vec3(0.1, 0.42, 0.14) * (0.35 + 0.5 * pow(c, 2.0)) + vec3(0.3, 0.6, 0.35) * bub * 0.25;
+	ALPHA = mix(0.75, 0.42, c);
+	ROUGHNESS = 0.08;
+	SPECULAR = 0.7;
+}"""
+		tg.shader = tsh
+		_mats[k] = tg
+		return tg
+	if k == "salt":
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color(0.86, 0.84, 0.8)
+		sm.roughness = 0.75
+		_mats[k] = sm
+		return sm
 	if k == "trinite":
 		var tm := ShaderMaterial.new()
 		tm.shader = load("res://scripts/shard.gdshader")

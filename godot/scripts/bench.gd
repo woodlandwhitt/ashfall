@@ -731,9 +731,10 @@ static func looks(main: Node, args: Dictionary) -> void:
 			main.get_viewport().disable_3d = true   # (nothing drawn while it loads: a minute a place without a GPU)
 			await main._tp(a.x, a.z)
 			var t0 := Time.get_ticks_msec()
-			while (not main.chunks.vis_q.is_empty() or Game.nav_inflight > 0 or main.frontier.owing(260.0) > 0) and Time.get_ticks_msec() - t0 < 40000:
+			while (not main.chunks.vis_q.is_empty() or Game.nav_inflight > 0 or (main.frontier != null and main.frontier.owing(260.0) > 0)) and Time.get_ticks_msec() - t0 < 40000:
 				await main.get_tree().process_frame
 			last = a
+			main._furnish_tick()
 			main.get_viewport().disable_3d = false
 		if args.has("hour"):
 			Game.time = float(args.hour) / 24.0

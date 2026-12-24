@@ -1722,4 +1722,20 @@ Keep every existing quest and line, then deepen them:
    - b28, b33, b36, b37, b44 and b61 had failed for weeks: the Spire's was real, the rest were out-of-date checks. All pass.
    Tests: `--b108test`. `--looks` loads with drawing off and skips pictures it has. `--b44test --reachmap` prints the floors.
    Time to draw against 107, software renderer: Dustwell and Saltreach the same, within the noise; about 80 more draws.
-
+104. Build 109, released as 107 (Ian: "Continue"). The rooms. All twenty-one behind the town's doors were one room: the same paper,
+   the same plank ceiling, nothing in the middle. A saloon with no bar, a gunsmith with no guns.
+   - cell_fit.gd (CellFit), called from Furnish._area before the loose furniture: what each business needs, by the room's number.
+     `room()` keeps every piece off the way through, the people, the points and the old map's own pieces, and marks it for
+     the walking grid (Furnish.fixed). Set CELLFIT=1 in the environment to print what it wouldn't place, and why.
+     `gun()` hangs real guns, merged by material; `scan()` draws a stack of one scan in one go (MultiMesh). Fitted rooms get no
+     _aisles or _tables from Furnish.
+   - room.gdshader finishes walls, ceilings, floors and mats by STYLE (paper, bunker, workshop, clinic, saloon, hall, mall,
+     radio). It knows the room by its place in the row of them, 115 m apart.
+   - The room's furnished as the picture comes up (main._furnish_first), not up to a second after.
+   - tools/scans/merge.py: one thing out of a scan that holds several, as one mesh with its simpler shapes (case_army, case_wood).
+   - People's clothes: the cloth pictures are so dark that they gave back 3 or 4% of the light, and people were black shapes
+     at noon. humanoid.gd's `_grimy` and `_tatters` level each by its own average.
+   - From the branch `Offshoot`: land is built nearest first, what you've left behind is let go a piece a frame (chunks.gd), and the
+     sun's clouds are summed five times a second (heavens.gd). The rest of that branch had been overtaken.
+   - Saltreach's square is poured and salted (it wore the walls' plaster). Twigs in the litter lie anyhow (tools/tex/twigs.py).
+   Tests: `--area=cells --b109test`; `--area=cells --furntest` for what's cut off. `--looks` in the rooms wants `--area=cells`.

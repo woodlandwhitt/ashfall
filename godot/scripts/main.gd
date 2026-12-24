@@ -296,6 +296,8 @@ func _ready() -> void:
 		_khole_back.call_deferred()
 	if Game.flags.has("cellOutSpot") and Game.area == "world":
 		_cell_step_out.call_deferred()
+	if Game.area == "cells":
+		_furnish_first.call_deferred()
 	if Game.flags.has("cellFade"):
 		Game.flags.erase("cellFade")
 		_fade.call_deferred(false, Color.BLACK, 0.45)
@@ -653,6 +655,17 @@ func _dress_cell(root: Node) -> void:
 				rm.shader = load("res://scripts/room.gdshader")
 				rm.set_shader_parameter("kind", ROOM_TEX[k])
 				rm.set_shader_parameter("floor_y", float(Game.L.consts.CELLS.y))
+				var so := PackedInt32Array()
+				so.resize(32)
+				var ho := PackedVector2Array()
+				ho.resize(32)
+				for C in Game.CELLS:
+					var at := int(floor((float(C.ox) - 2000.0) / 115.0)) + int(floor((float(C.oz) + 500.0) / 115.0)) * 8
+					if at >= 0 and at < 32:
+						so[at] = int(CellFit.STYLE.get(int(C.i), 0))
+						ho[at] = Vector2(float(C.W2), float(C.D2)) * 0.5
+				rm.set_shader_parameter("style_of", so)
+				rm.set_shader_parameter("half_of", ho)
 				_room_mats[k] = rm
 			(mi as MeshInstance3D).set_surface_override_material(i, _room_mats[k])
 
@@ -1366,6 +1379,11 @@ func _chest_shells() -> void:
 var furnished := -1
 var cell_lights: Array = []
 var furnish_node: Node3D
+# (build 109) the room's furnished as the picture comes up, not up to a second after you've walked in
+func _furnish_first() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_furnish_tick()
 func _furnish_tick() -> void:
 	if Game.area != "cells":
 		return
@@ -2688,6 +2706,9 @@ func _test_hooks() -> void:
 		return
 	if args.has("b107test"):
 		await preload("res://scripts/b107_test.gd").run(self)
+		return
+	if args.has("b109test"):
+		await preload("res://scripts/b109_test.gd").run(self)
 		return
 	if args.has("b108test"):
 		await preload("res://scripts/b108_test.gd").run(self)
