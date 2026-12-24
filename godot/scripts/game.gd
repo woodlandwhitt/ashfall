@@ -890,6 +890,8 @@ var solids_orig := 0     # build 34: how many of region.solids came with the old
 
 # the region, heightmap and world objects of an area (the valley or an interior); main rebuilds the scene after
 func load_area(a: String) -> void:
+	if main != null and is_instance_valid(main) and "chunks" in main and main.chunks != null and is_instance_valid(main.chunks):
+		main.chunks.halt()
 	area = a
 	region = _json(dir() + "region.json")
 	if a == "vault":

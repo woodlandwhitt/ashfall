@@ -32,6 +32,10 @@ All third-party assets are free and need no sign-up.
 - **Scanned things** (props/ph/, build 106): models by Poly Haven (polyhaven.com), all CC0 1.0, from their own site, made
   lighter for a phone by tools/scans/polyhaven.py (with gltfpack, MIT). The loose drums, crates, tyres and tins, loot boxes,
   the axe, pickaxe, spade, sledge and machete, and what has fallen in the woods: machete, sledgehammer_01, picke_dirty_01, rusted_spade_01, wooden_axe, old_tyre, wooden_bucket_01, can_rusted, wooden_crate_02, wooden_crate_01, russian_food_cans_01, metal_jerrycan, metal_jerrycan_green, Barrel_01, Barrel_02, barrel_03, oil_tin, trashbag, ammo_box, metal_toolbox, medical_box, vintage_suitcase, old_military_crate, circuit_board, alarm_clock_01, food_apple_01, small_oil_can_01, Camera_01, vintage_pocket_watch, mantel_clock_01, old_gas_mask, tree_stump_01, tree_stump_02, dead_tree_trunk, dead_tree_trunk_02, namaqualand_boulder_02, namaqualand_boulder_04, namaqualand_boulder_06, concrete_road_barrier_02, covered_car, barrel_stove, portable_generator, cardboard_box_01, metal_trash_can, propane_tank, cement_bag.
+- **Weeds, scrub and rubbish** (tex/scrub.png, tex/trash.png, build 110): photographs of Poly Haven's scanned models (CC0 1.0):
+  searsia lucida, wild rooibos, othonna, didelta, heliophila, stinkkruid, nettle, dandelion, weed and shrubs; tins, a box, bottles.
+  The newspaper and the rag are drawn by tools/tex/trash.py. And in people's yards (props/ph): the wheel rim, hand truck, barrel,
+  watering can, buckets, gas bottle, fire pit, basket, jug, planter, broom, hatchet, air conditioner and ladder, same source.
 - **People's heads** (chars/heads/, tex/face_*.png, build 105): made from the MakeHuman base mesh, its shape files and
   facial expression units, released CC0 1.0 by the MakeHuman project (github.com/makehumancommunity/makehuman,
   LICENSE.ASSETS.md; copyright holders Data Collection AB, Joel Palmius, Jonas Hauquier). Fitted, painted and packed by

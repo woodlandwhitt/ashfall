@@ -82,6 +82,7 @@ func _ready() -> void:
 		chunks.on_built = _dress_cell
 	# build 15: the Ashwood's towns and ruins stand in the collision and the navigation from the start
 	Frontier.prepare()
+	Yards.prepare()
 	_lap("Frontier.prepare()")
 	Reactor.prepare()
 	_lap("Reactor.prepare()")
@@ -2706,6 +2707,9 @@ func _test_hooks() -> void:
 		return
 	if args.has("b107test"):
 		await preload("res://scripts/b107_test.gd").run(self)
+		return
+	if args.has("b110test"):
+		await preload("res://scripts/b110_test.gd").run(self)
 		return
 	if args.has("b109test"):
 		await preload("res://scripts/b109_test.gd").run(self)

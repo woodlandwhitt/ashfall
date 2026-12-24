@@ -1739,3 +1739,20 @@ Keep every existing quest and line, then deepen them:
      sun's clouds are summed five times a second (heavens.gd). The rest of that branch had been overtaken.
    - Saltreach's square is poured and salted (it wore the walls' plaster). Twigs in the litter lie anyhow (tools/tex/twigs.py).
    Tests: `--area=cells --b109test`; `--area=cells --furntest` for what's cut off. `--looks` in the rooms wants `--area=cells`.
+
+105. Build 110, released as 108 (Ian: "Keep improving"). The ground between things. Past the valley, settlements were sheds put down on
+   bare earth: nothing led to a door, nothing leaned on a wall, nothing grew at the foot of one.
+   - yards.gd (Yards). `plan` runs at the end of Frontier.layout() and adds "yard" and "trod" pieces: a big thing and a small one
+     behind each of the 63 homes (ten kinds: wood, truck, works, hutch, fire, junk, hides, wash, butt, stores), the way from
+     each door to the road or the fire, and the strip under the eaves (trodden.gdshader). `_free` keeps yards off roads, doors, ways,
+     walls and everything in W.points, npcs and chests. Set YARDS=1 in the environment to print where they went; --noyards leaves them out.
+   - Weeds and scrub: `Yards.scrub_data`, on the thread that gets a square of land ready; scrub.gdshader's four leaning cards;
+     sixteen of Poly Haven's scanned plants (tools/tex/plant_shots.gd photographs them, tools/tex/scrub.py makes tex/scrub.png).
+   - Rubbish in place of leaves round houses (ground_cover.gd; tools/tex/trash.py, tex/trash.png).
+   - Ruined walls (Frontier._broken) come down in slopes and bites, with bars sticking out and lumps at their feet; they were
+     rows of square posts. Mercy Falls hospital has what's left of an upper storey.
+   - Washing hangs in folds.
+   - A crash going indoors: Game.load_area replaced the map while Chunks' threads were still reading it. Chunks.halt() waits for them
+     first. Anything new on those threads must read its own copies, never Game.region or Game.W.
+   Tests: `--b110test`. To try the crash: `--area=cells` many times over.
+

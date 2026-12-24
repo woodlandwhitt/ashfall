@@ -29,7 +29,7 @@ func setup(ch, grass: Mesh) -> void:
 	name = "GroundCover"
 	inst = self
 	chunks = ch
-	leaves = _mm(_card(), LEAF, _mat("res://scripts/litter.gdshader", {"tex": load("res://tex/litter.png")}))
+	leaves = _mm(_card(), LEAF, _mat("res://scripts/litter.gdshader", {"tex": load("res://tex/litter.png"), "tex2": load("res://tex/trash.png")}))
 	stones = _mm(_stone(), ROCK, _mat("res://scripts/pebble.gdshader", {}))
 	var gm := (grass.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
 	gm.set_shader_parameter("near_r", R - 1.0)
@@ -166,13 +166,19 @@ func _grow(slot: int, sq: Vector2i) -> void:
 	var clear: bool = known and (leafy or not chunks._no_grass(mid.x, mid.y))
 	var road: float = chunks.road_at(mid.x, mid.y) if known else 1.0
 	var wood := 1.0 if leafy else clampf(pines * 2.6, 0.0, 1.0)
+	# (build 110) round people's houses it's their rubbish that lies about, not leaves: there are no trees there
+	var town: bool = known and not leafy and Yards.town(mid.x, mid.y)
+	if town:
+		wood = 0.0
 	var i0 := slot * LEAF
 	var nl := 0
 	for k in LEAF:
 		var x := x0 + rng.randf() * C
 		var z := z0 + rng.randf() * C
 		var r := rng.randf()
-		var on := clear and (r < wood * 0.95 or r < 0.045)
+		var on := clear and (r < wood * 0.95 or r < (0.15 if town else 0.045))
+		if on and town and (Yards.solid(x, z, 0.3) or Frontier.in_building(x, z, 0.3)):
+			on = false
 		if on and road > 0.1 and rng.randf() < road * 0.75:
 			on = false
 		if not on:
@@ -181,13 +187,15 @@ func _grow(slot: int, sq: Vector2i) -> void:
 		# which: [thick leaves, bigger ones, a few, sticks, fern, single leaves, needles, bark]
 		var w := rng.randf()
 		var t := 0
-		if wood < 0.1:
+		if town:
+			t = 13 if w < 0.24 else (12 if w < 0.42 else (9 if w < 0.58 else (11 if w < 0.72 else (8 if w < 0.82 else (15 if w < 0.89 else (10 if w < 0.95 else 14))))))
+		elif wood < 0.1:
 			t = 3 if w < 0.5 else 2
 		elif leafy:
 			t = 0 if w < 0.07 else (1 if w < 0.4 else (5 if w < 0.62 else (2 if w < 0.86 else (3 if w < 0.95 else 4))))
 		else:
 			t = 6 if w < 0.4 else (0 if w < 0.43 else (1 if w < 0.58 else (2 if w < 0.74 else (3 if w < 0.8 else (4 if w < 0.87 else (5 if w < 0.94 else 7))))))
-		var wide: float = [0.8, 1.0, 1.45, 0.8, 0.75, 0.42, 0.95, 0.6][t] * rng.randf_range(0.75, 1.3)
+		var wide: float = 0.7 * rng.randf_range(0.85, 1.15) if t > 7 else [0.8, 1.0, 1.45, 0.8, 0.75, 0.42, 0.95, 0.6][t] * rng.randf_range(0.75, 1.3)
 		var xf := _lie(x, z, wide, rng.randf() * TAU, 0.012 + 0.0025 * k)
 		if t == 4:
 			# a dead fern leans up off the ground
