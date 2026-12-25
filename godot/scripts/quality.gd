@@ -90,7 +90,11 @@ static func apply(main: Node, l: int) -> void:
 	if GroundCover.inst != null and is_instance_valid(GroundCover.inst):
 		GroundCover.inst.apply_quality()
 	haze = [0.6, 1.0, 1.6][int(q.get("fog", 1))]
-	main.env.fog_density = 0.0045 * haze
+	# (build 111) each place's own: this put the valley's dust over 1923's June, and everything past the end of a street
+	# was white
+	main.env.fog_density = (Dream.FOG if Game.area == "dream" else 0.0045) * haze
+	if Game.area == "dream" and main.get("dream") and main.dream and main.dream.stuck:
+		main.env.fog_density = 0.009 * haze
 	# (build 42: "interiors with doors that require loading in: keep these loaded separately in a cell") the
 	# interiors stand in a row, a hundred metres apart; inside one, only it is loaded and drawn, not its neighbours
 	if Game.area == "cells":

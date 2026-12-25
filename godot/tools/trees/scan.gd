@@ -3,6 +3,8 @@ extends SceneTree
 # stands and how tall it is, from the mesh's own vertices: its trunk base (the lowest ring of vertices) and its top.
 # Writes res://data/deadtrees.json: {chunk: {"meshes": [node paths], "trees": [[x, y, z, height, yaw, lean], ...]}}
 const BARK := "a527a144"
+# (build 111) a third of them wore another picture, 8a953836, and were missed: 79 squares of the map kept the old ones
+const BARK2 := "8a953836"
 func _init() -> void:
 	var out := {}
 	var d := DirAccess.open("res://data/world")
@@ -29,7 +31,7 @@ func _init() -> void:
 				var m := mi.mesh.surface_get_material(s)
 				if m is StandardMaterial3D and (m as StandardMaterial3D).albedo_texture and String((m as StandardMaterial3D).albedo_texture.resource_path).contains(BARK):
 					bark = true
-				elif m is StandardMaterial3D and (m as StandardMaterial3D).albedo_texture and String((m as StandardMaterial3D).albedo_texture.resource_name).contains(BARK):
+				elif m is StandardMaterial3D and (m as StandardMaterial3D).albedo_texture and (String((m as StandardMaterial3D).albedo_texture.resource_name).contains(BARK) or String((m as StandardMaterial3D).albedo_texture.resource_path).contains(BARK2)):
 					bark = true
 			if not bark:
 				continue
@@ -102,7 +104,7 @@ func _init() -> void:
 			trees.append([snappedf(foot.x, 0.01), snappedf(lo, 0.01), snappedf(foot.z, 0.01), snappedf(h, 0.01), 1])
 		out[f.get_basename()] = {"meshes": meshes, "trees": trees, "verts": pts.size()}
 		root.free()
-	var fo := FileAccess.open("res://data/deadtrees.json", FileAccess.WRITE)
+	var fo := FileAccess.open(OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() else "res://data/deadtrees.json", FileAccess.WRITE)
 	fo.store_string(JSON.stringify(out))
 	fo.close()
 	print("TREES chunks %d, trees %d, short pieces %d" % [out.size(), ntree, nlog])

@@ -318,7 +318,7 @@ func _physics_process(d: float) -> void:
 		if Input.is_key_pressed(KEY_SPACE) and not talking:
 			jump()
 	else:
-		velocity.y -= GRAV * d
+		velocity.y -= GRAV * d * (KHole.PULL if Game.area == "khole" else 1.0)
 	var was_air := not is_on_floor()
 	var fall_v := -velocity.y
 	move_and_slide()

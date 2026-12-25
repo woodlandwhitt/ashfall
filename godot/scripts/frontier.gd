@@ -6942,13 +6942,13 @@ void fragment(){
 		return stn
 	# (build 109) lights on a panel, a tube in a ceiling, a tube of something green, and the glass of a tank with somebody in it
 	const LIT := {"led_green": Color(0.1, 0.9, 0.25), "led_red": Color(1.0, 0.12, 0.06), "led_amber": Color(1.0, 0.55, 0.08), "lamp_white": Color(0.95, 0.97, 0.9),
-		"tox": Color(0.16, 0.42, 0.09), "screen_green": Color(0.12, 0.55, 0.22)}
+		"grow_lamp": Color(1.0, 0.42, 0.78), "tox": Color(0.16, 0.42, 0.09), "screen_green": Color(0.12, 0.55, 0.22)}
 	if LIT.has(k):
 		var lm := StandardMaterial3D.new()
 		lm.albedo_color = (LIT[k] as Color) * 0.5
 		lm.emission_enabled = true
 		lm.emission = LIT[k]
-		lm.emission_energy_multiplier = 1.6 if k == "lamp_white" else (0.08 if k == "tox" else 0.9)
+		lm.emission_energy_multiplier = 1.6 if k in ["lamp_white", "grow_lamp"] else (0.08 if k == "tox" else 0.9)
 		lm.roughness = 0.4
 		_mats[k] = lm
 		return lm

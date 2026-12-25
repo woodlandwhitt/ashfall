@@ -76,13 +76,16 @@ void fragment(){
 	float aw = max(fwidth(p.x), fwidth(p.y));
 	float seam = smoothstep(min(0.475 - aw, 0.49), 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = h(cell);
-	vec3 c = paint * (0.9 + n * 0.12);
+	// (build 111) painted the way such places were: a hard dark green to the rail, where the hands and the trolleys go, and
+	// cream above it, gone yellow with seventy years of cooking (it was one green, floor to ceiling, in every room there is)
+	vec3 paint_ = mix(vec3(0.15, 0.235, 0.19), vec3(0.56, 0.51, 0.39), smoothstep(1.095, 1.1, y));
+	vec3 c = paint_ * (0.93 + n * 0.09);
 	// a lighter cap rail at shoulder height, grime collecting low down
-	c = mix(c, paint * 1.18, smoothstep(1.98, 2.0, y) * (1.0 - smoothstep(2.12, 2.14, y)));
+	c = mix(c, paint_ * 1.06, smoothstep(1.98, 2.0, y) * (1.0 - smoothstep(2.12, 2.14, y)));
 	c *= mix(0.78, 1.0, smoothstep(0.0, 1.4, y));
-	c = mix(c, paint * 0.42, seam);
+	c = mix(c, paint_ * 0.66, seam);
 	float rivet = 1.0 - step(0.022, length(vec2(abs(fract(p.x) - 0.5) - 0.44, abs(fract(p.y) - 0.5) - 0.42) * vec2(1.5, 1.2)));
-	c = mix(c, paint * 0.6, rivet * (1.0 - smoothstep(0.01, 0.03, aw)));
+	c = mix(c, paint_ * 0.7, rivet * (1.0 - smoothstep(0.01, 0.03, aw)));
 	// (build 105) seventy years of hands, trolleys and damp on it: a scan of worn paint, chipped through to rusting plate low
 	// down and along the seams, every panel cut from a different bit of it
 	vec3 ax = abs(wn.x) > abs(wn.z) ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
@@ -217,19 +220,19 @@ uniform vec3 org = vec3(0.0);
 varying vec3 wp;
 void vertex(){ wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - org; }
 void fragment(){
-	vec2 p = wp.xz / 1.0;
+	vec2 p = wp.xz / 0.5;
 	vec2 f = abs(fract(p) - 0.5);
 	float aw = max(fwidth(p.x), fwidth(p.y));
 	float seam = smoothstep(min(0.475 - aw, 0.49), 0.5, max(f.x, f.y)) * (1.0 - smoothstep(0.05, 0.2, aw) * 0.6);
 	float n = fract((fract(vec3(floor(p).xyx) * 0.1137).x + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)) * (fract(vec3(floor(p).xyx) * 0.1137).z + dot(fract(vec3(floor(p).xyx) * 0.1137), fract(vec3(floor(p).xyx) * 0.1137).yzx + 19.19)));
 	float chk = mod(floor(p.x) + floor(p.y), 2.0);
-	vec3 c = mix(vec3(0.25, 0.26, 0.26), vec3(0.19, 0.21, 0.22), chk) * (0.94 + n * 0.08);
+	vec3 c = mix(vec3(0.2, 0.178, 0.133), vec3(0.092, 0.108, 0.09), chk) * (0.92 + n * 0.14);
 	// (build 105) lino with a polish on it still, scuffed dull where people walk, stained where things stood
 	vec4 st = texture(scan_wa, vec3(wp.xz / 3.7 + n * 0.02, 6.0));
 	float sc = st.g / WALL_MEAN[6].g;
 	vec3 nr = texture(scan_wn, vec3(wp.xz / 1.3, 16.0)).rgb;
 	c *= mix(0.6, 1.15, smoothstep(0.45, 1.35, sc));
-	ALBEDO = mix(c, c * 0.45, seam);
+	ALBEDO = mix(c, c * 0.7, seam);
 	AO = room_ao(wp + org, vec3(0.0, 1.0, 0.0));
 	AO_LIGHT_AFFECT = 0.45;
 	ROUGHNESS = clamp(0.34 + 0.4 * smoothstep(1.2, 0.7, sc) + seam * 0.3 + (nr.b - 0.6) * 0.3, 0.34, 1.0);
@@ -258,8 +261,8 @@ func _lights() -> void:
 	for L in LIGHTS:
 		var warm: bool = L.size() > 2
 		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.9, 0.75) if warm else Color(0.9, 0.95, 1.0)
-		l.light_energy = 1.2
+		l.light_color = Color(1.0, 0.88, 0.7) if warm else Color(1.0, 0.94, 0.84)
+		l.light_energy = 0.55         # (build 111: the rooms have lamps of their own now; this is what's between them)
 		l.omni_range = 12.0
 		l.omni_attenuation = 0.8
 		l.shadow_enabled = false
@@ -267,8 +270,8 @@ func _lights() -> void:
 		l.position = P(float(L[0]), WH - 0.5, float(L[1]))
 	for a in [[-6, 80, 7.2], [6, 80, 7.2], [0, 86, 7.2], [0, 89.5, 5.4]]:
 		var l := OmniLight3D.new()
-		l.light_color = Color(0.95, 0.96, 1.0)
-		l.light_energy = 1.6
+		l.light_color = Color(1.0, 0.95, 0.86)
+		l.light_energy = 0.75
 		l.omni_range = 14.0
 		add_child(l)
 		l.position = P(float(a[0]), float(a[2]) - 0.6, float(a[1]))

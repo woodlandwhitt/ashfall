@@ -359,7 +359,7 @@ static func _shapes(root: Node3D, id: String) -> void:
 			else:
 				_mesh(root, _cyl(0.004, 0.25, 0.0005), Vector3(0, 0.005, 0), _m("quill", {"base": Color(0.25, 0.22, 0.2), "rough": 0.7, "rust": 0.0}), Vector3(0, 0.5, PI * 0.5))
 		_:
-			if not (id.begins_with("d23_") and _d23(root, id, rng)) and not _more(root, id, t, it, rng):
+			if not (id.begins_with("d23_") and _d23(root, id, rng)) and not _more(root, id, t, it, rng) and not _d23b(root, id):
 				_generic(root, id, t, it, rng)
 
 # whether build() has its own case for an id (not the fallbacks)
@@ -723,7 +723,7 @@ static func plain(id: String) -> bool:
 	var ok := false
 	if build_known(id):
 		ok = true
-	elif _more(root, id, t, it, rng):
+	elif _more(root, id, t, it, rng) or not _few(id).is_empty():
 		ok = true
 	elif t in ["weapon", "armor"] and (t == "armor" or not preload("res://scripts/player.gd").model_for(id).is_empty() or it.has("mglb")):
 		ok = true
@@ -866,3 +866,110 @@ static func _d23(root: Node3D, id: String, rng: RandomNumberGenerator) -> bool:
 		_:
 			return false
 	return true
+
+# (build 111) and the rest of 1923's shops, fifty-odd things that had all been the same brown parcel. Written short: each a few
+# shapes, [b, size, where, colour] a box, [c, radius, height, where, colour, top radius, turned] a round, [s, radius, where, colour]
+const F_WHITE := Color(0.9, 0.88, 0.82)
+const F_TIN := Color(0.7, 0.7, 0.72)
+const F_BRASSY := Color(0.8, 0.62, 0.28)
+const F_OAK := Color(0.5, 0.33, 0.18)
+const F_INKY := Color(0.09, 0.08, 0.08)
+const F_LEAF := Color(0.24, 0.42, 0.16)
+static func _few(id: String) -> Array:
+	var X := Vector3(0, 0, PI * 0.5)
+	var Z := Vector3(PI * 0.5, 0, 0)
+	match id:
+		"d23_soap": return [["b", Vector3(0.09, 0.03, 0.055), Vector3(0, 0.015, 0), Color(0.86, 0.8, 0.55)], ["b", Vector3(0.05, 0.002, 0.025), Vector3(0, 0.031, 0), Color(0.74, 0.67, 0.42)]]
+		"d23_talcum": return [["c", 0.03, 0.12, Vector3(0, 0.06, 0), Color(0.75, 0.55, 0.62)], ["c", 0.024, 0.012, Vector3(0, 0.126, 0), F_TIN], ["c", 0.0305, 0.05, Vector3(0, 0.06, 0), F_WHITE]]
+		"d23_iodine", "d23_cough_syrup": return [["c", 0.022, 0.07, Vector3(0, 0.035, 0), Color(0.3, 0.12, 0.04)], ["c", 0.009, 0.02, Vector3(0, 0.08, 0), Color(0.3, 0.12, 0.04)], ["c", 0.011, 0.014, Vector3(0, 0.094, 0), F_INKY], ["c", 0.0225, 0.035, Vector3(0, 0.034, 0), F_WHITE if id == "d23_iodine" else Color(0.85, 0.7, 0.3)]]
+		"d23_rye": return [["c", 0.038, 0.17, Vector3(0, 0.085, 0), Color(0.36, 0.17, 0.05)], ["c", 0.036, 0.04, Vector3(0, 0.19, 0), Color(0.36, 0.17, 0.05), 0.013], ["c", 0.013, 0.05, Vector3(0, 0.235, 0), Color(0.36, 0.17, 0.05)], ["c", 0.015, 0.02, Vector3(0, 0.265, 0), F_INKY], ["c", 0.0385, 0.07, Vector3(0, 0.08, 0), Color(0.86, 0.8, 0.62)]]
+		"d23_coca_cola": return [["c", 0.028, 0.06, Vector3(0, 0.03, 0), Color(0.16, 0.07, 0.03), 0.024], ["c", 0.024, 0.05, Vector3(0, 0.085, 0), Color(0.16, 0.07, 0.03), 0.027], ["c", 0.027, 0.05, Vector3(0, 0.135, 0), Color(0.4, 0.55, 0.45), 0.012], ["c", 0.012, 0.03, Vector3(0, 0.175, 0), Color(0.4, 0.55, 0.45)], ["c", 0.014, 0.008, Vector3(0, 0.193, 0), F_TIN]]
+		"d23_ice_cream_soda": return [["c", 0.045, 0.01, Vector3(0, 0.005, 0), Color(0.75, 0.82, 0.85)], ["c", 0.01, 0.04, Vector3(0, 0.03, 0), Color(0.75, 0.82, 0.85)], ["c", 0.022, 0.13, Vector3(0, 0.115, 0), Color(0.55, 0.28, 0.2), 0.042], ["s", 0.038, Vector3(0, 0.195, 0), Color(0.93, 0.87, 0.74)], ["s", 0.011, Vector3(0.008, 0.237, 0), Color(0.75, 0.05, 0.06)], ["c", 0.004, 0.13, Vector3(0.028, 0.23, 0), Color(0.88, 0.82, 0.7), 0.004, Vector3(0, 0, -0.25)]]
+		"d23_corn_flakes", "d23_crackers", "d23_cookies", "d23_cracker_jack":
+			var c: Color = {"d23_corn_flakes": Color(0.8, 0.68, 0.36), "d23_crackers": Color(0.22, 0.32, 0.5), "d23_cookies": Color(0.62, 0.24, 0.16), "d23_cracker_jack": Color(0.75, 0.16, 0.12)}[id]
+			return [["b", Vector3(0.13, 0.19, 0.05), Vector3(0, 0.095, 0), c], ["b", Vector3(0.1, 0.06, 0.002), Vector3(0, 0.135, 0.026), F_WHITE], ["b", Vector3(0.06, 0.05, 0.002), Vector3(0, 0.06, 0.026), Color(0.85, 0.65, 0.2)], ["b", Vector3(0.131, 0.012, 0.051), Vector3(0, 0.012, 0), F_WHITE]]
+		"d23_bun": return [["s", 0.05, Vector3(0, 0.02, 0), Color(0.66, 0.4, 0.17), 0.055], ["b", Vector3(0.05, 0.004, 0.008), Vector3(0, 0.047, 0), F_WHITE], ["b", Vector3(0.008, 0.004, 0.05), Vector3(0, 0.047, 0), F_WHITE]]
+		"d23_eggs":
+			var e := [["b", Vector3(0.16, 0.03, 0.11), Vector3(0, 0.015, 0), Color(0.6, 0.55, 0.45)]]
+			for i in 6:
+				e.append(["s", 0.021, Vector3((i % 3 - 1) * 0.048, 0.038, (i / 3 - 0.5) * 0.048), Color(0.86, 0.7, 0.55) if i % 2 else F_WHITE, 0.052])
+			return e
+		"d23_bacon", "d23_steak", "snake_meat":
+			var m := Color(0.55, 0.12, 0.1)
+			var e := [["b", Vector3(0.2, 0.003, 0.16), Vector3(0, 0.0015, 0), Color(0.78, 0.7, 0.55)]]
+			if id == "d23_bacon":
+				for i in 5:
+					e.append(["b", Vector3(0.16, 0.006, 0.014), Vector3(0.0, 0.007, -0.05 + i * 0.025), m if i % 2 else Color(0.88, 0.72, 0.62)])
+					e.append(["b", Vector3(0.16, 0.006, 0.01), Vector3(0.0, 0.0065, -0.037 + i * 0.025), Color(0.86, 0.66, 0.56)])
+			else:
+				e.append_array([["s", 0.055, Vector3(-0.02, 0.012, 0), m, 0.03], ["s", 0.042, Vector3(0.035, 0.012, 0.012), m, 0.028], ["b", Vector3(0.05, 0.008, 0.01), Vector3(0.0, 0.022, -0.03), F_WHITE]])
+			return e
+		"d23_chicken", "d23_pot_roast": return [["c", 0.12, 0.012, Vector3(0, 0.006, 0), Color(0.86, 0.85, 0.8), 0.14], ["s", 0.07, Vector3(0, 0.05, 0), Color(0.6, 0.32, 0.12), 0.1], ["s", 0.028, Vector3(0.06, 0.045, 0.035), Color(0.62, 0.33, 0.12)], ["s", 0.028, Vector3(0.06, 0.045, -0.035), Color(0.62, 0.33, 0.12)], ["c", 0.007, 0.05, Vector3(0.098, 0.05, 0.04), F_WHITE, 0.007, X], ["c", 0.007, 0.05, Vector3(0.098, 0.05, -0.04), F_WHITE, 0.007, X]] if id == "d23_chicken" else [["c", 0.12, 0.012, Vector3(0, 0.006, 0), Color(0.86, 0.85, 0.8), 0.14], ["b", Vector3(0.13, 0.06, 0.09), Vector3(0, 0.042, 0), Color(0.33, 0.16, 0.08)], ["s", 0.02, Vector3(-0.09, 0.026, 0.03), Color(0.8, 0.4, 0.1)], ["s", 0.022, Vector3(-0.085, 0.027, -0.03), Color(0.75, 0.6, 0.35)], ["s", 0.02, Vector3(0.09, 0.026, 0.01), Color(0.8, 0.4, 0.1)]]
+		"d23_chili": return [["c", 0.05, 0.05, Vector3(0, 0.025, 0), Color(0.85, 0.82, 0.74), 0.075], ["c", 0.07, 0.004, Vector3(0, 0.047, 0), Color(0.45, 0.12, 0.05)], ["s", 0.01, Vector3(0.02, 0.05, 0.01), Color(0.35, 0.08, 0.05)], ["s", 0.01, Vector3(-0.025, 0.05, -0.02), Color(0.35, 0.08, 0.05)], ["c", 0.004, 0.13, Vector3(0.06, 0.075, 0), F_TIN, 0.004, Vector3(0, 0, -0.9)]]
+		"d23_pear": return [["s", 0.036, Vector3(0, 0.034, 0), Color(0.66, 0.68, 0.22)], ["s", 0.023, Vector3(0, 0.068, 0), Color(0.68, 0.68, 0.24), 0.056], ["c", 0.002, 0.024, Vector3(0.002, 0.104, 0), F_OAK]]
+		"d23_chewing_gum": return [["b", Vector3(0.075, 0.01, 0.022), Vector3(0, 0.005, 0), Color(0.82, 0.76, 0.3)], ["b", Vector3(0.03, 0.0105, 0.0225), Vector3(0, 0.005, 0), Color(0.6, 0.14, 0.1)]]
+		"d23_lily", "d23_rose", "d23_violets":
+			var c: Color = {"d23_lily": Color(0.95, 0.92, 0.84), "d23_rose": Color(0.66, 0.05, 0.08), "d23_violets": Color(0.35, 0.2, 0.6)}[id]
+			var e := [["c", 0.004, 0.24, Vector3(0, 0.012, 0), F_LEAF, 0.003, X], ["s", 0.018, Vector3(-0.03, 0.014, 0.018), F_LEAF, 0.006], ["s", 0.018, Vector3(-0.06, 0.014, -0.016), F_LEAF, 0.006]]
+			if id == "d23_lily":
+				for i in 6:
+					e.append(["s", 0.014, Vector3(0.13 + 0.012 * cos(i * 1.05), 0.02 + 0.02 * sin(i * 1.05), 0.026 * cos(i * 1.05 + 1.0)), c, 0.05])
+				e.append(["s", 0.007, Vector3(0.15, 0.02, 0), Color(0.85, 0.6, 0.12)])
+			elif id == "d23_rose":
+				e.append_array([["s", 0.026, Vector3(0.125, 0.026, 0), c], ["s", 0.018, Vector3(0.14, 0.034, 0.008), Color(0.78, 0.1, 0.12)], ["s", 0.018, Vector3(0.134, 0.022, -0.014), Color(0.5, 0.03, 0.05)]])
+			else:
+				for i in 11:
+					e.append(["s", 0.011, Vector3(0.1 + 0.03 * cos(i * 2.4), 0.02 + 0.006 * (i % 3), 0.034 * sin(i * 2.4)), c if i % 3 else Color(0.5, 0.36, 0.75)])
+			return e
+		"d23_ostrich_feather":
+			var e := [["c", 0.002, 0.3, Vector3(0, 0.01, 0), F_WHITE, 0.002, X]]
+			for i in 13:
+				e.append(["s", 0.012 + 0.018 * sin(i / 12.0 * PI), Vector3(-0.11 + i * 0.021, 0.013, 0), Color(0.12, 0.3, 0.32) if i % 2 else Color(0.18, 0.42, 0.42), 0.016])
+			return e
+		"d23_straw_boater": return [["c", 0.15, 0.006, Vector3(0, 0.004, 0), Color(0.86, 0.74, 0.46)], ["c", 0.088, 0.075, Vector3(0, 0.044, 0), Color(0.88, 0.76, 0.48), 0.086], ["c", 0.0895, 0.026, Vector3(0, 0.022, 0), Color(0.12, 0.14, 0.32)]]
+		"d23_kid_gloves": return [["b", Vector3(0.07, 0.012, 0.1), Vector3(-0.02, 0.006, 0), F_WHITE], ["b", Vector3(0.07, 0.012, 0.1), Vector3(0.025, 0.017, 0.01), Color(0.85, 0.82, 0.74)]] + range(4).map(func(i): return ["c", 0.008, 0.065, Vector3(-0.046 + i * 0.017, 0.008, 0.08), F_WHITE, 0.007, Z]) + range(4).map(func(i): return ["c", 0.008, 0.065, Vector3(0.0 + i * 0.017, 0.019, 0.09), Color(0.85, 0.82, 0.74), 0.007, Z])
+		"d23_suspenders": return [["b", Vector3(0.024, 0.004, 0.24), Vector3(-0.03, 0.002, 0), Color(0.4, 0.1, 0.12)], ["b", Vector3(0.024, 0.004, 0.24), Vector3(0.03, 0.002, 0), Color(0.4, 0.1, 0.12)], ["b", Vector3(0.028, 0.008, 0.022), Vector3(-0.03, 0.005, 0.07), F_BRASSY], ["b", Vector3(0.028, 0.008, 0.022), Vector3(0.03, 0.005, 0.07), F_BRASSY], ["b", Vector3(0.05, 0.005, 0.04), Vector3(0, 0.004, -0.11), Color(0.35, 0.2, 0.1)]]
+		"d23_shoelaces": return [["b", Vector3(0.05, 0.002, 0.1), Vector3(0, 0.001, 0), F_WHITE], ["c", 0.012, 0.085, Vector3(-0.008, 0.012, 0), F_INKY, 0.012, Z], ["c", 0.012, 0.085, Vector3(0.012, 0.012, 0), F_INKY, 0.012, Z], ["c", 0.0145, 0.02, Vector3(0.002, 0.013, 0), Color(0.75, 0.2, 0.14), 0.0145, Z]]
+		"d23_rubber_heels": return [["c", 0.032, 0.016, Vector3(-0.036, 0.008, 0), F_INKY], ["c", 0.032, 0.016, Vector3(0.036, 0.008, 0), F_INKY], ["c", 0.006, 0.018, Vector3(-0.036, 0.009, 0), F_TIN], ["c", 0.006, 0.018, Vector3(0.036, 0.009, 0), F_TIN]]
+		"d23_shoehorn": return [["s", 0.024, Vector3(-0.05, 0.006, 0), F_BRASSY, 0.012], ["b", Vector3(0.12, 0.004, 0.022), Vector3(0.01, 0.005, 0), F_BRASSY], ["c", 0.012, 0.004, Vector3(0.075, 0.005, 0), F_BRASSY]]
+		"d23_cufflinks": return [["b", Vector3(0.07, 0.016, 0.05), Vector3(0, 0.008, 0), Color(0.14, 0.1, 0.2)], ["c", 0.009, 0.005, Vector3(-0.015, 0.0185, 0), F_BRASSY], ["c", 0.009, 0.005, Vector3(0.015, 0.0185, 0), F_BRASSY], ["s", 0.004, Vector3(-0.015, 0.022, 0), Color(0.6, 0.08, 0.1)], ["s", 0.004, Vector3(0.015, 0.022, 0), Color(0.6, 0.08, 0.1)]]
+		"d23_padlock": return [["b", Vector3(0.05, 0.045, 0.02), Vector3(0, 0.0225, 0), F_BRASSY], ["c", 0.004, 0.035, Vector3(-0.016, 0.06, 0), F_TIN], ["c", 0.004, 0.035, Vector3(0.016, 0.06, 0), F_TIN], ["c", 0.0045, 0.036, Vector3(0, 0.078, 0), F_TIN, 0.0045, X], ["b", Vector3(0.006, 0.014, 0.002), Vector3(0, 0.02, 0.0105), F_INKY]]
+		"d23_nails": return [["b", Vector3(0.09, 0.05, 0.06), Vector3(0, 0.025, 0), Color(0.62, 0.5, 0.34)]] + range(9).map(func(i): return ["c", 0.0016, 0.05, Vector3(-0.03 + (i % 5) * 0.015, 0.058 + 0.003 * (i % 3), -0.018 + (i % 4) * 0.012), F_TIN, 0.0016, Vector3(0.5 * (i % 3 - 1), 0, 0.6 * (i % 2) - 0.3)])
+		"d23_rope": return range(5).map(func(i): return ["t", 0.052, 0.072, Vector3(0.002 * (i % 2), 0.009 + i * 0.012, 0), Color(0.68, 0.55, 0.34)])
+		"d23_kerosene_lamp": return [["c", 0.055, 0.045, Vector3(0, 0.0225, 0), Color(0.5, 0.14, 0.1), 0.045], ["c", 0.024, 0.02, Vector3(0, 0.055, 0), F_BRASSY], ["s", 0.036, Vector3(0, 0.1, 0), Color(0.92, 0.82, 0.55), 0.09], ["c", 0.02, 0.07, Vector3(0, 0.165, 0), Color(0.85, 0.86, 0.84), 0.016]]
+		"d23_needles": return [["b", Vector3(0.06, 0.002, 0.09), Vector3(0, 0.001, 0), Color(0.2, 0.25, 0.42)]] + range(7).map(func(i): return ["c", 0.0009, 0.05 + 0.003 * i, Vector3(-0.02 + i * 0.0066, 0.003, 0), F_TIN, 0.0009, Z])
+		"d23_sewing_kit": return [["b", Vector3(0.14, 0.05, 0.1), Vector3(0, 0.025, 0), Color(0.45, 0.22, 0.24)]] + range(4).map(func(i): return ["c", 0.012, 0.03, Vector3(-0.045 + i * 0.03, 0.065, 0.0), [Color(0.7, 0.1, 0.12), Color(0.12, 0.2, 0.5), F_WHITE, Color(0.8, 0.6, 0.15)][i]])
+		"d23_pipe_tobacco": return [["b", Vector3(0.08, 0.1, 0.03), Vector3(0, 0.05, 0), Color(0.55, 0.08, 0.07)], ["b", Vector3(0.05, 0.045, 0.002), Vector3(0, 0.055, 0.016), F_BRASSY], ["b", Vector3(0.081, 0.012, 0.031), Vector3(0, 0.094, 0), F_BRASSY]]
+		"d23_corncob_pipe": return [["c", 0.016, 0.045, Vector3(-0.05, 0.026, 0), Color(0.78, 0.6, 0.3), 0.018], ["c", 0.012, 0.004, Vector3(-0.05, 0.05, 0), F_INKY], ["c", 0.004, 0.12, Vector3(0.015, 0.018, 0), F_OAK, 0.003, X], ["c", 0.005, 0.03, Vector3(0.08, 0.018, 0), F_INKY, 0.004, X]]
+		"d23_film": return [["b", Vector3(0.06, 0.03, 0.03), Vector3(-0.02, 0.015, 0), Color(0.85, 0.65, 0.1)], ["b", Vector3(0.061, 0.01, 0.031), Vector3(-0.02, 0.015, 0), Color(0.7, 0.1, 0.08)], ["c", 0.012, 0.055, Vector3(0.035, 0.012, 0.01), F_INKY, 0.012, Z]]
+		"d23_stamps": return [["b", Vector3(0.1, 0.001, 0.12), Vector3(0, 0.0005, 0), F_WHITE]] + range(12).map(func(i): return ["b", Vector3(0.026, 0.001, 0.024), Vector3(-0.03 + (i % 3) * 0.03, 0.0014, -0.042 + (i / 3) * 0.028), Color(0.62, 0.12, 0.12)])
+		"d23_envelopes", "d23_blotter": return range(3).map(func(i): return ["b", Vector3(0.16, 0.003, 0.09), Vector3(0.004 * i, 0.002 + i * 0.0035, 0.004 * i), F_WHITE if id == "d23_envelopes" else Color(0.72, 0.5, 0.48)]) + [["b", Vector3(0.022, 0.001, 0.026), Vector3(0.062, 0.0112, -0.02), Color(0.2, 0.3, 0.6)], ["b", Vector3(0.07, 0.001, 0.003), Vector3(-0.01, 0.0112, 0.014), F_INKY], ["b", Vector3(0.05, 0.001, 0.003), Vector3(-0.02, 0.0112, 0.022), F_INKY]]
+		"d23_telegram_form", "d23_policy", "d23_liberty_bond", "d23_gold_certificate":
+			var c: Color = {"d23_telegram_form": Color(0.86, 0.78, 0.5), "d23_policy": F_WHITE, "d23_liberty_bond": Color(0.7, 0.78, 0.68), "d23_gold_certificate": Color(0.85, 0.72, 0.4)}[id]
+			return [["b", Vector3(0.2, 0.002, 0.13), Vector3(0, 0.001, 0), c], ["b", Vector3(0.17, 0.001, 0.016), Vector3(0, 0.0024, -0.045), Color(0.2, 0.28, 0.22)]] + range(4).map(func(i): return ["b", Vector3(0.15 - 0.02 * (i % 2), 0.001, 0.003), Vector3(-0.005, 0.0024, -0.018 + i * 0.016), F_INKY]) + [["c", 0.013, 0.0015, Vector3(0.075, 0.0024, 0.045), Color(0.65, 0.1, 0.1)]]
+		"d23_studio_portrait": return [["b", Vector3(0.13, 0.17, 0.008), Vector3(0, 0.085, 0), Color(0.35, 0.24, 0.16)], ["b", Vector3(0.1, 0.135, 0.002), Vector3(0, 0.087, 0.005), Color(0.72, 0.62, 0.46)], ["c", 0.018, 0.002, Vector3(0, 0.112, 0.0065), Color(0.42, 0.32, 0.22), 0.018, Z], ["b", Vector3(0.055, 0.045, 0.002), Vector3(0, 0.066, 0.0065), Color(0.2, 0.15, 0.11)]]
+		"d23_calendar": return [["b", Vector3(0.16, 0.24, 0.006), Vector3(0, 0.12, 0), F_WHITE], ["b", Vector3(0.14, 0.1, 0.002), Vector3(0, 0.175, 0.004), Color(0.35, 0.5, 0.55)]] + range(20).map(func(i): return ["b", Vector3(0.014, 0.01, 0.001), Vector3(-0.056 + (i % 5) * 0.028, 0.105 - (i / 5) * 0.022, 0.0036), F_INKY if i % 5 else Color(0.7, 0.1, 0.1)])
+		"sj_tag", "cal_whistle", "lind_float":
+			if id == "sj_tag":
+				return [["c", 0.018, 0.002, Vector3(0, 0.001, 0), F_TIN], ["c", 0.003, 0.0024, Vector3(0, 0.0012, -0.013), F_INKY], ["t", 0.004, 0.007, Vector3(0, 0.002, -0.021), F_TIN]]
+			if id == "cal_whistle":
+				return [["c", 0.013, 0.02, Vector3(0, 0.013, 0), F_BRASSY, 0.013, Z], ["b", Vector3(0.035, 0.01, 0.018), Vector3(0.024, 0.021, 0), F_BRASSY], ["t", 0.005, 0.008, Vector3(-0.018, 0.014, 0), F_TIN]]
+			return [["s", 0.03, Vector3(0, 0.03, 0), Color(0.75, 0.14, 0.1)], ["c", 0.0305, 0.012, Vector3(0, 0.03, 0), F_WHITE], ["c", 0.003, 0.03, Vector3(0, 0.07, 0), F_OAK]]
+		"d23_diary", "d23_almanac", "d23_babbitt", "d23_etiquette":
+			var c: Color = {"d23_diary": Color(0.42, 0.12, 0.2), "d23_almanac": Color(0.78, 0.62, 0.25), "d23_babbitt": Color(0.2, 0.32, 0.52), "d23_etiquette": Color(0.3, 0.42, 0.34)}[id]
+			var th := 0.014 if id == "d23_almanac" else 0.03
+			return [["b", Vector3(0.12, th, 0.17), Vector3(0, th * 0.5 + 0.002, 0), F_WHITE], ["b", Vector3(0.127, 0.003, 0.178), Vector3(0.002, 0.0015, 0), c], ["b", Vector3(0.127, 0.003, 0.178), Vector3(0.002, th + 0.0035, 0), c], ["b", Vector3(0.004, th + 0.005, 0.178), Vector3(-0.062, th * 0.5 + 0.0025, 0), c], ["b", Vector3(0.07, 0.001, 0.02), Vector3(0.004, th + 0.0055, -0.04), F_BRASSY]] + ([["b", Vector3(0.02, 0.012, 0.018), Vector3(0.064, th * 0.5 + 0.004, 0), F_BRASSY]] if id == "d23_diary" else [])
+	return []
+
+static func _d23b(root: Node3D, id: String) -> bool:
+	var L := _few(id)
+	for e: Array in L:
+		var c: Color = e[3] if e[0] in ["b"] else (e[2 + 1] if e[0] == "s" else e[4])
+		var metal := 0.8 if c in [F_TIN, F_BRASSY] else 0.0
+		var m := _mm("few" + c.to_html(), c, 0.35 if metal > 0.0 else 0.75, metal, 0.05)
+		match e[0]:
+			"b": _mesh(root, _box(e[1]), e[2], m)
+			"c": _mesh(root, _cyl(e[1], e[2], e[5] if e.size() > 5 else -1.0, 18), e[3], m, e[6] if e.size() > 6 else Vector3.ZERO)
+			"s": _mesh(root, _sph(e[1], e[4] if e.size() > 4 else -1.0), e[2], m)
+			"t": _mesh(root, _torus_mesh(e[1], e[2]), e[3], m)
+	return not L.is_empty()

@@ -22,7 +22,7 @@ def leaf(c, x, y, a, L, W, col, heart=True):
     c.restore()
 def spray(seed, small=False):
     random.seed(seed); sf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S); c = cairo.Context(sf); c.set_line_cap(cairo.LINE_CAP_ROUND)
-    base = [(.27,.41,.13), (.33,.47,.16), (.21,.35,.11), (.39,.52,.2), (.25,.38,.14)]
+    base = [(.25,.35,.14), (.3,.4,.16), (.2,.3,.12), (.36,.44,.19), (.27,.34,.15)]          # (build 111: greyer greens, leaves half the size and three times as many)
     if small: base = [(.15,.27,.09), (.19,.32,.11), (.12,.22,.08), (.24,.38,.14)]
     tw = []
     for i in range(7 if not small else 11):
@@ -32,14 +32,14 @@ def spray(seed, small=False):
         c.set_source_rgb(.28,.2,.12); c.set_line_width(3.2); c.move_to(S/2, S*.93); c.curve_to(S/2, S*.75, S/2+math.cos(a)*L*.6, S*.62+math.sin(a)*L*.55, S/2+math.cos(a)*L, S*.58+math.sin(a)*L); c.stroke()
     order = []
     for a, L in tw:
-        n = 13 if not small else 26
+        n = 34 if not small else 26
         for j in range(n):
             t = .12 + .9*j/n
             x = (1-t)**2*S/2 + 2*t*(1-t)*(S/2+math.cos(a)*L*.45) + t*t*(S/2+math.cos(a)*L); y = (1-t)**2*S*.93 + 2*t*(1-t)*(S*.68+math.sin(a)*L*.4) + t*t*(S*.58+math.sin(a)*L)
-            order.append((random.random(), x, y, a + (1 if j%2 else -1)*random.uniform(.35,1.25)))
+            o = S*.055*random.random() if not small else 0; b = random.uniform(0, 6.28); order.append((random.random(), x+math.cos(b)*o, y+math.sin(b)*o, a + (1 if j%2 else -1)*random.uniform(.35,1.25)))
     order.sort()
     for q, x, y, a in order:
-        l = random.uniform(50, 76) if not small else random.uniform(22, 32); col = random.choice(base); d = .55+.5*q
+        l = random.uniform(27, 42) if not small else random.uniform(22, 32); col = random.choice(base); d = .55+.5*q
         leaf(c, x, y, a, l, l*(.8 if not small else .62), [v*d for v in col], not small)
     return sf
 def grass():
@@ -48,7 +48,7 @@ def grass():
     for i in range(190): B.append((random.random(), random.uniform(.03,.97)*S, random.uniform(.42,.98)*S*(.75+.25*random.random()), random.uniform(-.3,.3)))
     B.sort()
     for q, x, h, l in B:
-        w = random.uniform(6, 11); d = .5+.55*q; col = random.choice([(.3,.44,.14),(.36,.5,.18),(.26,.4,.13),(.45,.5,.22)])
+        w = random.uniform(5, 9); d = .5+.55*q; col = random.choice([(.29,.39,.15),(.34,.43,.18),(.25,.35,.13),(.43,.45,.23)])
         g = cairo.LinearGradient(0, S, 0, S-h); g.add_color_stop_rgb(0, *[v*d*.45 for v in col]); g.add_color_stop_rgb(.6, *[v*d for v in col]); g.add_color_stop_rgb(1, *[min(1,v*d*1.25) for v in col])
         c.move_to(x-w/2, S); c.curve_to(x-w/2+l*h*.2, S-h*.5, x+l*h*.6, S-h*.8, x+l*h, S-h); c.curve_to(x+l*h*.6+w*.5, S-h*.75, x+w/2+l*h*.2, S-h*.5, x+w/2, S); c.set_source(g); c.fill()
     return sf

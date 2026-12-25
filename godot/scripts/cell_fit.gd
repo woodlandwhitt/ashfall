@@ -845,7 +845,7 @@ func _curtain(a: Vector3, b: Vector3, m := "cloth_white") -> void:
 	var cn := int(L / 0.13)
 	for i in cn:
 		var c := a + u * ((i + 0.5) * L / cn)
-		k.box(m, Vector3(c.x, 1.38, c.z) + s * (0.03 if i % 2 == 0 else -0.03), Vector3(L / cn * 1.25, 1.88, 0.012), 0, Basis(Vector3.UP, atan2(-u.z, u.x) + (0.5 if i % 2 == 0 else -0.5)))
+		k.box(m, Vector3(c.x, 1.38, c.z) + s * (0.03 if i % 2 == 0 else -0.03), Vector3(L / cn * 1.42, 1.88, 0.012), 0, Basis(Vector3.UP, atan2(-u.z, u.x) + (0.5 if i % 2 == 0 else -0.5)))
 
 func _clinic() -> void:
 	# beds in the back, curtained off; in front the table and its lamp, a desk to be seen at, the medicine

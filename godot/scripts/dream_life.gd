@@ -385,11 +385,16 @@ func _lawns() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 64
 	var tuft := Leaves.new()
-	# (two narrow cuts of the picture, each as wide for its height as it was drawn)
-	for q in 2:
-		var u0 := 0.05 + q * 0.23
+	# (build 111: a square of turf, five rows of fine blades, mown short, close enough to its neighbours to be a lawn. It was
+	# two broad cards a hand apart, bright as lettuce on dark earth)
+	for q in 5:
+		var yaw := q * 1.26
+		var o := Vector3(cos(yaw * 2.0) * 0.07, 0, sin(yaw * 2.0) * 0.07)
+		var ax := Vector3(cos(yaw), 0, sin(yaw)) * 0.15
+		var ln := Vector3(-sin(yaw), 0, cos(yaw)) * 0.022
+		var u0 := 0.02 + (q % 3) * 0.06
 		for e: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
-			tuft.pt(Vector3((e.x - 0.5) * 0.105, e.y * 0.125, (q - 0.5) * 0.09 + e.y * 0.02), Vector3.UP, Color(1, 1, 1, e.y * 0.2), Vector2(u0 + e.x * 0.17, 0.995 - e.y * 0.4), 0.62 + 0.38 * e.y)
+			tuft.pt(o + ax * (e.x * 2.0 - 1.0) + ln * e.y + Vector3(0, e.y * 0.078, 0), Vector3.UP, Color(1, 1, 1, e.y * 0.06), Vector2(u0 + e.x * 0.32, 0.995 - e.y * 0.42), 0.5 + 0.38 * e.y)
 	var tm := tuft.mesh()
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
@@ -416,8 +421,8 @@ func _lawns() -> void:
 				mm.instance_count = T.size()
 				for i in T.size():
 					mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(1.0, r.randf_range(0.6, 1.0), 1.0)), T[i]))
-					var g := r.randf_range(0.85, 1.12)
-					mm.set_instance_color(i, Color(g * r.randf_range(0.95, 1.15), g, g * 0.9, 1.0))
+					var g := r.randf_range(0.72, 0.92) * (1.0 + 0.12 * signf(sin((T[i].x + o.x) * TAU / 2.4)))
+					mm.set_instance_color(i, Color(g * r.randf_range(0.95, 1.2), g, g * 0.85, 1.0))
 				var mi := MultiMeshInstance3D.new()
 				mi.name = "Lawn_%d_%d" % [int(o.x), int(o.z)]
 				mi.multimesh = mm
@@ -1512,6 +1517,10 @@ const STAND := [[3995.7, 0.15, -62.0, PI * 0.5, "Idle"], [3995.7, 0.15, -63.4, P
 	[4012.0, 0.1, -155.0, PI, "Idle"], [3962.0, 0.1, -170.4, PI, "Idle"], [3989.0, 0.1, -170.6, PI, "Idle"], [4026.0, 0.1, -170.3, PI, "Idle"],
 	[4044.0, 0.25, 139.2, -0.4, "Idle"], [3950.0, 0.25, 137.0, PI, "Idle"], [3990.0, 0.25, 148.3, 0.0, "Idle"],
 	[3970.0, 0.06, -143.52, 0.0, "Sitting_Idle"], [4000.0, 0.06, -143.52, 0.0, "Sitting_Idle"], [4030.0, 0.06, -143.52, 0.0, "Sitting_Idle"],
+	# (build 111) and more in the station: at the ticket windows, at the lunch counter, waiting on the benches
+	[3962.2, 0.1, -154.6, PI, "Idle"], [3965.1, 0.1, -154.7, PI, "Idle_Talking"], [3970.7, 0.1, -154.6, PI, "Idle"], [3983.4, 0.1, -133.6, 0.0, "Idle"],
+	[4014.0, 0.1, -133.2, 0.2, "Idle_Talking"], [4001.6, 0.1, -139.6, 0.1, "Idle_Talking"], [3986.2, 0.06, -143.52, 0.0, "Sitting_Idle"], [4015.8, 0.06, -144.48, PI, "Sitting_Idle"],
+	[4040.0, 0.1, -139.9, 1.2, "Idle_Talking"], [4034.3, 0.1, -157.3, PI, "Idle"],
 	[3980.0, 0.31, -10.5, 0.0, "Sitting_Idle"], [4020.0, 0.31, 10.5, PI, "Sitting_Idle"]]
 func _standers() -> void:
 	for i in STAND.size():
@@ -1525,7 +1534,7 @@ func _standers() -> void:
 		p["noimp"] = String(s[4]).begins_with("Sitting")
 		standers.append(p)
 		# luggage beside the ones waiting for the train
-		if float(s[2]) < -150.0 and String(s[4]) != "Sitting_Idle":
+		if float(s[2]) < -165.0 and String(s[4]) != "Sitting_Idle":
 			var k := Dream.kit()
 			k.box("maroon" if i % 2 == 0 else "earth", Vector3(0.55, 0.22, 0.1), Vector3(0.6, 0.42, 0.22), 0)
 			k.box("brass", Vector3(0.55, 0.45, 0.1), Vector3(0.18, 0.04, 0.04), 0)

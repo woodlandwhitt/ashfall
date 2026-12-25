@@ -76,6 +76,21 @@ All third-party assets are free and need no sign-up.
 - **Quest cues** (sfx/q_new, q_update, q_done, build 32): plucked-string stingers made for this game
   (tools/sfx/questgen.py).
 - **Engine:** Godot Engine 4.5, MIT licence.
+- **The husks, the Glow Brute and Mother Rust** (chars/monsters/, build 111): sculpted from the MakeHuman base mesh, its shape files,
+  joints and default weights, released CC0 1.0 by the MakeHuman project (github.com/makehumancommunity/makehuman, data only),
+  by our own tools/people/mkmonsters.py. None of MakeHuman's program code (AGPL) is used.
+- **Hounds, stalkers, oxen, boars and Old Tusker, remade** (chars/fauna/*.hd, build 111): from Quaternius's wolf and bull (below, CC0) by
+  our own tools/people/mkbeasts.py.
+- **The rad scorpion, the vulture and the drones** (chars/things/, build 111): our own (tools/people/mkthings.py).
+- **The Hole, and what lives in it** (chars/things/{whale,jelly,snake,deer,lids,htree,stairs,door,stones,ferry,growth}.hd, tex/petals.png,
+  tex/mothwing.png, sfx/o_hole*, build 111), **the valley's dead trees** (chars/things/deadtree.hd, tex/deadtwig.png) and **the Silver Spur's
+  cards, chips, wheel, dice and reels** (tex/casino.webp, felt.webp, walnut.webp): made by the project's own code (tools/people/mkhole.py,
+  mkdead.py, tools/tex/casino.py, tools/sfx/hole.py).
+- **Rye** (Nicole Fally, Sorkin Type) and **Playfair Display** (Claus Eggers Sørensen), in the casino: SIL Open Font Licence 1.1
+  (fonts/LICENSE_Rye_OFL.txt, fonts/LICENSE_PlayfairDisplay_OFL.txt).
+- **Fonts for the screens** (build 111): Share Tech, copyright 2012 The Share Tech Project Authors (Carrois), SIL Open Font License 1.1,
+  cut larger and so renamed "Ashfall Tech" (fonts/ashfall-tech.woff2, tools/tex/uifont.py; it stays under the OFL); Bebas Neue,
+  copyright 2019 The Bebas Neue Project Authors (Dharma Type), SIL Open Font License 1.1. Licences beside them in fonts/.
 - **Animals** (chars/fauna/: the hounds, dust stalkers and wild ox, build 40): Quaternius "Ultimate Animated Animals",
   CC0 1.0 (chars/fauna/LICENSE_Quaternius_Animals.txt), obtained via Dustyluc123/goblo on GitHub; reskinned in our
   own shader (scripts/fauna.gd).
@@ -104,7 +119,7 @@ All third-party assets are free and need no sign-up.
   (tools/sfx/dreamgen.py).
 - **The scuttler** (chars/fauna/Crawler.glb, build 69): the Mire Crawler from WaySel's Moonlit Moat
   (github.com/WaySel-org/moonlit-moat), MIT licence (chars/fauna/LICENSE_WaySel_MoonlitMoat_MIT.txt), its own rig and
-  idle, walk, attack, hurt and death; repainted in the game as dusty chitin (scripts/fauna.gd, CHITIN).
+  idle, walk, attack, hurt and death; repainted in the game as dusty chitin (scripts/shell.gdshader).
 - **1923** (build 107): the ship, the fronts, the clothes, the shops, tex/cityleaf.png (tools/tex/cityleaf.py) and the
   harbour's sounds (sfx/d_ship, d_noon, d_lap, d_gull*; tools/sfx/harbour.py) are made by the project's own code. The Noon
   Boat's voices are Kokoro's (Apache 2.0), as the rest are.

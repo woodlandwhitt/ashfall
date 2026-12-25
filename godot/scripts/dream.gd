@@ -25,6 +25,7 @@ var tram_t := 0.0
 var shopfronts: Array = []        # (build 57) every signed shop: {n, x, w, zf, out}, for the keepers at their doors
 var hands: Array = []             # clock hands [node, rate]
 var steam: CPUParticles3D
+const FOG := 0.0012               # (build 111) how thick the June haze is; quality.gd used to put the wasteland's, four times it, over it
 const DOOR_H := 3.4               # (build 57) how high the station's platform doorways are
 var heron_door: Node3D
 var stuck := false
@@ -65,18 +66,18 @@ static func environment(env: Environment, sun: DirectionalLight3D) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.82, 0.84, 0.85)
-	env.fog_density = 0.0014           # (build 57: was 0.0055; build 107: was 0.0042: a clear June noon)
-	env.fog_sky_affect = 0.3
+	env.fog_light_color = Color(0.66, 0.72, 0.79)
+	env.fog_density = FOG              # (build 57: was 0.0055; build 107: was 0.0042: a clear June noon)
+	env.fog_sky_affect = 0.12
 	# (build 107: it kept the valley's 0.65, which laid the bright of the sky over anything past the end of the street)
-	env.fog_aerial_perspective = 0.25
+	env.fog_aerial_perspective = 0.12
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.86
+	env.adjustment_saturation = 0.94
 	env.adjustment_contrast = 1.1
 	env.adjustment_brightness = 0.98
 	sun.rotation = Vector3(deg_to_rad(-48.0), deg_to_rad(-150.0), 0)
 	sun.light_color = Color(1.0, 0.9, 0.73)
-	sun.light_energy = 1.55
+	sun.light_energy = 1.75
 	# (build 78, performance) the sun's shadows were a third of every frame here: 70 m of them, whatever the graphics
 	# setting asked for. Now the setting's own reach, no further than 45 m (the streets are canyons; past that the
 	# buildings' own shade covers it)
@@ -99,6 +100,8 @@ func dusk() -> void:
 	env.fog_light_color = Color(0.5, 0.22, 0.18)
 	env.fog_density = 0.009
 	env.ambient_light_energy = 0.6
+	for n in get_tree().get_nodes_in_group("dream_sunbeam"):
+		(n as Node3D).visible = false
 	main.sun.light_color = Color(1.0, 0.5, 0.35)
 	main.sun.light_energy = 0.85
 	main.sun.rotation = Vector3(deg_to_rad(-14.0), deg_to_rad(-120.0), 0)
@@ -778,6 +781,7 @@ func _station() -> void:
 		column(k, Vector3(cx, 0.1, -137.0), 0.55, h - 0.4, "limestone")
 		column(k, Vector3(cx, 0.1, -151.0), 0.55, h - 0.4, "limestone")
 	DreamFit.hall(self, k, fac, x0, x1, zs, zn, h)
+	DreamStation.hall(self, k, x0, x1, zs, zn, h)
 	k.box("black", Vector3(4022.0, 6.0, -158.8), Vector3(14.0, 4.6, 0.3), 0)
 	var board := Node3D.new()
 	board.name = "Board"
@@ -800,8 +804,9 @@ func _station() -> void:
 	p.box("stone", Vector3(4000, 0.2, -176.2), Vector3(120, 0.3, 0.4), 0)
 	for i in 7:
 		var cx2 := 3946.0 + i * 18.0
-		p.box("steel", Vector3(cx2, 2.5, -164.0), Vector3(0.25, 5.0, 0.25), 2)
-		p.box("steel", Vector3(cx2, 2.5, -174.0), Vector3(0.25, 5.0, 0.25), 2)
+		for cz2: float in [-164.0, -174.0]:
+			p.shape(Vector3(cx2, 2.5, cz2), Vector3(0.36, 5.0, 0.36))
+	DreamStation.platform(self, p)
 	# (build 57) the canopy runs right up to the station wall, so its shadow meets the wall at the join (no saw-toothed
 	# shadow line across the wall above the doorways)
 	p.box("navy", Vector3(4000, 5.1, -167.6), Vector3(120, 0.2, 15.0), 0)

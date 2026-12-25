@@ -215,12 +215,12 @@ void fragment() {
 	}
 	else if (mode == 14) {
 		// marble in squares, light and dark, a small dark one at each corner, polished by a hundred years of nobody
-		vec2 q = wp.xz / 1.2;
+		vec2 q = wp.xz / 0.9;
 		vec2 f = fract(q) - 0.5;
 		float dk_ = mod(floor(q.x) + floor(q.y), 2.0);
 		float cor = step(1.0 - 0.17, abs(f.x) + abs(f.y));
 		float v = abs(gn(wp.xz * 1.7 + dk_ * 9.0 + 0.8 * gn(wp.xz * 4.1)) - 0.5);
-		c = mix(base, alt, dk_ * 0.72);
+		c = mix(base, alt, dk_ * 0.55);
 		c = mix(c, alt * 0.8, cor);
 		c = mix(c, mix(base, vec3(0.42, 0.4, 0.36), 1.0 - dk_), (1.0 - smoothstep(0.0, 0.035, v)) * 0.45 * (1.0 - far));
 		vec2 dd = 0.5 - abs(f);
