@@ -2708,6 +2708,12 @@ func _test_hooks() -> void:
 	if args.has("b107test"):
 		await preload("res://scripts/b107_test.gd").run(self)
 		return
+	if args.has("critic"):
+		await preload("res://scripts/critic.gd").run(self, String(args.critic), String(args.get("only", "")))
+		return
+	if args.has("b111test"):
+		B111Test.run(self)
+		return
 	if args.has("b110test"):
 		await preload("res://scripts/b110_test.gd").run(self)
 		return
@@ -3630,13 +3636,24 @@ func _test_hooks() -> void:
 			["r3", Vector3(1.5, 1.6, 28), Vector3(10, 1.2, 28)], ["r4", Vector3(1.5, 1.6, 56), Vector3(10, 1.2, 56)],
 			["r5", Vector3(-1.5, 1.6, 68), Vector3(-10, 1.2, 70)], ["r6", Vector3(1.5, 1.6, 42), Vector3(10, 1.2, 40)],
 			["a1", Vector3(-8, 2.0, 88), Vector3(6, 1.4, 78)], ["r7", Vector3(-1.5, 1.6, 10), Vector3(-10, 1.2, 10)]]
+		# (build 111) and from inside the rooms, now there's something in them
+		if args.has("inside"):
+			views = [["i01_quarters", Vector3(-8, 1.6, 9.2), Vector3(-20, 1.0, 4)], ["i02_quarters", Vector3(-6, 1.6, 23), Vector3(-17, 1.0, 21.5)], ["i03_school", Vector3(-7, 1.7, 31), Vector3(-16, 1.2, 37)],
+				["i04_clinic", Vector3(-8, 1.6, 45), Vector3(-19, 1.0, 42)], ["i05_office", Vector3(-7, 1.6, 57.5), Vector3(-19, 1.0, 55)], ["i06_security", Vector3(-7, 1.6, 69), Vector3(-17, 1.1, 63.6)],
+				["i07_mess", Vector3(4.5, 1.7, 8.5), Vector3(15, 1.0, 16)], ["i08_crops", Vector3(4.4, 1.6, 26), Vector3(14, 0.9, 28.2)], ["i09_water", Vector3(14.5, 1.6, 43.5), Vector3(18, 1.1, 34)],
+				["i10_power", Vector3(5, 1.7, 59.5), Vector3(14, 1.2, 53)], ["i11_stores", Vector3(5, 1.6, 68.5), Vector3(18, 1.1, 65.5)], ["i12_hall", Vector3(1.0, 1.7, 77.0), Vector3(-1.5, 1.9, 91)], ["i13_hall", Vector3(9.5, 1.8, 82), Vector3(-6, 1.6, 90)],
+				["i14_corridor", Vector3(0.4, 1.6, 46), Vector3(-0.2, 1.5, 62)]]
+			if args.inside is String and args.inside != "":
+				views = views.filter(func(v): return Array(String(args.inside).split(",")).any(func(w): return String(v[0]).contains(w)))
 		for v in views:
+			get_viewport().disable_3d = true
 			player.global_position = vault.P(v[1].x, 0.2, v[1].z)
 			await _wait(15)
+			get_viewport().disable_3d = false
 			vc.global_position = vault.P(v[1].x, v[1].y, v[1].z)
 			vc.look_at(vault.P(v[2].x, v[2].y, v[2].z), Vector3.UP)
 			vc.current = true
-			await _wait(8)
+			await _wait(4)
 			get_viewport().get_texture().get_image().save_png(String(args.vaulttour) + "/%s.png" % v[0])
 		get_tree().quit()
 		return
@@ -4667,6 +4684,23 @@ func _khole_test() -> void:
 				out.append("ferryman scale %.2f" % n.model.scale.y)
 			if n.id == "gnorl":
 				out.append("gnorl flipped %s" % str(absf(n.model.rotation.z - PI) < 0.01))
+		# (build 111) a door takes you to a door; the stairs hold you; the Committee has its three heads
+		var d0: Dictionary = khole.doors[4]
+		var d1: Dictionary = khole.doors[7]
+		player.global_position = d0.fr.global_transform * Vector3(0, 0.1, 0.5)
+		await _wait(6)
+		for i in 8:
+			if khole.door_wait > 0.0:
+				break
+			player.global_position = d0.fr.global_transform * Vector3(0, 0.1, 0.4 - i * 0.15)
+			await _wait(2)
+		out.append("%s: a door took you to a door (%.1f m from it)" % ["ok" if khole.door_wait > 0.0 and player.global_position.distance_to(d1.fr.global_position) < 2.5 else "BAD", player.global_position.distance_to(d1.fr.global_position)])
+		var top: Dictionary = khole.doors[0]
+		player.global_position = top.fr.global_transform * Vector3(0, 0.3, 1.0)
+		player.velocity = Vector3.ZERO
+		await _wait(40)
+		out.append("%s: the stairs hold you, %.1f m up" % ["ok" if player.global_position.y - KHole.kh(player.global_position.x, player.global_position.z) > 6.0 and player.is_on_floor() else "BAD", player.global_position.y - KHole.kh(player.global_position.x, player.global_position.z)])
+		out.append("%s: the Committee has %d heads" % ["ok" if khole.chorus.size() == 2 else "BAD", khole.chorus.size() + 1])
 		out.append(await _talk("ferryman", []))
 		out.append("waiting for the clock (%.1f s)" % float(Game.flags.get("khT", 0)))
 		return
@@ -7236,7 +7270,7 @@ func _environment() -> void:
 		sun.visible = false
 		sun.shadow_enabled = false
 		env.background_color = Color(0.24, 0.27, 0.26)
-		RoomLight.fill(env, Color(0.86, 0.9, 0.93), Color(0.74, 0.79, 0.8), Color(0.6, 0.61, 0.6), 0.85)
+		RoomLight.fill(env, Color(0.93, 0.9, 0.83), Color(0.79, 0.77, 0.7), Color(0.62, 0.6, 0.54), 0.5)
 		# (build 51) no glow in the vault: the blur spreads any one bad pixel (a phone's half-precision lighting
 		# overflowing right by a lamp) into the black squares seen floating in the halls, and there's nothing down
 		# here bright enough to bloom anyway. (The frame is cheaper without it too.)
@@ -9595,11 +9629,20 @@ func _b28_test() -> void:
 	await _wait(400)
 	var tw: int = atmos.tumble.weeds.size() if atmos.tumble else -1
 	var moved := 0.0
+	# (build 111: any of them, not the first: one check in three it had come up against something, or none had blown in yet)
+	for i in 12:
+		if tw > 0:
+			break
+		await _wait(60)
+		tw = atmos.tumble.weeds.size() if atmos.tumble else -1
 	if tw > 0:
-		var w0: Vector3 = (atmos.tumble.weeds[0].n as Node3D).global_position
+		var was := {}
+		for w in atmos.tumble.weeds:
+			was[w.n] = (w.n as Node3D).global_position
 		await _wait(30)
-		if not atmos.tumble.weeds.is_empty():
-			moved = (atmos.tumble.weeds[0].n as Node3D).global_position.distance_to(w0)
+		for w in atmos.tumble.weeds:
+			if was.has(w.n):
+				moved = maxf(moved, (w.n as Node3D).global_position.distance_to(was[w.n]))
 	out.append("dust storm: %d tumbleweeds blowing, one rolled %.1f m in half a second%s; dust cards %s" % [tw, moved, "" if tw > 0 and moved > 0.3 else " (fail)", str(atmos.dust_p.emitting)])
 	out.append("tonemap AgX %s" % str(env.tonemap_mode == Environment.TONE_MAPPER_AGX))
 	for l in out:
@@ -13582,8 +13625,10 @@ func _b55_test() -> void:
 		var bm := Fauna.make("boar", 7)
 		var bap := Fauna.anim(bm)
 		var tusks := 0
-		for ba in bm.find_children("*", "BoneAttachment3D", true, false):
-			tusks += ba.get_child_count()
+		# (build 111: carved with it now, not hung on its bones: the head's as wide as they reach, and its hair's a mesh)
+		var fur_ := bm.find_child("Fur", true, false) as MeshInstance3D
+		if fur_ and ItemPic.box_of(bm).size.x > 0.35:
+			tusks = fur_.mesh.surface_get_array_len(0) / 4
 		var anims: Array = Array(bap.get_animation_list()) if bap else []
 		bm.free()
 		var live := 0

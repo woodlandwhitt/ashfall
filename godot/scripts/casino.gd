@@ -36,7 +36,13 @@ var chips_box: HBoxContainer
 var ctrl: HBoxContainer
 var note: Label
 var bank_l: Label
-var serif: SystemFont
+var serif: Font
+var west: Font               # (build 111) the sign painter's: the house's name and the slots'
+static var art: Texture2D    # the deck, the chips, the wheel, the reels' pictures and the dice (tools/tex/casino.py)
+static var felt_t: Texture2D
+static var wood_t: Texture2D
+static var fade_t: GradientTexture2D
+const CARD := Vector2(150, 210)
 
 var game := "blackjack"
 var bet := 10
@@ -58,9 +64,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Screens._fill(self, 0, 0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	serif = SystemFont.new()
-	serif.font_names = PackedStringArray(["Georgia", "Noto Serif", "DejaVu Serif", "Liberation Serif", "serif"])
-	serif.font_weight = 700
+	serif = load("res://fonts/playfair-bold.woff2")
+	west = load("res://fonts/rye.woff2")
 	panel = Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.16, 0.06, 0.04, 0.98)
@@ -69,7 +74,10 @@ func _ready() -> void:
 	sb.set_corner_radius_all(12)
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.theme = _theme()
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(panel)
+	panel.draw.connect(func():
+		panel.draw_texture_rect(wood_t, Rect2(Vector2(4, 4), panel.size - Vector2(8, 8)), true, Color(0.42, 0.36, 0.36)))
 	Screens._fill(panel, 14, 10)
 	panel.visible = false
 	var v := VBoxContainer.new()
@@ -82,7 +90,7 @@ func _ready() -> void:
 	v.add_child(top)
 	var t := Label.new()
 	t.text = "THE SILVER SPUR"
-	t.add_theme_font_override("font", serif)
+	t.add_theme_font_override("font", west)
 	t.add_theme_font_size_override("font_size", 24)
 	t.add_theme_color_override("font_color", GOLD)
 	top.add_child(t)
@@ -224,6 +232,21 @@ func _wait(ms: int) -> void:
 func is_open() -> bool:
 	return panel.visible
 
+# the pictures are read the first time you sit down (sixteen megabytes of them, for a room most never go in)
+func _art() -> void:
+	if art == null:
+		art = load("res://tex/casino.webp")
+		felt_t = load("res://tex/felt.webp")
+		wood_t = load("res://tex/walnut.webp")
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.8, 1.0])
+		g.colors = PackedColorArray([Color(0, 0, 0, 0.85), Color(0, 0, 0, 0.3), Color(0, 0, 0, 0.0), Color(0, 0, 0, 0.3), Color(0, 0, 0, 0.85)])
+		fade_t = GradientTexture2D.new()
+		fade_t.gradient = g
+		fade_t.width = 8
+		fade_t.height = 128
+		fade_t.fill_to = Vector2(0, 1)
+
 func open(g: String, m := 0) -> void:
 	if Game.flags.get("casinoBan") == Game.day:
 		Game.msg("Knuckles shakes his head. Not tonight.")
@@ -232,6 +255,7 @@ func open(g: String, m := 0) -> void:
 	game = g if g in ["blackjack", "roulette", "dice", "slots"] else "blackjack"
 	machine = m
 	busy = false
+	_art()
 	panel.visible = true
 	Game.paused = true
 	get_tree().paused = true
@@ -321,14 +345,18 @@ func _render() -> void:
 	var chips: Array = CHIPS + (VIP_CHIPS if vip() else [])
 	for c in chips:
 		var b := Button.new()
-		b.text = str(c)
-		b.custom_minimum_size = Vector2(56, 50)
-		b.add_theme_font_size_override("font_size", 17)
-		b.add_theme_stylebox_override("normal", _chip_box(int(c), c == bet))
-		b.add_theme_stylebox_override("hover", _chip_box(int(c), c == bet))
-		b.add_theme_stylebox_override("pressed", _chip_box(int(c), true))
-		b.add_theme_stylebox_override("disabled", _chip_box(int(c), false, true))
-		b.add_theme_color_override("font_color", INK if int(c) in [5, 250] else CREAM)
+		b.custom_minimum_size = Vector2(62, 56)
+		b.tooltip_text = str(c)
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var off := Game.caps < int(c)
+		b.draw.connect(func():
+			var m: Vector2 = b.size * 0.5
+			var r := 29.0 if c == bet else 25.0
+			b.draw_circle(m + Vector2(1, 4), r, Color(0, 0, 0, 0.45), true, -1.0, true)
+			_chip(b, m, r, int(c), Color(0.4, 0.37, 0.36) if off else Color.WHITE)
+			if c == bet:
+				b.draw_arc(m, r + 1.0, 0, TAU, 48, GOLD, 3.0, true))
 		b.disabled = Game.caps < int(c)
 		var cv: int = c
 		b.pressed.connect(func():
@@ -353,13 +381,12 @@ static func chip_color(c: int) -> Color:
 		250: return Color(0.95, 0.75, 0.2)
 		_: return Color(0.5, 0.2, 0.6)
 
-func _chip_box(c: int, on: bool, off := false) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = chip_color(c).darkened(0.55 if off else 0.0)
-	s.border_color = GOLD if on else Color(0.95, 0.95, 0.9, 0.7)
-	s.set_border_width_all(4 if on else 2)
-	s.set_corner_radius_all(25)
-	return s
+# one of the pictures, tl its corner on the sheet
+static func _pic(t: CanvasItem, dst: Rect2, tl: Vector2, sz: Vector2, tint := Color.WHITE) -> void:
+	t.draw_texture_rect_region(art, dst, Rect2(tl, sz), tint)
+static func _chip(t: CanvasItem, c: Vector2, r: float, v: int, tint := Color.WHITE) -> void:
+	var i := maxi(0, [5, 10, 25, 50, 100, 250, 500].find(v))
+	_pic(t, Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), Vector2(160 + i * 136 + 3, 849), Vector2(122, 122), tint)
 
 func _btn(label: String, fn: Callable, main := false, on := true) -> Button:
 	var b := Button.new()
@@ -634,15 +661,26 @@ func _next() -> void:
 	check_limit()
 
 func _draw_bj(t: Control, S: Vector2) -> void:
-	var ch := clampf(S.y * 0.3, 70.0, 150.0)
-	var cw := ch * 0.7
+	var ch := clampf((S.y - 62.0) * 0.4, 70.0, 210.0)
+	var cw := ch * CARD.x / CARD.y
 	var font := serif
 	# felt printing
-	t.draw_string(font, Vector2(0, S.y * 0.5 - 4), "BLACKJACK PAYS 3 TO 2", HORIZONTAL_ALIGNMENT_CENTER, S.x, int(ch * 0.2), Color(GOLD, 0.75))
-	t.draw_string(font, Vector2(0, S.y * 0.5 + ch * 0.17), "DEALER STANDS ON ALL 17s", HORIZONTAL_ALIGNMENT_CENTER, S.x, int(ch * 0.12), Color(CREAM, 0.45))
-	t.draw_arc(Vector2(S.x * 0.5, -S.y * 0.9), S.y * 1.5, PI * 0.25, PI * 0.75, 64, Color(GOLD, 0.3), 2.0)
+	var my := 40.0 + ch + (S.y - 40.0 - 40.0 - ch * 2.0) * 0.5
+	var fs := int(clampf((S.y - 80.0 - ch * 2.0) * 0.36, 12.0, 30.0))
+	t.draw_arc(Vector2(S.x * 0.5, my - S.x * 0.9 + 4.0), S.x * 0.9 + fs * 1.25, PI * 0.31, PI * 0.69, 64, Color(GOLD, 0.45), 2.0, true)
+	t.draw_arc(Vector2(S.x * 0.5, my - S.x * 0.9 + 4.0), S.x * 0.9 + fs * 1.25 + 5.0, PI * 0.31, PI * 0.69, 64, Color(GOLD, 0.25), 1.0, true)
+	t.draw_string(west, Vector2(0, my), "BLACKJACK PAYS 3 TO 2", HORIZONTAL_ALIGNMENT_CENTER, S.x * 0.98, fs, Color(GOLD, 0.85))
+	t.draw_string(font, Vector2(0, my + fs * 0.85), "Dealer stands on all 17s", HORIZONTAL_ALIGNMENT_CENTER, S.x * 0.98, int(fs * 0.62), Color(CREAM, 0.6))
+	# where the cards go, printed on the cloth
+	for e in [Vector2(S.x * 0.5 - cw * 0.78, 38.0), Vector2(S.x * 0.5 - cw * 0.78, S.y - ch - 38.0)]:
+		var pb := StyleBoxFlat.new()
+		pb.bg_color = Color(0, 0, 0, 0.1)
+		pb.border_color = Color(CREAM, 0.22)
+		pb.set_border_width_all(2)
+		pb.set_corner_radius_all(9)
+		t.draw_style_box(pb, Rect2(e, Vector2(cw * 1.56, ch)))
 	# the shoe, top right
-	var shoe_p := Vector2(S.x - cw - 24, 12)
+	var shoe_p := Vector2(S.x - cw - 24, 18)
 	for i in 4:
 		_card(t, shoe_p + Vector2(i * 2, i * 2), cw, ch, {}, true)
 	# dealer
@@ -651,16 +689,16 @@ func _draw_bj(t: Control, S: Vector2) -> void:
 		dl = ("DEALER  shows %d" % int(total([bj.dealer[0]]).t)) if bj.phase in ["player", "dealing"] and bj.dealer.size() > 0 else "DEALER  %d" % int(total(bj.dealer).t)
 	var dw := cw + (cw * 0.55) * maxi(0, (bj.dealer.size() if not bj.is_empty() else 2) - 1)
 	var dx := S.x * 0.5 - dw * 0.5
-	t.draw_string(font, Vector2(0, 26), dl, HORIZONTAL_ALIGNMENT_CENTER, S.x, 20, CREAM)
+	t.draw_string(font, Vector2(0, 30), dl, HORIZONTAL_ALIGNMENT_CENTER, S.x, 20, CREAM)
 	if not bj.is_empty():
 		for i in bj.dealer.size():
 			var c: Dictionary = bj.dealer[i]
-			var to := Vector2(dx + i * cw * 0.55, 36)
+			var to := Vector2(dx + i * cw * 0.55, 38)
 			_card(t, shoe_p.lerp(to, _ease(float(c.a))), cw, ch, c, i == 1 and bj.phase in ["player", "dealing"])
 	# hands
 	var hands: Array = bj.hands if not bj.is_empty() else [{"cards": [], "bet": 0, "res": ""}]
 	var n := hands.size()
-	var y := S.y * 0.6
+	var y := S.y - ch - 38.0
 	for hi in n:
 		var h: Dictionary = hands[hi]
 		var cx := S.x * (0.5 if n == 1 else (0.3 + 0.4 * hi))
@@ -680,40 +718,24 @@ func _draw_bj(t: Control, S: Vector2) -> void:
 			col = Color(0.6, 1.0, 0.55)
 		elif String(h.res) in ["BUST", "LOSE", "DEALER BLACKJACK"]:
 			col = Color(1.0, 0.5, 0.4)
-		t.draw_string(font, Vector2(cx - 200, y + ch + 26), lab, HORIZONTAL_ALIGNMENT_CENTER, 400, 19, col)
+		t.draw_string(font, Vector2(cx - 200, y + ch + 25), lab, HORIZONTAL_ALIGNMENT_CENTER, 400, 19, col)
 		if int(h.bet) > 0:
-			_chip_stack(t, Vector2(cx - w * 0.5 - 34, y + ch * 0.6), int(h.bet), 17.0)
+			_chip_stack(t, Vector2(cx - w * 0.5 - 52, y + ch * 0.62), int(h.bet), 30.0)
 
 static func _ease(k: float) -> float:
 	return 1.0 - pow(1.0 - clampf(k, 0.0, 1.0), 3.0)
 
 func _card(t: Control, p: Vector2, w: float, h: float, c: Dictionary, back: bool) -> void:
-	var r := Rect2(p, Vector2(w, h))
 	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(int(w * 0.1))
-	sb.shadow_color = Color(0, 0, 0, 0.45)
-	sb.shadow_size = 4
-	sb.shadow_offset = Vector2(2, 3)
-	if back or c.is_empty():
-		sb.bg_color = Color(0.55, 0.08, 0.08)
-		sb.border_color = CREAM
-		sb.set_border_width_all(int(maxf(2.0, w * 0.05)))
-		t.draw_style_box(sb, r)
-		var inner := r.grow(-w * 0.12)
-		for i in 6:
-			var yy := inner.position.y + inner.size.y * (i + 0.5) / 6.0
-			t.draw_line(Vector2(inner.position.x, yy), Vector2(inner.end.x, yy), Color(0.8, 0.3, 0.25, 0.5), 1.5)
-		t.draw_rect(inner, Color(GOLD, 0.6), false, 1.5)
-		return
-	sb.bg_color = CREAM
-	sb.border_color = Color(0.6, 0.58, 0.5)
-	sb.set_border_width_all(1)
-	t.draw_style_box(sb, r)
-	var s := int(c.s)
-	var col := CRED if s in [1, 2] else INK
-	t.draw_string(serif, p + Vector2(w * 0.08, h * 0.2), String(c.r), HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.17), col)
-	_suit(t, p + Vector2(w * 0.17, h * 0.3), w * 0.13, s, col)
-	_suit(t, p + Vector2(w * 0.56, h * 0.62), w * 0.34, s, col)
+	sb.bg_color = Color(0, 0, 0, 0.35)
+	sb.set_corner_radius_all(int(w * 0.08))
+	sb.shadow_color = Color(0, 0, 0, 0.3)
+	sb.shadow_size = 5
+	t.draw_style_box(sb, Rect2(p + Vector2(3, 5), Vector2(w, h) * 0.985))
+	var tl := Vector2(0, 4 * CARD.y)
+	if not back and not c.is_empty():
+		tl = Vector2(["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"].find(String(c.r)) * CARD.x, int(c.s) * CARD.y)
+	_pic(t, Rect2(p, Vector2(w, h)), tl + Vector2(1, 1), CARD - Vector2(2, 2))
 
 # heart, diamond, spade and club drawn from circles and triangles (no font has to carry the glyphs)
 static func _suit(t: CanvasItem, c: Vector2, r: float, s: int, col: Color) -> void:
@@ -743,12 +765,18 @@ func _chip_stack(t: Control, c: Vector2, amt: int, r: float) -> void:
 		while left >= d and stack.size() < 6:
 			stack.append(d)
 			left -= d
+	t.draw_circle(c + Vector2(r * 0.12, r * 0.26), r * 1.03, Color(0, 0, 0, 0.4), true, -1.0, true)
 	for i in stack.size():
-		var p := c + Vector2(0, -i * r * 0.28)
-		t.draw_circle(p + Vector2(1, 2), r, Color(0, 0, 0, 0.4))
-		t.draw_circle(p, r, chip_color(int(stack[i])))
-		t.draw_arc(p, r * 0.75, 0, TAU, 24, Color(1, 1, 1, 0.75), r * 0.14)
-	t.draw_string(serif, c + Vector2(-40, -(stack.size() - 1) * r * 0.28 + r * 0.33), str(amt), HORIZONTAL_ALIGNMENT_CENTER, 80, int(r * 0.9), CREAM if stack.is_empty() or int(stack[-1]) not in [5, 250] else INK)
+		var p := c + Vector2(0, -i * r * 0.24)
+		# (the edge of each under the next)
+		t.draw_circle(p + Vector2(0, r * 0.14), r, chip_color(int(stack[i])).darkened(0.45), true, -1.0, true)
+		_chip(t, p, r, int(stack[i]))
+	if stack.size() > 1:
+		var q := c + Vector2(0, r * 1.02)
+		var fs := int(maxf(12.0, r * 0.72))
+		var tw := serif.get_string_size(str(amt), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
+		t.draw_rect(Rect2(q.x - tw * 0.5, q.y - fs * 0.62, tw, fs * 1.2), Color(0, 0, 0, 0.72))
+		t.draw_string(serif, Vector2(q.x - 40, q.y + fs * 0.3), str(amt), HORIZONTAL_ALIGNMENT_CENTER, 80, fs, CREAM)
 
 # ================================================================ ROULETTE
 static func color_of(n: int) -> String:
@@ -866,32 +894,21 @@ func _draw_rl(t: Control, S: Vector2) -> void:
 	var R := D * 0.5
 	var c := Vector2(R + 8, S.y * 0.5)
 	var seg := TAU / 37.0
-	t.draw_circle(c + Vector2(3, 5), R, Color(0, 0, 0, 0.4))
-	t.draw_circle(c, R, Color(0.25, 0.13, 0.06))
-	t.draw_arc(c, R - 2, 0, TAU, 96, GOLD, 5.0)
-	var a0 := float(rl.angle)
-	for i in 37:
-		var n: int = WHEEL[i]
-		var a := -PI * 0.5 + a0 + i * seg - seg * 0.5
-		var pts := PackedVector2Array([c + Vector2.from_angle(a) * R * 0.56, c + Vector2.from_angle(a) * (R - 10), c + Vector2.from_angle(a + seg * 0.5) * (R - 10), c + Vector2.from_angle(a + seg) * (R - 10), c + Vector2.from_angle(a + seg) * R * 0.56])
-		var col := Color(0.11, 0.54, 0.29) if n == 0 else (Color(0.69, 0.13, 0.1) if REDS.has(n) else Color(0.08, 0.08, 0.08))
-		t.draw_colored_polygon(pts, col)
-		t.draw_line(c + Vector2.from_angle(a) * R * 0.56, c + Vector2.from_angle(a) * (R - 10), Color(GOLD, 0.8), 1.0)
-		var mid := a + seg * 0.5
-		t.draw_set_transform(c + Vector2.from_angle(mid) * (R - 24), mid + PI * 0.5, Vector2.ONE)
-		t.draw_string(serif, Vector2(-20, 5), str(n), HORIZONTAL_ALIGNMENT_CENTER, 40, int(maxf(9.0, R * 0.075)), CREAM)
-		t.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	t.draw_arc(c, R * 0.56, 0, TAU, 72, GOLD, 2.0)
-	t.draw_circle(c, R * 0.52, Color(0.42, 0.24, 0.1))
-	for i in 4:
-		var a := a0 + i * PI * 0.5
-		t.draw_line(c - Vector2.from_angle(a) * R * 0.42, c + Vector2.from_angle(a) * R * 0.42, GOLD, maxf(3.0, R * 0.04))
-	t.draw_circle(c, R * 0.09, GOLD)
+	t.draw_circle(c + Vector2(4, 8), R, Color(0, 0, 0, 0.4), true, -1.0, true)
+	t.draw_set_transform(c, float(rl.angle), Vector2.ONE)
+	_pic(t, Rect2(-R, -R, R * 2.0, R * 2.0), Vector2(440 - 437, 1528 - 437), Vector2(874, 874))
+	t.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# the lamp over it, which doesn't go round
+	t.draw_arc(c, R * 0.93, -PI * 0.86, -PI * 0.52, 24, Color(1, 0.93, 0.8, 0.13), R * 0.09, true)
+	t.draw_arc(c, R * 0.74, -PI * 0.86, -PI * 0.52, 24, Color(1, 0.93, 0.8, 0.07), R * 0.16, true)
 	# pointer and the ball
 	t.draw_colored_polygon(PackedVector2Array([c + Vector2(-9, -R - 2), c + Vector2(9, -R - 2), c + Vector2(0, -R + 12)]), GOLD)
-	var bp := c + Vector2.from_angle(float(rl.ball)) * lerpf(R - 15, R * 0.64, clampf(float(rl.ball_r), 0.0, 1.0))
+	var bp := c + Vector2.from_angle(float(rl.ball)) * lerpf(R * 0.87, R * 0.57, clampf(float(rl.ball_r), 0.0, 1.0))
 	if rl.spinning or int(rl.last) >= 0:
-		t.draw_circle(bp, maxf(5.0, R * 0.04), Color(0.98, 0.98, 0.96))
+		var br := maxf(6.0, R * 0.042)
+		t.draw_circle(bp + Vector2(br * 0.3, br * 0.5), br, Color(0, 0, 0, 0.5), true, -1.0, true)
+		t.draw_circle(bp, br, Color(0.8, 0.79, 0.76), true, -1.0, true)
+		t.draw_circle(bp - Vector2(br, br) * 0.2, br * 0.7, Color(0.97, 0.97, 0.95), true, -1.0, true)
 	# the felt: 0, then 12 columns of three; dozens; even-money bets
 	var bx := D + 30.0
 	var bw := S.x - bx - 8.0
@@ -899,8 +916,6 @@ func _draw_rl(t: Control, S: Vector2) -> void:
 	var ch := minf((S.y - hist_h - 12.0) / 5.0, bw / 13.0 * 1.3)
 	var cw := bw / 13.0
 	var by := hist_h + 8.0
-	var fr := Rect2(bx - 4, by - 4, bw + 8, ch * 5 + 8)
-	t.draw_rect(fr, FELT_D)
 	# history
 	var hs: Array = rl.hist.slice(maxi(0, rl.hist.size() - 14))
 	for i in hs.size():
@@ -921,8 +936,10 @@ func _draw_rl(t: Control, S: Vector2) -> void:
 		_rl_cell(t, Rect2(bx + cw * (1 + i * 2), by + ch * 4, cw * 2, ch), k, k, col)
 
 func _rl_cell(t: Control, r: Rect2, key: String, label: String, col: Color) -> void:
-	t.draw_rect(r.grow(-1), col)
-	t.draw_rect(r, Color(CREAM, 0.7), false, 1.0)
+	# printed on the cloth: the weave shows through the ink
+	if col != FELT:
+		t.draw_rect(r, Color(col, 0.86))
+	t.draw_rect(r, Color(CREAM, 0.75), false, 2.0)
 	var hit: bool = int(rl.last) >= 0 and key == str(rl.last) and not rl.spinning
 	if hit:
 		t.draw_rect(r.grow(-2), GOLD, false, 3.0)
@@ -1048,17 +1065,22 @@ func _draw_dc(t: Control, S: Vector2) -> void:
 	var ds := clampf(S.y * 0.26, 60.0, 130.0)
 	var cy := S.y * 0.05
 	# rail
-	t.draw_rect(Rect2(S.x * 0.18, cy - 6, S.x * 0.64, ds + 24), Color(FELT_D, 0.9))
-	t.draw_rect(Rect2(S.x * 0.18, cy - 6, S.x * 0.64, ds + 24), Color(GOLD, 0.4), false, 2.0)
+	var tray := Rect2(S.x * 0.18, cy - 6, S.x * 0.64, ds + 24)
+	t.draw_texture_rect(wood_t, tray.grow(9), true, Color(1.1, 1.0, 0.95))
+	t.draw_texture_rect(felt_t, tray, true, FELT.darkened(0.25) * 1.9)
+	for i in 5:
+		t.draw_rect(Rect2(tray.position + Vector2(0, i * 4.0), Vector2(tray.size.x, 4)), Color(0, 0, 0, 0.32 - i * 0.06))
 	for i in 2:
 		var p := Vector2(S.x * 0.5 + (i * 2 - 1) * ds * 0.7, cy + ds * 0.5 + 6)
 		_die(t, p, ds, int(dc.dice[i]), float(dc.rot[i]))
 	var py := cy + ds + 46
 	var pt := ("POINT  %d" % dc.point) if dc.point else "COME-OUT ROLL"
-	var puck := Vector2(S.x * 0.5 - 150, py - 22)
-	t.draw_circle(puck, 20, CREAM if dc.point else INK)
+	var puck := Vector2(S.x * 0.5 - 190, py - 20)
+	t.draw_circle(puck + Vector2(1, 3), 21, Color(0, 0, 0, 0.4), true, -1.0, true)
+	t.draw_circle(puck, 21, CREAM if dc.point else INK, true, -1.0, true)
+	t.draw_arc(puck, 17, 0, TAU, 40, INK if dc.point else CREAM, 1.5, true)
 	t.draw_string(serif, puck + Vector2(-20, 6), "ON" if dc.point else "OFF", HORIZONTAL_ALIGNMENT_CENTER, 40, 14, INK if dc.point else CREAM)
-	t.draw_string(serif, Vector2(0, py - 14), pt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 26, GOLD)
+	t.draw_string(west, Vector2(0, py - 11), pt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 26, GOLD)
 	# last rolls
 	var hs: Array = dc.hist.slice(maxi(0, dc.hist.size() - 14))
 	var hx := S.x * 0.5 - hs.size() * 17.0
@@ -1072,28 +1094,26 @@ func _draw_dc(t: Control, S: Vector2) -> void:
 		var k: String = DBETS[i][0]
 		var r := Rect2(10 + i * (bw + 10), by, bw, bh)
 		var locked: bool = dc.point != 0 and k in ["pass", "dont"] and not dc.bets.has(k)
-		t.draw_rect(r, FELT.darkened(0.3) if locked else FELT)
+		if locked:
+			t.draw_rect(r, Color(0, 0, 0, 0.35))
 		t.draw_rect(r, GOLD if dc.bets.has(k) else Color(CREAM, 0.6), false, 2.0)
-		t.draw_string(serif, r.position + Vector2(0, 30), DBETS[i][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, CREAM)
+		t.draw_string(west, r.position + Vector2(0, 32), DBETS[i][1], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 24, CREAM)
 		if bh > 90:
 			t.draw_multiline_string(get_theme_default_font(), r.position + Vector2(12, 58), DBETS[i][2], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 24, 15, 4, Color(CREAM, 0.7))
 		if dc.bets.has(k):
-			_chip_stack(t, Vector2(r.get_center().x, r.end.y - 28), int(dc.bets[k]), 18.0)
+			_chip_stack(t, Vector2(r.get_center().x, r.end.y - 34), int(dc.bets[k]), 26.0)
 		hits.append([r, k])
 
 func _die(t: Control, c: Vector2, s: float, v: int, rot: float) -> void:
-	t.draw_set_transform(c, rot, Vector2.ONE)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.85, 0.12, 0.1)
-	sb.set_corner_radius_all(int(s * 0.16))
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 5
-	sb.shadow_offset = Vector2(3, 4)
-	t.draw_style_box(sb, Rect2(-s * 0.5, -s * 0.5, s, s))
-	for i in PIPS[v]:
-		var px := (int(i) % 3 - 1) * s * 0.28
-		var py := (int(i) / 3 - 1) * s * 0.28
-		t.draw_circle(Vector2(px, py), s * 0.085, CREAM)
+	sb.bg_color = Color(0, 0, 0, 0.4)
+	sb.set_corner_radius_all(int(s * 0.17))
+	sb.shadow_color = Color(0, 0, 0, 0.3)
+	sb.shadow_size = 7
+	t.draw_set_transform(c + Vector2(s * 0.05, s * 0.09), rot, Vector2.ONE)
+	t.draw_style_box(sb, Rect2(-s * 0.49, -s * 0.49, s * 0.98, s * 0.98))
+	t.draw_set_transform(c, rot, Vector2.ONE)
+	_pic(t, Rect2(-s * 0.5, -s * 0.5, s, s), Vector2(906 + (v - 1) * 186, 1560), Vector2(174, 174))
 	t.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # ================================================================ SLOTS
@@ -1186,64 +1206,67 @@ func _draw_sl(t: Control, S: Vector2) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.32, 0.05, 0.07) if machine == 0 else Color(0.12, 0.14, 0.3)
 	sb.border_color = GOLD
-	sb.set_border_width_all(4)
-	sb.set_corner_radius_all(18)
+	sb.set_border_width_all(5)
+	sb.set_corner_radius_all(22)
+	sb.shadow_color = Color(0, 0, 0, 0.6)
+	sb.shadow_size = 14
 	t.draw_style_box(sb, cab)
+	# its enamel, lit from above
+	for i in 12:
+		t.draw_rect(Rect2(x0 + 14, 14 + i * 5.0, w - 28, 5), Color(1, 0.9, 0.8, 0.11 * (1.0 - i / 12.0)))
 	var title := "OLD PATSY" if machine == 0 else "LUCKY STRIKE %d" % machine
-	t.draw_string(serif, Vector2(x0, 44), title, HORIZONTAL_ALIGNMENT_CENTER, w, 32, GOLD)
+	t.draw_string_outline(west, Vector2(x0, 46), title, HORIZONTAL_ALIGNMENT_CENTER, w, 34, 7, Color(0.12, 0.02, 0.02))
+	t.draw_string(west, Vector2(x0, 46), title, HORIZONTAL_ALIGNMENT_CENTER, w, 34, GOLD)
 	# marquee bulbs
 	for i in 14:
 		var on := (int(Time.get_ticks_msec() / 250) + i) % 2 == 0 if busy else i % 2 == 0
-		t.draw_circle(Vector2(x0 + 24 + i * (w - 48) / 13.0, 60), 4, GOLD if on else Color(0.4, 0.3, 0.1))
+		var bp := Vector2(x0 + 24 + i * (w - 48) / 13.0, 61)
+		if on:
+			t.draw_circle(bp, 9, Color(1.0, 0.75, 0.3, 0.22), true, -1.0, true)
+		t.draw_circle(bp, 4.5, Color(1.0, 0.92, 0.65) if on else Color(0.4, 0.3, 0.1), true, -1.0, true)
 	var rh := minf((S.y - 170) / 3.0, w * 0.22)
 	var rw := (w - 80) / 3.0
 	var ry := 74.0
 	for i in 3:
 		var rr := Rect2(x0 + 24 + i * (rw + 16), ry, rw, rh * 3)
+		t.draw_rect(rr.grow(5), Color(0.55, 0.42, 0.16))
+		t.draw_rect(rr.grow(2), Color(0.1, 0.07, 0.03))
 		t.draw_rect(rr, CREAM)
 		var reel: Array = sl.reels[i]
 		var off := float(sl.off[i]) * rh if sl.spin[i] else 0.0
 		for k in 3:
 			var cc := Vector2(rr.get_center().x, ry + rh * (k + 0.5) - off)
 			_sym(t, cc, rh * 0.36, int(reel[k]), sl.spin[i])
-		# shading at the top and bottom of the window
-		t.draw_rect(Rect2(rr.position, Vector2(rw, rh * 0.35)), Color(0, 0, 0, 0.25))
-		t.draw_rect(Rect2(rr.position + Vector2(0, rh * 2.65), Vector2(rw, rh * 0.35)), Color(0, 0, 0, 0.25))
-		t.draw_rect(rr, Color(0.25, 0.2, 0.1), false, 3.0)
-	t.draw_line(Vector2(x0 + 14, ry + rh * 1.5), Vector2(x0 + w - 14, ry + rh * 1.5), Color(CRED, 0.7), 3.0)
+		# it's a drum: it goes away from you at the top and the bottom of the window; and there's glass over it
+		t.draw_texture_rect(fade_t, rr, false)
+		t.draw_colored_polygon(PackedVector2Array([rr.position + Vector2(rw * 0.12, 0), rr.position + Vector2(rw * 0.4, 0), rr.position + Vector2(rw * 0.16, rh * 3), rr.position + Vector2(0, rh * 3), rr.position + Vector2(0, rh * 1.2)]), Color(1, 1, 1, 0.07))
+	# the line you're paid on: an arrow each side of it
+	for sx: float in [-1.0, 1.0]:
+		var ex := x0 + w * 0.5 + sx * (w * 0.5 - 6.0)
+		t.draw_colored_polygon(PackedVector2Array([Vector2(ex, ry + rh * 1.5 - 11), Vector2(ex - sx * 17, ry + rh * 1.5), Vector2(ex, ry + rh * 1.5 + 11)]), GOLD)
+	t.draw_line(Vector2(x0 + 24, ry + rh * 1.5), Vector2(x0 + w - 24, ry + rh * 1.5), Color(CRED, 0.35), 2.0)
 	var py := ry + rh * 3 + 26
 	t.draw_string(get_theme_default_font(), Vector2(x0, py), "7 7 7 = 150x   BAR x3 = 50x   RAD x3 = 25x   STAR x3 = 14x   DIAMOND x3 = 8x   CLUB x3 = 5x", HORIZONTAL_ALIGNMENT_CENTER, w, 14, CREAM)
 	t.draw_string(get_theme_default_font(), Vector2(x0, py + 20), "Two on the left: RAD 2x, BAR 4x, 7 6x, others return the bet   Any 7 returns the bet", HORIZONTAL_ALIGNMENT_CENTER, w, 14, Color(CREAM, 0.7))
 	# the lever
 	var lx := cab.end.x + 14
-	t.draw_line(Vector2(lx, S.y * 0.55), Vector2(lx, S.y * (0.62 if busy else 0.2)), Color(0.7, 0.7, 0.72), 6.0)
-	t.draw_circle(Vector2(lx, S.y * (0.62 if busy else 0.2)), 13, CRED)
+	var ly := S.y * (0.62 if busy else 0.2)
+	t.draw_rect(Rect2(lx - 14, S.y * 0.5 - 20, 26, 40), Color(0.45, 0.33, 0.12))
+	t.draw_line(Vector2(lx + 4, S.y * 0.5), Vector2(lx + 4, ly), Color(0.35, 0.35, 0.37), 9.0, true)
+	t.draw_line(Vector2(lx + 2.5, S.y * 0.5), Vector2(lx + 2.5, ly), Color(0.82, 0.82, 0.84), 3.0, true)
+	t.draw_circle(Vector2(lx + 4, ly), 17, Color(0.5, 0.05, 0.04), true, -1.0, true)
+	t.draw_circle(Vector2(lx + 1, ly - 3), 13, Color(0.8, 0.12, 0.09), true, -1.0, true)
+	t.draw_circle(Vector2(lx - 2, ly - 7), 5, Color(1.0, 0.7, 0.62, 0.8), true, -1.0, true)
 
 func _sym(t: Control, c: Vector2, r: float, s: int, blur: bool) -> void:
-	var a := 0.55 if blur else 1.0
-	match s:
-		0: _suit(t, c, r, 3, Color(0.1, 0.45, 0.2, a))
-		1: _suit(t, c, r, 2, Color(0.2, 0.4, 0.85, a))
-		2:
-			var pts := PackedVector2Array()
-			for i in 10:
-				pts.append(c + Vector2.from_angle(-PI * 0.5 + i * PI / 5.0) * (r if i % 2 == 0 else r * 0.42))
-			t.draw_colored_polygon(pts, Color(0.95, 0.7, 0.1, a))
-		3:
-			t.draw_circle(c, r, Color(0.98, 0.82, 0.1, a))
-			for i in 3:
-				var aa := -PI * 0.5 + i * TAU / 3.0
-				var pts := PackedVector2Array([c])
-				for k in 9:
-					pts.append(c + Vector2.from_angle(aa - 0.5 + k * 1.0 / 8.0) * r * 0.86)
-				t.draw_colored_polygon(pts, Color(INK, a))
-			t.draw_circle(c, r * 0.2, Color(0.98, 0.82, 0.1, a))
-			t.draw_circle(c, r * 0.13, Color(INK, a))
-		4:
-			t.draw_rect(Rect2(c - Vector2(r * 1.2, r * 0.45), Vector2(r * 2.4, r * 0.9)), Color(INK, a))
-			t.draw_string(serif, Vector2(c.x - r * 1.2, c.y + r * 0.3), "BAR", HORIZONTAL_ALIGNMENT_CENTER, r * 2.4, int(r * 0.8), Color(CREAM, a))
-		_:
-			t.draw_string(serif, Vector2(c.x - r, c.y + r * 0.75), "7", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 2.1), Color(CRED, a))
+	# (going by, it's drawn out down the reel)
+	var q := r * 1.24
+	var tl := Vector2(900 + (s % 3) * 230 + 1, 1080 + (s / 3) * 230 + 1)
+	if blur:
+		for k in 3:
+			_pic(t, Rect2(c.x - q, c.y - q * 1.25 + (k - 1) * r * 0.3, q * 2.0, q * 2.5), tl, Vector2(228, 228), Color(1, 1, 1, 0.33))
+	else:
+		_pic(t, Rect2(c.x - q, c.y - q, q * 2.0, q * 2.0), tl, Vector2(228, 228))
 
 # ================================================================ the felt
 func _draw_table() -> void:
@@ -1255,6 +1278,14 @@ func _draw_table() -> void:
 	sb.border_color = Color(0.35, 0.18, 0.08)
 	sb.set_border_width_all(6)
 	t.draw_style_box(sb, Rect2(Vector2.ZERO, S))
+	# (build 111) cloth on it, with the lamp's light in the middle, and a walnut rail round
+	if game != "slots":
+		t.draw_texture_rect(felt_t, Rect2(Vector2(5, 5), S - Vector2(10, 10)), true, Color(FELT.r * 2.1, FELT.g * 2.1, FELT.b * 2.1))
+		for i in 7:
+			t.draw_rect(Rect2(Vector2.ONE * (5.0 + i * 5.0), S - Vector2.ONE * (10.0 + i * 10.0)), Color(0, 0, 0, 0.2 * (1.0 - i / 7.0)), false, 5.0)
+	for e in [Rect2(0, 0, S.x, 9), Rect2(0, S.y - 9, S.x, 9), Rect2(0, 0, 9, S.y), Rect2(S.x - 9, 0, 9, S.y)]:
+		t.draw_texture_rect(wood_t, e, true, Color(1.15, 1.05, 1.0))
+	t.draw_rect(Rect2(9, 9, S.x - 18, S.y - 18), Color(GOLD, 0.7), false, 1.5)
 	match game:
 		"blackjack": _draw_bj(t, S)
 		"roulette": _draw_rl(t, S)
@@ -1263,7 +1294,7 @@ func _draw_table() -> void:
 	if win_t > 0.0:
 		var al := clampf(win_t / 0.6, 0.0, 1.0)
 		t.draw_rect(Rect2(0, S.y * 0.32, S.x, S.y * 0.36), Color(0, 0, 0, 0.55 * al))
-		t.draw_string_outline(serif, Vector2(0, S.y * 0.45), "BIG WIN", HORIZONTAL_ALIGNMENT_CENTER, S.x, 30, 8, Color(0, 0, 0, al))
-		t.draw_string(serif, Vector2(0, S.y * 0.45), "BIG WIN", HORIZONTAL_ALIGNMENT_CENTER, S.x, 30, Color(CREAM, al))
+		t.draw_string_outline(west, Vector2(0, S.y * 0.45), "BIG WIN", HORIZONTAL_ALIGNMENT_CENTER, S.x, 30, 8, Color(0, 0, 0, al))
+		t.draw_string(west, Vector2(0, S.y * 0.45), "BIG WIN", HORIZONTAL_ALIGNMENT_CENTER, S.x, 30, Color(CREAM, al))
 		t.draw_string_outline(serif, Vector2(0, S.y * 0.6), "+%d" % win_amt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 64, 10, Color(0, 0, 0, al))
 		t.draw_string(serif, Vector2(0, S.y * 0.6), "+%d" % win_amt, HORIZONTAL_ALIGNMENT_CENTER, S.x, 64, Color(GOLD, al))

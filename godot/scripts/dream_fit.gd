@@ -227,9 +227,9 @@ static func gramophone(k: Frontier.Kit, p: Vector3, yaw: float) -> void:
 
 static func palm(k: Frontier.Kit, p: Vector3, fk: Frontier.Kit, r: RandomNumberGenerator) -> void:
 	k.lathe(p, Basis(), [[0.16, 0.0, "enam_navy"], [0.24, 0.12, "enam_navy"], [0.26, 0.34, "enam_navy"], [0.2, 0.42, "enam_navy"], [0.24, 0.46, "enam_white"], [0.2, 0.44, "soil"], [0.0, 0.42, "soil"]], 14)
-	for i in 13:
+	for i in 22:
 		var a := i * 2.4
-		var up := 1.6 - i * 0.07
+		var up := 1.7 - i * 0.055
 		var o := Vector3(cos(a), 0, sin(a))
 		DreamFlora.leaf(fk, p + Vector3(0, 0.42, 0), o * 0.55 + Vector3(0, up, 0), r.randf_range(0.9, 1.35), 0.11, 1.0, DreamFlora.LEAF, 0.2)
 

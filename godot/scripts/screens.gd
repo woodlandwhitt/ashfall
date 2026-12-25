@@ -67,6 +67,7 @@ func _ready() -> void:
 	banner_l = Label.new()
 	banner_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_l.add_theme_font_size_override("font_size", 40)
+	UIFont.title(banner_l, 58)
 	banner_l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.5))
 	banner_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	banner_l.add_theme_constant_override("outline_size", 8)
@@ -519,7 +520,17 @@ func _render_trade() -> void:
 		if on:
 			sel_row = r
 		var b := Button.new()
-		b.text = "%s%s%s      %d ch" % [Game.iname(r[0]), ("  x" + str(r[1]) if r[1] > 1 else ""), ("   DEAL" if deal else ""), r[2]]
+		b.text = "%s%s%s" % [Game.iname(r[0]), ("  x" + str(r[1]) if r[1] > 1 else ""), ("   DEAL" if deal else "")]
+		# (the price down the right, where prices go)
+		var pl := Label.new()
+		pl.text = "%d chits  " % r[2]
+		pl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pl.add_theme_font_size_override("font_size", 18)
+		pl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5) if deal and not on else (Color(0.05, 0.1, 0.05) if on else GREEN))
+		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pl)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 18)
 		b.add_theme_color_override("font_color", Color(1.0, 0.9, 0.5) if deal else (Color(0.05, 0.1, 0.05) if on else GREEN))
@@ -530,6 +541,8 @@ func _render_trade() -> void:
 		b.add_theme_stylebox_override("hover", sb)
 		b.add_theme_stylebox_override("pressed", sb)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		ItemPic.on(b, String(r[0]), 38)
+		b.clip_text = true
 		var rid: String = r[0]
 		b.pressed.connect(func():
 			shop_sel = rid
@@ -555,8 +568,15 @@ func _restore_scroll(sc: ScrollContainer, to: int) -> void:
 func _trade_card(R: VBoxContainer, r: Array, st: Dictionary) -> void:
 	var id: String = r[0]
 	var it := Game.item(id)
-	_label(R, Game.iname(id), 22, Color(1.0, 0.85, 0.5))
-	var d := _label(R, String(it.get("desc", "")), 16, DIM)
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 12)
+	R.add_child(hr)
+	hr.add_child(ItemPic.big(id, Vector2(190, 120)))
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(hv)
+	_label(hv, Game.iname(id), 22, Color(1.0, 0.85, 0.5)).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var d := _label(hv, String(it.get("desc", "")), 16, DIM)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD
 	for line in item_stats(id):
 		var h := HBoxContainer.new()
@@ -588,7 +608,7 @@ func _trade_card(R: VBoxContainer, r: Array, st: Dictionary) -> void:
 	var go := _button(R, "", func(): _trade(id), 0, most >= 1)
 	var upd := func(q: float):
 		shop_qty = int(q)
-		ql.text = "x%d  =  %d ch" % [shop_qty, shop_qty * price]
+		ql.text = "%d for %d chits" % [shop_qty, shop_qty * price]
 		go.text = "%s %d" % [verb, shop_qty] if most >= 1 else ("CAN'T AFFORD" if shop_tab != "sell" else "THEY CAN'T AFFORD IT")
 	sl.value_changed.connect(upd)
 	upd.call(float(shop_qty))
@@ -634,7 +654,7 @@ static func item_stats(id: String) -> Array:
 			out.append(["Fits", ", ".join(users) if not users.is_empty() else "nothing you carry"])
 			if Ammo.kind(id) != "":
 				out.append(["Type", {"fmj": "FMJ: +60% vs machines", "ex": "Explosive: +30%, bursts"}[Ammo.kind(id)]])
-	out.append(["Weight", "%s lbs" % str(it.get("w", 0))])
+	out.append(["Weight", "%s lbs" % Game.num(it.get("w", 0))])
 	if Game.count(id) > 0:
 		out.append(["You carry", str(Game.count(id))])
 	return out
@@ -825,6 +845,8 @@ func _render_loot() -> void:
 		var h := HBoxContainer.new()
 		list.add_child(h)
 		var nm := (str(it[1]) + " chits") if String(it[0]) == "caps" else Game.iname(it[0]) + ("  x" + str(it[1]) if int(it[1]) > 1 else "")
+		h.add_theme_constant_override("separation", 10)
+		h.add_child(ItemPic.rect("caps" if String(it[0]) == "caps" else String(it[0]), 46))
 		var l := _label(h, nm, 20, STEAL_RED if loot_owned else (LOOT_GOLD if _loot_rare(String(it[0])) else GREEN))
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var note := _loot_note(String(it[0]), int(it[1]))
@@ -1091,6 +1113,7 @@ func open_title() -> void:
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(sp)
 	var t := _label(body, "ASHFALL: MERIDIAN", 54, Color(1.0, 0.85, 0.5))
+	UIFont.title(t, 72)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var st := _label(body, "Haven 12 is running dry. Someone has to go up.", 20, DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1193,7 +1216,7 @@ func _create() -> void:
 	if cre.is_empty():
 		cre = {"stats": {"might": 5, "aim": 5, "endurance": 5, "charm": 5, "intellect": 5, "agility": 5, "luck": 5}, "points": 3}
 	_clear()
-	_label(body, "HAVEN 12 RESIDENT REGISTRATION", 26, Color(1.0, 0.85, 0.5))
+	UIFont.title(_label(body, "HAVEN 12 RESIDENT REGISTRATION", 26, Color(1.0, 0.85, 0.5)), 38)
 	var nr := _row()
 	_label(nr, "Name", 20)
 	if cre_name == null or not is_instance_valid(cre_name):
@@ -1205,20 +1228,44 @@ func _create() -> void:
 	if cre_name.get_parent():
 		cre_name.get_parent().remove_child(cre_name)
 	nr.add_child(cre_name)
-	_label(nr, "   %d point%s left" % [cre.points, "" if cre.points == 1 else "s"], 20, Color(1.0, 0.9, 0.5))
+	var pl := _label(nr, "   %d point%s left to give" % [cre.points, "" if cre.points == 1 else "s"], 20, Color(1.0, 0.9, 0.5) if cre.points > 0 else DIM)
+	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# (build 111) a form with boxes to fill, and what each of them will mean out there: it was a list of numbers
 	var list := _scroll()
+	list.add_theme_constant_override("separation", 4)
 	for k in cre.stats:
 		var info: Array = Game.DB.statinfo.get(k, [k.to_upper(), ""])
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
 		list.add_child(row)
-		var l := _label(row, "%s  %d   —  %s" % [info[0], cre.stats[k], info[1]], 19)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		_button(row, " − ", func(): cre.stats[k] -= 1; cre.points += 1; _create(), 60, cre.stats[k] > 2)
-		_button(row, " + ", func(): cre.stats[k] += 1; cre.points -= 1; _create(), 60, cre.points > 0 and cre.stats[k] < 9)
+		var l := _label(row, String(info[0]), 21, Color(0.8, 1.0, 0.82))
+		l.custom_minimum_size = Vector2(150, 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_button(row, " − ", func(): cre.stats[k] -= 1; cre.points += 1; _create(), 56, cre.stats[k] > 2)
+		var pips := Pips.new()
+		pips.n = int(cre.stats[k])
+		pips.custom_minimum_size = Vector2(262, 30)
+		pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(pips)
+		_button(row, " + ", func(): cre.stats[k] += 1; cre.points -= 1; _create(), 56, cre.points > 0 and cre.stats[k] < 9)
+		var nl := _label(row, str(int(cre.stats[k])), 24, Color(1.0, 0.9, 0.5))
+		nl.custom_minimum_size = Vector2(30, 0)
+		var what := _label(row, String(info[1]) + ".", 17, DIM)
+		what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var go := _row()
 	go.alignment = BoxContainer.ALIGNMENT_END
 	_button(go, "CONFIRM AND WAKE UP", func():
 		var nm := cre_name.text.strip_edges().substr(0, 18)
 		close()
 		Game.new_game(nm, cre.stats, int(cre.points)), 320)
+
+# nine boxes, so many of them filled in
+class Pips extends Control:
+	var n := 5
+	func _draw() -> void:
+		var w := (size.x - 8.0 * 4.0) / 9.0
+		for i in 9:
+			var r := Rect2(i * (w + 4.0), 0.0, w, size.y)
+			draw_rect(r, Color(0.45, 0.9, 0.5) if i < n else Color(0.05, 0.16, 0.08))
+			draw_rect(r, Color(0.25, 0.6, 0.33), false, 1.0)

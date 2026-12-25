@@ -361,6 +361,12 @@ func _list_button(parent: Node, t: String, on: bool, f: Callable) -> Button:
 # ---------------------------------------------------------------- STAT: STATUS
 func _status() -> void:
 	var lr := _split(1.0)
+	# (build 111) you, as it sees you
+	var fig := ItemPic.figure(Game.hp / maxf(1.0, Game.hp_max), clampf(Game.rad / 100.0, 0.0, 1.0))
+	fig.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var hs := (lr[0] as Control).get_parent()
+	hs.add_child(fig)
+	hs.move_child(fig, 0)
 	var L: VBoxContainer = _scroll(lr[0])
 	var R: VBoxContainer = lr[1]
 	_title(L, "Condition")
@@ -510,6 +516,12 @@ func _perks() -> void:
 		_list_button(L, String(perks[pk].get("n", pk)) + ("  (level %d)" % lv if lv > Game.level else ""), pk == sel_perk, func():
 			sel_perk = pk
 			show_tab("PERKS"))
+	if not perks.has(sel_perk) or Game.perks.has(sel_perk) and not mine.has(sel_perk):
+		sel_perk = ""
+		for pk in perks:
+			if not Game.perks.has(pk):
+				sel_perk = String(pk)
+				break
 	if not perks.has(sel_perk):
 		_label(R, "Choose a perk to read about it.", 17, DIM)
 		return
@@ -617,6 +629,8 @@ func _items() -> void:
 		var b := _list_button(list, Game.iname(id) + (" (" + str(Game.count(id)) + ")" if Game.count(id) > 1 else "") + mark + extra, id == selected, func():
 			selected = id
 			show_tab(current))
+		ItemPic.on(b, id)
+		b.custom_minimum_size.y = 50
 		if id == Game.weapon or id == Game.armor:
 			b.add_theme_color_override("font_color", BRIGHT if id != selected else AMBERC)
 		# (build 37) stolen goods read in red, with how many of them are
@@ -642,8 +656,16 @@ func _cmp(parent: Node, k: String, v: float, eq, fmt := "%.0f", higher_better :=
 func _item_card(R: VBoxContainer, id: String) -> void:
 	var it := Game.item(id)
 	var t := String(it.get("t", ""))
-	_title(R, Game.iname(id) + ("  +%d" % int(Game.upgrades[id]) if int(Game.upgrades.get(id, 0)) > 0 else ""))
-	_label(R, String(it.get("desc", "")), 17)
+	# (build 111) the thing itself, turning, with its name and what's said of it alongside
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 14)
+	R.add_child(hr)
+	hr.add_child(ItemPic.big(id))
+	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(hv)
+	_title(hv, Game.iname(id) + ("  +%d" % int(Game.upgrades[id]) if int(Game.upgrades.get(id, 0)) > 0 else ""))
+	_label(hv, String(it.get("desc", "")), 17)
 	if t == "weapon":
 		var eq := Game.item(Game.weapon) if Game.weapon != "" and Game.weapon != id else {}
 		var dps := func(x: Dictionary) -> float:
@@ -676,8 +698,8 @@ func _item_card(R: VBoxContainer, id: String) -> void:
 			if D.has("stats"):
 				for st in D.stats:
 					_row(R, String(Game.DB.statinfo.get(st, [st])[0]), "%+d" % int(D.stats[st]))
-	_row(R, "Weight", "%s lbs" % str(it.get("w", 0)))
-	_row(R, "Value", "%s chits" % str(it.get("v", 0)))
+	_row(R, "Weight", "%s lbs" % Game.num(it.get("w", 0)))
+	_row(R, "Value", "%s chits" % Game.num(it.get("v", 0)))
 	if Game.count(id) > 1:
 		_row(R, "Carried", str(Game.count(id)))
 	var row := HBoxContainer.new()
@@ -799,9 +821,9 @@ func _quests() -> void:
 	if not rw.is_empty():
 		var parts := []
 		if rw.has("xp"):
-			parts.append("%s XP" % str(rw.xp))
+			parts.append("%s XP" % Game.num(rw.xp))
 		if rw.has("caps"):
-			parts.append("%s chits" % str(rw.caps))
+			parts.append("%s chits" % Game.num(rw.caps))
 		for k in rw:
 			if not k in ["xp", "caps", "karma"] and Game.DB.items.has(k):
 				parts.append(Game.iname(k))
@@ -1110,6 +1132,8 @@ func _craft() -> void:
 					ok = false
 		var row := HBoxContainer.new()
 		v.add_child(row)
+		row.add_theme_constant_override("separation", 12)
+		row.add_child(ItemPic.rect(String(r.out[0]) if r.has("out") else (Game.weapon if r.get("id") == "up_w" else Game.armor), 50))
 		var box := VBoxContainer.new()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(box)
@@ -1419,8 +1443,11 @@ func _map() -> void:
 	_label(v, "PLACES", 21)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	var list := VBoxContainer.new()
+	# (as wide as its column: with no width of its own, what it said came out one letter to a line)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(list)
 	var go_to := func(k: String):
 		Game.main.hud.toggle_pip()
@@ -1479,7 +1506,8 @@ class MapView extends Control:
 		# pixels per metre at zoom 1: the whole valley fits
 		var w := float(Game.hw - 1)
 		var dd := float(Game.hd - 1)
-		return minf(size.x / w, size.y / dd) * zoom
+		# (build 111) and fills what it's given, side to side: it was a small square in the middle of an empty page
+		return maxf(size.x / w, size.y / dd) * zoom
 
 	func to_map(x: float, z: float) -> Vector2:
 		return size * 0.5 + (Vector2(x, z) - centre) * _scale()
@@ -1490,7 +1518,7 @@ class MapView extends Control:
 	func set_zoom(z: float, about := Vector2(-1, -1)) -> void:
 		var at := about if about.x >= 0.0 else size * 0.5
 		var before := to_world(at)
-		zoom = clampf(z, 1.0, 14.0)
+		zoom = clampf(z, minf(1.0, minf(size.x / float(Game.hw - 1), size.y / float(Game.hd - 1)) / maxf(0.0001, maxf(size.x / float(Game.hw - 1), size.y / float(Game.hd - 1)))), 14.0)
 		var after := to_world(at)
 		centre += before - after
 		_clamp()

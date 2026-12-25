@@ -76,7 +76,7 @@ const VAULT_ROOMS := [[-25.75, -2.25, 1.25, 15.75, "quarters", [-3.0, 10]], [-25
 	[-25.75, -2.25, 26.25, 37.75, "classroom", [-3.0, 32]], [-25.75, -2.25, 38.25, 49.75, "clinic", [-3.0, 44]],
 	[-25.75, -2.25, 50.25, 61.75, "office", [-3.0, 56]], [-25.75, -2.25, 62.25, 73.75, "security", [-3.0, 68]],
 	[2.25, 25.75, 1.25, 21.75, "cafeteria", [3.0, 13]], [2.25, 25.75, 22.25, 33.75, "hydroponics", [3.0, 28]],
-	[2.25, 25.75, 34.25, 49.75, "workshop", [3.0, 42]], [2.25, 25.75, 50.25, 61.75, "storage", [3.0, 56]], [2.25, 25.75, 62.25, 73.75, "quarters", [3.0, 68]]]
+	[2.25, 25.75, 34.25, 49.75, "workshop", [3.0, 42]], [2.25, 25.75, 50.25, 61.75, "workshop", [3.0, 56]], [2.25, 25.75, 62.25, 73.75, "storage", [3.0, 68]]]
 
 static func vault(parent: Node3D, origin: Vector3) -> Node3D:
 	var all := Node3D.new()
@@ -89,12 +89,16 @@ static func vault(parent: Node3D, origin: Vector3) -> Node3D:
 		f.nav_key = "vault"
 		var rr := Rect2(origin.x + float(R[0]), origin.z + float(R[2]), float(R[1]) - float(R[0]), float(R[3]) - float(R[2]))
 		var dp := Vector2(origin.x + float(R[5][0]), origin.z + float(R[5][1]))
+		f.haven = i
 		f._area(all, rr, String(R[4]), origin.y, [dp], "vault%d" % i)
+	if not "--oldhaven" in OS.get_cmdline_user_args():
+		HavenFit.halls(all, origin)
 	return all
 
 var no_lights := false
 var cell := {}               # (build 109) the town room this is, for its fittings
 var fitted: CellFit = null
+var haven := -1
 var fixed: Array = []        # floor the fittings stand on (Rect2)
 
 func _build(parent: Node3D, C: Dictionary) -> Node3D:
@@ -325,6 +329,10 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	var C := {"kind": kind}
 	kind_now = kind
 	var K: Dictionary = KIND.get(kind, KIND.office)
+	if haven >= 0:
+		# (its walls have lamps of their own, and what's on them is fitted: HavenFit)
+		K = K.duplicate()
+		K["decor"] = ["wall_clock"] if haven % 3 == 0 else []
 	# the way in: around the door, and a lane from it into the room
 	for dp0 in doors:
 		if true:
@@ -347,6 +355,9 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	# (build 109) what the room's for: its bar, its cells, its benches (cell_fit.gd), before the loose furniture
 	elif not cell.is_empty():
 		fitted = CellFit.fit(self, cell)
+	# (build 111) and Haven 12's (haven_fit.gd)
+	elif haven >= 0 and not "--oldhaven" in OS.get_cmdline_user_args():
+		fitted = HavenFit.suit(self, haven, rect, doors[0], floor_y)
 	# where you can walk in the bare room (build 23): checked again once it's furnished, so nothing cuts off a doorway
 	# (build 32) the old map's own loose pieces standing in each other (a stack of crates through a bookcase, two
 	# shelves in one spot): the smaller of the two is taken away, its solid with it
@@ -402,7 +413,8 @@ func _area(parent: Node3D, r0: Rect2, kind: String, floor_y: float, doors: Array
 	_decor(K)
 	if OS.get_cmdline_user_args().has("--hungdbg"):
 		print("DECOR ", key, " ", why)
-	_ceiling(K)
+	if haven < 0:
+		_ceiling(K)
 	why = {}
 	return root
 
@@ -1302,6 +1314,8 @@ var hung: Array = []      # [centre, tangent, half width] of what's on the walls
 var wall_meshes: Array = []   # the old map's pieces near the walls (windows, shelves), found once a room
 var wall_tris := PackedVector3Array()
 func _decor(K: Dictionary) -> void:
+	if K.decor.is_empty():
+		return
 	var n := 2 + rng.randi() % 2
 	var tries := 0
 	while n > 0 and tries < 60:

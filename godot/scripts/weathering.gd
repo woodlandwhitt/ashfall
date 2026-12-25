@@ -135,7 +135,7 @@ static func material_for(src: Material, wear := 1.0, palettes_only := false, any
 		m.set_shader_parameter("size", rk[2])
 		m.set_shader_parameter("over", rk[3])
 		m.set_shader_parameter("rusts", 0.0)
-		m.set_shader_parameter("own_sat", 0.6 if rkey == "MeshStandardMaterial_66" else 0.22)
+		m.set_shader_parameter("own_sat", 0.6 if rkey == "MeshStandardMaterial_66" else (0.75 if rkey == "quiver_tree" else 0.22))
 	cache[key] = m
 	return m
 
@@ -145,7 +145,7 @@ const SURF := {"MeshStandardMaterial_111": [5, 2.8], "MeshStandardMaterial_112":
 	"MeshStandardMaterial_114": [0, 2.1], "MeshStandardMaterial_115": [7, 3.4], "MeshStandardMaterial_116": [8, 1.5],
 	"MeshStandardMaterial_117": [6, 3.2], "MeshStandardMaterial_118": [14, 1.8]}
 const ROCKS := {"MeshStandardMaterial_66": [Color(0.6, 0.55, 0.5), 5, 2.6, 0.4], "MeshStandardMaterial_65": [Color(0.47, 0.42, 0.38), 4, 1.3, 0.35],
-	"quiver_tree": [Color(0.55, 0.53, 0.56), 4, 1.1, 0.35], "dead_quiver": [Color(0.6, 0.58, 0.58), 4, 1.1, 0.35], "dead_tree": [Color(0.72, 0.68, 0.66), 4, 1.2, 0.3],
+	"quiver_tree": [Color(1.5, 1.45, 1.35), 4, 1.1, 0.2], "dead_quiver": [Color(0.6, 0.58, 0.58), 4, 1.1, 0.35], "dead_tree": [Color(0.72, 0.68, 0.66), 4, 1.2, 0.3],
 	"dry_branches": [Color(0.72, 0.68, 0.64), 4, 0.8, 0.25], "root_cluster": [Color(0.72, 0.68, 0.64), 4, 1.0, 0.25]}
 static func _rock_key(n: String) -> String:
 	if ROCKS.has(n):

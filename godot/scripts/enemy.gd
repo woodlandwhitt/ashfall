@@ -63,6 +63,7 @@ var windup := 0.0        # a melee blow on its way (you can step out of it)
 var slot := 0.0          # the side it comes at you from, so a pack spreads out instead of stacking
 var fled := false
 var seen_t := 0.0        # how long you've been in its sight
+var big := 1.0           # how much larger than a man (its stride, its reach, the weight of its blows)
 var lost_t := 0.0        # how long since it last saw you while hunting
 var look_t := 0.0
 var saw := true
@@ -97,6 +98,11 @@ const MACHINES := ["synth", "guardbot", "warden"]
 func setup(d: Dictionary, td: Dictionary) -> void:
 	_unwedge.call_deferred()
 	type = d.type
+	# (build 111) two things the map's own copy of the creatures' numbers leaves out, which is why nothing ever charged and
+	# nothing that glows ever left you glowing
+	for k in ["charge", "radHit"]:
+		if not td.has(k) and Game.DB.enemies.get(type, {}).has(k):
+			td[k] = Game.DB.enemies[type][k]
 	def = td
 	if d.get("name") != null:
 		def = td.duplicate()
@@ -161,7 +167,7 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			var vp := VisitorPowers.new()
 			vp.name = "Powers"
 			add_child(vp)
-	elif PEOPLE.has(type) and not quad:
+	elif (PEOPLE.has(type) or Monster.has(type)) and not quad:
 		# every raider his own: cut, dye, skin, hair, beard, headgear (Humanoid.enemy_person)
 		# the wreck's sentinel is the saucer's last crewman, in his pressure suit (build 24)
 		if String(d.get("id", "")) == "sentinel" or String(d.get("id", "")).begins_with("seeker"):
@@ -169,6 +175,9 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			model = Humanoid.alien(hash(String(d.get("id", ""))), true)
 		elif type == "umbral":
 			model = Humanoid.umbral(hash(String(d.get("id", ""))))
+		elif Monster.has(type):
+			# (build 111) the husks, Abbott and Mother Rust: bodies of their own, on the same bones
+			model = Monster.make(type, hash(String(d.get("id", "")) + type + str(d.x)))
 		else:
 			model = Humanoid.enemy_person(type, PEOPLE[type], hash(String(d.get("id", "")) + type + str(d.x)))
 		add_child(model)
@@ -181,6 +190,13 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 				_arm(d)
 		ap.play("Idle")
 		ap.seek(randf() * 2.0, true)
+		big = maxf(1.0, model.scale.y)
+		if big > 1.15 and Monster.has(type):
+			var cap2 := CapsuleShape3D.new()
+			cap2.radius = 0.36 * big
+			cap2.height = 1.78 * big
+			cs.shape = cap2
+			cs.position.y = cap2.height * 0.5
 		# the eldest of them folds and pushes and calls the sky down, the way the child did, but it means it
 		if String(d.get("id", "")) == "seeker_3":
 			var sp := VisitorPowers.new()
@@ -195,6 +211,9 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			if Fauna.has(type):
 				model = Fauna.make(type, hash(eid + str(d.x)))
 				fap = Fauna.anim(model)
+			elif Things.has(type):
+				# (build 111) the scorpion in its plates, the drones in the air
+				model = Things.make(type, hash(eid + str(d.x)))
 			elif Beast.has(type):
 				model = Beast.make_cached(type, hash(eid + str(d.x)))
 			else:
@@ -204,9 +223,15 @@ func setup(d: Dictionary, td: Dictionary) -> void:
 			if fap == null:
 				rig = Rig.new(model, quad)
 			_fit_shape(cs)
+			if model.has_node("Hover"):
+				var cy := CapsuleShape3D.new()
+				cy.radius = 0.52
+				cy.height = 1.95
+				cs.shape = cy
+				cs.position.y = 0.98
 	Prof.add("e_model_" + type, Time.get_ticks_usec() - et0)
 	for mi in model.find_children("*", "GeometryInstance3D", true, false):
-		(mi as GeometryInstance3D).visibility_range_end = 150.0
+		(mi as GeometryInstance3D).visibility_range_end = float(mi.get_meta("near", 150.0))
 	slot = float(absi(hash(eid + str(d.x) + str(d.z))) % 6283) / 1000.0
 	agent = NavigationAgent3D.new()
 	agent.path_desired_distance = 1.0
@@ -559,14 +584,16 @@ func die(dir: Vector3) -> void:
 		lt.active = false
 	velocity = Vector3.ZERO
 	# build 31: a person goes limp and falls the way the shot or the blast sent them (a robot, a beast, keeps its fall)
-	if ap and not def.get("robot", false) and not quad and _limp(dir):
+	if Monster.has(type):
+		Monster.died(model)
+	if ap and not def.get("robot", false) and not quad and big < 1.2 and _limp(dir):
 		Game.on_kill(type, eid)
 		if you_hit or not town_hit:
 			Game.add_xp(int(def.get("xp", 40)) if def.get("xp") != null else 40)
 		return
 	if ap:
 		ap.active = true
-		ap.speed_scale = 1.0
+		ap.speed_scale = 1.0 / (1.0 + (big - 1.0) * 0.5)
 		ap.play("Death01", 0.1)
 		ap.seek(0.0, true)
 		Game.on_kill(type, eid)
@@ -581,6 +608,12 @@ func die(dir: Vector3) -> void:
 		Game.on_kill(type, eid)
 		if you_hit or not town_hit:
 			Game.add_xp(int(def.get("xp", 25)) if def.get("xp") != null else 25)
+		return
+	if model.has_node("Hover"):
+		(model.get_node("Hover") as Hover).down()
+		Game.on_kill(type, eid)
+		if you_hit or not town_hit:
+			Game.add_xp(int(def.get("xp", 40)) if def.get("xp") != null else 40)
 		return
 	var tw := create_tween()
 	var side := 1.0 if randf() < 0.5 else -1.0
@@ -855,7 +888,7 @@ func _physics_process(d: float) -> void:
 				elif aim:
 					a = "Crouch_Idle_Loop" if (def.get("sniper", false) or type == "sniper") and ap.has_animation("Crouch_Idle_Loop") else "Pistol_Aim_Neutral"
 				var sgn := LegTwist.drive(lt, face_yaw, velocity) if spd > 0.3 else LegTwist.drive(lt, face_yaw, Vector3.ZERO)
-				Humanoid.play(ap, a, (clampf(spd / 3.2, 0.8, 1.4) if spd > 2.0 else 1.0) * sgn)
+				Humanoid.play(ap, a, (clampf(spd / 3.2, 0.8, 1.4) if spd > 2.0 else 1.0) * sgn / (1.0 + (big - 1.0) * 0.6))
 			if aim_hold:
 				# in a fight the gun stays up and on you, whatever the legs are doing
 				# (only while it's actually facing you to shoot: held up while it walked somewhere else, the gun pointed
@@ -893,9 +926,108 @@ func _my_turn(dist: float) -> bool:
 			_turns[near[i][1].get_instance_id()] = i < Difficulty.at_once()
 	return bool(_turns.get(get_instance_id(), true)) or dist < 6.0
 
+# (build 111) what the boars, Old Tusker and the Glow Brute were always down as doing in the game's own notes and never did.
+# A boar lowers its head, paws, and comes: dead straight and twice as fast as it runs, so you step aside; into a wall and it's
+# stunned. The brute puts both fists into the ground, and it goes through the floor in a ring: be off, or be off your feet
+var sp := ""
+var sp_t := 0.0
+var sp_cd := randf_range(1.5, 4.0)
+var sp_dir := Vector3.ZERO
+var sp_hit := false
+func _special(d: float, pp: Vector3, dist: float) -> Array:
+	sp_cd -= d
+	if sp == "":
+		if sp_cd > 0.0 or windup > 0.0 or foe != null or crip.has("legs") or absf(pp.y - global_position.y) > 1.8:
+			return []
+		if quad and def.get("charge", false) and dist > 5.5 and dist < 20.0 and can_see(pp):
+			sp = "paw"
+			sp_t = 0.8
+			_cry("attack", 2.0)
+			if fap:
+				act_t = 0.8
+				Fauna.one_shot(fap, ["Attack_Headbutt", "Idle_Headlow", "Idle_2_HeadLow"])
+				fap.speed_scale = 0.6
+		elif type == "brute" and dist < 7.5 and can_see(pp):
+			sp = "raise"
+			sp_t = 1.05
+			_one_shot("TreeChopping" if ap and ap.has_animation("TreeChopping") else "OverhandThrow", 1.5)
+			if ap:
+				ap.speed_scale = 0.62
+			_cry("attack", 3.0)
+		else:
+			return []
+	sp_t -= d
+	match sp:
+		"paw":
+			_face(pp, d)
+			if sp_t <= 0.0:
+				sp = "charge"
+				sp_t = 1.7
+				sp_hit = false
+				# (at where you are now, and no turning)
+				sp_dir = Vector3(pp.x - global_position.x, 0, pp.z - global_position.z).normalized()
+				face_yaw = atan2(sp_dir.x, sp_dir.z)
+			return [0.0, false]
+		"charge":
+			var v := sp_dir * speed * 2.0
+			velocity.x = lerpf(velocity.x, v.x, 1.0 - exp(-9.0 * d))
+			velocity.z = lerpf(velocity.z, v.z, 1.0 - exp(-9.0 * d))
+			var wide := 2.4 if type == "tusker" else 1.7
+			if not sp_hit and dist < wide:
+				sp_hit = true
+				_deal(dmg * randf_range(1.3, 1.6))
+				Game.player.velocity += sp_dir * (9.0 if type == "tusker" else 5.5) + Vector3.UP * 3.2
+				sp_t = minf(sp_t, 0.45)
+			if sp_t < 1.5 and is_on_wall():
+				# into something that didn't move
+				sp = "spent"
+				sp_t = 2.4
+				velocity = Vector3.ZERO
+				Game.main._puff(global_position + sp_dir * 1.2 + Vector3.UP * 0.6, -sp_dir, Color(0.55, 0.47, 0.36, 0.8), 18, 3.0)
+				Sfx.play_at(Fight.pick("m_blunt"), global_position + Vector3.UP, 2.0, 0.7)
+				if fap:
+					act_t = Fauna.one_shot(fap, ["Idle_HitReact1"])
+			elif sp_t <= 0.0:
+				sp = "spent"
+				sp_t = 0.9
+			return [speed * 2.0, false]
+		"raise":
+			_face(pp, d)
+			if sp_t <= 0.0:
+				_slam(dist)
+				sp = "spent"
+				sp_t = 1.1
+			return [0.0, false]
+		"spent":
+			if sp_t <= 0.0:
+				sp = ""
+				sp_cd = randf_range(4.5, 8.0)
+			return [0.0, false]
+	return []
+
+func _slam(dist: float) -> void:
+	var f := global_position
+	for i in 14:
+		var a := i * TAU / 14.0
+		var u := Vector3(cos(a), 0, sin(a))
+		Game.main._puff(f + u * 1.6 + Vector3.UP * 0.15, (u + Vector3.UP * 0.5).normalized(), Color(0.5, 0.52, 0.36, 0.75), 5, 7.5)
+	Sfx.play_at(Fight.pick("m_blunt"), f, 6.0, 0.5)
+	var near := clampf(1.0 - dist / 16.0, 0.0, 1.0)
+	Game.player.hurt_shake = maxf(Game.player.hurt_shake, near * 1.2)
+	# (it runs along the ground: jump it, or be seven metres off)
+	if dist < 7.0 and Game.player.is_on_floor():
+		var k := 1.15 * (1.0 - dist / 10.0)
+		_deal(dmg * k)
+		var u2 := (Game.player.global_position - f) * Vector3(1, 0, 1)
+		Game.player.velocity += u2.normalized() * 6.0 * k + Vector3.UP * 3.5
+
 func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 	var spd := 0.0
 	var aim := false
+	if def.get("charge", false) or type == "brute":
+		var s_ := _special(d, pp, dist)
+		if not s_.is_empty():
+			return s_
 	if foe == null and hostile and Game.main and not _my_turn(dist):
 		# waiting for a gap: hold off, circle, watch
 		var away := (global_position - pp)
@@ -927,7 +1059,7 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 		windup -= d
 		_face(pp, d)
 		if windup <= 0.0:
-			var reach := (1.9 if quad else 2.0) + 0.4
+			var reach := ((1.9 if quad else 2.0) + 0.4) * (1.0 + (big - 1.0) * 0.6)
 			if dist <= reach:
 				_deal(dmg * randf_range(0.7, 1.2))
 			atk_cd = 1.0 if quad else 1.1
@@ -938,7 +1070,7 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 		return [0.0, false]
 	if not ranged:
 		aiming = false
-		var reach := 1.9 if quad else 2.0
+		var reach := 1.9 if quad else 2.0 * (1.0 + (big - 1.0) * 0.6)
 		if tac == "circle" and tac_t > 0.0:
 			# back off a little and circle, then come again
 			var ring := pp - dirv * 3.2 + side * strafe * 2.5
@@ -1094,6 +1226,9 @@ func _deal(amount: float) -> void:
 		if Game.main and Game.main.hud:
 			Game.main.hud.hurt_from(global_position + Vector3.UP * 1.2)
 		Game.hurt(amount)
+		# (build 111) and what comes off the ones that glow: it was in the game's notes for each of them, and never given
+		if not ranged and def.get("radHit") != null:
+			Game.add_rad(float(def.radHit) * 0.6)
 	if not ranged:
 		if quad:
 			_cry("bite", 0.0)
@@ -1191,6 +1326,8 @@ func _attack(dist: float, moving := 0.0) -> void:
 	var chance := clampf(0.78 - dist * 0.02, 0.22, 0.78) * (0.6 if crip.has("arms") else 1.0) * (1.0 - you_move * 0.35) * (0.8 if moving > 0.5 else 1.0)
 	var hit_it := randf() < chance
 	var from := global_position + Vector3.UP * 1.4 + Vector3(sin(face_yaw), 0, cos(face_yaw)) * 0.5
+	if model and model.has_node("Hover/Muzzle"):
+		from = (model.get_node("Hover/Muzzle") as Node3D).global_position
 	var to := tp + (Vector3.ZERO if hit_it else Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * miss * 2.0)
 	var psi: bool = _psi()
 	if psi:

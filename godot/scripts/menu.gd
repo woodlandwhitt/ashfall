@@ -108,6 +108,7 @@ void fragment(){
 	tbox.add_theme_constant_override("separation", 4)
 	root.add_child(tbox)
 	var tl := _label(tbox, "ASHFALL", 82, AMBER)
+	UIFont.title(tl, 104)
 	tl.add_theme_constant_override("outline_size", 10)
 	tl.add_theme_color_override("font_outline_color", Color(0.12, 0.05, 0.02))
 	var sl := _label(tbox, "M  E  R  I  D  I  A  N", 25, CREAM)
@@ -122,7 +123,7 @@ void fragment(){
 	tag.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	# the menu
 	list = VBoxContainer.new()
-	list.position = Vector2(58, 236)
+	list.position = Vector2(58, 262)
 	list.custom_minimum_size = Vector2(430, 0)
 	list.add_theme_constant_override("separation", 0)
 	root.add_child(list)
@@ -490,12 +491,13 @@ func _knob() -> Texture2D:
 
 # ---------------------------------------------------------------- credits
 const CREDITS := [
-	["ASHFALL: MERIDIAN", "A wasteland role-playing game for Android, made in Godot Engine 4.5 (MIT licence)."],
+	["ASHFALL: MERIDIAN", "A wasteland role-playing game for Android, made in Godot Engine %s (MIT licence)."],
 	["People and animations", "Quaternius: Universal Base Characters, Modular Character Outfits, Universal Animation Library (CC0)."],
 	["Guns and gear", "Quaternius Ultimate Guns and Ultimate Low Poly Guns (via zees-games), Kenney Blaster Kit, Survival Kit and Weapon Pack (CC0)."],
 	["Furniture and props", "Poly Haven photoscans (polyhaven.com, CC0): tools, drums, crates, loot boxes, fallen trees, furniture; the wasteland kit from Quaternius and Kenney (CC0)."],
 	["Textures and world", "Poly Haven, ambientCG and Kenney (CC0)."],
-	["Faces", "Made from the MakeHuman base mesh and shapes (CC0)."],
+	["Faces and monsters", "Sculpted from the MakeHuman base mesh and shapes (CC0) and Quaternius's animals (CC0)."],
+	["Lettering", "Share Tech by Carrois, Bebas Neue by Dharma Type, Rye by Sorkin Type, Playfair Display by Claus Eggers Sørensen, and others (SIL Open Font License)."],
 	["Gunshots", "The Free Firearm Sound Library (CC0)."],
 	["Fights", "Made from recordings on OpenGameArt.org by Independent.nu and others (CC0)."],
 	["Voices", "Piper text-to-speech (MIT), en-us-libritts-high voice trained on LibriTTS (CC BY 4.0)."],
@@ -510,7 +512,7 @@ func _page_credits() -> void:
 	for c in CREDITS:
 		var h := _label(side_body, String(c[0]).to_upper(), 18, AMBER)
 		h.custom_minimum_size = Vector2(0, 26)
-		var b := _label(side_body, String(c[1]), 16, CREAM)
+		var b := _label(side_body, String(c[1]).replace("%s", String(Engine.get_version_info().get("string", "4")).get_slice("-", 0)), 16, CREAM)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD
 
 # ---------------------------------------------------------------- a newer build to download
@@ -566,6 +568,43 @@ static func restart_game() -> void:
 
 # ---------------------------------------------------------------- the valley behind it
 const VISTAS := [[0.0, 26.0, 11.0, 0.05], [2.1, 34.0, 15.0, -0.04], [4.2, 22.0, 7.0, 0.06]]
+# (build 111: it circled looking in at whatever you'd last stood by, which was mostly a roof) the three longest views there
+# are from where you left off, a town in them if there's one to see: [direction, how far you can see]
+var views: Array = []
+var eye := Vector3.ZERO
+
+func _pick_views() -> void:
+	views.clear()
+	var sp: PhysicsDirectSpaceState3D = Game.main.get_world_3d().direct_space_state
+	if sp == null:
+		return
+	var top := Game.height(center.x, center.z) + 6.0
+	var h := sp.intersect_ray(PhysicsRayQueryParameters3D.create(center + Vector3.UP * 45.0, center - Vector3.UP * 2.0, 1))
+	if not h.is_empty():
+		top = maxf(top, float(h.position.y) + 3.2)
+	eye = Vector3(center.x, top, center.z)
+	var all := []
+	for i in 32:
+		var a := i * TAU / 32.0
+		var dir := Vector3(sin(a), -0.045, cos(a)).normalized()
+		var far := 190.0
+		for s: float in [-0.12, 0.0, 0.12]:
+			var r := sp.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + dir.rotated(Vector3.UP, s) * 190.0, 1))
+			if not r.is_empty():
+				far = minf(far, eye.distance_to(r.position))
+		var score := far
+		for k in Game.DB.locs:
+			var L: Dictionary = Game.DB.locs[k]
+			var v := Vector2(float(L.x) - eye.x, float(L.z) - eye.z)
+			if v.length() > 60.0 and v.length() < 420.0 and absf(wrapf(atan2(v.x, v.y) - a, -PI, PI)) < 0.2:
+				score += 70.0 * (1.0 - v.length() / 420.0) + 20.0
+		all.append([score, a, far])
+	all.sort_custom(func(p, q): return p[0] > q[0])
+	for e in all:
+		if float(e[2]) > 45.0 and views.all(func(w): return absf(wrapf(float(w[0]) - float(e[1]), -PI, PI)) > 0.8):
+			views.append([e[1], e[2]])
+		if views.size() == 3:
+			break
 
 func _world_camera() -> void:
 	var outdoors: bool = Game.main != null and is_instance_valid(Game.main) and Game.area == "world" and not Game.interior() and Game.player != null
@@ -583,10 +622,20 @@ func _world_camera() -> void:
 		Game.main.add_child(cam)
 	cam.make_current()
 	caption.text = _near(center.x, center.z).to_upper()
+	_pick_views()
 	_place_cam(0.0)
 
 func _place_cam(d: float) -> void:
 	if cam == null or not is_instance_valid(cam):
+		return
+	if not views.is_empty():
+		var w: Array = views[vista % views.size()]
+		var dir := Vector3(sin(float(w[0])), 0, cos(float(w[0])))
+		var side_ := Vector3(dir.z, 0, -dir.x)
+		var at := eye + side_ * (vista_t - 10.0) * (0.12 if vista % 2 == 0 else -0.12) + Vector3.UP * sin(vista_t * 0.12) * 0.4
+		cam.global_position = at if d <= 0.0 else cam.global_position.lerp(at, 1.0 - exp(-3.0 * d))
+		# (what's worth seeing stands right of the menu, so the view's middle is a little to the left of it)
+		cam.look_at(at + dir * 60.0 + side_ * 9.0 - Vector3.UP * 3.4, Vector3.UP)
 		return
 	var v: Array = VISTAS[vista % VISTAS.size()]
 	var a := float(v[0]) + vista_t * float(v[3])

@@ -598,8 +598,14 @@ func reset() -> void:
 	nav_ready = false
 	paused = false
 
+# a number as you'd write it: 7, not 7.0 (what's read from the game's files comes back with a point in it)
+static func num(v) -> String:
+	var f := float(v)
+	return str(int(roundf(f))) if absf(f - roundf(f)) < 0.005 else (("%.2f" % f).rstrip("0"))
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	UIFont.apply()
 	get_tree().node_added.connect(_bind_skin)
 	var gf := FileAccess.open("res://data/game.json", FileAccess.READ)
 	DB = JSON.parse_string(gf.get_as_text())
@@ -783,6 +789,13 @@ func _vault_doorways() -> void:
 	# ("signs being covered by lockers": the HAVEN FOR TOMORROW poster in the west hall had a locker stood against
 	# its lower half, an open box of four sides with no back, pushed into the corner)
 	ERASE["vault"].append(AABB(O + Vector3(-25.92, -0.05, 9.02), Vector3(1.05, 2.15, 0.76)))
+	# (build 111) and the blocks that stood for its furniture (haven_fit.gd makes it again)
+	ERASE["vault"].append_array(HavenFit.old_boxes(O))
+	for e: AABB in HavenFit.old_boxes(O):
+		if not SOLID_ERASE.has("vault"):
+			SOLID_ERASE["vault"] = []
+		if e.position.y < O.y + 0.1:
+			SOLID_ERASE["vault"].append(AABB(e.position - Vector3(0, 0.3, 0), e.size + Vector3(0, 0.3, 0)))
 
 # (build 41: "glow fungus still stays after picking it up, make it look like a fungus, not a cylinder") the old map
 # drew each patch of glow fungus as a green glowing capsule of its own, which stayed when the fungus was picked; ours
@@ -885,7 +898,7 @@ func _cells_erase() -> void:
 
 # (build 53) old walls whose collision goes but whose ground stays: the Calloway ruin's walls under the townhouse
 # (one of them stood across the new front door)
-const SOLID_ERASE := {"world": [AABB(Vector3(-94.6, -7.9, 114.9), Vector3(9.2, 4.0, 8.2))]}
+var SOLID_ERASE := {"world": [AABB(Vector3(-94.6, -7.9, 114.9), Vector3(9.2, 4.0, 8.2))]}
 var solids_orig := 0     # build 34: how many of region.solids came with the old map (the rest are added by the game)
 
 # the region, heightmap and world objects of an area (the valley or an interior); main rebuilds the scene after

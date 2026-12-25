@@ -27,12 +27,30 @@ static func material() -> ShaderMaterial:
 		_mat.shader = load("res://scripts/deadwood.gdshader")
 	return _mat
 
-# a tree 1 m tall (scaled to the old one's height where it's planted)
-static func mesh(v: int) -> Mesh:
-	if _meshes.is_empty():
-		for i in VARIANTS:
-			_meshes.append(_grow(i))
-	return _meshes[v % VARIANTS]
+# a tree 1 m tall (scaled to the old one's height where it's planted). (Build 111: grown by tools/people/mkdead.py, forking as
+# trees fork, to their twigs, with roots; it had been a post with bent sticks in it.) far: the same tree for a quarter of
+# the points, past NEAR metres
+const NEAR := 85.0
+static func mesh(v: int, far := false) -> Mesh:
+	var key := (v % VARIANTS) * 2 + int(far)
+	while _meshes.size() < VARIANTS * 2:
+		_meshes.append(null)
+	if _meshes[key] == null:
+		var d: Dictionary = Things.data("deadtree")[("f" if far else "n") + str(v % VARIANTS)]
+		var m := ArrayMesh.new()
+		m.set("_surfaces", (d.skin as ArrayMesh).get("_surfaces") + (d.cards as ArrayMesh).get("_surfaces"))
+		m.surface_set_material(0, material())
+		m.surface_set_material(1, twig_mat())
+		_meshes[key] = m
+	return _meshes[key]
+
+static var _twig: ShaderMaterial
+static func twig_mat() -> ShaderMaterial:
+	if _twig == null:
+		_twig = ShaderMaterial.new()
+		_twig.shader = load("res://scripts/deadtwig.gdshader")
+		_twig.set_shader_parameter("pic", load("res://tex/deadtwig.png"))
+	return _twig
 
 static func stump() -> Mesh:
 	if _stump == null:
@@ -46,76 +64,6 @@ static func stump() -> Mesh:
 		_stump = st.commit()
 		_stump.surface_set_material(0, material())
 	return _stump
-
-static func _grow(seed_i: int) -> Mesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4100 + seed_i * 97
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# the trunk: a crooked spine, thick at the foot (a flare into the ground) and narrowing to a snapped top
-	var spine: Array = []
-	var radii: Array = []
-	var lean := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized() * rng.randf_range(0.0, 0.05)
-	var p := Vector3(0, -0.06, 0)
-	var segs := 7
-	for i in segs + 1:
-		var f := float(i) / segs
-		spine.append(p)
-		var r := lerpf(0.055, 0.012, pow(f, 0.8))
-		if i == 0:
-			r *= 1.5
-		radii.append(r)
-		p += Vector3(0, 1.0 / segs, 0) + lean / segs + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * 0.018
-	_tube(st, spine, radii, 9, rng, 0.0, false)
-	# limbs out of the trunk, round it in a spiral, each from inside the bark, tapering, bending upward
-	var n := rng.randi_range(6, 9)
-	var a0 := rng.randf() * TAU
-	for b in n:
-		var f := lerpf(0.32, 0.86, float(b) / maxf(1, n - 1)) + rng.randf_range(-0.04, 0.04)
-		var at := _along(spine, f)
-		var rr := lerpf(0.055, 0.012, pow(f, 0.8))
-		var ang := a0 + b * 2.4 + rng.randf_range(-0.3, 0.3)
-		var out := Vector3(cos(ang), 0, sin(ang))
-		var up := rng.randf_range(0.35, 1.1)
-		var dir := (out + Vector3.UP * up).normalized()
-		var length := lerpf(0.5, 0.2, f) * rng.randf_range(0.8, 1.2)
-		var r0 := rr * rng.randf_range(0.55, 0.75)
-		_limb(st, at - out * rr * 0.5, dir, length, r0, rng, 2)
-	# a couple of twigs high up, where the top snapped
-	for t in 2:
-		var at2 := _along(spine, rng.randf_range(0.9, 0.98))
-		var ang2 := rng.randf() * TAU
-		_limb(st, at2, (Vector3(cos(ang2), 1.3, sin(ang2))).normalized(), rng.randf_range(0.08, 0.14), 0.008, rng, 0)
-	st.generate_normals()
-	st.generate_tangents()
-	var m := st.commit()
-	m.surface_set_material(0, material())
-	return m
-
-static func _along(spine: Array, f: float) -> Vector3:
-	var x := f * (spine.size() - 1)
-	var i := clampi(int(x), 0, spine.size() - 2)
-	return (spine[i] as Vector3).lerp(spine[i + 1], x - i)
-
-# a limb: a few bent segments, tapering, and on longer ones a fork or two near the end
-static func _limb(st: SurfaceTool, from: Vector3, dir: Vector3, length: float, r0: float, rng: RandomNumberGenerator, forks: int) -> void:
-	var pts: Array = [from]
-	var rs: Array = [r0]
-	var d := dir
-	var p := from
-	var segs := 4
-	for i in segs:
-		d = (d + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(0.0, 0.18), rng.randf_range(-0.25, 0.25))).normalized()
-		p += d * length / segs
-		pts.append(p)
-		rs.append(lerpf(r0, r0 * 0.12, float(i + 1) / segs))
-	_tube(st, pts, rs, 6, rng, 0.0, false)
-	for k in forks:
-		var f := rng.randf_range(0.45, 0.8)
-		var at := _along(pts, f)
-		var side := d.cross(Vector3.UP).normalized() * (1.0 if k % 2 == 0 else -1.0)
-		var fd := (d + side * rng.randf_range(0.6, 1.1) + Vector3.UP * 0.4).normalized()
-		_limb(st, at, fd, length * rng.randf_range(0.3, 0.45), lerpf(r0, r0 * 0.12, f) * 0.8, rng, 0)
 
 # a tube along points with radii, closed at the far end with a point; bark wraps round it (u) and runs along it (v)
 static func _tube(st: SurfaceTool, pts: Array, rs: Array, sides: int, rng: RandomNumberGenerator, _twist: float, cap_top: bool) -> void:
@@ -239,3 +187,15 @@ static func plant(root: Node3D, fname: String) -> void:
 		mmi.multimesh = mm
 		mmi.visibility_range_end = 420.0
 		root.add_child(mmi)
+		if v < VARIANTS:
+			# (how far off is measured to the middle of the group, and a group's as wide as its chunk)
+			mmi.visibility_range_end = NEAR
+			var fm := mm.duplicate() as MultiMesh
+			fm.mesh = mesh(v, true)
+			var fi := MultiMeshInstance3D.new()
+			fi.name = "DeadTreesFar%d" % v
+			fi.multimesh = fm
+			fi.visibility_range_begin = NEAR
+			fi.visibility_range_end = 420.0
+			fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(fi)

@@ -1,69 +1,33 @@
 shader_type spatial;
 render_mode cull_disabled;
-// the S.S. Constance's plating (build 107). UV: metres along her and up from the waterline; UV2.x: 0 her side, 1 the
-// bulwark's inside, 2 rail and mouldings (teak), 3 her sheer strake
-#include "res://scripts/noise.gdshaderinc"
-varying flat int part;
-void vertex() { part = int(UV2.x + 0.5); }
-float line_(float d, float w, float e) { return 1.0 - smoothstep(w, w + e, abs(d)); }
+// Build 111: a machine's skin (tools/people/mkthings.py): COLOR its paint and its lamps, CUSTOM0 where on it this is, UV.x how
+// rough. Grime, rust bleeding out of the chips, and the paint worn off to the metal, from the grunge picture, three ways round
+uniform sampler2D grunge : filter_linear_mipmap, repeat_enable;
+uniform vec3 tint = vec3(1.0);
+uniform float lit = 1.0;
+uniform vec3 lamp = vec3(1.0);
+varying vec3 rp;
+varying vec3 rn;
+void vertex() {
+	rp = CUSTOM0.xyz;
+	rn = abs(NORMAL);
+}
 void fragment() {
-	vec2 p = UV;
-	float e = max(fwidth(p.x), fwidth(p.y));
-	float far = smoothstep(0.02, 0.09, e);
-	vec3 c;
-	float h = 0.0;
-	float ro = 0.42;
-	float sp = 0.45;
-	float me = 0.0;
-	if (part == 2) {
-		c = vec3(0.24, 0.12, 0.055) * (0.75 + 0.5 * gn(vec2(p.x * 3.0, p.y * 40.0)));
-		ro = 0.35;
-	} else if (part == 1) {
-		c = vec3(0.66, 0.64, 0.58) * (0.94 + 0.1 * gn(p * 3.0));
-		float st = line_(fract(p.x / 1.5) * 1.5 - 0.75, 0.03, e);
-		c *= 1.0 - 0.25 * st;
-		h = st * 0.03;
-		c = mix(c, vec3(0.4, 0.2, 0.09), 0.5 * smoothstep(0.62, 0.8, gn(vec2(p.x * 2.6, p.y * 0.5))));
-	} else {
-		float strake = 1.05;
-		float r = floor(p.y / strake);
-		float bx = fract(p.x / 5.2 + 0.5 * mod(r, 2.0)) * 5.2;
-		float lap = fract(p.y / strake) * strake;
-		// each plate a little dished between its frames, lapped over the one below it, riveted along its edges
-		h = 0.012 * smoothstep(0.0, 0.02, lap) + 0.004 * gn(p * vec2(1.1, 1.7)) + 0.0025 * sin(p.x * TAU / 0.65);
-		h += 0.006 * line_(bx - 0.03, 0.012, e);
-		vec2 rv = vec2((fract(p.x / 0.1) - 0.5) * 0.1, min(abs(lap - 0.05), abs(lap - 0.1)));
-		float rn = (1.0 - smoothstep(0.012, 0.018, length(rv))) * (1.0 - far);
-		h += rn * 0.005;
-		float seam = max(line_(lap, 0.008, e), line_(bx, 0.006, e)) * (1.0 - far * 0.5);
-		if (part == 3) {
-			c = vec3(0.7, 0.68, 0.61);
-			ro = 0.36;
-		} else {
-			c = vec3(0.017, 0.018, 0.021);
-			c = mix(c, vec3(0.3, 0.035, 0.022), 1.0 - smoothstep(0.42, 0.42 + e, p.y));
-			c = mix(c, vec3(0.68, 0.66, 0.6), step(0.42, p.y) * step(p.y, 0.56));
-		}
-		c *= 1.0 - 0.45 * seam;
-		// salt, and rust weeping from the scuppers
-		float w = smoothstep(0.5, 0.82, gn(vec2(p.x * 1.7, p.y * 0.16) + 3.0));
-		c = mix(c, vec3(0.1, 0.1, 0.095), w * 0.28);
-		float sc = fract(p.x / 6.5 + 0.2);
-		float ru = smoothstep(0.03, 0.0, abs(sc - 0.5) - 0.012 * gn(vec2(p.x * 9.0, p.y * 1.5))) * smoothstep(0.2, 2.6, p.y) * smoothstep(3.7, 3.0, p.y);
-		c = mix(c, vec3(0.2, 0.075, 0.028), ru * 0.6 * gn(vec2(p.x * 24.0, p.y * 0.7)));
-		// weed and slime where the water comes and goes
-		c = mix(c, vec3(0.03, 0.05, 0.022), (1.0 - smoothstep(0.05, 0.3, p.y + 0.12 * gn(vec2(p.x * 4.0, 0.0)))) * 0.75);
-		ro = mix(ro, 0.8, max(w * 0.6, ru));
-	}
-	vec3 dx = dFdx(VERTEX);
-	vec3 dy = dFdy(VERTEX);
-	vec3 r1 = cross(dy, NORMAL);
-	vec3 r2 = cross(NORMAL, dx);
-	float det = dot(dx, r1);
-	vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-	NORMAL = normalize(mix(normalize(abs(det) * NORMAL - g), NORMAL, far));
-	ALBEDO = c;
-	ROUGHNESS = ro;
-	SPECULAR = sp;
-	METALLIC = me;
+	vec3 w = pow(rn, vec3(4.0));
+	w /= w.x + w.y + w.z;
+	vec3 g = texture(grunge, rp.zy * 1.7).rgb * w.x + texture(grunge, rp.xz * 1.7).rgb * w.y + texture(grunge, rp.xy * 1.7).rgb * w.z;
+	vec3 g2 = texture(grunge, rp.zy * 5.3 + 0.37).rgb * w.x + texture(grunge, rp.xz * 5.3 + 0.37).rgb * w.y + texture(grunge, rp.xy * 5.3 + 0.37).rgb * w.z;
+	float a = dot(g, vec3(0.3333));
+	float b = dot(g2, vec3(0.3333));
+	vec3 c = COLOR.rgb * COLOR.rgb * tint;
+	c *= 0.55 + a * 0.75;
+	float chip = smoothstep(0.62, 0.72, a * 0.55 + b * 0.55);
+	float rust = smoothstep(0.52, 0.66, a * 0.55 + b * 0.55) * (1.0 - chip);
+	c = mix(c, vec3(0.13, 0.05, 0.02) * (0.6 + b), rust * 0.7);
+	c = mix(c, vec3(0.2, 0.2, 0.195) * (0.6 + b * 0.8), chip * 0.75);
+	float on = COLOR.a;
+	ALBEDO = mix(c, COLOR.rgb * COLOR.rgb, step(0.4, on));
+	METALLIC = mix(0.25, 0.7, chip) * (1.0 - on);
+	ROUGHNESS = clamp(UV.x + rust * 0.3 - chip * 0.12 + (b - 0.5) * 0.25, 0.05, 1.0);
+	EMISSION = COLOR.rgb * COLOR.rgb * lamp * on * 5.0 * lit;
 }

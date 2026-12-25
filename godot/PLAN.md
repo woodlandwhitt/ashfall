@@ -1756,3 +1756,45 @@ Keep every existing quest and line, then deepen them:
      first. Anything new on those threads must read its own copies, never Game.region or Game.W.
    Tests: `--b110test`. To try the crash: `--area=cells` many times over.
 
+106. Build 111, released as 109 (Ian: "Go through my game as a critic. Every bit of it. Change what you would"). Everything was looked at with
+   `--critic=DIR [--only=a_,b_,c_,d_,e_...]` (critic.gd: a picture of every screen, and the creatures in rows) and `--area=vault
+   --vaulttour=DIR [--inside=i]`. The three worst things, in order: the monsters, Haven 12, the menus.
+   - Monsters. monster.gd (Monster): husks, the Glow Brute (Chief Engineer Abbott, in what's left of his coverall and his hard hat) and
+     Mother Rust, sculpted by tools/people/mkmonsters.py from MakeHuman's body, joints and weights onto our own skeleton (dump_skel.gd
+     writes it out), so every animation works on them; monsters_to_res.gd packs them (chars/monsters/*.hd). To make one again:
+     mkmonsters.py, webp the pictures, monsters_to_res.gd, --import.
+   - fauna.gd `HD`: hounds, stalkers, oxen, boars and Old Tusker (who had been a bull) from the wolf and the bull, sixteen times finer,
+     resculpted, painted point by point and given tufts of hair (tools/people/mkbeasts.py, beasts_to_res.gd; hide.gdshader, fur.gdshader).
+   - things.gd (Things): the scorpion, the vulture and the drones, from tools/people/mkthings.py (things_to_res.gd). The drones fly
+     (hover.gd). Their Muzzle node is where shots come from.
+   - .hd files are only in a build because export_presets.cfg says `chars/*.hd`.
+   - Enemy: `charge` (boar, tusker) and `radHit` (husks that glow, the brute, the scorpion) were in game.json all along and region.json's
+     etypes leave them out, so nothing had ever used them; setup() fills them in. `_special` is the charge and the brute's slam. `big`
+     is how much larger than a man it is: stride, reach, and no ragdoll over 1.2.
+   - Haven 12. haven_fit.gd (HavenFit, a CellFit): `suit` for each of Furnish.VAULT_ROOMS, `halls` for the corridor and the entrance.
+     OLD and CLEARED are the old map's blocks taken out (Game.ERASE: a triangle goes when all of it is inside a box, so the boxes
+     start below the floor). Two rooms' kinds were wrong in VAULT_ROOMS. vault.gd's walls are two colours, its floor half-metre tiles.
+   - Menus. item_pic.gd (ItemPic): `icon(id)` from tex/icons.webp and data/icons.json (retake: `--critic=DIR --only=icons`, then
+     tools/tex/icons.py DIR tex/icons.webp data/icons.json; do it when an item's added), `big` a turning model, `figure` you on STATUS.
+     ui_font.gd (UIFont) sets the game's fonts at start-up, so an in-game update carries them. Game.num writes 7, not 7.0. The title
+     looks out along the three longest views from where you left off (menu.gd `_pick_views`).
+   - 1923's shops: `ItemModels._few`, fifty-odd things that were one parcel.
+   - The Hole. khole.gd made again round models of its own (tools/people/mkhole.py, things_to_res.gd, chars/things/*.hd): hole_*.gdshader,
+     all of them coloured by hole.gdshaderinc. The doors join up (`_through`: in at one, out at the next but two), the stairs hold you,
+     you fall slowly (KHole.PULL, player.gd), the Committee has the three heads its quest always gave it, the Ferryman has no face and
+     Mother Hum no features. sfx/o_hole and o_holewhale*: tools/sfx/hole.py. `--khtest` walks through a door and stands on the stairs.
+   - 1923. The white haze was a bug: quality.gd put the valley's fog over it whenever the settings were applied, so Dream.FOG had never
+     once been seen. dream_station.gd (DreamStation) furnishes Union Station and its platform; compass.gdshader, sunpatch.gdshader. The lawns
+     are turf; cityleaf.png's leaves are half the size.
+   - The Silver Spur. casino.gd draws from tex/casino.webp (a deck, chips, a wheel, dice, reels: tools/tex/casino.py), read the first time
+     you sit down.
+   - The dead trees. tools/people/mkdead.py grows five (n0-4 near, f0-4 far; DeadTree.NEAR). tools/trees/scan.gd had missed the ones in
+     another bark, so 79 squares of the map still had build 23's board-limbed ones: data/deadtrees.json has all 239 squares now. Their twigs are
+     blended, not cut out: cut out, they broke into specks.
+   - The scuttler was silver in the sun (shell.gdshader). The quiver trees were black (Weathering.ROCKS).
+   Left for Ian to decide: "Pip-Boy", "S.P.E.C.I.A.L." and items such as Stimpak's id come from Fallout; and the war is "two hundred years"
+   ago for the Overseer, Sal and Marsh but within Brannock's and Tobias's lifetimes. Both are in recorded lines.
+   Time to draw a frame against 108, software renderer: five places in the valley 2% more (least time 0.8 less to 5 more), five in 1923 2% more
+   (the station's side 12%), the Hole half as much again, which is still under half of a frame in the valley.
+   Tests: `--b111test`, and with `--area=vault`. `--oldhaven` leaves the shelter's rooms unfitted. b28's tumbleweeds are waited for, and any of
+   them will do (it had failed one run in three, 108's too). A few tests (b62, b65, b66, b90) print their results and are then slow to quit, as before.
