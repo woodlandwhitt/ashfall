@@ -763,8 +763,22 @@ func _engine(p: Vector3) -> void:
 	k.box("metal_dk", p + Vector3(0, -0.27, 0.03), Vector3(0.3, 0.14, 0.45), 0)
 
 # an old pickup, its underside at p.y, nose to -z
+var paint := "enam_green"
+# the same truck for somebody's yard (yards.gd)
+static func truck(col: String) -> Node3D:
+	var c := CellFit.new()
+	c.paint = col
+	c.k = Frontier.Kit.new()
+	c.t = c.k.trim()
+	c.t.reach = 40.0
+	var nd := Node3D.new()
+	nd.name = "Truck"
+	c._pickup(Vector3.ZERO)
+	c.k.commit(nd)
+	return nd
+
 func _pickup(p: Vector3) -> void:
-	var m := "enam_green"
+	var m := paint
 	for s: float in [-0.42, 0.42]:
 		k.box("rust", p + Vector3(s, 0.08, 0.05), Vector3(0.09, 0.14, 4.2), 0)
 	for z: float in [-1.35, 1.35]:

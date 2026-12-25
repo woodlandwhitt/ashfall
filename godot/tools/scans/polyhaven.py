@@ -20,6 +20,9 @@ L = {
  'tree_stump_01': (6000, 1024), 'tree_stump_02': (6000, 1024), 'dead_tree_trunk': (6000, 1024), 'dead_tree_trunk_02': (6000, 1024),
  'namaqualand_boulder_02': (3500, 1024), 'namaqualand_boulder_04': (3000, 1024), 'namaqualand_boulder_06': (3000, 1024),
  'concrete_road_barrier_02': (1500, 1024), 'covered_car': (4500, 1024), 'barrel_stove': (2600, 512), 'portable_generator': (4500, 1024), 'cardboard_box_01': (900, 512),
+ # (build 110) in people's yards
+ 'rusted_wheel_rim_01': (900, 256), 'hand_truck': (1600, 512), 'wine_barrel_01': (900, 512), 'watering_can_metal_01': (1000, 256), 'wooden_bucket_02': (900, 512), 'small_lpg_tank': (1100, 512),
+ 'stone_fire_pit': (1500, 512), 'wicker_basket_01': (1500, 512), 'metal_jug': (700, 256), 'exterior_aircon_unit': (1500, 512), 'planter_box_01': (1100, 512), 'wooden_broom': (900, 256), 'hatchet': (900, 256), 'wooden_ladder': (1600, 512),
  'metal_trash_can': (3500, 512), 'propane_tank': (1200, 512), 'cement_bag': (700, 512),
 }
 SRC, PACK, OUT = sys.argv[1:4]

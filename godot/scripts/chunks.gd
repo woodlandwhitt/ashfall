@@ -313,7 +313,7 @@ var prep_hits := 0
 var prep_waits := 0
 var prep_miss := 0
 func _prep(k: String) -> void:
-	if not PREP_ON or Game.interior() or _prep_task.has(k) or loaded.has(k):
+	if halted or not PREP_ON or Game.interior() or _prep_task.has(k) or loaded.has(k):
 		return
 	var ij := k.split("_")
 	var i := int(ij[0])
@@ -323,7 +323,7 @@ func _prep(k: String) -> void:
 	_prep_task[k] = WorkerThreadPool.add_task(func():
 		if vis_base != "":
 			_vis_file(vis_base)
-		var r := [_ground_data(i, j, 1), _grass_data(i, j) if want_grass else null]
+		var r := [_ground_data(i, j, 1), _grass_data(i, j) if want_grass else null, Yards.scrub_data(i, j, SIZE, mask_img) if want_grass and Game.area == "world" else null]
 		_prep_mx.lock()
 		_prep_done[k] = r
 		_prep_mx.unlock(), false, "chunk " + k)
@@ -737,6 +737,21 @@ func _build(k: String, ps: PackedScene) -> void:
 		var gr := _grass(i, j) if pre.is_empty() or pre[1] == null else _grass_node(pre[1])
 		if gr:
 			root.add_child(gr)
+		var sd: Array = pre[2] if pre.size() > 2 and pre[2] != null else (Yards.scrub_data(i, j, SIZE, mask_img) if Game.area == "world" else [null, 0])
+		if int(sd[1]) > 0:
+			var sm := MultiMesh.new()
+			sm.transform_format = MultiMesh.TRANSFORM_3D
+			sm.use_colors = true
+			sm.use_custom_data = true
+			sm.mesh = Yards.scrub_mesh()
+			sm.instance_count = int(sd[1])
+			sm.buffer = sd[0]
+			var smi := MultiMeshInstance3D.new()
+			smi.name = "Scrub"
+			smi.multimesh = sm
+			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			smi.visibility_range_end = 150.0
+			root.add_child(smi)
 	Prof.add("cb_ground_grass", Time.get_ticks_usec() - bt0)
 	bt0 = Time.get_ticks_usec()
 	if ps:
@@ -1006,6 +1021,9 @@ func _tune(n: Node) -> void:
 	if gr:
 		gr.visible = grass_range > 0.0
 		gr.visibility_range_end = grass_range
+	var sc: Node = n.get_node_or_null("Scrub")
+	if sc:
+		sc.visible = grass_range > 0.0
 
 # (build 34) the pieces of map you've passed through stay loaded in memory (a phone has the room): walking back is
 # building them again, not reading them off storage again
@@ -1033,6 +1051,8 @@ func _unload(k: String) -> void:
 	coarse[k].visible = true
 
 func _process(d: float) -> void:
+	if halted:
+		return
 	var pc0 := Time.get_ticks_usec()
 	if not Doors.cut_jobs.is_empty():
 		Doors.cut_poll()
@@ -1176,6 +1196,16 @@ func count() -> int:
 	return loaded.size()
 
 # finish any GLB still loading on a worker thread before this node goes (scene reload on Load, or quit)
+# (build 110) before the map under them is changed for another (a door gone through, a save loaded): whatever's working out a
+# piece of land on another thread is waited for, and nothing more is started. They went on reading Game's ground and
+# lists while those were being replaced, and once in a while that was a crash as you went indoors.
+var halted := false
+func halt() -> void:
+	halted = true
+	queue.clear()
+	for k in _prep_task.keys():
+		_drop_prep(k)
+
 func _exit_tree() -> void:
 	for k in pending.keys():
 		ResourceLoader.load_threaded_get(pending[k])

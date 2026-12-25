@@ -336,7 +336,8 @@ static func layout() -> Array:
 	L.append(R("reactor_hall", 15, -221, 0, {"y": 5.218, "w": 16.0, "d": 14.0}))
 	L.append(R("reactor_dress", 15, -207, 0, {"y": 5.218}))
 	_unclutter(L)
-	_list = L
+	_list = L      # (before the yards: what they ask of the list is answered from it)
+	Yards.plan(L)
 	return L
 
 # build 34 ("sandbags clipping into a table"): the lived-in dressing set down where nothing already stands. Each piece
@@ -1193,6 +1194,8 @@ func build(d: Dictionary) -> Node3D:
 			return holder
 		"chest":
 			return Furniture.make("treasure_chest", false, 1)
+		"trod":
+			return Yards.trod(d)
 		"bench":
 			var fg := Forge.new()
 			var bn: Node3D = fg.build("bench", -1)
@@ -1284,6 +1287,8 @@ func _settle(n: Node3D, d: Dictionary) -> void:
 func _after(n: Node3D, d: Dictionary) -> void:
 	_settle(n, d)
 	var k := String(d.k)
+	if k == "yard":
+		Yards.after(n, d)
 	if k == "garden" or k == "glasshouse":
 		Gardens.attach(n, d)
 	if k == "halcyon_in":
@@ -1581,6 +1586,8 @@ static func _shape(kit: Kit, d: Dictionary) -> void:
 	d["_sink"] = _sink(d)
 	match String(d.k):
 		"dress": ValleyDress.shape(kit, d)
+		"yard": Yards.shape(kit, d)
+		"trod": pass
 		"shack": _shack(kit, d, 2.7)
 		"townhouse": _townhouse(kit, d)
 		"hall": _shack(kit, d, 3.4)
@@ -2660,14 +2667,21 @@ static func _hospital(kit: Kit, d: Dictionary) -> void:
 	# the upper floor fell in: what's left is a slab over the east wing and jagged stumps of wall above it
 	kit.box("concrete", Vector3(hw * 0.5 + 0.5, h + 0.15, 0), Vector3(hw - 1.0, 0.3, dd - 0.6), 2)
 	kit.box("concrete", Vector3(-hw + 2.5, h + 0.15, -hd + 2.0), Vector3(4.4, 0.3, 3.4), 2)
-	for i in int(w / 1.3):
-		var x := -hw + 0.65 + i * 1.3
-		var hh := maxf(0.0, rng.randf_range(-0.8, 3.0) + (1.5 if x > 0 else -0.5))
-		if hh > 0.3:
-			kit.box("concrete", Vector3(x, h + 0.3 + hh * 0.5, -hd), Vector3(1.3, hh, 0.3), 0)
-		var hf := maxf(0.0, rng.randf_range(-1.0, 2.6) + (1.2 if x > 0 else -0.8))
-		if hf > 0.3:
-			kit.box("concrete", Vector3(x, h + 0.3 + hf * 0.5, hd), Vector3(1.3, hf, 0.3), 0)
+	# (build 110) the storey above it as a storey: the same windows in it, higher where the east wing held, gone at the west
+	var ups: Array = win.call(6, w).map(func(o): return [o[0], o[1], 1.0, 2.3])
+	for s: float in [-1.0, 1.0]:
+		var hs: Array = []
+		for i in int(w / 1.3) + 1:
+			var x := -hw + i * 1.3
+			var e := smoothstep(-hw * 0.7, hw * 0.45, x)
+			hs.append([x + hw, clampf(lerpf(-0.5, 3.3, e) + rng.randf_range(-0.9, 0.9), 0.0, 3.4)])
+		_broken(kit, "concrete", "concrete_dk", Vector3(-hw, 0, s * hd), Vector3(hw, 0, s * hd), 0.3, h, hs, ups, 1337 + int(s), 3.4)
+	_broken(kit, "concrete", "concrete_dk", Vector3(hw, 0, -hd), Vector3(hw, 0, hd), 0.3, h, [[0.0, 3.0], [4.0, 3.4], [8.5, 1.4], [12.0, 3.4], [dd, 2.8]], win.call(3, dd).map(func(o): return [o[0], o[1], 1.0, 2.3]), 1340, 3.4)
+	_broken(kit, "concrete", "concrete_dk", Vector3(3.0, 0, -hd + 0.3), Vector3(3.0, 0, 3.0), 0.18, h + 0.3, [[0.0, 2.6], [3.0, 1.7], [5.0, 2.4], [9.0, 0.3], [hd + 2.7, 0.0]], [], 1341)
+	for i in 9:
+		_lumps(kit, rng, Vector3(rng.randf_range(-hw, hw), 0.0, (hd + rng.randf_range(0.5, 1.5)) * (1.0 if i % 2 else -1.0)), 0.9, 9)
+	for i in 5:
+		_lumps(kit, rng, Vector3(rng.randf_range(1.0, hw - 1.0), h + 0.3, rng.randf_range(-hd + 1.0, hd - 1.0)), 1.1, 9)
 	# rebar, rubble, a red cross still on the wall, and the sign fallen across the steps
 	for i in 14:
 		kit.pole("metal", Vector3(rng.randf_range(-hw, hw), h + 0.3, rng.randf_range(-hd, hd) * 0.2 + (hd if i % 2 == 0 else -hd)), Vector3(rng.randf_range(-hw, hw), h + rng.randf_range(1.0, 2.4), (hd if i % 2 == 0 else -hd)), 0.02)
@@ -2679,6 +2693,137 @@ static func _hospital(kit: Kit, d: Dictionary) -> void:
 	kit.box("paint", Vector3(2.0, 0.5, hd + 2.0), Vector3(6.0, 1.0, 0.12), 0, Basis(Vector3.UP, 0.15) * Basis(Vector3.RIGHT, -1.2))
 	for i in 3:
 		kit.box("metal", Vector3(6.0 + i * 2.4, 0.35, -hd + 1.6), Vector3(0.85, 0.06, 1.9), 0, Basis(Vector3.UP, sin(i) * 0.3) * Basis(Vector3.FORWARD, 0.2 if i == 1 else 0.0))
+
+# (build 110) what's left standing of a wall. It was a row of square posts of different heights, the battlements of a toy
+# castle; masonry comes down in slopes and bites, along its joints. From a to b, its foot at y0; hs: [how far along, how
+# high] left at places along it, 0 where it's gone; holes: windows, [middle, width, sill, head], along from the middle.
+static func _broken(kit: Kit, m: String, core: String, a: Vector3, b: Vector3, t: float, y0: float, hs: Array, holes: Array, sd: int, top := 99.0) -> void:
+	if kit.solids_only:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd * 7919 + 110
+	var L := a.distance_to(b)
+	var u := (b - a) / L
+	var n := Vector3(u.z, 0, -u.x)
+	var at := func(x: float) -> float:
+		var i := 0
+		while i < hs.size() - 1 and float(hs[i + 1][0]) < x:
+			i += 1
+		var p: Array = hs[i]
+		var q: Array = hs[mini(i + 1, hs.size() - 1)]
+		return lerpf(float(p[1]), float(q[1]), smoothstep(0.15, 0.85, clampf((x - float(p[0])) / maxf(0.01, float(q[0]) - float(p[0])), 0.0, 1.0)))
+	var xs: Array = [0.0]
+	var x := 0.0
+	while x < L - 0.3:
+		x += rng.randf_range(0.14, 0.42)
+		xs.append(minf(x, L - 0.02))
+	xs.append(L)
+	for o in holes:
+		for e: float in [-0.5, 0.5]:
+			var hx := clampf(L * 0.5 + float(o[0]) + float(o[1]) * e, 0.0, L)
+			xs.append(hx - 0.001)
+			xs.append(hx + 0.001)
+	xs.sort()
+	var hh: Array = []
+	var step := 0.0
+	for i in xs.size():
+		var h: float = at.call(xs[i])
+		if rng.randf() < 0.45:
+			step = rng.randf_range(-0.26, 0.2)
+		h += step + rng.randf_range(-0.07, 0.07)
+		if h >= top - 0.12:
+			h = top
+		# (now and then a course has dropped out of it)
+		hh.append(maxf(0.0, snappedf(h, 0.2) if i % 5 < 2 and h < top else h))
+	var fs = kit._s(m)
+	var cs = kit._s(core)
+	var w := Color.WHITE
+	var up := Vector3(0, y0, 0)
+	var face := func(x0: float, x1: float, lo0: float, lo1: float, h0: float, h1: float) -> void:
+		if h0 - lo0 < 0.02 and h1 - lo1 < 0.02:
+			return
+		for sg: float in [-1.0, 1.0]:
+			var o := n * sg * t * 0.5 + a + up
+			var p0: Vector3 = o + u * x0 + Vector3(0, lo0, 0)
+			var p1: Vector3 = o + u * x1 + Vector3(0, lo1, 0)
+			var q0: Vector3 = o + u * x0 + Vector3(0, maxf(h0, lo0), 0)
+			var q1: Vector3 = o + u * x1 + Vector3(0, maxf(h1, lo1), 0)
+			kit._t(fs, p0, p1, q1, n * sg, n * sg, n * sg, w, w, w)
+			kit._t(fs, p0, q1, q0, n * sg, n * sg, n * sg, w, w, w)
+	var cap := func(x0: float, x1: float, y00: float, y11: float, sgn: float) -> void:
+		var e := (u * (x1 - x0) + Vector3(0, y11 - y00, 0))
+		if e.length() < 0.0005:
+			return
+		var nn := e.cross(n).normalized()
+		if nn.y * sgn < 0.0 or (absf(nn.y) < 0.02 and nn.dot(u) * sgn < 0.0):
+			nn = -nn
+		var o := a + up
+		var p0: Vector3 = o + u * x0 + Vector3(0, y00, 0)
+		var p1: Vector3 = o + u * x1 + Vector3(0, y11, 0)
+		var z := n * t * 0.5
+		kit._t(cs, p0 - z, p1 - z, p1 + z, nn, nn, nn, w, w, w)
+		kit._t(cs, p0 - z, p1 + z, p0 + z, nn, nn, nn, w, w, w)
+	for i in xs.size() - 1:
+		var x0: float = xs[i]
+		var x1: float = xs[i + 1]
+		var h0: float = hh[i]
+		var h1: float = hh[i + 1]
+		var mid := (x0 + x1) * 0.5 - L * 0.5
+		var hole: Array = []
+		for o in holes:
+			if absf(mid - float(o[0])) < float(o[1]) * 0.5 - 0.0005:
+				hole = o
+		if hole.is_empty():
+			face.call(x0, x1, 0.0, 0.0, h0, h1)
+			if maxf(h0, h1) > 0.02:
+				cap.call(x0, x1, h0, h1, 1.0)
+		else:
+			var sill := float(hole[2])
+			var head := float(hole[3])
+			if sill > 0.02:
+				face.call(x0, x1, 0.0, 0.0, minf(h0, sill), minf(h1, sill))
+				cap.call(x0, x1, minf(h0, sill), minf(h1, sill), 1.0)
+			if h0 > head + 0.12 and h1 > head + 0.12:
+				face.call(x0, x1, head, head, h0, h1)
+				cap.call(x0, x1, h0, h1, 1.0)
+				cap.call(x0, x1, head, head, -1.0)
+	# the ends of it, and the jambs of the windows
+	for e in [[0.0, hh[0], -1.0], [L, hh[-1], 1.0]]:
+		if float(e[1]) > 0.02:
+			_face_x(kit, cs, a + up + u * float(e[0]), n * t * 0.5, u * float(e[2]), 0.0, float(e[1]))
+	for o in holes:
+		for e: float in [-0.5, 0.5]:
+			var hx := clampf(L * 0.5 + float(o[0]) + float(o[1]) * e, 0.0, L)
+			var hy: float = minf(at.call(hx) + 0.05, float(o[3]))
+			if hy > float(o[2]) + 0.05:
+				_face_x(kit, cs, a + up + u * hx, n * t * 0.5, u * (-signf(e)), float(o[2]), hy)
+	# bent bars out of the top of it, and what fell, heaped under where it's lowest
+	for i in range(2, xs.size() - 2):
+		var h: float = hh[i]
+		if h > 0.5 and h < top - 0.05 and rng.randf() < 0.17:
+			var p := a + up + u * float(xs[i]) + Vector3(0, h - 0.05, 0) + n * rng.randf_range(-0.08, 0.08)
+			var q := p + Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(0.18, 0.5), rng.randf_range(-0.12, 0.12))
+			kit.pole("rust", p, q, 0.011)
+			kit.pole("rust", q, q + Vector3(rng.randf_range(-0.22, 0.22), rng.randf_range(-0.05, 0.16), rng.randf_range(-0.22, 0.22)), 0.009)
+
+static func _face_x(kit: Kit, s, p: Vector3, z: Vector3, n: Vector3, y0: float, y1: float) -> void:
+	var w := Color.WHITE
+	var a := p + Vector3(0, y0, 0)
+	var b := p + Vector3(0, y1, 0)
+	kit._t(s, a - z, a + z, b + z, n, n, n, w, w, w)
+	kit._t(s, a - z, b + z, b - z, n, n, n, w, w, w)
+
+# broken masonry lying at the foot of a wall: lumps, none of them square to anything
+static func _lumps(kit: Kit, rng: RandomNumberGenerator, p: Vector3, r: float, cnt: int, m := "concrete_dk") -> void:
+	if kit.solids_only:
+		return
+	for i in cnt:
+		var a := rng.randf() * TAU
+		var k := sqrt(rng.randf()) * r
+		var s := rng.randf_range(0.07, 0.3) * (1.15 - k / r * 0.6)
+		var at := p + Vector3(cos(a) * k, s * 0.22, sin(a) * k)
+		var b := Basis.from_euler(Vector3(rng.randf_range(-0.5, 0.5), rng.randf() * TAU, rng.randf_range(-0.5, 0.5)))
+		kit.lathe(at - b * Vector3(0, s * 0.45, 0), b * Basis.from_scale(Vector3(rng.randf_range(0.8, 1.5), 1, rng.randf_range(0.7, 1.1))), [[0.0, 0.0, m], [s * 0.6, s * 0.08, m], [s * 0.72, s * 0.5, m], [s * 0.45, s * 0.92, m], [0.0, s * 0.95, m]], 4 + i % 2)
 
 static func _ruin(kit: Kit, d: Dictionary) -> void:
 	var w := float(d.get("w", 8))
@@ -2694,17 +2839,35 @@ static func _ruin(kit: Kit, d: Dictionary) -> void:
 		var sd: Array = sides[si]
 		var len: float = sd[2]
 		var n := int(len / 0.9)
+		var hs: Array = []
+		var lev := rng.randf_range(1.9, 3.0)
 		for i in n:
 			var along := (i + 0.5) * len / n
-			var hh := rng.randf_range(0.2, 3.0) * (0.6 if si == 1 else 1.0)
+			# (tallest where two walls hold each other up, falling away between, and never far from what's next to it)
+			var c := absf(along / len - 0.5) * 2.0
+			lev = clampf(lerpf(lev, lerpf(0.7, 2.7, c * c), 0.45) + rng.randf_range(-0.36, 0.36), 0.15, 3.0)
+			var hh := lev * (0.7 if si == 1 else 1.0)
 			if si == 1 and absf(along - len * 0.5) < 0.8:
+				hs.append([along, 0.0])
 				continue
 			if hh < 0.35:
+				hs.append([along, 0.1])
 				continue
+			hs.append([along, hh])
 			var u: Vector3 = sd[1]
 			var p: Vector3 = sd[0] + u * along
 			var sz := Vector3(len / n if u.x > 0 else 0.25, hh, len / n if u.z > 0 else 0.25)
-			kit.box("concrete", p + Vector3(0, hh * 0.5, 0), sz, 1)
+			kit.solid_box(AABB(p - Vector3(sz.x * 0.5, 0, sz.z * 0.5), sz))
+		var wn: Array = []
+		if si != 1 and len > 5.0:
+			wn = [[-len * 0.22, 0.95, 0.95, 2.05], [len * 0.24, 0.95, 0.95, 2.05]]
+		_broken(kit, "concrete", "concrete_dk", sd[0], (sd[0] as Vector3) + (sd[1] as Vector3) * len, 0.25, 0.05, hs, wn, int(d.get("seed", 0)) * 5 + si)
+		var lr := RandomNumberGenerator.new()
+		lr.seed = int(d.get("seed", 0)) * 31 + si
+		for e in hs:
+			if float(e[1]) < 1.1 and not (si == 1 and absf(float(e[0]) - len * 0.5) < 1.6):
+				var fp: Vector3 = (sd[0] as Vector3) + (sd[1] as Vector3) * float(e[0])
+				_lumps(kit, lr, fp + Vector3(0, 0.08, 0), 0.75, 7)
 	for i in 8:
 		var p := Vector3(rng.randf_range(-hw + 0.6, hw - 0.6), 0.2, rng.randf_range(-hd + 0.6, hd - 0.6))
 		kit.box("concrete_dk", p, Vector3(rng.randf_range(0.3, 1.2), rng.randf_range(0.15, 0.5), rng.randf_range(0.3, 1.0)), 0, Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)))
@@ -4779,7 +4942,24 @@ static func _washline(kit: Kit, d: Dictionary) -> void:
 		var sag := sin(t * PI) * 0.12
 		var hh := 0.55 + fmod(i * 0.37, 0.35)
 		var ww := 0.45 + fmod(i * 0.29, 0.3)
-		kit.box(cloth[i % cloth.size()], at + Vector3(0, -sag - hh * 0.5 - 0.02, 0), Vector3(ww, hh, 0.02), 0, b * Basis(Vector3.RIGHT, sin(i * 1.7) * 0.08))
+		# (build 110) it hangs: pegged at its corners, sagging between them, in folds that widen to the hem
+		var top := at + Vector3(0, -sag * 0.4 - 0.02, 0)
+		var nx := 9
+		var m: String = cloth[i % cloth.size()]
+		var pt := func(u: float, v: float) -> Vector3:
+			var fold := sin(u * 13.0 + i * 2.1) * (0.012 + 0.035 * v) + sin(u * 5.0 + i) * 0.03 * v
+			var droop := 0.05 * sin(u * PI) * (1.0 - v * 0.4) + 0.02 * sin(u * 9.0 + i * 1.3) * v
+			return top + b * Vector3((u - 0.5) * ww * (1.0 - 0.06 * v), -v * hh - droop, fold + 0.1 * v * v * sin(i * 1.7))
+		for q in nx:
+			for w in 4:
+				var p00: Vector3 = pt.call(float(q) / nx, w / 4.0)
+				var p10: Vector3 = pt.call(float(q + 1) / nx, w / 4.0)
+				var p01: Vector3 = pt.call(float(q) / nx, (w + 1) / 4.0)
+				var p11: Vector3 = pt.call(float(q + 1) / nx, (w + 1) / 4.0)
+				kit.tri2(m, p00, p10, p11)
+				kit.tri2(m, p00, p11, p01)
+		for s: float in [0.02, 0.98]:
+			kit.box("plank", pt.call(s, 0.0) + Vector3(0, 0.015, 0), Vector3(0.014, 0.07, 0.02), 0, b)
 
 static func _crates(kit: Kit, d: Dictionary) -> void:
 	var sd := int(d.get("seed", 0))
