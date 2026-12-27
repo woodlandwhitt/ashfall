@@ -44,7 +44,6 @@ jobs:
 
           mkdir -p "$HOME/.config/godot"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.9.tres"
-
           "$HOME/bin/godot" --version
 
       - name: Stamp isolated test build
@@ -55,7 +54,10 @@ jobs:
           cat godot/data/build.json
 
       - name: Import project assets
-        run: "$HOME/bin/godot --headless --path godot --import"
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$HOME/bin/godot" --headless --path godot --editor --import
 
       - name: Export Android APK
         env:
@@ -65,8 +67,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p godot/build
-          "$HOME/bin/godot" --headless --path godot --export-debug "Android" godot/build/AshfallMeridian.apk
+          mkdir -p godot/keys godot/build
+          keytool -genkeypair -v -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Ashfall,C=US" -noprompt
+          "$HOME/bin/godot" --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/godot/build/AshfallMeridian.apk"
           test -s godot/build/AshfallMeridian.apk
           cp godot/build/AshfallMeridian.apk AshfallMeridian-4.9-dev1.apk
           sha256sum AshfallMeridian-4.9-dev1.apk
