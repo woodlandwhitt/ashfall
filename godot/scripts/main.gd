@@ -2711,6 +2711,9 @@ func _test_hooks() -> void:
 	if args.has("critic"):
 		await preload("res://scripts/critic.gd").run(self, String(args.critic), String(args.get("only", "")))
 		return
+	if args.has("b112test"):
+		await preload("res://scripts/b112_test.gd").run(self)
+		return
 	if args.has("b111test"):
 		B111Test.run(self)
 		return

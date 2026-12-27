@@ -619,6 +619,13 @@ func _ready() -> void:
 		"agility": ["AGILITY", "Move speed, reload speed, Action Points"], "luck": ["LUCK", "Critical hit chance, the tables at the Spur"]}
 	L = _json("res://data/logic.json")
 	_merge_story()
+	# Register both routes before a save can restore its active objective.
+	L.quests["cold_chain"] = {"t": "Cold Chain", "desc": "The clinic prepaid for the last two cold packs on the north road. A runner will meet me in Dustwell.",
+		"stages": [{"txt": "Bring the sealed case into Dustwell for the clinic runner.", "at": "dustwell"}],
+		"nofail": true, "reward": {"caps": 90, "xp": 55}, "karma": 2}
+	L.quests["cold_chain_row"] = {"t": "The Long Way Home", "desc": "The children at Tin Row have been waiting three nights. The patched cooler will hold until I reach them.",
+		"stages": [{"txt": "Carry the repaired cooler into Tin Row for the night nurse.", "at": "tinrow"}],
+		"nofail": true, "reward": {"items": [["super_stim", 1], ["radaway", 2]], "xp": 95}, "karma": 5}
 	_merge_arsenal()
 	Ammo.merge(self)
 	CELLS = _json("res://data/cells.json")

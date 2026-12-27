@@ -523,6 +523,7 @@ func despawn_chunk(key: String) -> void:
 # ---------------------------------------------------------------- what's in front of you
 func label_of(o: Dictionary) -> Variant:
 	match String(o._k):
+		"dispatch": return "Inspect courier beacon"
 		"chest":
 			# (build 53: "specify if a chest is empty") said so before you open it
 			if _chest_empty(o):
@@ -639,6 +640,7 @@ func best(pp: Vector3, fwd: Vector3, bd: float) -> Dictionary:
 # ---------------------------------------------------------------- using things
 func use(o: Dictionary) -> void:
 	match String(o._k):
+		"dispatch": main.events.inspect_case()
 		"chest": _chest(o)
 		"pickup": _pickup(o)
 		"term": _terminal(o)

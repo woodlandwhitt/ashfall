@@ -56,6 +56,9 @@ var crip := {}           # FOCUS hits: crippled legs slow it, crippled arms spoi
 # tactics: what it is doing inside a fight
 var tac := "advance"     # advance, strafe, cover, peek, flee, circle
 var tac_t := 0.0
+var cover_retry := 0.0
+var flank_t := 0.0
+var flank_side := 0.0
 var strafe := 1.0
 var cover := Vector3.ZERO
 var burst := 0           # shots left in this burst
@@ -1119,7 +1122,10 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 		want_lo = 26.0
 		want_hi = 58.0
 		reach_aim = minf(float(def.get("range", 75.0)) - 5.0, 70.0)
-	if hurt < 0.5 and tac != "cover" and tac != "peek" and tac_t <= 0.0 and randf() < 0.5:
+	# A failed cover search is ten rays. Stagger retries in the open desert.
+	cover_retry -= d
+	if hurt < 0.5 and tac != "cover" and tac != "peek" and tac_t <= 0.0 and cover_retry <= 0.0:
+		cover_retry = randf_range(0.8, 1.4)
 		var _pen_cover := Time.get_ticks_usec()
 		var c = _find_cover(pp)
 		Prof.add("en_cover", Time.get_ticks_usec() - _pen_cover)
@@ -1165,6 +1171,23 @@ func _tactics(d: float, pp: Vector3, dist: float) -> Array:
 				tac = "advance"
 				# a sharpshooter only edges round for a line on you, never closer than its range
 				var goal := pp if not sniper else global_position + side * strafe * 4.0 + dirv * (2.0 if dist > want_hi else 0.0)
+				# Break up a straight queue at cover. Probe one side, then
+				# the other, holding the chosen approach until the next path.
+				if not sniper and not sees and dist > 5.0 and dist < 23.0 and Game.nav_ready:
+					flank_t -= d
+					if flank_t <= 0.0:
+						flank_t = 1.1 + slot * 0.1
+						flank_side = 0.0
+						var first := -1.0 if slot < PI else 1.0
+						for sign_k: float in [first, -first]:
+							var candidate := global_position + side * sign_k * 3.2 + dirv * 1.8
+							if can_see(pp, candidate) and not Game.ray_hit(get_world_3d().direct_space_state, global_position + Vector3.UP, candidate + Vector3.UP, 1, [get_rid()]):
+								flank_side = sign_k
+								break
+					if flank_side != 0.0:
+						goal = global_position + side * flank_side * 3.2 + dirv * 1.8
+				else:
+					flank_t = 0.0
 				spd = _move_to(goal, speed * (0.6 if sniper else 1.0) * leg, d)
 				aim = sees and dist < reach_aim
 			elif dist < want_lo:

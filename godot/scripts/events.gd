@@ -10,6 +10,11 @@ var main
 var t := 150.0
 var cur: Dictionary = {}
 var amb_n := 0
+var signal_t := 70.0
+var delivery_t := 0.0
+var beacon := Vector3.INF
+const DISPATCH := "A bell rings twice. A strip of paper feeds out. “Dustwell paid in full. Two doses. Keep cold.” Someone has written on the back, “Tin Row called again. Both kids are still breathing. Please.”"
+
 
 func setup(m) -> void:
 	main = m
@@ -20,9 +25,21 @@ func _physics_process(dt: float) -> void:
 	_hunt(dt)
 	_raid(dt)
 	var pp: Vector3 = Game.player.global_position
+	if Game.flags.has("cold_route"):
+		delivery_t -= dt
+		if delivery_t <= 0.0:
+			delivery_t = 0.5
+			_deliver(pp)
 	if not cur.is_empty():
 		cur.t += dt
 		var d := Vector2(float(cur.x) - pp.x, float(cur.z) - pp.z).length()
+		if cur.kind == "dispatch" and beacon != Vector3.INF:
+			var glow: StandardMaterial3D = cur.glow
+			glow.emission_energy_multiplier = 1.5 + 3.0 * pow(maxf(0.0, cos(cur.t * 4.0)), 4)
+			cur.chirp -= dt
+			if cur.chirp <= 0.0 and d < 40.0:
+				Sfx.play_at("k_metal_click", beacon, -3.0, 1.4)
+				cur.chirp = 2.4
 		if not cur.seen and d < 55.0:
 			cur.seen = true
 			match String(cur.kind):
@@ -54,6 +71,15 @@ func _physics_process(dt: float) -> void:
 			clear()
 			t = randf_range(120.0, 240.0)
 		return
+	# A first discovery on the open road. A failed search near town or a
+	# skipped signal never replaces the regular event schedule.
+	if not Game.flags.has("cold_choice"):
+		signal_t -= dt
+		if signal_t <= 0.0:
+			signal_t = 25.0
+			if not main.in_combat() and start("dispatch"):
+				signal_t = 320.0
+				return
 	t -= dt
 	if t <= 0.0:
 		t = randf_range(150.0, 280.0)
@@ -106,6 +132,8 @@ func start(kind: String, at = null) -> bool:
 	var x: float = sp.x
 	var z: float = sp.y
 	match kind:
+		"dispatch":
+			_dispatch(x, z)
 		"radstorm":
 			if main.atmos == null:
 				return false
@@ -148,7 +176,104 @@ func start(kind: String, at = null) -> bool:
 					cur.foes.append(e)
 	return true
 
+# A portable clinic cooler. No light or per-frame scene search is needed.
+func _dispatch(x: float, z: float) -> void:
+	var base := Vector3(x, Game.height(x, z), z)
+	cur.props.append(_wagon(x + 3.0, z + 0.5, true))
+	var box := Node3D.new()
+	main.add_child(box)
+	box.global_position = base
+	cur.props.append(box)
+	var steel := Color(0.12, 0.17, 0.17)
+	var enamel := Color(0.80, 0.78, 0.60)
+	var orange := Color(1.0, 0.38, 0.08)
+	_piece(box, Vector3(0.98, 0.60, 0.62), Vector3(0, 0.24, 0), steel)
+	_piece(box, Vector3(1.02, 0.12, 0.66), Vector3(0, 0.60, 0), enamel)
+	for side in [-1, 1]:
+		_piece(box, Vector3(0.06, 0.50, 0.66), Vector3(0.34 * side, 0.38, 0), enamel)
+		_piece(box, Vector3(0.31, 0.08, 0.02), Vector3(0, 0.29, 0.315 * side), orange)
+		_piece(box, Vector3(0.08, 0.30, 0.02), Vector3(0, 0.29, 0.315 * side), orange)
+	_piece(box, Vector3(0.04, 1.1, 0.04), Vector3(-0.4, 1.2, 0.0), steel)
+	cur.glow = _piece(box, Vector3(0.14, 0.19, 0.14), Vector3(-0.4, 1.8, 0.0), Color(0.23, 1.0, 0.9))
+	cur.glow.emission_enabled = true
+	cur.glow.emission = Color(0.15, 0.95, 0.76)
+	cur.chirp = 0.0
+	beacon = base + Vector3.UP * 1.8
+	var latch := {"_k": "dispatch", "id": "road_cooler", "x": x, "y": base.y, "z": z}
+	main.objects.add_dynamic(latch)
+	cur.chests.append(latch)
+	Game.msg("A courier beacon is tapping out an SOS. Follow the teal diamond on the compass.")
+
+func _piece(parent: Node3D, dims: Vector3, pos: Vector3, tint: Color) -> StandardMaterial3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dims
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	part.mesh = mesh
+	part.material_override = mat
+	part.position = pos
+	parent.add_child(part)
+	return mat
+
+func inspect_case() -> void:
+	if cur.get("kind") != "dispatch" or Game.flags.has("cold_choice"):
+		return
+	var ui: Screens = main.hud.screens
+	ui._open("dispatch")
+	ui._clear()
+	ui._label(ui.body, "NORTH ROAD    /    MEDICAL DISPATCH", 25, ui.GREEN)
+	ui._label(ui.body, DISPATCH, 21, Color(0.93, 0.95, 0.80))
+	ui._label(ui.body, "The cooler has enough power to reach Dustwell. Tin Row is farther.", 18, ui.DIM)
+	ui._button(ui.body, "Honor the invoice    ·    Deliver to Dustwell for 90 chits", _choose.bind("dustwell"))
+	ui._button(ui.body, "Rewire the cooler    ·    Deliver to Tin Row    ·    Requires 1 Circuit Board", _choose.bind("tinrow"), 0, Game.has("circuit"))
+	ui._button(ui.body, "Break the seal    ·    Keep 2 Stim Shots    ·    Lose karma", _choose.bind("keep"))
+	ui._button(ui.body, "Leave it for now", ui.close)
+
+func _choose(route: String) -> void:
+	if Game.flags.has("cold_choice") or cur.get("kind") != "dispatch" or main.hud.screens.mode != "dispatch":
+		return
+	if route == "tinrow" and not Game.has("circuit"):
+		return
+	Game.flags["cold_choice"] = route
+	main.hud.screens.close()
+	var notes: Dictionary = Game.flags.get("notes", {})
+	notes["courier_invoice"] = {"h": "North Road invoice", "t": DISPATCH, "day": Game.day, "n": notes.size()}
+	Game.flags["notes"] = notes
+	clear()
+	t = randf_range(100.0, 180.0)
+	if route == "keep":
+		Game.give("stimpak", 2)
+		Game.add_karma(-3, "You broke the clinic seal")
+		Game.msg("You pocket both Stim Shots. The cooler goes quiet.")
+		notes.courier_invoice.t += "\n\nI took both doses. I can still hear that bell."
+		return
+	if route == "tinrow":
+		Game.take("circuit")
+	Game.flags["cold_route"] = route
+	var q := "cold_chain_row" if route == "tinrow" else "cold_chain"
+	Game.start(q)
+	if not Game.flags.get("track_manual", false):
+		Game.flags["track"] = q
+		Game.quest_changed.emit()
+
+func _deliver(pp: Vector3) -> void:
+	var route := String(Game.flags.get("cold_route", ""))
+	if route == "" or not Game.DB.locs.has(route) or Game.hp <= 0.0 or main.in_dialog() or main.in_combat():
+		return
+	var town: Dictionary = Game.DB.locs[route]
+	if Vector2(pp.x - float(town.x), pp.z - float(town.z)).length() > float(town.r) * 0.72:
+		return
+	Game.flags.erase("cold_route")
+	var row := route == "tinrow"
+	Game.complete("cold_chain_row" if row else "cold_chain")
+	var ending := ("The nurse takes the case without a word. By the time you reach the door, two small voices are arguing over a blanket." if row else "The runner checks the seal twice. “First cold delivery in a month.” He presses the chits into your palm.")
+	Game.msg(ending)
+	if Game.flags.get("notes", {}).has("courier_invoice"):
+		Game.flags.notes.courier_invoice.t += "\n\n" + ending
+
 func clear() -> void:
+	beacon = Vector3.INF
 	if cur.is_empty():
 		return
 	for n in cur.npcs:

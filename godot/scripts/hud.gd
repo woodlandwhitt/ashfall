@@ -1135,6 +1135,18 @@ class Compass extends Control:
 			if absf(de) < 1.2:
 				var xe := w * 0.5 + de / 1.2 * w * 0.5
 				draw_rect(Rect2(Vector2(xe - 2.5, 26), Vector2(5, 8)), Color(1.0, 0.2, 0.12, 0.95 if e.state == "chase" else 0.6))
+		var road = Game.main.events if Game.main else null
+		if road and road.beacon != Vector3.INF and not Game.interior():
+			var v: Vector3 = road.beacon - Game.player.global_position
+			var turn := wrapf(atan2(v.x, -v.z) - heading, -PI, PI)
+			var px := clampf(w * 0.5 + turn * w / 2.4, 11.0, w - 11.0)
+			var mark := Vector2(px, 9.0)
+			var teal := Color(0.31, 1.0, 0.87)
+			draw_colored_polygon(PackedVector2Array([mark + Vector2.UP * 7, mark + Vector2.RIGHT * 7, mark + Vector2.DOWN * 7, mark + Vector2.LEFT * 7]), teal)
+			var meters := "%dm" % roundi(v.length())
+			var tx := clampf(px - 22.0, 0, w - 44)
+			draw_rect(Rect2(tx, 16, 44, 18), Color(0.02, 0.08, 0.08, 0.94))
+			draw_string(f, Vector2(tx, 31), meters, HORIZONTAL_ALIGNMENT_CENTER, 44, 15, teal)
 		var tps := targets
 		var labels: Array[Rect2] = []
 		for ti in tps.size():
