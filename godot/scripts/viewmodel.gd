@@ -1270,6 +1270,14 @@ func _rl_hand(t: float) -> void:
 		j1 = jl
 		b = smoothstep(t_close0, t_close1, t)
 	var key := b + (0.0 if j0 == jl else 1.0) + (0.0 if j1 == jl else 2.0) + (4.0 if j1 == RL_HAND else 0.0)
+	# On the plasma carbine the support fingers hook over the cell
+	# housing. Uncurl around the lip while the thumb guides the palm.
+	var release := 0.0
+	if hold_glb == "bl/blaster_p" and (t < 0.04 or t > 0.95):
+		var phase := t / 0.04 if t < 0.04 else (1.0 - t) / 0.05
+		release = sin(PI * clampf(phase, 0.0, 1.0))
+		ik_tgt.position.x += 0.002 * release
+		key = 10.0 + release if release > 0.0 else key
 	if absf(key - rl_blend) < 0.005:
 		return
 	rl_blend = key
@@ -1277,7 +1285,13 @@ func _rl_hand(t: float) -> void:
 	var j: Array = []
 	for i in RL_HAND.size():
 		j.append(lerpf(float(j0[i]) if i < j0.size() else 0.0, float(j1[i]) if i < j1.size() else 0.0, b))
+	if release > 0.0:
+		for idx in [1, 2, 4, 5]:
+			j[idx] *= 1.0 - 0.90 * release
+		for idx in [7, 8, 10, 11]:
+			j[idx] *= 1.0 - 0.70 * release
 	l_curl.setup_joints(skel, "l", j)
+
 func _rl(t: float) -> void:
 	rl_t = t
 	if mount == null or ik_tgt == null or rl_way.is_empty():
@@ -1309,10 +1323,6 @@ func _rl(t: float) -> void:
 	ik_tgt.transform = (a[1] as Transform3D).interpolate_with(b[1] as Transform3D, k)
 	if l_curl:
 		l_curl.scale_k = lerpf(float(a[2]), float(b[2]), k)
-	# The plasma cell housing flares on the far side. Guide the curled
-	# fingertips around the lip on both departure and return.
-	if hold_glb == "bl/blaster_p" and (t < 0.04 or t > 0.95):
-		ik_tgt.position.x += 0.012 * 4.0 * k * (1.0 - k)
 	_rl_hand(t)
 	var palm_m: Vector3 = ik_tgt.transform * PALM_L
 	# the gun's own magazine: in the gun, in the hand (carried as the palm moves from where it took hold), or gone
