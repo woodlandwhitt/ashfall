@@ -193,6 +193,9 @@ func _dispatch(x: float, z: float) -> void:
 		_piece(box, Vector3(0.06, 0.50, 0.66), Vector3(0.34 * side, 0.38, 0), enamel)
 		_piece(box, Vector3(0.31, 0.08, 0.02), Vector3(0, 0.29, 0.315 * side), orange)
 		_piece(box, Vector3(0.08, 0.30, 0.02), Vector3(0, 0.29, 0.315 * side), orange)
+		_piece(box, Vector3(0.10, 0.14, 0.04), Vector3(0.34 * side, 0.55, 0.35), steel)
+		_piece(box, Vector3(0.04, 0.09, 0.06), Vector3(0.14 * side, 0.70, 0.0), steel)
+	_piece(box, Vector3(0.32, 0.05, 0.06), Vector3(0, 0.75, 0), steel)
 	_piece(box, Vector3(0.04, 1.1, 0.04), Vector3(-0.4, 1.2, 0.0), steel)
 	cur.glow = _piece(box, Vector3(0.14, 0.19, 0.14), Vector3(-0.4, 1.8, 0.0), Color(0.23, 1.0, 0.9))
 	cur.glow.emission_enabled = true

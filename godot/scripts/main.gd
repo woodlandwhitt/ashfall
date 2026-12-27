@@ -14650,34 +14650,6 @@ func _b72_test() -> void:
 		vm.reload(1.0)
 		if vm.rl_tw:
 			vm.rl_tw.kill()
-		if k == "plasma_carbine":
-			for dx in [0, 2, 4]:
-				for bend in [-0.22, 0.20, 0.45, 0.60, 0.70, 0.90, 1.0, 1.25, 1.45, 1.60, 1.75, 1.9]:
-					var missed := 0
-					var arr := []
-					var counts := {}
-					for z in range(1,10):
-						var ph := float(z) / 10.0
-						vm._rl(0.95 + 0.05 * ph)
-						vm.rl_blend = -1.0
-						var arc := sin(PI * ph)
-						vm.ik_tgt.position.x += (float(dx) * 0.001 - 0.002) * arc
-						var joints: Array = vm.hold.jl.duplicate()
-						for j in [1, 2, 4, 5]:
-							joints[j] = float(joints[j]) * (1.0 - 0.90 * arc)
-						for j in ([7,8,10,11] if bend < 1.1 else [6,7,8,9,10,11]):
-							joints[j] = float(joints[j]) * (1.0 - (float(bend) if bend < 1.1 else float(bend) - 1.0) * arc)
-						vm.l_curl.setup_joints(sk, "l", joints)
-						for f in 2:
-							await get_tree().process_frame
-						var state: Dictionary = ca.measure(sk)
-						var hits := _hand_pts(state)
-						for which in state.get("by",{}):
-							counts[which] = counts.get(which, 0) + state.by[which]
-						arr.append(hits)
-						missed += hits
-					print("PROBE ", dx, " ", bend, " missed ", missed, " ", arr, " ", counts)
-			vm.rl_blend = -1.0
 		var worst := 0
 		var wdbg := ""
 		for si in 41:

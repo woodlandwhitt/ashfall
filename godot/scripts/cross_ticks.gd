@@ -10,6 +10,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _process(d: float) -> void:
+	if Game.paused or (Game.main and Game.main.in_dialog()):
+		visible = false
+		return
 	var p = Game.player
 	var want := -1.0
 	if p != null and is_instance_valid(p) and p.has_method("cur_spread") and not p.holstered:

@@ -222,8 +222,11 @@ func _ready() -> void:
 	sneak_l.visible = false
 	root.add_child(sneak_l)
 	prompt_l = _label(Vector2.ZERO, 22)
-	_place(prompt_l, Control.PRESET_CENTER, -300, 40, 600, 34)
+	_place(prompt_l, Control.PRESET_CENTER, -300, 40, 600, 44)
 	prompt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt_l.add_theme_stylebox_override("normal", _readout(false))
+	prompt_l.visible = false
 
 	touch_on = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	touch = TouchPad.new()
@@ -402,6 +405,7 @@ func show_dialogue(who: String, text: String, opts: Array, cb: Callable) -> void
 	dlg.offset_top = -clampf(150.0 + lines * 30.0 + opts.size() * 56.0, 220.0, vh - 24.0)
 	_fit_dialogue.call_deferred()
 	touch.visible = false
+	prompt_l.visible = false
 	prompt_l.text = ""
 
 var dlg_sc: ScrollContainer
@@ -564,6 +568,11 @@ func set_prompt(t: String) -> void:
 		_prompt = t
 		_prompt_owned = owned
 		prompt_l.text = t
+		prompt_l.visible = not t.is_empty()
+		if prompt_l.visible:
+			var width := clampf(prompt_l.get_minimum_size().x + 12.0, 100.0, maxf(100.0, root.size.x - 40.0))
+			prompt_l.offset_left = -width * 0.5
+			prompt_l.offset_right = width * 0.5
 		touch.use_label = t
 		# taking what isn't yours reads in red, so it's never an accident
 		# (build 37: it checked the start of "[USE] Steal..." for "Steal", so it never once turned red)
