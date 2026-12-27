@@ -8230,6 +8230,7 @@ func start_dialog(n, id: String) -> void:
 		n.talking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	player.trigger = false
+	player.set_aim(false)
 	Game.touch_move = Vector2.ZERO
 	pending_trade = ""
 	show_node(Game.dlg_entry(id))
@@ -8514,10 +8515,14 @@ func set_radio(on: bool) -> void:
 			radio_music.volume_db = -6.0
 			add_child(radio_music)
 			radio_voice = AudioStreamPlayer.new()
+			radio_voice.bus = radio_music.bus
+			radio_voice.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 			radio_voice.process_mode = Node.PROCESS_MODE_ALWAYS
 			add_child(radio_voice)
 		if radio_loop == null:
 			radio_loop = Sfx.loop("static", -34.0)
+			if radio_loop:
+				radio_loop.bus = radio_music.bus
 		station = maxi(0, open_station())
 		radio_order = []
 		_radio_next(true)
@@ -8530,13 +8535,14 @@ func set_radio(on: bool) -> void:
 			radio_voice.stop()
 		radio_state = ""
 		now_playing = ""
-		DisplayServer.tts_stop()
+		_stop_tts()
 
 func tune(i: int) -> void:
 	if i < 0 or i >= STATIONS.size() or not station_open(i):
 		return
 	station = i
-	Sfx.play("static", -14.0)
+	if Settings.num("radio") > 0.0:
+		Sfx.play("static", -14.0 + linear_to_db(Settings.num("radio")))
 	if radio_on:
 		radio_order = []
 		_radio_next(true)
@@ -8620,7 +8626,7 @@ func radio_tick(dt: float) -> void:
 			if not radio_music.playing:
 				_radio_next(randf() < 0.75)
 		"talk":
-			if not radio_voice.playing and not DisplayServer.tts_is_speaking():
+			if not radio_voice.playing and not (_tts_requested and DisplayServer.tts_is_speaking()):
 				radio_t -= dt
 				if radio_t <= 0.0:
 					_radio_next(false)
@@ -8679,13 +8685,13 @@ func speak(text: String, who: String) -> void:
 		speaker.body_for(text)
 	# (build 41: "the recycler service panel is voiced, fix this") a machine's screen is read, not spoken
 	if is_machine(who) or text.begins_with(">"):
-		DisplayServer.tts_stop()
+		_stop_tts()
 		voice_player.stop()
 		Sfx.play("k_click", -12.0, 1.4)
 		return
 	# (build 32) a dog doesn't talk: what Biscuit "says" is what she does, read, not spoken. A bark or a whine instead
 	if who in ANIMALS:
-		DisplayServer.tts_stop()
+		_stop_tts()
 		voice_player.stop()
 		var low := text.to_lower()
 		if "bark" in low or "growl" in low:
@@ -8696,7 +8702,7 @@ func speak(text: String, who: String) -> void:
 	var p := voice_path(text, who)
 	Face.stop_text()
 	if ResourceLoader.exists(p):
-		DisplayServer.tts_stop()
+		_stop_tts()
 		voice_player.stop()
 		voice_player.stream = load(p)
 		voice_player.play()
@@ -8718,10 +8724,18 @@ func speak(text: String, who: String) -> void:
 	if voices.is_empty():
 		return
 	voice_player.stop()
-	DisplayServer.tts_stop()
+	_stop_tts()
 	var v: String = voices[hash(who) % voices.size()]
 	var pitch := 0.9 + float(hash(who + "p") % 30) / 100.0
+	_tts_requested = true
 	DisplayServer.tts_speak(said, v, 80, pitch, 1.05)
+
+# Recorded speech and radio clips also work on devices without a speech engine.
+var _tts_requested := false
+func _stop_tts() -> void:
+	if _tts_requested:
+		_tts_requested = false
+		DisplayServer.tts_stop()
 
 # a line as it's spoken: without its *stage directions* and [bracketed actions], and without the spaces they leave
 static var _dir_re: RegEx
@@ -8736,7 +8750,7 @@ static func spoken(text: String) -> String:
 func stop_voice() -> void:
 	if voice_player:
 		voice_player.stop()
-	DisplayServer.tts_stop()
+	_stop_tts()
 	Face.stop_text()
 
 func in_region(x: float, z: float) -> bool:
@@ -11874,7 +11888,7 @@ func _b51_test() -> void:
 			Game.flags.erase(f)
 		start_dialog(null, "hollowmouth")
 		voice_player.stop()
-		DisplayServer.tts_stop()
+		_stop_tts()
 		for i in 40:
 			await get_tree().process_frame
 			jaw_max = maxf(jaw_max, hm.open)
@@ -14630,23 +14644,30 @@ func _b72_test() -> void:
 		if vm.rl_tw:
 			vm.rl_tw.kill()
 		if k == "plasma_carbine":
-			for dx in [0, 4, 8, 12, 18]:
-				for bend in [0.0, 0.12, 0.25, 0.38, 0.5, 0.68, 0.88]:
+			for dx in [0, 5, 9, 12]:
+				for bend in [-0.45, -0.25, -0.15, 0.12, 0.20, 0.32, 0.50, 0.72, 0.94]:
 					var missed := 0
 					var arr := []
+					var counts := {}
 					for z in range(1,10):
 						var ph := float(z) / 10.0
 						vm._rl(0.95 + 0.05 * ph)
 						var k2 := smoothstep(0.0, 1.0, ph)
 						var arc := sin(PI * ph)
 						vm.ik_tgt.position.x += float(dx) * 0.001 * arc - 0.012 * 4.0 * k2 * (1.0-k2)
-						vm.l_curl.scale_k = 1.0 - float(bend) * arc
+						var joints: Array = vm.hold.jl.duplicate()
+						for j in [1, 2, 4, 5]:
+							joints[j] = float(joints[j]) * (1.0 - float(bend) * arc)
+						vm.l_curl.setup_joints(sk, "l", joints)
 						for f in 2:
 							await get_tree().process_frame
-						var hits := _hand_pts(ca.measure(sk))
+						var state: Dictionary = ca.measure(sk)
+						var hits := _hand_pts(state)
+						for which in state.get("by",{}):
+							counts[which] = counts.get(which, 0) + state.by[which]
 						arr.append(hits)
 						missed += hits
-					print("PROBE ", dx, " ", bend, " missed ", missed, " ", arr)
+					print("PROBE ", dx, " ", bend, " missed ", missed, " ", arr, " ", counts)
 		var worst := 0
 		var wdbg := ""
 		for si in 41:

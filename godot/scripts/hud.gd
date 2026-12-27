@@ -257,6 +257,7 @@ func _ready() -> void:
 	root.add_child(term)
 	lift_menu = LiftMenu.new()
 	root.add_child(lift_menu)
+	_combat_readouts = [cross, ticks, bot_l, hp_bar, ap_bar, stat_l, weapon_l, ammo_l]
 	_build_dialogue()
 	# (build 42: "load from last save when dead") the last save first; getting dragged back to town still there
 	dead_panel = _center_panel("You died", [["Load last save", func():
@@ -337,9 +338,15 @@ func _center_panel(title: String, buttons: Array) -> PanelContainer:
 	root.add_child(p)
 	return p
 
+var _combat_readouts: Array = []
+
 func _build_dialogue() -> void:
 	dlg = PanelContainer.new()
 	dlg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	var panel := _readout(true)
+	panel.bg_color = Color(0.065, 0.05, 0.035, 0.96)
+	panel.set_content_margin_all(14)
+	dlg.add_theme_stylebox_override("panel", panel)
 	dlg.offset_top = -330
 	dlg.offset_left = 60
 	dlg.offset_right = -60
@@ -361,7 +368,7 @@ func _build_dialogue() -> void:
 	dlg_text = Label.new()
 	dlg_text.autowrap_mode = TextServer.AUTOWRAP_WORD
 	dlg_text.add_theme_color_override("font_color", Color(0.93, 0.89, 0.8))
-	dlg_text.custom_minimum_size = Vector2(0, 80)
+	dlg_text.custom_minimum_size = Vector2(0, 44)
 	v.add_child(dlg_text)
 	dlg_opts = VBoxContainer.new()
 	dlg_opts.add_theme_constant_override("separation", 6)
@@ -372,6 +379,9 @@ func _build_dialogue() -> void:
 func show_dialogue(who: String, text: String, opts: Array, cb: Callable) -> void:
 	if not is_inside_tree():
 		return
+	for node in _combat_readouts:
+		node.visible = false
+	bot_r.visible = false
 	dlg.visible = true
 	dlg_name.text = who
 	dlg_text.text = text
@@ -407,7 +417,12 @@ func _fit_dialogue() -> void:
 	dlg_sc.scroll_vertical = 0
 
 func hide_dialogue() -> void:
+	if not dlg.visible:
+		return
 	dlg.visible = false
+	for node in _combat_readouts:
+		node.visible = true
+	refresh()
 	touch.visible = touch_on
 
 # messages queue up and come in one at a time (a burst of pickups and quest updates no longer piles up on top of
@@ -526,7 +541,7 @@ func refresh() -> void:
 		if tag != "STD" or many > 1:
 			ammo_l.text += "  " + tag
 	# bare hands and blades need no ammo box: just the name, small, in the corner
-	bot_r.visible = it.has("mag")
+	bot_r.visible = it.has("mag") and not dlg.visible
 	weapon_l.offset_top = -86.0 if it.has("mag") else -40.0
 	weapon_l.offset_bottom = weapon_l.offset_top + 26.0
 	weapon_l.text = Game.iname(Game.weapon)

@@ -11,6 +11,12 @@ static func run(m) -> void:
 	m.get_tree().paused = false
 	var p = m.player
 	var errors := []
+	m.set_radio(true)
+	if m.radio_music.bus != &"Radio" or m.radio_voice.bus != &"Radio" or (m.radio_loop and m.radio_loop.bus != &"Radio"):
+		errors.append("radio routing")
+	m.set_radio(false)
+	if m.radio_music.playing or m.radio_voice.playing or m.radio_loop != null:
+		errors.append("stale radio players")
 	var pad = m.hud.touch
 	pad.held[1] = "fire"
 	pad.stick_id = 2
@@ -29,7 +35,7 @@ static func run(m) -> void:
 		var boards := Game.count("circuit")
 		var fungal := Game.count("super_stim")
 		road.start("dispatch", at)
-		road.inspect_case()
+		m.objects.use(road.cur.chests[0])
 		if m.hud.screens.mode != "dispatch":
 			errors.append("dispatch did not open")
 		road._choose(route)
@@ -54,14 +60,20 @@ static func run(m) -> void:
 			if route == "tinrow" and (Game.count("circuit") != boards - 1 or Game.count("super_stim") != fungal + 1):
 				errors.append("repair reward")
 		print("B112TEST ", route, " checked")
+	var before := int(Game.stolen.get("stimpak", 0))
+	m.hud.screens.open_loot("Test", [["stimpak", 2]], Callable(), Callable(), false, true)
+	m.hud.screens._take_all()
+	if int(Game.stolen.get("stimpak", 0)) != before + 2:
+		errors.append("stolen stack")
 	var audited := 0
 	var worst := 0.0
 	p.tp.set_on(true)
-	for id in ["pipe_pistol", "hunting_rifle", "plasma_carbine", "scatter_gun", "magnum"]:
+	var guns: Array = m._clip_guns()
+	for id in guns:
 		Game.give(id)
 		Game.weapon = id
 		p.weapon_changed()
-		await m._wait(20)
+		await m._wait(8)
 		var mods: Array = p.tp.held.get_meta("iks", [])
 		if mods.size() != 4:
 			errors.append("missing modifiers " + id)
@@ -87,7 +99,11 @@ static func run(m) -> void:
 				errors.append("holstered grip still active")
 		p.toggle_holster()
 	print("B112TEST third-person wrists %d, largest error %.2f mm" % [audited, 1000.0 * worst])
+	if audited != 2 * guns.size() or guns.is_empty():
+		errors.append("incomplete wrist audit")
 	p.tp.set_on(false)
+	Game.weapon = "hunting_rifle"
+	p.weapon_changed()
 	p.set_aim(true)
 	await m._wait(45)
 	if p.sight_k < 0.95 or absf(p.gun.position.x - p.vm.sight_shift.x) > 0.01:

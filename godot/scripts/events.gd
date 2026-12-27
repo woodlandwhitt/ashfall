@@ -222,13 +222,14 @@ func inspect_case() -> void:
 	var ui: Screens = main.hud.screens
 	ui._open("dispatch")
 	ui._clear()
-	ui._label(ui.body, "NORTH ROAD    /    MEDICAL DISPATCH", 25, ui.GREEN)
-	ui._label(ui.body, DISPATCH, 21, Color(0.93, 0.95, 0.80))
-	ui._label(ui.body, "The cooler has enough power to reach Dustwell. Tin Row is farther.", 18, ui.DIM)
-	ui._button(ui.body, "Honor the invoice    ·    Deliver to Dustwell for 90 chits", _choose.bind("dustwell"))
-	ui._button(ui.body, "Rewire the cooler    ·    Deliver to Tin Row    ·    Requires 1 Circuit Board", _choose.bind("tinrow"), 0, Game.has("circuit"))
-	ui._button(ui.body, "Break the seal    ·    Keep 2 Stim Shots    ·    Lose karma", _choose.bind("keep"))
-	ui._button(ui.body, "Leave it for now", ui.close)
+	var list := ui._scroll()
+	ui._label(list, "NORTH ROAD    /    MEDICAL DISPATCH", 25, ui.GREEN)
+	ui._label(list, DISPATCH, 21, Color(0.93, 0.95, 0.80))
+	ui._label(list, "The cooler has enough power to reach Dustwell. Tin Row is farther.", 18, ui.DIM)
+	ui._button(list, "Honor the invoice    ·    Deliver to Dustwell for 90 chits", _choose.bind("dustwell"))
+	ui._button(list, "Rewire the cooler    ·    Deliver to Tin Row    ·    Requires 1 Circuit Board", _choose.bind("tinrow"), 0, Game.has("circuit"))
+	ui._button(list, "Break the seal    ·    Keep 2 Stim Shots    ·    Lose karma", _choose.bind("keep"))
+	ui._button(list, "Leave it for now", ui.close)
 
 func _choose(route: String) -> void:
 	if Game.flags.has("cold_choice") or cur.get("kind") != "dispatch" or main.hud.screens.mode != "dispatch":
