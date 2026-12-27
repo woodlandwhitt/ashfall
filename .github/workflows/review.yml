@@ -24,5 +24,5 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
       - name: Test clearance paths
         run: |
-          timeout 240 godot --headless --fixed-fps 60 --path godot -- --b102test --only=plasma_carbine > probe.log 2>&1 || tail -25 probe.log
+          timeout 300 godot --headless --fixed-fps 60 --path godot -- --b102test --only=plasma_carbine > probe.log 2>&1 || tail -25 probe.log
           grep -E 'PROBE|B102TEST|SCRIPT ERROR' probe.log
