@@ -8476,22 +8476,16 @@ func open_station() -> int:
 	return -1
 
 func _radio_bus() -> String:
+	# Android audio regression: starting an Ogg music stream on the processed Music/Radio
+	# effect chain can interrupt the device mixer, silencing unrelated game audio until
+	# the station changes. Keep the independent radio volume bus, but route it straight
+	# to Master without runtime effects. The radio recording itself still supplies its
+	# own sound; this also keeps the radio volume setting working on every platform.
 	if AudioServer.get_bus_index("Radio") < 0:
 		AudioServer.add_bus()
 		var b := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(b, "Radio")
-		AudioServer.set_bus_send(b, "Music")
-		var hp := AudioEffectHighPassFilter.new()
-		hp.cutoff_hz = 180.0
-		AudioServer.add_bus_effect(b, hp)
-		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 5200.0
-		AudioServer.add_bus_effect(b, lp)
-		var ds := AudioEffectDistortion.new()
-		ds.mode = AudioEffectDistortion.MODE_LOFI
-		ds.drive = 0.12
-		ds.post_gain = -2.0
-		AudioServer.add_bus_effect(b, ds)
+		AudioServer.set_bus_send(b, "Master")
 		Settings.apply_audio()
 	return "Radio"
 
