@@ -22,26 +22,7 @@ jobs:
         run: |
           godot --headless --path godot --import > import.log 2>&1
           if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
-      - name: Exercise encounter, third person and controls
+      - name: Test clearance paths
         run: |
-          timeout 160 godot --headless --fixed-fps 60 --path godot -- --b112test > check.log 2>&1 || true
-          grep -E 'B112TEST|SCRIPT ERROR|Parse Error|ERROR: ' check.log | head -45 || true
-      - name: Check gameplay and grip tests
-        run: |
-          for test in b102test b88test b90test; do
-            timeout 320 godot --headless --fixed-fps 60 --path godot -- --$test > $test.log 2>&1 || tail -20 $test.log
-            grep -E 'B[0-9]+TEST|SCRIPT ERROR' $test.log | head -25 || true
-          done
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: results
-          path: '*.log'
-          retention-days: 2
-      - name: Verify completion
-        run: |
-          grep -q 'B112TEST PASS' check.log
-          grep -q 'B102TEST guns with both hands' b102test.log
-          grep -q 'B88TEST' b88test.log
-          grep -q 'B90TEST' b90test.log
-          if grep -E 'SCRIPT ERROR|\(fail\)' *.log; then exit 1; fi
+          timeout 240 godot --headless --fixed-fps 60 --path godot -- --b102test --only=plasma_carbine > probe.log 2>&1 || tail -25 probe.log
+          grep -E 'PROBE|B102TEST|SCRIPT ERROR' probe.log

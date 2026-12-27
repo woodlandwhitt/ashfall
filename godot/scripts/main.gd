@@ -14629,6 +14629,22 @@ func _b72_test() -> void:
 		vm.reload(1.0)
 		if vm.rl_tw:
 			vm.rl_tw.kill()
+		if k == "plasma_carbine":
+			for dx in [0, -3, -6, -9, -12, -16, -21, -26, -36]:
+				for dz in [0, -12, 12]:
+					var missed := 0
+					var arr := []
+					for z in range(1,10):
+						var ph := float(z) / 10.0
+						vm._rl(0.95 + 0.05 * ph)
+						var k2 := smoothstep(0.0, 1.0, ph)
+						vm.ik_tgt.position += Vector3(float(dx) * 0.001 - 0.012, 0.0, float(dz) * 0.001) * 4.0 * k2 * (1.0-k2)
+						for f in 2:
+							await get_tree().process_frame
+						var hits := _hand_pts(ca.measure(sk))
+						arr.append(hits)
+						missed += hits
+					print("PROBE ", dx, " ", dz, " missed ", missed, " ", arr)
 		var worst := 0
 		var wdbg := ""
 		for si in 41:
