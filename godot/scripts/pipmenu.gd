@@ -830,15 +830,19 @@ func _quests() -> void:
 		if not parts.is_empty():
 			_label(R, "Reward: " + ", ".join(parts), 16, DIM)
 	if not finished:
-		var qt = null
-		if Game.flags.get("track") == sel_quest:
-			qt = Game.quest_target()
-		if qt != null and Game.player:
-			var dv := Vector2(qt.x - Game.player.global_position.x, qt.z - Game.player.global_position.z)
-			# (build 83) and which way: north is -z on the map
+		if Game.flags.get("track") == sel_quest and Game.player:
+			var places := Game.quest_targets()
 			var dirs := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
-			var di := posmod(roundi(atan2(dv.x, -dv.y) / (PI / 4.0)), 8)
-			_label(R, ("Objective is %.0f m away, to the %s." % [dv.length(), dirs[di]]) if dv.length() > 15.0 else "Objective is right here.", 16, DIM)
+			for i in places.size():
+				var delta: Vector3 = places[i] - Game.player.global_position
+				var dv := Vector2(delta.x, delta.z)
+				var di := posmod(roundi(atan2(dv.x, -dv.y) / (PI / 4.0)), 8)
+				var line := ("%.0f m %s" % [dv.length(), dirs[di]]) if dv.length() >= 3.0 else "Here"
+				if absf(delta.y) > 3.0 and dv.length() < 60.0:
+					line += "   ·   %.0f m %s" % [absf(delta.y), "above" if delta.y > 0 else "below"]
+				_label(R, (String.chr(65 + i) + "   " if places.size() > 1 else "") + line, 18, AMBERC)
+			if not places.is_empty():
+				_button(R, "SHOW ON MAP", func(): show_tab("MAP"))
 		if Game.flags.get("track") != sel_quest:
 			var qq := sel_quest
 			_button(R, "TRACK THIS QUEST", func():

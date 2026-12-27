@@ -33,11 +33,12 @@ var kick_x := 0.0
 # (build 88: "gun wise") aiming: the AIM button (or the right mouse button) narrows the view to look down the gun,
 # steadies your shots and slows your feet. A scope fitted narrows it twice as far. Not with a blade or bare hands.
 var aiming := false
+var sight_k := 0.0
 func can_aim() -> bool:
 	var it := Game.item(Game.weapon)
 	return not holstered and String(it.get("kind", "")) != "melee" and it.has("mag")
 func aim_zoom() -> float:
-	if not aiming:
+	if not aiming or reload_t > 0.0:
 		return 1.0
 	var scoped: bool = String(Game.mods.get(Game.weapon, {}).get("sight", "")) == "scope" or Game.mods.get(Game.weapon, {}).values().has("scope")
 	return 0.5 if scoped else 0.75
@@ -131,6 +132,10 @@ static func world_model(id: String) -> Array:
 
 func weapon_changed() -> void:
 	holstered = false
+	aiming = false
+	sight_k = 0.0
+	heat = 0.0
+	tuck_t = 0.0
 	if vm:
 		if flash.get_parent():
 			flash.get_parent().remove_child(flash)
@@ -207,7 +212,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_R: reload()
 			KEY_H: toggle_holster()
 			KEY_G: throw_nade()
-			KEY_H: Game.use_chem()
+			KEY_X: Game.use_chem()
 			KEY_F5: toggle_view()
 			KEY_V: Game.main.hud.focus.enter()
 			KEY_SHIFT:
@@ -343,7 +348,12 @@ func _physics_process(d: float) -> void:
 		if step_d > (1.9 if spd > WALK else 1.45):
 			step_d = 0.0
 			step_lr = 1 - step_lr
-			Sfx.play(["step_sandl1", "step_sandl2", "step_sandr1", "step_sandr2"][step_lr * 2 + randi() % 2], -9.0, randf_range(0.92, 1.08))
+			var surface := feet_surface()
+			var foot := "step_sand%s%d" % ["l" if step_lr == 0 else "r", randi_range(1, 2)]
+			var volume := -17.0 if crouch else (-7.0 if spd > WALK else -10.0)
+			Sfx.play(foot, volume - (4.0 if surface != "dirt" else 0.0), randf_range(0.92, 1.08))
+			if surface != "dirt":
+				Sfx.play("land_%s%d" % [surface, randi_range(1, 3)], volume - 8.0, randf_range(1.12, 1.23))
 	if trigger and not talking:
 		fire()
 
@@ -480,13 +490,16 @@ func _process(d: float) -> void:
 	kick_x = lerpf(kick_x, 0.0, 1.0 - exp(-10.0 * d))
 	heat = maxf(0.0, heat - d * 2.2)
 	hurt_shake = maxf(0.0, hurt_shake - d * 2.0)
-	var sh := Vector2(randf() - 0.5, randf() - 0.5) * hurt_shake * 0.03
+	var sh := Vector2(randf() - 0.5, randf() - 0.5) * hurt_shake * 0.03 if hurt_shake > 0.0 else Vector2.ZERO
 	cam.rotation = Vector3(pitch + recoil * 0.06 + sh.y, kick_x, sh.x)
 	rotation.y = yaw
 	eye_h = lerpf(eye_h, (float(seat.seat_h) + 0.72) if not seat.is_empty() else EYE * (0.62 if crouch else 1.0), 1.0 - exp(-10.0 * d))
 	var so := _smooth_off()
-	cam.position = global_basis.inverse() * so + Vector3(0, eye_h + sin(bob * 2.0) * 0.025, 0)
-	var hs := Vector2(velocity.x, velocity.z).length()
+	var steady := aiming and reload_t <= 0.0 and not holstered and gun.visible
+	sight_k = lerpf(sight_k, 1.0 if steady else 0.0, 1.0 - exp(-16.0 * d))
+	var sway := 1.0 - 0.78 * sight_k
+	cam.position = global_basis.inverse() * so + Vector3(0, eye_h + sin(bob * 2.0) * 0.025 * sway, 0)
+	var hs := Vector2(velocity.x, velocity.z).length() * sway
 	var target := Vector3(sin(bob) * 0.008 * hs * 0.2, absf(cos(bob)) * 0.006 * hs * 0.2, recoil * 0.025)
 	if reload_t > 0.0:
 		reload_t -= d
@@ -511,9 +524,7 @@ func _process(d: float) -> void:
 	tuck_t -= d
 	if tuck_t <= 0.0 and gun.visible:
 		tuck_t = 0.05
-		var reach := 0.62
-		if vm and vm.get("l_long"):
-			reach = 0.95
+		var reach := maxf(0.62, vm.barrel_reach + 0.04)
 		var c0 := cam.global_position
 		var fw := -cam.global_basis.z
 		var near := INF
@@ -523,13 +534,14 @@ func _process(d: float) -> void:
 		tuck_want = 0.0 if near == INF else clampf((reach - near) / (reach * 0.5), 0.0, 1.0)
 	tuck_k = move_toward(tuck_k, tuck_want, d * 5.0)
 	target += Vector3(-0.02, -0.06, 0.22) * tuck_k
-	# the arms and gun are drawn as if through the field of view the setting asks for, whatever the world's view is
-	# narrowed to: grown about the eye by the ratio of the two, they cover the same part of the screen as before
-	var vk := tan(deg_to_rad(Quality.fov * 0.5)) / maxf(0.05, tan(deg_to_rad(cam.fov * 0.5)))
-	gun.position = gun.position.lerp(target * vk, 1.0 - exp(-20.0 * d))
-	gun.rotation.x = recoil * 0.06 - 1.0 * holster_k - 0.75 * tuck_k
+	# Scaling around the eye cannot move a sight on screen. Translate the
+	# whole rig instead, easing out of aim against walls and during reloads.
+	var align := sight_k * (1.0 - tuck_k)
+	var lift := vm.hip_lift * (1.0 - holster_k) * (1.0 - tuck_k)
+	target += Vector3(0, lift, 0).lerp(vm.sight_shift, align)
+	gun.position = gun.position.lerp(target, 1.0 - exp(-28.0 * d))
+	gun.rotation.x = vm.sight_pitch * align + recoil * 0.06 - holster_k - 0.75 * tuck_k
 	gun.rotation.y = 0.35 * tuck_k
-	gun.scale = Vector3.ONE * vk
 	if flash.light_energy > 0.0:
 		flash.light_energy = maxf(0.0, flash.light_energy - d * 60.0)
 		flash_q.visible = flash.light_energy > 0.5
@@ -555,6 +567,8 @@ func toggle_holster() -> void:
 	if Game.weapon == "" and not holstered:
 		return
 	holstered = not holstered
+	aiming = false
+	vm.cancel_reload()
 	reload_t = 0.0
 	Sfx.play("k_draw" if not holstered else "k_belt", -6.0)
 	Game.msg("Weapon holstered." if holstered else "Weapon drawn.")
@@ -628,7 +642,6 @@ func fire() -> void:
 	if pel > 1 and round_kind == "fmj":
 		# a slug: one heavy ball, tight and far
 		dmg *= pel * 0.8
-		spread *= 0.3
 		pel = 1
 	for i in pel:
 		burst_ok = i == 0
@@ -647,6 +660,9 @@ func cur_spread() -> float:
 	var moving := 1.5 if Vector2(velocity.x, velocity.z).length() > 1.0 else 1.0
 	var s := float(it.get("spread", 0.02)) * moving * float(fxc.spread) * (0.7 if kind == "rifle" and Game.perks.has("sniper") else 1.0)
 	s *= 1.0 + minf(heat, 2.0) * 0.45
+	# Include slug accuracy in the same calculation the reticle uses.
+	if int(it.get("pellets", 1)) > 1 and Ammo.kind(Game.loaded_ammo()) == "fmj":
+		s *= 0.3
 	if crouch:
 		s *= 0.8
 	if aiming:
@@ -664,6 +680,11 @@ func shot_fx(kind: String) -> void:
 	kick_x += randf_range(-1.0, 1.0) * 0.006 * recoil
 	var quiet: bool = it.get("quiet", false)
 	flash.light_energy = 1.2 if quiet else 6.0
+	# Alert once per shot. Sampling a fading flash missed shots on slow frames.
+	if not quiet and Game.main:
+		for e in Game.main.enemies:
+			if is_instance_valid(e) and not e.dead and e.state != "chase":
+				e.hear(global_position)
 	# build 23: a real flash, smoke and a spent case instead of a flat orange square
 	flash_q.visible = false
 	if gun.visible and vm and vm.muzzle:

@@ -9102,10 +9102,6 @@ func _process(d: float) -> void:
 		var h := get_world_3d().direct_space_state.intersect_ray(q)
 		if h and h.collider and h.collider.get("hostile") == true and h.collider.get("hp_max") != null and not h.collider.dead:
 			hud.track_target(h.collider, maxf(hud.tgt_t, 0.6))
-	# gunfire wakes up anything that can hear it
-	if player.flash.light_energy > 5.5:
-		for e in enemies:
-			e.hear(player.global_position)
 	if Game.hp > 0 and Game.hp < Game.hp_max and Game.has("stimpak") and Game.hp < 35:
 		Game.take("stimpak")
 		Game.hp = minf(Game.hp_max, Game.hp + 45.0)

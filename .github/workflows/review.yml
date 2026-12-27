@@ -23,12 +23,12 @@ jobs:
       - name: Import and check scripts
         run: |
           godot --headless --path godot --import > import.log 2>&1
-          grep -E "SCRIPT ERROR|Parse Error" import.log | head -40 || true
+          if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
       - name: Capture phone views
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          timeout 500 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1080x500 --path godot -- --critic=$PWD/shots --only=b_hud,c_inv,c_quests,d_loot,d_trade,d_dialog > visual.log 2>&1 || tail -35 visual.log
+          timeout 500 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1080x500 --path godot -- --touch --critic=$PWD/shots --only=b_hud,c_inv,c_quests,d_loot,d_trade,d_dialog > visual.log 2>&1 || tail -35 visual.log
           grep -E 'CRITIC|SCRIPT ERROR' visual.log | head -40 || true
       - name: Collect pictures
         if: always()
@@ -49,5 +49,7 @@ jobs:
           retention-days: 2
       - name: Grip and reload sweep
         run: |
-          timeout 480 godot --headless --path godot -- --b102test --b72dbg > test.log 2>&1 || tail -35 test.log
+          timeout 480 godot --headless --fixed-fps 60 --path godot -- --b102test > test.log 2>&1 || tail -35 test.log
           grep -E 'B102TEST|SCRIPT ERROR|B72DBG' test.log | head -100
+          grep -q 'B102TEST guns with both hands' test.log
+          if grep -E 'SCRIPT ERROR|\\(fail\\)' visual.log test.log; then exit 1; fi

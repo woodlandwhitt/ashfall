@@ -7,6 +7,10 @@ var upper := -1
 var lower := -1
 var hand := -1
 var target: Node3D
+# BoneAttachment updates after modifiers. Use this frame's chest pose for
+# targets carried by this skeleton, so the hands do not trail the gun.
+var anchor_bone := -1
+var anchor_offset := Transform3D.IDENTITY
 var pin_rotation := false   # the hand takes the target's orientation (a grip), not the animation's
 var dbg := false
 var stretch := false        # move the shoulder towards a target the arm can't reach (first person only: unseen)
@@ -25,7 +29,8 @@ func _process_modification_with_delta(_d: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or upper < 0 or lower < 0 or hand < 0 or not is_instance_valid(target) or not sk.is_inside_tree() or not target.is_inside_tree():
 		return
-	var t: Vector3 = sk.global_transform.affine_inverse() * target.global_position
+	var grip := sk.get_bone_global_pose(anchor_bone) * anchor_offset if anchor_bone >= 0 else sk.global_transform.affine_inverse() * target.global_transform
+	var t := grip.origin
 	# (build 51) the shoulder starts each frame where the skeleton's rest puts it: under Godot 4.8 nothing puts the
 	# upper arm's position back between frames once a still pose has played out, and the drop and the stretch below
 	# piled up frame on frame, the support hand drifting off the handguard down out of view
@@ -84,7 +89,7 @@ func _process_modification_with_delta(_d: float) -> void:
 	var la_rot := r3 * r2 * r0 * r1 * la.basis.get_rotation_quaternion()
 	var hd_rot := r3 * r2 * r0 * r1 * hd.basis.get_rotation_quaternion()
 	if pin_rotation:
-		hd_rot = (sk.global_transform.affine_inverse() * target.global_transform).basis.get_rotation_quaternion()
+		hd_rot = grip.basis.orthonormalized().get_rotation_quaternion()
 	var pu := sk.get_bone_parent(upper)
 	var parent_rot := sk.get_bone_global_pose(pu).basis.get_rotation_quaternion() if pu >= 0 else Quaternion.IDENTITY
 	sk.set_bone_pose_rotation(upper, parent_rot.inverse() * ua_rot)

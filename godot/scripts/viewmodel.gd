@@ -301,6 +301,29 @@ func _no_shadow(n: Node) -> void:
 		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # a gun: fit turns the model so its muzzle points down -Z at real size (from the WebView build's GUNFIT table)
+var sight_shift := Vector3.ZERO
+var sight_pitch := 0.0
+var hip_lift := 0.0
+var barrel_reach := 0.0
+
+# Frame the whole assembly once from the fitted mesh, before recoil or reload.
+func _framing() -> void:
+	var bounds := Transform3D(fit_b, Vector3.ZERO) * gun_bb
+	var level := m0.basis.inverse()
+	var top := level * m0.origin + Vector3(bounds.get_center().x, bounds.end.y, bounds.end.z)
+	sight_pitch = level.get_euler().x
+	sight_shift = Vector3(-top.x, -top.y - 0.018, 0.0)
+	barrel_reach = maxf(0.2, -(m0 * (gun.transform * muzzle.position)).z)
+	var palm := m0 * (ik_tgt.transform * PALM_L if l_long else r_tgt.transform * PALM_R)
+	var high := (m0 * bounds).end.y
+	hip_lift = clampf(0.37 * palm.z - palm.y, 0.0, clampf(-0.04 - high, 0.0, 0.075))
+
+func cancel_reload() -> void:
+	if rl_tw and rl_tw.is_valid():
+		rl_tw.kill()
+		_rl_end()
+	rl_tw = null
+
 func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	_make_rig()
 	ap.play("Pistol_Aim_Neutral")
@@ -349,6 +372,7 @@ func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	mount.transform = _frame(gun.transform * muzzle.position)
 	m0 = mount.transform
 	_hands()
+	_framing()
 	_find_parts()
 	# (build 106) its edges turned, its grip chequered under the palm (only the look of it: nothing moves)
 	GunPaint.dress(gun, hold_glb, r_tgt.global_transform * Vector3(-0.03, 0.075, 0.0) if r_tgt != null and is_inside_tree() else null)
@@ -889,9 +913,8 @@ func reload(dur: float) -> void:
 		return
 	if kick_tw:
 		kick_tw.kill()
-	if rl_tw:
-		rl_tw.kill()
-		_rl_end()
+		kick.position = Vector3.ZERO
+	cancel_reload()
 	rl_m0 = m0
 	var it := Game.item(Game.weapon)
 	var ammo := String(it.get("ammo", ""))
@@ -1286,6 +1309,10 @@ func _rl(t: float) -> void:
 	ik_tgt.transform = (a[1] as Transform3D).interpolate_with(b[1] as Transform3D, k)
 	if l_curl:
 		l_curl.scale_k = lerpf(float(a[2]), float(b[2]), k)
+	# The plasma cell housing flares on the far side. Guide the curled
+	# fingertips around the lip on both departure and return.
+	if hold_glb == "bl/blaster_p" and (t < 0.04 or t > 0.95):
+		ik_tgt.position.x += 0.012 * 4.0 * k * (1.0 - k)
 	_rl_hand(t)
 	var palm_m: Vector3 = ik_tgt.transform * PALM_L
 	# the gun's own magazine: in the gun, in the hand (carried as the palm moves from where it took hold), or gone

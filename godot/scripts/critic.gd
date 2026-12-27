@@ -72,16 +72,20 @@ static func run(m, dir: String, only := "") -> void:
 	Game.caps = maxi(Game.caps, 640)
 	if on.call("b_hud"):
 		await shoot.call("b_hud", 8)
-		for wid in ["pipe_pistol", "magnum", "hunting_rifle", "assault_rifle", "shotgun"]:
+		for wid in ["pipe_pistol", "hunting_rifle", "plasma_carbine", "scatter_gun"]:
 			if not Game.DB.items.has(wid):
 				continue
 			Game.give(wid, 1)
 			Game.weapon = wid
 			m.player.weapon_changed()
+			hud.refresh()
 			await shoot.call("gun_" + wid, 5)
 			m.player.set_aim(true)
 			await shoot.call("aim_" + wid, 5)
 			m.player.set_aim(false)
+			m.player.tp.set_on(true)
+			await shoot.call("third_" + wid, 6)
+			m.player.tp.set_on(false)
 	m.get_viewport().disable_3d = true          # (the pages, not what's behind them: a software renderer takes seconds over that)
 	if on.call("c_") or Array(want).any(func(w): return w.begins_with("c_")):
 		hud.toggle_pip()
