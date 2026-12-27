@@ -1,0 +1,53 @@
+name: Ashfall gameplay review
+on:
+  push:
+    branches: [ashfall-review-112]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Prepare Godot and a software display
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip
+          mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot || sudo mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri python3-pil
+          mkdir shots
+      - name: Import and check scripts
+        run: |
+          godot --headless --path godot --import > import.log 2>&1
+          grep -E "SCRIPT ERROR|Parse Error" import.log | head -40 || true
+      - name: Capture phone views
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          timeout 500 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1080x500 --path godot -- --critic=$PWD/shots --only=b_hud,c_inv,c_quests,d_loot,d_trade,d_dialog > visual.log 2>&1 || tail -35 visual.log
+          grep -E 'CRITIC|SCRIPT ERROR' visual.log | head -40 || true
+      - name: Collect pictures
+        if: always()
+        run: |
+          /usr/bin/python3 - <<'PY'
+          import glob
+          from PIL import Image
+          for p in glob.glob("shots/*.png"):
+              Image.open(p).convert("RGB").save(p[:-4]+".jpg",quality=89)
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: review
+          path: |
+            shots/*.jpg
+            visual.log
+          retention-days: 2
+      - name: Grip and reload sweep
+        run: |
+          timeout 480 godot --headless --path godot -- --b102test --b72dbg > test.log 2>&1 || tail -35 test.log
+          grep -E 'B102TEST|SCRIPT ERROR|B72DBG' test.log | head -100
