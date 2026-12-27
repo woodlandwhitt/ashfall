@@ -2,7 +2,7 @@ name: Build Godot 4.9-dev1 APK (isolated)
 
 on:
   push:
-    branches: [godot-4.9-dev1]
+    branches: [godot-4.9-dev1, fix/android-radio-audio]
     paths:
       - 'godot/**'
       - '.github/workflows/godot-apk-4.9.yml'
