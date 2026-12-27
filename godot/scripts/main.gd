@@ -8383,7 +8383,7 @@ func broadcast(k: String) -> void:
 
 # Two stations. Meridian Free Radio from the start (blues and frontier tunes between the DJ's notices), and KDST
 # Classics once Lark gets the old transmitter working (Dead Air): waltzes, and Lark between them. Music comes from
-# filmmusic.io (Kevin MacLeod, Alexander Nakarada; attribution in CREDITS.md), played through a band-limited
+# filmmusic.io (Kevin MacLeod, Alexander Nakarada; attribution in CREDITS.md), played through a dedicated
 # "radio" bus; the DJs' lines are recorded voices like everyone else's.
 const DJ2 := ["That was a song. This is me. Between us we've got a radio station.",
 	"Saltreach reports the salt is salty. More at eleven.",
@@ -8480,18 +8480,23 @@ func _radio_bus() -> String:
 		AudioServer.add_bus()
 		var b := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(b, "Radio")
-		AudioServer.set_bus_send(b, "Music")
-		var hp := AudioEffectHighPassFilter.new()
-		hp.cutoff_hz = 180.0
-		AudioServer.add_bus_effect(b, hp)
-		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 5200.0
-		AudioServer.add_bus_effect(b, lp)
-		var ds := AudioEffectDistortion.new()
-		ds.mode = AudioEffectDistortion.MODE_LOFI
-		ds.drive = 0.12
-		ds.post_gain = -2.0
-		AudioServer.add_bus_effect(b, ds)
+		# On Android, starting a song can silence the whole mix. Keep the radio
+		# slider, but bypass both the lo-fi filters and the Music stereo effects.
+		if OS.has_feature("android"):
+			AudioServer.set_bus_send(b, "Master")
+		else:
+			AudioServer.set_bus_send(b, "Music")
+			var hp := AudioEffectHighPassFilter.new()
+			hp.cutoff_hz = 180.0
+			AudioServer.add_bus_effect(b, hp)
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 5200.0
+			AudioServer.add_bus_effect(b, lp)
+			var ds := AudioEffectDistortion.new()
+			ds.mode = AudioEffectDistortion.MODE_LOFI
+			ds.drive = 0.12
+			ds.post_gain = -2.0
+			AudioServer.add_bus_effect(b, ds)
 		Settings.apply_audio()
 	return "Radio"
 
@@ -8501,6 +8506,7 @@ func set_radio(on: bool) -> void:
 		if radio_music == null:
 			radio_music = AudioStreamPlayer.new()
 			radio_music.bus = _radio_bus()
+			radio_music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 			radio_music.process_mode = Node.PROCESS_MODE_ALWAYS
 			radio_music.volume_db = -6.0
 			add_child(radio_music)
