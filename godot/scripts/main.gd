@@ -14650,6 +14650,50 @@ func _b72_test() -> void:
 		vm.reload(1.0)
 		if vm.rl_tw:
 			vm.rl_tw.kill()
+		if k == "plasma_carbine":
+			var best_scores := [999,999]
+			for a1 in [0.0, -0.20, 0.20, -0.40, 0.40, -0.65, 0.65, -0.90]:
+				for a2 in [0.0, -0.25, 0.25, -0.55, 0.55, -0.8, -1.12]:
+					for a3 in [0.0, -0.22, 0.22, -0.50, 0.50, -0.85]:
+						var score := [0,0]
+						var arr := [[],[]]
+						var delta := [a1, a2, a3]
+						for z in [7,6,8,5,9,4,3,2,1]:
+							var ph := float(z) / 10.0
+							vm._rl(0.95 + 0.05 * ph)
+							vm.rl_blend = -1.0
+							var arc := sin(PI * ph)
+							var joints: Array = vm.hold.jl.duplicate()
+							for j in [1, 2, 4, 5]:
+								joints[j] = float(joints[j]) * (1.0 - 0.90 * arc)
+							for j in [6,7,8,9,10,11]:
+								joints[j] = maxf(0.0,float(joints[j]) + float(delta[j%3]) * arc)
+							vm.l_curl.setup_joints(sk, "l", joints)
+							for f in 2:
+								await get_tree().process_frame
+							var state: Dictionary = ca.measure(sk)
+							var hits := [0,0]
+							for which in state.get("by",{}):
+								if String(which).begins_with("ring_"):
+									hits[0] += int(state.by[which])
+								elif String(which).begins_with("pinky_"):
+									hits[1] += int(state.by[which])
+							for fi in 2:
+								arr[fi].append(hits[fi])
+								score[fi] += hits[fi]
+							if score[0] >= best_scores[0] and score[1] >= best_scores[1]:
+								break
+						for fi in 2:
+							if score[fi] < best_scores[fi]:
+								best_scores[fi] = score[fi]
+								print("PROBE best ",fi, " ", delta, " ", score[fi], " ", arr[fi])
+						if best_scores == [0,0]:
+							break
+					if best_scores == [0,0]:
+						break
+				if best_scores == [0,0]:
+					break
+			vm.rl_blend = -1.0
 		var worst := 0
 		var wdbg := ""
 		for si in 41:
