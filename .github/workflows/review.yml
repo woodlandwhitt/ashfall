@@ -17,23 +17,33 @@ jobs:
           wget -q https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
           unzip -q Godot_v4.8-stable_linux.x86_64.zip
           mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot || sudo mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri python3-pil
           mkdir shots
       - name: Import and check scripts
         run: |
           godot --headless --path godot --import > import.log 2>&1
           if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
-      - name: Test clearance paths
+      - name: Capture phone views
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
-          timeout 360 godot --headless --fixed-fps 60 --path godot -- --b102test --only=plasma_carbine > probe.log 2>&1 || tail -25 probe.log
-          grep -E 'PROBE|B102TEST|SCRIPT ERROR' probe.log
-      - name: Exercise encounter, third person and controls
+          timeout 500 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1080x500 --path godot -- --touch --critic=$PWD/shots --only=b_hud,d_dialog > visual.log 2>&1 || tail -35 visual.log
+          grep -E 'CRITIC|SCRIPT ERROR' visual.log | head -40 || true
+      - name: Collect pictures
+        if: always()
         run: |
-          timeout 360 godot --headless --fixed-fps 60 --path godot -- --b112test > check.log 2>&1 || true
-          grep -E 'B112TEST|SCRIPT ERROR|Parse Error|ERROR: ' check.log | head -45 || true
-
+          /usr/bin/python3 - <<'PY'
+          import glob
+          from PIL import Image
+          for p in glob.glob("shots/*.png"):
+              Image.open(p).convert("RGB").save(p[:-4]+".jpg",quality=89)
+          PY
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: results
-          path: '*.log'
+          name: review
+          path: |
+            shots/*.jpg
+            visual.log
           retention-days: 2

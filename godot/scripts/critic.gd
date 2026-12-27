@@ -79,13 +79,31 @@ static func run(m, dir: String, only := "") -> void:
 			Game.weapon = wid
 			m.player.weapon_changed()
 			hud.refresh()
-			await shoot.call("gun_" + wid, 5)
-			m.player.set_aim(true)
-			await shoot.call("aim_" + wid, 5)
 			m.player.set_aim(false)
 			m.player.tp.set_on(true)
-			await shoot.call("third_" + wid, 6)
+			await m._wait(15)
+			hud.visible = false
+			var detail := Camera3D.new()
+			m.add_child(detail)
+			var focus: Vector3 = m.player.global_transform * Vector3(0.0, 1.40, -0.39)
+			detail.global_position = focus + m.player.global_basis * Vector3(-1.38, 0.14, -0.38)
+			detail.look_at(focus)
+			detail.fov = 30.0
+			detail.make_current()
+			await shoot.call("grip_" + wid, 4)
+			m.player.cam.make_current()
+			detail.queue_free()
+			hud.visible = true
 			m.player.tp.set_on(false)
+	var pp: Vector3 = m.player.global_position
+	var pos: Vector3 = pp - m.player.global_basis.z * 2.8
+	m.events.start("dispatch", Vector2(pos.x, pos.z))
+	m.player.pitch = -0.20
+	await shoot.call("beacon", 5)
+	m.events.inspect_case()
+	await shoot.call("case", 4)
+	hud.screens.close()
+	m.events.clear()
 	m.get_viewport().disable_3d = true          # (the pages, not what's behind them: a software renderer takes seconds over that)
 	if on.call("c_") or Array(want).any(func(w): return w.begins_with("c_")):
 		hud.toggle_pip()
@@ -134,7 +152,7 @@ static func run(m, dir: String, only := "") -> void:
 		for n in m.npcs:
 			if is_instance_valid(n) and n.id != "":
 				m.start_dialog(n, n.id)
-				await shoot.call("d_dialog", 50)
+				await shoot.call("d_dialog", 6)
 				break
 	if want.is_empty() or Array(want).any(func(w): return w.begins_with("f_")):
 		var cz = hud.casino

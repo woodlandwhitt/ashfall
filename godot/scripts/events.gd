@@ -244,6 +244,7 @@ func _choose(route: String) -> void:
 	clear()
 	t = randf_range(100.0, 180.0)
 	if route == "keep":
+		Game.flags["cold_broken"] = true
 		Game.give("stimpak", 2)
 		Game.add_karma(-3, "You broke the clinic seal")
 		Game.msg("You pocket both Stim Shots. The cooler goes quiet.")

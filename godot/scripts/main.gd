@@ -8362,6 +8362,9 @@ const NEWS := [
 	["q:squatters_rights", "The Tinsmith's Shack at Cinder Gap is scuttler-free and for sale. Mags Tinley says it smells of vinegar now. That's how you know it's clean."],
 	["q:walts_crate", "Walt's crate is out of the old pump house east of Dustwell. The clinic has medicine on the shelf for the first time since the raiders. Old Tamsin cried. Happy crying."],
 	["q:sn_sweethearts", "Happy anniversary to Shelby and Ian, out at the den east of Haven 12. Seven years on one rock. I'm told he can read the calendar now. Somebody got him glasses."],
+	["q:cold_chain", "Dustwell clinic has taken the padlock off the night window. Ring twice for the duty nurse. She says the bell works fine now."],
+	["q:cold_chain_row", "Two kids in Tin Row have requested a song. Any song, they say, as long as it keeps their nurse awake. Good to hear from you two."],
+	["f:cold_broken", "Lost on the north road, a pair of sealed doses in a white case. Dustwell clinic says just leave them on the step. No questions."],
 ]
 
 func radio_news(list: Array = NEWS) -> Array:
@@ -8578,8 +8581,12 @@ func _radio_next(talk: bool) -> void:
 		if ResourceLoader.exists(p):
 			radio_voice.stream = load(p)
 			radio_voice.play()
-		else:
-			speak(line, String(st.dj))
+		elif not in_dialog() and not (voice_player and voice_player.playing):
+			# Some newer bulletins have no recording yet. Device speech
+			# bypasses the game buses, so give it the listener's settings.
+			var level := clampf(Settings.num("radio") * Settings.num("vol"), 0.0, 1.0)
+			if level > 0.0:
+				speak(line, String(st.dj), level)
 		Game.msg({"kdst": "LARK: ", "wmrd": "WMRD: "}.get(st.id, "RADIO: ") + line)
 		return
 	if radio_order.is_empty():
@@ -8665,7 +8672,7 @@ static func is_machine(who: String) -> bool:
 		return true
 	var nm := String(Game.DIALOGUE.get(who, {}).get("name", ""))
 	return nm != "" and nm == nm.to_upper() and nm.length() > 4
-func speak(text: String, who: String) -> void:
+func speak(text: String, who: String, speech_level := 1.0) -> void:
 	if voice_player == null:
 		voice_player = AudioStreamPlayer.new()
 		voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -8728,7 +8735,7 @@ func speak(text: String, who: String) -> void:
 	var v: String = voices[hash(who) % voices.size()]
 	var pitch := 0.9 + float(hash(who + "p") % 30) / 100.0
 	_tts_requested = true
-	DisplayServer.tts_speak(said, v, 80, pitch, 1.05)
+	DisplayServer.tts_speak(said, v, roundi(80 * speech_level), pitch, 1.05)
 
 # Recorded speech and radio clips also work on devices without a speech engine.
 var _tts_requested := false
@@ -14643,31 +14650,6 @@ func _b72_test() -> void:
 		vm.reload(1.0)
 		if vm.rl_tw:
 			vm.rl_tw.kill()
-		if k == "plasma_carbine":
-			for dx in [0, 5, 9, 12]:
-				for bend in [-0.45, -0.25, -0.15, 0.12, 0.20, 0.32, 0.50, 0.72, 0.94]:
-					var missed := 0
-					var arr := []
-					var counts := {}
-					for z in range(1,10):
-						var ph := float(z) / 10.0
-						vm._rl(0.95 + 0.05 * ph)
-						var k2 := smoothstep(0.0, 1.0, ph)
-						var arc := sin(PI * ph)
-						vm.ik_tgt.position.x += float(dx) * 0.001 * arc - 0.012 * 4.0 * k2 * (1.0-k2)
-						var joints: Array = vm.hold.jl.duplicate()
-						for j in [1, 2, 4, 5]:
-							joints[j] = float(joints[j]) * (1.0 - float(bend) * arc)
-						vm.l_curl.setup_joints(sk, "l", joints)
-						for f in 2:
-							await get_tree().process_frame
-						var state: Dictionary = ca.measure(sk)
-						var hits := _hand_pts(state)
-						for which in state.get("by",{}):
-							counts[which] = counts.get(which, 0) + state.by[which]
-						arr.append(hits)
-						missed += hits
-					print("PROBE ", dx, " ", bend, " missed ", missed, " ", arr, " ", counts)
 		var worst := 0
 		var wdbg := ""
 		for si in 41:

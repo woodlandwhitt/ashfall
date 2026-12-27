@@ -30,6 +30,7 @@ static func run(m) -> void:
 	Game.give("circuit", 1)
 	for route in ["dustwell", "tinrow", "keep"]:
 		Game.flags.erase("cold_choice")
+		var headlines: int = m.radio_news().size()
 		var cash := Game.caps
 		var meds := Game.count("stimpak")
 		var boards := Game.count("circuit")
@@ -59,6 +60,8 @@ static func run(m) -> void:
 				errors.append("invoice amount")
 			if route == "tinrow" and (Game.count("circuit") != boards - 1 or Game.count("super_stim") != fungal + 1):
 				errors.append("repair reward")
+		if m.radio_news().size() != headlines + 1:
+			errors.append("missing dispatch news " + route)
 		print("B112TEST ", route, " checked")
 	var before := int(Game.stolen.get("stimpak", 0))
 	m.hud.screens.open_loot("Test", [["stimpak", 2]], Callable(), Callable(), false, true)
