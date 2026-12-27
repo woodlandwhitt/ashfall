@@ -43,14 +43,14 @@ jobs:
           mv templates/templates/* "$TEMPLATE_DIR/"
 
           mkdir -p "$HOME/.config/godot"
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.9.tres"
+          printf '[gd_resource type="EditorSettings" format=3]\\n\\n[resource]\\nexport/android/android_sdk_path = "%s"\\nexport/android/java_sdk_path = "%s"\\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.9.tres"
           "$HOME/bin/godot" --version
 
       - name: Stamp isolated test build
         shell: bash
         run: |
           set -euo pipefail
-          echo "{\"build\": ${BUILD_NUMBER}, \"base\": ${BUILD_NUMBER}}" > godot/data/build.json
+          echo "{\\"build\\": ${BUILD_NUMBER}, \\"base\\": ${BUILD_NUMBER}}" > godot/data/build.json
           cat godot/data/build.json
 
       - name: Import project assets
@@ -68,6 +68,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p godot/keys godot/build
+          # The repository may already contain a debug keystore. Always create a
+          # clean CI-only keystore so keytool cannot fail on an existing alias.
+          rm -f "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH"
           keytool -genkeypair -v -keystore "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Ashfall,C=US" -noprompt
           "$HOME/bin/godot" --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/godot/build/AshfallMeridian.apk"
           test -s godot/build/AshfallMeridian.apk
