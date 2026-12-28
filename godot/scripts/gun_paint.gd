@@ -128,13 +128,16 @@ static func dress(root: Node3D, what: String, grip = null) -> void:
 		var g: Vector3 = m.global_transform.affine_inverse() * (grip as Vector3) if grip != null else Vector3.ZERO
 		# (a gun and its magazine go by what they are, not by which copy: they're cut afresh each time it's drawn)
 		var key := "%s|%s|%d|%s" % [what, m.name, m.mesh.get_surface_count(), str(m.mesh.get_aabb().size.snapped(Vector3.ONE * 0.0001))]
+		# The player can change weapons before this worker finishes.
+		var owner_ref: WeakRef = weakref(m)
 		GunBevel.get_mesh(m.mesh, key, func(bm: ArrayMesh):
-			if not is_instance_valid(m):
+			var dest := owner_ref.get_ref() as MeshInstance3D
+			if dest == null or dest.is_queued_for_deletion():
 				return
 			var mats: Array = []
 			for s in bm.get_surface_count():
-				mats.append(m.get_active_material(s))
-			m.mesh = bm
+				mats.append(dest.get_active_material(s))
+			dest.mesh = bm
 			for s in bm.get_surface_count():
 				var o := mats[s] as ShaderMaterial
 				var k := "%d|%s" % [o.get_instance_id(), what]
@@ -145,7 +148,7 @@ static func dress(root: Node3D, what: String, grip = null) -> void:
 						d.set_shader_parameter("grip_at", g)
 						d.set_shader_parameter("grip_r", 0.05)
 					_old[k] = d
-				m.set_surface_override_material(s, _old[k]))
+				dest.set_surface_override_material(s, _old[k]))
 
 # a tool from the kit (axe, pick, shovel): its one picture of flat colours read for what each part is, the warm ones
 # wood and the cold ones steel

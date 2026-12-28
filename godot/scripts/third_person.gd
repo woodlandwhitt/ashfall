@@ -1,6 +1,6 @@
 # Third-person view (a setting): your own body in the vault suit, seen over the right shoulder. It walks, jogs,
 # crouches, strafes (hips turning toward where you're going, chest on where you're aiming), raises the gun when you
-# have one out and holds it in the right hand. The camera swings round with your aim and pulls in rather than
+# have one out and fits both hands to the weapon. The camera swings round with your aim and pulls in rather than
 # going through a wall. The crosshair still aims from the centre of the screen, so shooting works as in first person.
 class_name ThirdPerson
 extends Node3D
@@ -15,7 +15,6 @@ var held: Node3D
 var held_id := ""
 var cam_d := 2.7
 var aim: AimHold            # build 22: the gun stays up and on your aim whatever the legs do (it pointed at the sky)
-var support: ArmIK
 
 static func load_on() -> bool:
 	var cf := ConfigFile.new()
@@ -119,11 +118,73 @@ func _weapon() -> void:
 					aim = AimHold.new()
 					sk.add_child(aim)
 					aim.capture(sk)
-			if long_gun:
+			var hold: Dictionary = Viewmodel.holds().get(String(mdl[2].glb), {})
+			if hold.has("r") and hold.has("l") and hold.has("jl") and hold.has("jr") and aim:
+				held = _fit_hands(aim.get_skeleton(), mdl, hold, long_gun)
+			elif long_gun:
 				held = Humanoid.shoulder_gun(body, load(mdl[0]), mdl[1], mdl[2])
 			else:
 				held = Humanoid.hold_gun(body, load(mdl[0]), mdl[1], mdl[2])
 			GunMods.attach(held, mdl[1], Game.weapon)
+
+# Retain the measured palm contacts when scaling the gun down to world size.
+# Both wrists, including a pistol's supporting hand, follow the same mount.
+func _fit_hands(sk: Skeleton3D, mdl: Array, hold: Dictionary, long_gun: bool) -> Node3D:
+	var spine := sk.find_bone("spine_03")
+	var chest := sk.get_bone_global_pose(spine)
+	var right := sk.get_bone_global_pose(sk.find_bone("upperarm_r")).origin
+	var left := sk.get_bone_global_pose(sk.find_bone("upperarm_l")).origin
+	var forward := Basis(Vector3.UP, PI)
+	var fit: Basis = mdl[1]
+	var scale_ratio := 1.0 / maxf(0.01, float(mdl[2].get("s", 1.0)))
+	var wrists: Array[Transform3D] = []
+	for side in ["r", "l"]:
+		var hand := Viewmodel.xf12(hold[side])
+		var palm := Viewmodel.PALM_R if side == "r" else Viewmodel.PALM_L
+		hand.origin += (hand * palm) * (scale_ratio - 1.0)
+		wrists.append(Transform3D(forward, Vector3.ZERO) * hand)
+	var attachment := BoneAttachment3D.new()
+	attachment.bone_name = "spine_03"
+	sk.add_child(attachment)
+	var model := load(mdl[0]).instantiate() as Node3D
+	attachment.add_child(model)
+	GunPaint.apply(model, mdl[2])
+	var center := (left + right) * 0.5
+	var origin := center + Vector3(0.0, 0.015, 0.47) - wrists[0].origin
+	if long_gun:
+		var box := Transform3D(fit, Vector3.ZERO) * Humanoid.gun_bounds(model)
+		var butt := box.get_center() + Vector3(0.0, box.size.y * 0.1, box.size.z * 0.46)
+		origin = right.lerp(center, 0.34) + Vector3(0.0, 0.02, 0.06) - forward * butt
+	# Bring long fore-ends within reach before solving either arm.
+	for i in 2:
+		var side := "r" if i == 0 else "l"
+		var upper := right if i == 0 else left
+		var elbow := sk.get_bone_global_pose(sk.find_bone("lowerarm_" + side)).origin
+		var wrist := sk.get_bone_global_pose(sk.find_bone("hand_" + side)).origin
+		var reach := (upper.distance_to(elbow) + elbow.distance_to(wrist)) * 0.97
+		var delta := origin + wrists[i].origin - upper
+		var depth := sqrt(maxf(0.0, reach * reach - delta.x * delta.x - delta.y * delta.y))
+		origin.z -= maxf(0.0, delta.z - depth)
+	var mount := chest.affine_inverse() * Transform3D(Basis.IDENTITY, origin)
+	model.transform = mount * Transform3D(forward * fit, Vector3.ZERO)
+	var modifiers := []
+	for i in 2:
+		var side := "r" if i == 0 else "l"
+		var ik := ArmIK.new()
+		sk.add_child(ik)
+		ik.setup(sk, side, model)
+		ik.anchor_bone = spine
+		ik.anchor_offset = mount * wrists[i]
+		ik.pin_rotation = true
+		ik.use_pole = true
+		ik.pole = center + Vector3(-0.5 if i == 0 else 0.5, -0.8, 0.1)
+		var curl := FingerCurl.new()
+		sk.add_child(curl)
+		curl.setup_joints(sk, side, hold["j" + side])
+		modifiers.append(ik)
+		modifiers.append(curl)
+	model.set_meta("iks", modifiers)
+	return model
 
 var _ball: SphereShape3D
 func update(d: float) -> void:
@@ -172,7 +233,7 @@ func update(d: float) -> void:
 			aim.target_w = 0.0
 		if held and held.has_meta("iks"):
 			for ik in held.get_meta("iks"):
-				(ik as ArmIK).active = false
+				(ik as SkeletonModifier3D).active = false
 		if lt:
 			lt.target = 0.0
 		var sa := "Sitting_Idle" if ap.has_animation("Sitting_Idle") else ("Sitting_Idle_Loop" if ap.has_animation("Sitting_Idle_Loop") else "Idle")
@@ -195,7 +256,7 @@ func update(d: float) -> void:
 		aim.pitch = p.pitch
 	if held and held.has_meta("iks"):
 		for ik in held.get_meta("iks"):
-			(ik as ArmIK).active = armed and not p.holstered
+			(ik as SkeletonModifier3D).active = armed and not p.holstered
 	if not ap.has_animation(a):
 		a = a + "_Loop" if ap.has_animation(a + "_Loop") else "Idle"
 	# body faces where you aim; moving sideways or back turns the hips (or plays the walk backwards)

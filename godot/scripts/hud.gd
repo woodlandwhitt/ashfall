@@ -95,8 +95,12 @@ func _ready() -> void:
 
 	var cross := Label.new()
 	cross.text = "+"
+	cross.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cross.add_theme_color_override("font_color", Color(1.0, 0.94, 0.79))
 	cross.add_theme_font_size_override("font_size", 26)
-	_place(cross, Control.PRESET_CENTER, -7, -18, 200, 30)
+	_place(cross, Control.PRESET_CENTER, -16, -16, 32, 32)
 	root.add_child(cross)
 	# (build 80) the ticks that open with the spread
 	var ticks: Control = preload("res://scripts/cross_ticks.gd").new()
@@ -114,12 +118,15 @@ func _ready() -> void:
 	fps2_l.modulate = Color(1, 1, 1, 0.75)
 
 	quest_l = _label(Vector2(18, 14), 18)
-	quest_l.size = Vector2(520, 60)
-	quest_l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	quest_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quest_l.add_theme_color_override("font_color", Color(1.0, 0.9, 0.68))
+	quest_l.add_theme_stylebox_override("normal", _readout(true))
+	root.resized.connect(_fit_tracker)
 
 	msgs = VBoxContainer.new()
 	msgs.position = Vector2(18, 84)
-	msgs.size = Vector2(560, 200)
+	msgs.size = Vector2(440, 200)
+	_fit_tracker()
 	msgs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(msgs)
 
@@ -132,7 +139,7 @@ func _ready() -> void:
 	for side in [0, 1]:
 		var bp := Panel.new()
 		var bs := StyleBoxFlat.new()
-		bs.bg_color = Color(0, 0, 0, 0.38)
+		bs.bg_color = Color(0.04, 0.03, 0.02, 0.72)
 		bs.set_corner_radius_all(8)
 		bp.add_theme_stylebox_override("panel", bs)
 		bp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -215,8 +222,11 @@ func _ready() -> void:
 	sneak_l.visible = false
 	root.add_child(sneak_l)
 	prompt_l = _label(Vector2.ZERO, 22)
-	_place(prompt_l, Control.PRESET_CENTER, -300, 40, 600, 34)
+	_place(prompt_l, Control.PRESET_CENTER, -300, 40, 600, 44)
 	prompt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	prompt_l.add_theme_stylebox_override("normal", _readout(false))
+	prompt_l.visible = false
 
 	touch_on = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	touch = TouchPad.new()
@@ -250,6 +260,7 @@ func _ready() -> void:
 	root.add_child(term)
 	lift_menu = LiftMenu.new()
 	root.add_child(lift_menu)
+	_combat_readouts = [cross, ticks, bot_l, hp_bar, ap_bar, stat_l, weapon_l, ammo_l]
 	_build_dialogue()
 	# (build 42: "load from last save when dead") the last save first; getting dragged back to town still there
 	dead_panel = _center_panel("You died", [["Load last save", func():
@@ -330,9 +341,15 @@ func _center_panel(title: String, buttons: Array) -> PanelContainer:
 	root.add_child(p)
 	return p
 
+var _combat_readouts: Array = []
+
 func _build_dialogue() -> void:
 	dlg = PanelContainer.new()
 	dlg.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	var panel := _readout(true)
+	panel.bg_color = Color(0.065, 0.05, 0.035, 0.96)
+	panel.set_content_margin_all(14)
+	dlg.add_theme_stylebox_override("panel", panel)
 	dlg.offset_top = -330
 	dlg.offset_left = 60
 	dlg.offset_right = -60
@@ -354,7 +371,7 @@ func _build_dialogue() -> void:
 	dlg_text = Label.new()
 	dlg_text.autowrap_mode = TextServer.AUTOWRAP_WORD
 	dlg_text.add_theme_color_override("font_color", Color(0.93, 0.89, 0.8))
-	dlg_text.custom_minimum_size = Vector2(0, 80)
+	dlg_text.custom_minimum_size = Vector2(0, 44)
 	v.add_child(dlg_text)
 	dlg_opts = VBoxContainer.new()
 	dlg_opts.add_theme_constant_override("separation", 6)
@@ -365,6 +382,9 @@ func _build_dialogue() -> void:
 func show_dialogue(who: String, text: String, opts: Array, cb: Callable) -> void:
 	if not is_inside_tree():
 		return
+	for node in _combat_readouts:
+		node.visible = false
+	bot_r.visible = false
 	dlg.visible = true
 	dlg_name.text = who
 	dlg_text.text = text
@@ -385,6 +405,7 @@ func show_dialogue(who: String, text: String, opts: Array, cb: Callable) -> void
 	dlg.offset_top = -clampf(150.0 + lines * 30.0 + opts.size() * 56.0, 220.0, vh - 24.0)
 	_fit_dialogue.call_deferred()
 	touch.visible = false
+	prompt_l.visible = false
 	prompt_l.text = ""
 
 var dlg_sc: ScrollContainer
@@ -400,7 +421,12 @@ func _fit_dialogue() -> void:
 	dlg_sc.scroll_vertical = 0
 
 func hide_dialogue() -> void:
+	if not dlg.visible:
+		return
 	dlg.visible = false
+	for node in _combat_readouts:
+		node.visible = true
+	refresh()
 	touch.visible = touch_on
 
 # messages queue up and come in one at a time (a burst of pickups and quest updates no longer piles up on top of
@@ -421,6 +447,26 @@ func add_msg(t: String) -> void:
 	if msg_q.size() < 12 and not msg_q.has(t):
 		msg_q.append(t)
 
+func _readout(accent: bool) -> StyleBoxFlat:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.046, 0.036, 0.025, 0.73 if accent else 0.60)
+	bg.set_corner_radius_all(4)
+	if accent:
+		bg.border_width_left = 3
+		bg.border_color = AMBER
+	bg.set_content_margin_all(6.0)
+	bg.content_margin_left = 12.0
+	return bg
+
+func _fit_tracker() -> void:
+	if not msgs:
+		return
+	var width := clampf(root.size.x * 0.5 - 256.0, 220.0, 500.0)
+	quest_l.size = Vector2(width, 0)
+	msgs.size.x = width
+	for row in msgs.get_children():
+		row.custom_minimum_size.x = width
+
 func _msg_tick(d: float) -> void:
 	# keep the log under the objective text, however many lines that runs to
 	msgs.position.y = quest_l.position.y + maxf(30.0, quest_l.get_minimum_size().y if quest_l.text != "" else 0.0) + 10.0
@@ -436,7 +482,9 @@ func _show_msg(t: String) -> void:
 	l.set_meta("base", t)
 	l.add_theme_font_size_override("font_size", 18)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size = Vector2(540, 0)
+	l.custom_minimum_size = Vector2(msgs.size.x, 0)
+	l.add_theme_stylebox_override("normal", _readout(false))
+	l.add_theme_color_override("font_color", Color(1, 0.94, 0.8))
 	msgs.add_child(l)
 	while msgs.get_child_count() > 3:
 		msgs.get_child(0).free()
@@ -497,14 +545,16 @@ func refresh() -> void:
 		if tag != "STD" or many > 1:
 			ammo_l.text += "  " + tag
 	# bare hands and blades need no ammo box: just the name, small, in the corner
-	bot_r.visible = it.has("mag")
+	bot_r.visible = it.has("mag") and not dlg.visible
 	weapon_l.offset_top = -86.0 if it.has("mag") else -40.0
 	weapon_l.offset_bottom = weapon_l.offset_top + 26.0
 	weapon_l.text = Game.iname(Game.weapon)
 	var stims := int(Game.inv.get("stimpak", 0))
 	stat_l.text = "LVL %d   XP %d/%d   CHITS %d" % [Game.level, Game.xp, Game.xp_need(), Game.caps] + ("\nSTIMS " + str(stims) if stims > 0 else "\n") + ("   RAD " + str(int(Game.rad)) if Game.rad >= 1.0 else "")
 	var o := Game.current_objective()
+	quest_l.visible = not o.is_empty()
 	quest_l.text = (String(o.title).to_upper() + "\n" + String(o.text)) if not o.is_empty() else ""
+	quest_l.size.y = 0.0
 
 var owned_target := false   # (build 37) what the prompt is on belongs to someone
 var _prompt := "\u0001"
@@ -518,12 +568,18 @@ func set_prompt(t: String) -> void:
 		_prompt = t
 		_prompt_owned = owned
 		prompt_l.text = t
+		prompt_l.visible = not t.is_empty()
+		if prompt_l.visible:
+			var width := clampf(prompt_l.get_minimum_size().x + 12.0, 100.0, maxf(100.0, root.size.x - 40.0))
+			prompt_l.offset_left = -width * 0.5
+			prompt_l.offset_right = width * 0.5
 		touch.use_label = t
 		# taking what isn't yours reads in red, so it's never an accident
 		# (build 37: it checked the start of "[USE] Steal..." for "Steal", so it never once turned red)
 		var bare := t.trim_prefix("[USE] ")
 		var crime := bare.begins_with("Steal") or bare.begins_with("Pickpocket") or bare.begins_with("Pick lock") and owned_target
 		touch.set("use_crime", crime)
+		touch.queue_redraw()
 		prompt_l.add_theme_color_override("font_color", Color(1.0, 0.36, 0.3) if crime else Color(0.95, 0.88, 0.72))
 
 # combat feedback: a cross at the crosshair for every hit (white), critical or head hit (yellow), kill (red)
@@ -888,6 +944,7 @@ func _notification(what: int) -> void:
 		elif not Game.paused:
 			toggle_pause()
 
+var _compass_t := 0.0
 var _pulse_t := 0.0
 func _process(d: float) -> void:
 	_msg_tick(d)
@@ -916,7 +973,14 @@ func _process(d: float) -> void:
 		fps_acc = 0.0
 		fps_n = 0
 		fps_min = 999.0
-	compass.queue_redraw()
+	if Game.paused or not touch.visible:
+		touch.cancel_inputs()
+	if not Game.paused:
+		_compass_t -= d
+		if _compass_t <= 0.0:
+			_compass_t = 0.10
+			compass.sample()
+		compass.queue_redraw()
 
 # (build 100) the line under the frame rate: how long the graphics chip took over a frame, and the resolution the 3D
 # picture is drawn at now (with Steady frame rate on, it moves); so a slow spot on the phone can be told apart:
@@ -1057,6 +1121,14 @@ class Radar extends Control:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(-5, 5), c + Vector2(5, 5)]), Color(0.95, 0.95, 0.85))
 
 class Compass extends Control:
+	# A turn updates bearings every frame. Keep quest evaluation and the
+	# full population scan off the render path.
+	var threats: Array = []
+	var targets: Array = []
+	func sample() -> void:
+		threats = HUD.spotted()
+		targets = Game.quest_targets() if Game.player else []
+
 	func _draw() -> void:
 		if Game.player == null:
 			return
@@ -1078,14 +1150,29 @@ class Compass extends Control:
 				var x := w * 0.5 + dx / 1.2 * w * 0.5
 				draw_line(Vector2(x, 28), Vector2(x, 33), Color(0.9, 0.75, 0.5, 0.6), 1.0)
 		# hostiles you know about: red ticks under the strip
-		for e in HUD.spotted():
+		for e in threats:
+			if not is_instance_valid(e) or e.dead or not e.hostile or not e.visible:
+				continue
 			var te: Vector3 = e.global_position - Game.player.global_position
 			var ae := fposmod(atan2(te.x, -te.z), TAU)
 			var de := wrapf(ae - heading, -PI, PI)
 			if absf(de) < 1.2:
 				var xe := w * 0.5 + de / 1.2 * w * 0.5
 				draw_rect(Rect2(Vector2(xe - 2.5, 26), Vector2(5, 8)), Color(1.0, 0.2, 0.12, 0.95 if e.state == "chase" else 0.6))
-		var tps := Game.quest_targets()
+		var road = Game.main.events if Game.main else null
+		if road and road.beacon != Vector3.INF and not Game.interior():
+			var v: Vector3 = road.beacon - Game.player.global_position
+			var turn := wrapf(atan2(v.x, -v.z) - heading, -PI, PI)
+			var px := clampf(w * 0.5 + turn * w / 2.4, 11.0, w - 11.0)
+			var mark := Vector2(px, 9.0)
+			var teal := Color(0.31, 1.0, 0.87)
+			draw_colored_polygon(PackedVector2Array([mark + Vector2.UP * 7, mark + Vector2.RIGHT * 7, mark + Vector2.DOWN * 7, mark + Vector2.LEFT * 7]), teal)
+			var meters := "%dm" % roundi(v.length())
+			var tx := clampf(px - 22.0, 0, w - 44)
+			draw_rect(Rect2(tx, 16, 44, 18), Color(0.02, 0.08, 0.08, 0.94))
+			draw_string(f, Vector2(tx, 31), meters, HORIZONTAL_ALIGNMENT_CENTER, 44, 15, teal)
+		var tps := targets
+		var labels: Array[Rect2] = []
 		for ti in tps.size():
 			var tp: Vector3 = tps[ti]
 			var to: Vector3 = tp - Game.player.global_position
@@ -1111,7 +1198,14 @@ class Compass extends Control:
 				label += ("  ▲" if dy > 0.0 else "  ▼") + str(roundi(absf(dy))) + "m"
 			if tps.size() > 1:
 				label = ["A ", "B ", "C ", "D "][mini(ti, 3)] + label
-			draw_string(f, Vector2(clampf(x - 20, 0, w - 70), 50), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.7, 0.4))
+			var length := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0
+			var box := Rect2(clampf(x - length * 0.5, 0, w - length), 35, length, 22)
+			for prev in labels:
+				if box.intersects(prev):
+					box.position.y = prev.end.y + 1.0
+			labels.append(box)
+			draw_rect(box, Color(0.03, 0.02, 0.01, 0.80))
+			draw_string(f, box.position + Vector2(6, 17), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.79, 0.48))
 
 # ---------------------------------------------------------------- touch controls: stick on the left, look anywhere else
 class TouchPad extends Control:
@@ -1125,6 +1219,29 @@ class TouchPad extends Control:
 	var look_last := Vector2.ZERO
 	var held := {}   # touch index -> button name
 	var use_label := ""
+	var use_crime := false
+
+	# Touch releases can go to the menu that just opened. Never leave FIRE,
+	# movement, or a pending hold-to-holster timer behind when it closes.
+	func cancel_inputs() -> void:
+		if held.is_empty() and stick_id < 0 and look_id < 0 and not swap_down:
+			return
+		swap_id += 1
+		swap_down = false
+		swap_held = false
+		stick_id = -1
+		look_id = -1
+		held.clear()
+		Game.touch_move = Vector2.ZERO
+		Game.touch_fly = 0.0
+		if is_instance_valid(Game.player):
+			Game.player.trigger = false
+		queue_redraw()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT or (what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
+			cancel_inputs()
+
 	var running := false
 
 	func buttons() -> Dictionary:
@@ -1158,8 +1275,9 @@ class TouchPad extends Control:
 		var s := get_viewport_rect().size
 		if e is InputEventScreenTouch:
 			if e.pressed:
-				for k in buttons():
-					var b: Array = buttons()[k]
+				var layout := buttons()
+				for k in layout:
+					var b: Array = layout[k]
 					if e.position.distance_to(b[0]) < b[1] + 10.0:
 						held[e.index] = k
 						_press(k, true)
@@ -1176,8 +1294,10 @@ class TouchPad extends Control:
 					look_last = e.position
 			else:
 				if held.has(e.index):
-					_press(held[e.index], false)
+					var action: String = held[e.index]
 					held.erase(e.index)
+					if not held.values().has(action):
+						_press(action, false)
 				if e.index == stick_id:
 					stick_id = -1
 					Game.touch_move = Vector2.ZERO
@@ -1237,7 +1357,7 @@ class TouchPad extends Control:
 					swap_held = false
 					var my := swap_id
 					get_tree().create_timer(0.45).timeout.connect(func():
-						if my == swap_id and not swap_held and swap_down:
+						if my == swap_id and not swap_held and swap_down and is_visible_in_tree() and not Game.paused and is_instance_valid(p):
 							swap_held = true
 							p.toggle_holster())
 					swap_down = true
@@ -1264,16 +1384,24 @@ class TouchPad extends Control:
 
 	func _draw() -> void:
 		var f := ThemeDB.fallback_font
-		for k in buttons():
-			var b: Array = buttons()[k]
+		var layout := buttons()
+		for k in layout:
+			var b: Array = layout[k]
 			var on: bool = k in held.values() or (k == "run" and running) or (k == "sneak" and Game.player != null and Game.player.crouch) or (k == "aim" and Game.player != null and Game.player.aiming)
-			draw_circle(b[0], b[1], Color(0.95, 0.78, 0.45, 0.32 if on else 0.16))
+			var danger: bool = k == "use" and use_crime
+			draw_circle(b[0], b[1], Color(0.56, 0.08, 0.03, 0.8) if danger else (Color(0.8, 0.45, 0.1, 0.63) if on else Color(0.035, 0.025, 0.015, 0.43)))
 			draw_arc(b[0], b[1], 0, TAU, 40, Color(0.95, 0.78, 0.45, 0.55), 2.0)
 			var txt: String = b[2]
 			if k == "chem" and Game.chem != "" and Game.count(Game.chem) > 0:
 				txt = "%s %d" % [Game.iname(Game.chem).substr(0, 5).to_upper(), Game.count(Game.chem)]
 			if k == "use" and use_label != "":
-				txt = "USE"
+				txt = "STEAL" if use_crime else "USE"
+				if use_label.begins_with("[USE] Pick lock"):
+					txt = "PICK"
+				elif use_label.begins_with("[USE] Talk"):
+					txt = "TALK"
+				elif use_label.begins_with("[USE] Search") or use_label.begins_with("[USE] Open"):
+					txt = "OPEN"
 			if Game.main and Game.main.forge and Game.main.forge.active:
 				txt = Game.main.forge.button_label(k, txt)
 			elif Game.main and Game.main.works and Game.main.works.placing != "":

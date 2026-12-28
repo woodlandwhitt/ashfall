@@ -2711,6 +2711,9 @@ func _test_hooks() -> void:
 	if args.has("critic"):
 		await preload("res://scripts/critic.gd").run(self, String(args.critic), String(args.get("only", "")))
 		return
+	if args.has("b112test"):
+		await preload("res://scripts/b112_test.gd").run(self)
+		return
 	if args.has("b111test"):
 		B111Test.run(self)
 		return
@@ -8227,6 +8230,7 @@ func start_dialog(n, id: String) -> void:
 		n.talking = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	player.trigger = false
+	player.set_aim(false)
 	Game.touch_move = Vector2.ZERO
 	pending_trade = ""
 	show_node(Game.dlg_entry(id))
@@ -8358,6 +8362,9 @@ const NEWS := [
 	["q:squatters_rights", "The Tinsmith's Shack at Cinder Gap is scuttler-free and for sale. Mags Tinley says it smells of vinegar now. That's how you know it's clean."],
 	["q:walts_crate", "Walt's crate is out of the old pump house east of Dustwell. The clinic has medicine on the shelf for the first time since the raiders. Old Tamsin cried. Happy crying."],
 	["q:sn_sweethearts", "Happy anniversary to Shelby and Ian, out at the den east of Haven 12. Seven years on one rock. I'm told he can read the calendar now. Somebody got him glasses."],
+	["q:cold_chain", "Dustwell clinic has taken the padlock off the night window. Ring twice for the duty nurse. She says the bell works fine now."],
+	["q:cold_chain_row", "Two kids in Tin Row have requested a song. Any song, they say, as long as it keeps their nurse awake. Good to hear from you two."],
+	["f:cold_broken", "Lost on the north road, a pair of sealed doses in a white case. Dustwell clinic says just leave them on the step. No questions."],
 ]
 
 func radio_news(list: Array = NEWS) -> Array:
@@ -8511,10 +8518,14 @@ func set_radio(on: bool) -> void:
 			radio_music.volume_db = -6.0
 			add_child(radio_music)
 			radio_voice = AudioStreamPlayer.new()
+			radio_voice.bus = radio_music.bus
+			radio_voice.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 			radio_voice.process_mode = Node.PROCESS_MODE_ALWAYS
 			add_child(radio_voice)
 		if radio_loop == null:
 			radio_loop = Sfx.loop("static", -34.0)
+			if radio_loop:
+				radio_loop.bus = radio_music.bus
 		station = maxi(0, open_station())
 		radio_order = []
 		_radio_next(true)
@@ -8527,13 +8538,14 @@ func set_radio(on: bool) -> void:
 			radio_voice.stop()
 		radio_state = ""
 		now_playing = ""
-		DisplayServer.tts_stop()
+		_stop_tts()
 
 func tune(i: int) -> void:
 	if i < 0 or i >= STATIONS.size() or not station_open(i):
 		return
 	station = i
-	Sfx.play("static", -14.0)
+	if Settings.num("radio") > 0.0:
+		Sfx.play("static", -14.0 + linear_to_db(Settings.num("radio")))
 	if radio_on:
 		radio_order = []
 		_radio_next(true)
@@ -8569,8 +8581,12 @@ func _radio_next(talk: bool) -> void:
 		if ResourceLoader.exists(p):
 			radio_voice.stream = load(p)
 			radio_voice.play()
-		else:
-			speak(line, String(st.dj))
+		elif not in_dialog() and not (voice_player and voice_player.playing):
+			# Some newer bulletins have no recording yet. Device speech
+			# bypasses the game buses, so give it the listener's settings.
+			var level := clampf(Settings.num("radio") * Settings.num("vol"), 0.0, 1.0)
+			if level > 0.0:
+				speak(line, String(st.dj), level)
 		Game.msg({"kdst": "LARK: ", "wmrd": "WMRD: "}.get(st.id, "RADIO: ") + line)
 		return
 	if radio_order.is_empty():
@@ -8617,7 +8633,7 @@ func radio_tick(dt: float) -> void:
 			if not radio_music.playing:
 				_radio_next(randf() < 0.75)
 		"talk":
-			if not radio_voice.playing and not DisplayServer.tts_is_speaking():
+			if not radio_voice.playing and not (_tts_requested and DisplayServer.tts_is_speaking()):
 				radio_t -= dt
 				if radio_t <= 0.0:
 					_radio_next(false)
@@ -8656,7 +8672,7 @@ static func is_machine(who: String) -> bool:
 		return true
 	var nm := String(Game.DIALOGUE.get(who, {}).get("name", ""))
 	return nm != "" and nm == nm.to_upper() and nm.length() > 4
-func speak(text: String, who: String) -> void:
+func speak(text: String, who: String, speech_level := 1.0) -> void:
 	if voice_player == null:
 		voice_player = AudioStreamPlayer.new()
 		voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -8676,13 +8692,13 @@ func speak(text: String, who: String) -> void:
 		speaker.body_for(text)
 	# (build 41: "the recycler service panel is voiced, fix this") a machine's screen is read, not spoken
 	if is_machine(who) or text.begins_with(">"):
-		DisplayServer.tts_stop()
+		_stop_tts()
 		voice_player.stop()
 		Sfx.play("k_click", -12.0, 1.4)
 		return
 	# (build 32) a dog doesn't talk: what Biscuit "says" is what she does, read, not spoken. A bark or a whine instead
 	if who in ANIMALS:
-		DisplayServer.tts_stop()
+		_stop_tts()
 		voice_player.stop()
 		var low := text.to_lower()
 		if "bark" in low or "growl" in low:
@@ -8693,7 +8709,7 @@ func speak(text: String, who: String) -> void:
 	var p := voice_path(text, who)
 	Face.stop_text()
 	if ResourceLoader.exists(p):
-		DisplayServer.tts_stop()
+		_stop_tts()
 		voice_player.stop()
 		voice_player.stream = load(p)
 		voice_player.play()
@@ -8715,10 +8731,18 @@ func speak(text: String, who: String) -> void:
 	if voices.is_empty():
 		return
 	voice_player.stop()
-	DisplayServer.tts_stop()
+	_stop_tts()
 	var v: String = voices[hash(who) % voices.size()]
 	var pitch := 0.9 + float(hash(who + "p") % 30) / 100.0
-	DisplayServer.tts_speak(said, v, 80, pitch, 1.05)
+	_tts_requested = true
+	DisplayServer.tts_speak(said, v, roundi(80 * speech_level), pitch, 1.05)
+
+# Recorded speech and radio clips also work on devices without a speech engine.
+var _tts_requested := false
+func _stop_tts() -> void:
+	if _tts_requested:
+		_tts_requested = false
+		DisplayServer.tts_stop()
 
 # a line as it's spoken: without its *stage directions* and [bracketed actions], and without the spaces they leave
 static var _dir_re: RegEx
@@ -8733,7 +8757,7 @@ static func spoken(text: String) -> String:
 func stop_voice() -> void:
 	if voice_player:
 		voice_player.stop()
-	DisplayServer.tts_stop()
+	_stop_tts()
 	Face.stop_text()
 
 func in_region(x: float, z: float) -> bool:
@@ -9102,10 +9126,6 @@ func _process(d: float) -> void:
 		var h := get_world_3d().direct_space_state.intersect_ray(q)
 		if h and h.collider and h.collider.get("hostile") == true and h.collider.get("hp_max") != null and not h.collider.dead:
 			hud.track_target(h.collider, maxf(hud.tgt_t, 0.6))
-	# gunfire wakes up anything that can hear it
-	if player.flash.light_energy > 5.5:
-		for e in enemies:
-			e.hear(player.global_position)
 	if Game.hp > 0 and Game.hp < Game.hp_max and Game.has("stimpak") and Game.hp < 35:
 		Game.take("stimpak")
 		Game.hp = minf(Game.hp_max, Game.hp + 45.0)
@@ -11875,7 +11895,7 @@ func _b51_test() -> void:
 			Game.flags.erase(f)
 		start_dialog(null, "hollowmouth")
 		voice_player.stop()
-		DisplayServer.tts_stop()
+		_stop_tts()
 		for i in 40:
 			await get_tree().process_frame
 			jaw_max = maxf(jaw_max, hm.open)

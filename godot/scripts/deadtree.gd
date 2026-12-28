@@ -190,8 +190,14 @@ static func plant(root: Node3D, fname: String) -> void:
 		if v < VARIANTS:
 			# (how far off is measured to the middle of the group, and a group's as wide as its chunk)
 			mmi.visibility_range_end = NEAR
-			var fm := mm.duplicate() as MultiMesh
+			# Build the far group from the same CPU transforms. Duplicating a
+			# MultiMesh reads its GPU buffer back while chunks are streaming.
+			var fm := MultiMesh.new()
+			fm.transform_format = MultiMesh.TRANSFORM_3D
 			fm.mesh = mesh(v, true)
+			fm.instance_count = list.size()
+			for i in list.size():
+				fm.set_instance_transform(i, list[i])
 			var fi := MultiMeshInstance3D.new()
 			fi.name = "DeadTreesFar%d" % v
 			fi.multimesh = fm

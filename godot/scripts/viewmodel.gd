@@ -301,6 +301,29 @@ func _no_shadow(n: Node) -> void:
 		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 # a gun: fit turns the model so its muzzle points down -Z at real size (from the WebView build's GUNFIT table)
+var sight_shift := Vector3.ZERO
+var sight_pitch := 0.0
+var hip_lift := 0.0
+var barrel_reach := 0.0
+
+# Frame the whole assembly once from the fitted mesh, before recoil or reload.
+func _framing() -> void:
+	var bounds := Transform3D(fit_b, Vector3.ZERO) * gun_bb
+	var level := m0.basis.inverse()
+	var top := level * m0.origin + Vector3(bounds.get_center().x, bounds.end.y, bounds.end.z)
+	sight_pitch = level.get_euler().x
+	sight_shift = Vector3(-top.x, -top.y - 0.018, 0.0)
+	barrel_reach = maxf(0.2, -(m0 * (gun.transform * muzzle.position)).z)
+	var palm := m0 * (ik_tgt.transform * PALM_L if l_long else r_tgt.transform * PALM_R)
+	var high := (m0 * bounds).end.y
+	hip_lift = clampf(0.37 * palm.z - palm.y, 0.0, clampf(-0.04 - high, 0.0, 0.075))
+
+func cancel_reload() -> void:
+	if rl_tw and rl_tw.is_valid():
+		rl_tw.kill()
+		_rl_end()
+	rl_tw = null
+
 func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	_make_rig()
 	ap.play("Pistol_Aim_Neutral")
@@ -349,6 +372,7 @@ func setup(gun_scene: PackedScene, fit: Basis, gf: Dictionary = {}) -> void:
 	mount.transform = _frame(gun.transform * muzzle.position)
 	m0 = mount.transform
 	_hands()
+	_framing()
 	_find_parts()
 	# (build 106) its edges turned, its grip chequered under the palm (only the look of it: nothing moves)
 	GunPaint.dress(gun, hold_glb, r_tgt.global_transform * Vector3(-0.03, 0.075, 0.0) if r_tgt != null and is_inside_tree() else null)
@@ -889,9 +913,8 @@ func reload(dur: float) -> void:
 		return
 	if kick_tw:
 		kick_tw.kill()
-	if rl_tw:
-		rl_tw.kill()
-		_rl_end()
+		kick.position = Vector3.ZERO
+	cancel_reload()
 	rl_m0 = m0
 	var it := Game.item(Game.weapon)
 	var ammo := String(it.get("ammo", ""))
@@ -1247,6 +1270,14 @@ func _rl_hand(t: float) -> void:
 		j1 = jl
 		b = smoothstep(t_close0, t_close1, t)
 	var key := b + (0.0 if j0 == jl else 1.0) + (0.0 if j1 == jl else 2.0) + (4.0 if j1 == RL_HAND else 0.0)
+	# On the plasma carbine the support fingers hook over the cell
+	# housing. Uncurl around the lip while the thumb guides the palm.
+	var release := 0.0
+	if hold_glb == "bl/blaster_p" and (t < 0.04 or t > 0.95):
+		var phase := t / 0.04 if t < 0.04 else (1.0 - t) / 0.05
+		release = sin(PI * clampf(phase, 0.0, 1.0))
+		ik_tgt.position.x += 0.002 * release
+		key = 10.0 + release if release > 0.0 else key
 	if absf(key - rl_blend) < 0.005:
 		return
 	rl_blend = key
@@ -1254,7 +1285,17 @@ func _rl_hand(t: float) -> void:
 	var j: Array = []
 	for i in RL_HAND.size():
 		j.append(lerpf(float(j0[i]) if i < j0.size() else 0.0, float(j1[i]) if i < j1.size() else 0.0, b))
+	if release > 0.0:
+		for idx in [1, 2, 4, 5]:
+			j[idx] *= 1.0 - 0.90 * release
+		# Tuck the ring finger before the wrist passes the lip. The little
+		# finger follows the stock grip without opening into the housing.
+		var tuck := 1.0 - (1.0 - release) * (1.0 - release)
+		j[6] += 0.65 * tuck
+		j[7] += 0.25 * tuck
+		j[8] += 0.50 * tuck
 	l_curl.setup_joints(skel, "l", j)
+
 func _rl(t: float) -> void:
 	rl_t = t
 	if mount == null or ik_tgt == null or rl_way.is_empty():

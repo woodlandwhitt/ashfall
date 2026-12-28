@@ -66,6 +66,7 @@ static func bake(n: String, xf := Transform3D.IDENTITY, o := {}, only := "", not
 		return _kept[key]
 	var r := _scene(n).instantiate() as Node3D
 	var S := {}
+	var textured := {}
 	for c in r.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
 		var nm := String(mi.name)
@@ -80,14 +81,22 @@ static func bake(n: String, xf := Transform3D.IDENTITY, o := {}, only := "", not
 			var m := mi.mesh.surface_get_material(i)
 			if not S.has(m):
 				S[m] = SurfaceTool.new()
+			# Trim and other untextured parts have no UVs to build a tangent
+			# space from. Retain their source material when batching.
+			if mi.mesh is ArrayMesh:
+				var fmt := (mi.mesh as ArrayMesh).surface_get_format(i)
+				if not (fmt & Mesh.ARRAY_FORMAT_TEX_UV) or not (fmt & Mesh.ARRAY_FORMAT_NORMAL):
+					textured[m] = false
 			(S[m] as SurfaceTool).append_from(mi.mesh, i, xf * t)
 	r.free()
 	var am := ArrayMesh.new()
 	for m in S:
 		var st: SurfaceTool = S[m]
-		st.generate_tangents()
+		var mapped: bool = m is BaseMaterial3D and textured.get(m, true)
+		if mapped:
+			st.generate_tangents()
 		st.commit(am)
-		am.surface_set_material(am.get_surface_count() - 1, mat(m, o))
+		am.surface_set_material(am.get_surface_count() - 1, mat(m, o) if mapped else m)
 	_kept[key] = am
 	return am
 

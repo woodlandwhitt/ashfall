@@ -160,7 +160,8 @@ void fragment() {
 	me *= 1.0 - cav * 0.7;
 	ro = mix(ro, 0.9, cav * 0.7);
 	n = normalize(n + (sidev * sl.x + across * sl.y) * k);
-	ALBEDO = c;
+	// The finish palette is linear. GLES compatibility shades in sRGB.
+	ALBEDO = OUTPUT_IS_SRGB ? max(1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, vec3(0.0)) : c;
 	METALLIC = me;
 	ROUGHNESS = clamp(ro, 0.16, 1.0);
 	SPECULAR = kd == 3 ? 0.25 : 0.45;

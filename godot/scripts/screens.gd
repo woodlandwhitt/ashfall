@@ -757,6 +757,8 @@ func _take_all() -> void:
 			Game.caps += int(it[1])
 		else:
 			Game.give(String(it[0]), int(it[1]))
+			if loot_owned:
+				Game.stolen[String(it[0])] = int(Game.stolen.get(String(it[0]), 0)) + int(it[1])
 	_took_note(took)
 	Sfx.play("k_cloth1", -4.0)
 	Game.stats_changed.emit()
@@ -855,7 +857,19 @@ func _render_loot() -> void:
 		var tb := _button(h, "STEAL" if loot_owned else "TAKE", _take.bind(i), 110)
 		if loot_owned:
 			tb.add_theme_color_override("font_color", STEAL_RED)
-	_label(body, "Carrying %.0f / %.0f" % [Game.carry_now(), Game.carry_max()], 18, DIM)
+	var now := Game.carry_now()
+	var limit := Game.carry_max()
+	var later := now
+	for item in loot_items:
+		if item[0] != "caps":
+			later += float(Game.item(item[0]).get("w", 0.0)) * int(item[1])
+	var line := "Carrying %.1f / %.0f lb" % [now, limit]
+	if later > now:
+		line += "     ·     After taking all   %.1f lb" % later
+	if later > limit:
+		line += "     ·     %.1f lb over capacity" % (later - limit)
+	_label(body, line, 18, STEAL_RED if later > limit else GREEN)
+	ta.disabled = loot_items.is_empty()
 
 # ================================================================ LOCKPICK
 # returns false (with a message) when you can't even try
