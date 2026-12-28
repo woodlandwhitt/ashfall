@@ -1288,8 +1288,12 @@ func _rl_hand(t: float) -> void:
 	if release > 0.0:
 		for idx in [1, 2, 4, 5]:
 			j[idx] *= 1.0 - 0.90 * release
-		for idx in [7, 8, 10, 11]:
-			j[idx] *= 1.0 - 0.70 * release
+		# Tuck the ring finger before the wrist passes the lip. The little
+		# finger follows the stock grip without opening into the housing.
+		var tuck := 1.0 - (1.0 - release) * (1.0 - release)
+		j[6] += 0.65 * tuck
+		j[7] += 0.25 * tuck
+		j[8] += 0.50 * tuck
 	l_curl.setup_joints(skel, "l", j)
 
 func _rl(t: float) -> void:

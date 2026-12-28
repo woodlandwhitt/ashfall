@@ -116,5 +116,32 @@ static func run(m) -> void:
 	p.toggle_holster()
 	if p.vm.ik_tgt.transform != p.vm.l_rest or p.vm.rl_tw != null:
 		errors.append("interrupted reload")
+	# Check the short wrist travel on either side of a plasma cell change.
+	Game.weapon = "plasma_carbine"
+	p.weapon_changed()
+	await m._wait(8)
+	var vm: Viewmodel = p.vm
+	var ca := ClipAudit.new()
+	ClipAudit.watch(vm.skel)
+	ca.build_gun(m, vm.gun)
+	vm.reload(1.0)
+	vm.rl_tw.kill()
+	var peak := 0
+	var crossings := 0
+	for pass_i in 2:
+		for i in range(1, 10):
+			var t := i * 0.004 if pass_i == 0 else 0.95 + i * 0.005
+			vm._rl(t)
+			for frame in 2:
+				await m.get_tree().process_frame
+			var contacts: int = m._hand_pts(ca.measure(vm.skel))
+			if contacts > 0:
+				crossings += 1
+				print("B112TEST contact ", t, " ", ca.measure(vm.skel).get("by", {}))
+			peak = maxi(peak, contacts)
+	vm._rl_end()
+	print("B112TEST plasma clearance, samples with contact ", crossings, "/18, peak ", peak)
+	if peak > 0:
+		errors.append("plasma fingertips")
 	print("B112TEST ", "PASS" if errors.is_empty() else "FAIL " + str(errors))
 	m.get_tree().quit(0 if errors.is_empty() else 1)
